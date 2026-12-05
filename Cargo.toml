@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/tw-common",
+    "crates/tw-schema",
+    "crates/tw-engine",
+    "crates/tw-core",
+    "crates/tw-sensor",
+    "crates/tw-act",
+    "crates/tw-audit",
+    "crates/tw-deception",
+    "crates/tw-cli",
+    "crates/tw-tui",
+    "crates/tw-lab",
+    "xtask",
+]
+# eBPF programs target bpfel-unknown-none and are built by `cargo xtask`, not by the host toolchain.
+exclude = ["crates/tw-ebpf"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0 OR MIT"
+authors = ["Alexis Pacaud"]
+repository = "https://github.com/AlexisPac0/Tracewarden"
+homepage = "https://github.com/AlexisPac0/Tracewarden"
+publish = false
+
+[workspace.dependencies]
+tw-common = { path = "crates/tw-common" }
+tw-schema = { path = "crates/tw-schema" }
+tw-engine = { path = "crates/tw-engine" }
+tw-audit = { path = "crates/tw-audit" }
+clap = { version = "4", features = ["derive"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

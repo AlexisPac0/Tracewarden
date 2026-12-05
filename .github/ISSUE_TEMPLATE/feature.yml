@@ -1,0 +1,38 @@
+name: Feature
+description: Propose or track a feature from the catalogue
+labels: [feature]
+body:
+  - type: input
+    id: tw-id
+    attributes:
+      label: Catalogue ID
+      description: The TW-<DOMAIN>-<number> identifier, or "new" for an idea not yet in the catalogue.
+      placeholder: TW-IDN-002
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What it detects or does
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Real attack it addresses
+      description: Link a write-up, a CVE or the MITRE ATT&CK technique.
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Real time, Audit, Both, Configuration]
+  - type: dropdown
+    id: level
+    attributes:
+      label: Difficulty
+      options: [Easy, Medium, Hard, Research]
+  - type: textarea
+    id: test
+    attributes:
+      label: How to test it
+      description: Simulated attack, test events or dataset.
