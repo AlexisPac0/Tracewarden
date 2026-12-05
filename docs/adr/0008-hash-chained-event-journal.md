@@ -28,8 +28,9 @@ record:
 ```
 
 - `seq` starts at 1 and grows by one per record across segments.
-- `kind` 1 is an event (its `tw.event/1` JSON), 2 a prune marker, 3 a chain restart. Unknown
-  kinds are refused.
+- `kind` 1 is an event (its `tw.event/1` JSON), 2 a prune marker, 3 a chain restart (a strict
+  JSON object: `quarantine`, `last_seq`, `last_hash`, `reason`, readable by a person inspecting
+  the files). Unknown kinds are refused.
 - `len` may not exceed `tw_schema::MAX_EVENT_JSON_BYTES` (512 KiB), the largest JSON a valid
   event can encode to, checked by a test that builds the worst case.
 - Segments rotate when the next record would make them exceed a configurable size (64 MiB by
@@ -75,13 +76,16 @@ and only in the two ways a power cut leaves a file:
 
 - the last record is **incomplete**: its declared length (within the maximum) runs past the end
   of the file;
-- the file **ends in zeros** and the zero run starts inside the first record that fails: the
-  file size reached the disk before the data did.
+- the file **ends in zeros** and the zero run starts inside the first record that fails and
+  covers at least its whole stored hash: the file size reached the disk before the data did.
+  A hash that merely ends in a zero byte (1 chance in 256) does not count, or an edit of the last
+  record would pass for a crash that often.
 
-Such a tail is cut, the cut is synced, and open reports a `Crash`, logged as a warning. A last
-record that is complete, has non-zero content and a wrong hash is **tampering**, like any broken
-hash, length or link elsewhere. A torn header (a crash during rotation) removes that empty
-segment.
+Such a tail is cut, the cut is synced, and open lists the repair in `OpenReport::crashes`, logged
+as a warning. A last record that is complete, has non-zero content and a wrong hash is
+**tampering**, like any broken hash, link or impossible length (one above the maximum is never
+torn, even at the end). A newest header shorter than 56 bytes or made only of zeros (a crash
+during rotation) removes that segment, and writing resumes in the previous one.
 
 ### Tampering found on open: quarantine and restart
 
@@ -101,8 +105,10 @@ would then stop all journaling). It:
 `verify` walks every segment and returns the first break with its segment, offset, sequence
 number and reason: modified record, missing record, reordered record, broken link, bad header
 (magic, version, reserved bits, length, hash), missing segment, missing oldest segments,
-oversized or truncated record. A reordering is told from a deletion by looking ahead in the
-segment for the expected record. A torn tail is reported separately, not as a break.
+oversized or truncated record, misnamed segment. A reordering is told from a deletion by looking
+ahead in the segment for the expected record. A segment must be named after its first record,
+because `open` trusts the name of an empty newest segment to continue numbering. A torn tail is
+reported separately, not as a break.
 
 ### Retention anchored by prune markers
 
