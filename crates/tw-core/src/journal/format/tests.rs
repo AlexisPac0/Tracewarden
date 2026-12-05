@@ -157,3 +157,16 @@ fn digest_text_form_is_lowercase_hex_and_parses_back() {
     assert!("00".parse::<Digest>().is_err());
     assert!("zz".repeat(32).parse::<Digest>().is_err());
 }
+
+#[test]
+fn a_prune_payload_round_trips_and_has_a_fixed_length() {
+    let through = crate::journal::Anchor {
+        seq: 0x0102_0304_0506_0708,
+        hash: Digest([9; 32]),
+    };
+    let payload = encode_prune(&through);
+    assert_eq!(&payload[..8], &[8, 7, 6, 5, 4, 3, 2, 1]);
+    assert_eq!(decode_prune(&payload), Some(through));
+    assert_eq!(decode_prune(&payload[..39]), None);
+    assert_eq!(decode_prune(&[0; 41]), None);
+}

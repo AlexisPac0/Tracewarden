@@ -12,7 +12,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt 
 use std::path::{Path, PathBuf};
 
 use super::error::{JournalError, io_error};
-use super::format::SegmentHeader;
+use super::format::{SEGMENT_HEADER_LEN, SegmentHeader};
 
 /// Mode of the journal directory and of quarantine directories.
 pub(crate) const DIR_MODE: u32 = 0o700;
@@ -125,6 +125,17 @@ pub(crate) fn create_segment(
     }
     sync_dir(dir)?;
     Ok((file, path))
+}
+
+/// Reads the header of a segment; `None` if the file is too short or the header is invalid.
+pub(crate) fn read_header(path: &Path) -> Result<Option<SegmentHeader>, JournalError> {
+    let mut file = File::open(path).map_err(io_error(path))?;
+    let mut bytes = [0_u8; SEGMENT_HEADER_LEN];
+    match io::Read::read_exact(&mut file, &mut bytes) {
+        Ok(()) => Ok(SegmentHeader::decode(&bytes).ok()),
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(None),
+        Err(error) => Err(io_error(path)(error)),
+    }
 }
 
 /// Opens an existing segment for appending, refusing anything but a regular file.

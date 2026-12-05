@@ -24,7 +24,7 @@ pub use format::{
     Digest, HeaderFault, MAX_PAYLOAD_LEN, ParseDigestError, RECORD_OVERHEAD, SEGMENT_HEADER_LEN,
 };
 pub use quarantine::Restart;
-pub use writer::{CrashRepair, FsyncPolicy, Journal, JournalConfig, OpenReport, Tampering};
+pub use writer::{CrashRepair, FsyncPolicy, Journal, JournalConfig, OpenReport, Pruned, Tampering};
 
 use format::RecordKind;
 use reader::{RawRecord, Walker};
@@ -118,6 +118,13 @@ pub enum Entry {
         /// The event, decoded and validated again.
         event: Event,
     },
+    /// A prune marker: the oldest segments, up to this record, were removed by retention.
+    Prune {
+        /// Sequence number of the marker.
+        seq: u64,
+        /// The last record removed.
+        removed_through: Anchor,
+    },
     /// The first record of a chain restarted after tampering: what was set aside and why.
     Restart {
         /// Sequence number of its record (1: it starts a chain).
@@ -188,7 +195,11 @@ fn decode_entry(record: RawRecord, segment: &Path) -> Result<Entry, JournalError
         RecordKind::Restart => Restart::decode(&record.payload)
             .map(|restart| Entry::Restart { seq, restart })
             .ok_or_else(bad_payload),
-        // Prune markers are read once retention exists.
-        RecordKind::Prune => Err(bad_payload()),
+        RecordKind::Prune => format::decode_prune(&record.payload)
+            .map(|removed_through| Entry::Prune {
+                seq,
+                removed_through,
+            })
+            .ok_or_else(bad_payload),
     }
 }

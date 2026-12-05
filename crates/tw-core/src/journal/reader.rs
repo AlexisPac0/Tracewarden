@@ -12,7 +12,7 @@ use super::error::{Break, BreakReason, JournalError, io_error};
 use super::format::HeaderFault;
 use super::format::{
     Digest, MAX_PAYLOAD_LEN, RECORD_OVERHEAD, RECORD_PREFIX_LEN, RecordKind, RecordPrefix,
-    SEGMENT_HEADER_LEN, SegmentHeader, record_hash_raw,
+    SEGMENT_HEADER_LEN, SegmentHeader, decode_prune, record_hash_raw,
 };
 use super::fs::SegmentFile;
 use super::{Anchor, TornTail};
@@ -164,6 +164,14 @@ struct FirstSegment {
     name_seq: u64,
 }
 
+/// The latest prune marker of a walk: which records it says were removed, and where it is.
+struct PruneMark {
+    through: Anchor,
+    path: PathBuf,
+    offset: u64,
+    seq: u64,
+}
+
 /// Walks the records of several segments in order and checks that they form one chain.
 ///
 /// A full walk also checks, once every segment is read, that the chain starts at its beginning,
@@ -186,6 +194,9 @@ pub(crate) struct Walker {
     check_start: bool,
     finished: bool,
     first_segment: Option<FirstSegment>,
+    /// First sequence number and header `prev_hash` of every segment opened.
+    boundaries: Vec<(u64, Digest)>,
+    latest_prune: Option<PruneMark>,
     pub(crate) records: u64,
     pub(crate) first_seq: Option<u64>,
     pub(crate) last: Option<Anchor>,
@@ -210,6 +221,8 @@ impl Walker {
             check_start: true,
             finished: false,
             first_segment: None,
+            boundaries: Vec::new(),
+            latest_prune: None,
             records: 0,
             first_seq: None,
             last: None,
@@ -275,6 +288,9 @@ impl Walker {
                 continue;
             };
             self.check_place(&path, &record)?;
+            if record.kind == RecordKind::Prune {
+                self.note_prune(&path, &record)?;
+            }
             self.first_in_segment = false;
             self.link = record.hash;
             self.expected_seq = Some(record.seq.saturating_add(1));
@@ -324,6 +340,8 @@ impl Walker {
             };
             return Err(self.with_seq(broken(&segment.path, 0, reason)));
         }
+        self.boundaries
+            .push((segment.first_seq, reader.header.prev_hash));
         if !self.started {
             self.first_segment = Some(FirstSegment {
                 path: segment.path.clone(),
@@ -433,23 +451,72 @@ impl Walker {
 
     /// Checks that the chain starts at its beginning: the oldest segment points to the genesis
     /// hash and starts at record 1.
+    ///
+    /// After retention, the latest prune marker says where the chain now starts: the segment
+    /// after the last record removed must exist and point to that record's hash. A crash
+    /// between the marker and the end of the deletions (oldest first) leaves older segments in
+    /// place; they still verify, since the chain links them back from that segment.
     fn check_chain_start(&self) -> Result<(), Stop> {
         let Some(first) = self.first_segment.as_ref().filter(|_| self.check_start) else {
             return Ok(());
         };
         let found_first = self.first_seq.unwrap_or(first.name_seq);
-        if first.header_prev == Digest::GENESIS && found_first == 1 {
+        let missing = |expected_first| {
+            Err(Stop::Broken(Break {
+                segment: first.path.clone(),
+                offset: 0,
+                seq: Some(found_first),
+                reason: BreakReason::OldestSegmentsMissing {
+                    expected_first,
+                    found_first,
+                },
+            }))
+        };
+        let Some(mark) = &self.latest_prune else {
+            if first.header_prev == Digest::GENESIS && found_first == 1 {
+                return Ok(());
+            }
+            return missing(1);
+        };
+        let boundary = mark.through.seq.saturating_add(1);
+        if found_first > boundary {
+            return missing(boundary);
+        }
+        let anchored = self
+            .boundaries
+            .iter()
+            .any(|&(seq, prev)| seq == boundary && prev == mark.through.hash);
+        if anchored {
             return Ok(());
         }
+        // The marker points to no segment boundary: it was not written by `prune`.
         Err(Stop::Broken(Break {
-            segment: first.path.clone(),
-            offset: 0,
-            seq: Some(found_first),
-            reason: BreakReason::OldestSegmentsMissing {
-                expected_first: 1,
-                found_first,
-            },
+            segment: mark.path.clone(),
+            offset: mark.offset,
+            seq: Some(mark.seq),
+            reason: BreakReason::BadPayload,
         }))
+    }
+
+    /// Checks a prune marker's payload and keeps it as the latest one.
+    fn note_prune(&mut self, path: &Path, record: &RawRecord) -> Result<(), Stop> {
+        match decode_prune(&record.payload) {
+            Some(through) if through.seq < record.seq => {
+                self.latest_prune = Some(PruneMark {
+                    through,
+                    path: path.to_path_buf(),
+                    offset: record.offset,
+                    seq: record.seq,
+                });
+                Ok(())
+            }
+            _ => Err(Stop::Broken(Break {
+                segment: path.to_path_buf(),
+                offset: record.offset,
+                seq: Some(record.seq),
+                reason: BreakReason::BadPayload,
+            })),
+        }
     }
 
     /// Fills in the sequence number expected where a break was found.

@@ -30,3 +30,45 @@ fn a_poisoned_journal_refuses_writes() {
         Err(JournalError::Poisoned)
     ));
 }
+
+/// A journal of a few events over several segments, then one marker as given, verified.
+fn verify_with_marker(payload: &[u8]) -> crate::journal::Verification {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("j");
+    let config = JournalConfig {
+        max_segment_bytes: 4096,
+        retention: None,
+        ..JournalConfig::default()
+    };
+    let (mut journal, _) = Journal::open(&dir, config).unwrap();
+    for _ in 0..40 {
+        journal
+            .append_record(RecordKind::Event, &[b'x'; 300])
+            .unwrap();
+    }
+    journal.append_record(RecordKind::Prune, payload).unwrap();
+    journal.close().unwrap();
+    crate::journal::verify(&dir).unwrap()
+}
+
+#[test]
+fn a_prune_marker_must_point_to_a_segment_boundary() {
+    use crate::journal::{BreakReason, Verification, format::encode_prune};
+
+    // Record 3 is inside the first segment: no segment starts at 4.
+    let inside = encode_prune(&Anchor {
+        seq: 3,
+        hash: Digest::from_bytes([9; 32]),
+    });
+    // At or after the marker itself.
+    let ahead = encode_prune(&Anchor {
+        seq: 41,
+        hash: Digest::from_bytes([9; 32]),
+    });
+    for payload in [&inside[..], &ahead[..], &[0_u8; 12][..]] {
+        assert!(matches!(
+            verify_with_marker(payload),
+            Verification::Broken(b) if b.reason == BreakReason::BadPayload && b.seq == Some(41)
+        ));
+    }
+}

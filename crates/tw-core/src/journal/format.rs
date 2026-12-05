@@ -275,5 +275,25 @@ fn array<const N: usize>(bytes: &[u8]) -> [u8; N] {
     out
 }
 
+/// Length of a prune marker payload: the sequence number and hash of the last record removed.
+pub(crate) const PRUNE_PAYLOAD_LEN: usize = 8 + 32;
+
+/// Encodes a prune marker payload: `through_seq u64 | through_hash [32]`.
+pub(crate) fn encode_prune(through: &super::Anchor) -> [u8; PRUNE_PAYLOAD_LEN] {
+    let mut payload = [0_u8; PRUNE_PAYLOAD_LEN];
+    payload[..8].copy_from_slice(&through.seq.to_le_bytes());
+    payload[8..].copy_from_slice(through.hash.as_bytes());
+    payload
+}
+
+/// Decodes a prune marker payload; `None` if its length is wrong.
+pub(crate) fn decode_prune(payload: &[u8]) -> Option<super::Anchor> {
+    let payload: &[u8; PRUNE_PAYLOAD_LEN] = payload.try_into().ok()?;
+    Some(super::Anchor {
+        seq: u64::from_le_bytes(array(&payload[..8])),
+        hash: Digest(array(&payload[8..])),
+    })
+}
+
 #[cfg(test)]
 mod tests;
