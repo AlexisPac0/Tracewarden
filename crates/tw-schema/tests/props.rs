@@ -122,6 +122,7 @@ proptest! {
     fn every_valid_event_survives_a_json_round_trip(event in event()) {
         let json = event.to_json().unwrap();
         prop_assert!(!json.contains('\n'), "an encoded event must stay on one line");
+        prop_assert!(json.len() <= tw_schema::MAX_EVENT_JSON_BYTES);
         prop_assert_eq!(Event::from_json(json.as_bytes()).unwrap(), event);
     }
 

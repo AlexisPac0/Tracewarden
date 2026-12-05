@@ -8,6 +8,14 @@
 /// Bump the number on any breaking change and record the change in an ADR.
 pub const SCHEMA_VERSION: &str = "tw.event/1";
 
+/// Largest JSON encoding of a valid event, in bytes.
+///
+/// The worst case fills every size limit with control characters, which JSON writes as six
+/// bytes each (`\u0001`); it encodes to about 250 KiB (see `tests/size.rs`). Anything that
+/// stores or receives encoded events (journal records, socket frames) refuses larger input
+/// before decoding it.
+pub const MAX_EVENT_JSON_BYTES: usize = 512 * 1024;
+
 mod argv;
 mod error;
 mod event;
