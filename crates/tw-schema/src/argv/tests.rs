@@ -144,3 +144,24 @@ fn with_truncation_still_enforces_limits() {
         Err(ValidationError::TooManyItems { .. })
     ));
 }
+
+#[test]
+fn nothing_is_kept_after_an_argument_cut_by_the_total_budget() {
+    // 7 arguments of 4096 bytes leave 4096 bytes of budget. The 8th argument starts with
+    // one ASCII byte then 2-byte characters, so cutting it at 4096 bytes would split a
+    // character: it is cut at 4095 bytes and 1 byte of budget is left over. The short
+    // arguments after it must not be kept, or the event would show arguments out of the
+    // context that was cut away.
+    let full = "a".repeat(4096);
+    let split = format!("x{}", "é".repeat(3000));
+    let mut input: Vec<&str> = vec![full.as_str(); 7];
+    input.extend([split.as_str(), "y", "-rf", "/"]);
+    let argv = Argv::truncating(&input);
+
+    assert_eq!(argv.args().len(), 8);
+    assert_eq!(argv.args()[7].as_str().len(), 4095);
+    assert_eq!(
+        argv.truncation().map(ArgvTruncation::original_count),
+        Some(11)
+    );
+}

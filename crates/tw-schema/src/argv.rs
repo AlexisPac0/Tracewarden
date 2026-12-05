@@ -108,8 +108,9 @@ impl Argv {
     ///
     /// Each argument is cut to [`Arg::MAX_LEN`] bytes without splitting a character, arguments
     /// past [`Self::MAX_ARGS`] are dropped, and arguments stop once [`Self::MAX_TOTAL_BYTES`]
-    /// are used (the last one kept may be cut to fill the budget). If anything was cut, the
-    /// original count and size are recorded; read them with [`Self::truncation`].
+    /// are used (the last one kept may be cut to fill the budget, and nothing follows it). If
+    /// anything was cut, the original count and size are recorded; read them with
+    /// [`Self::truncation`].
     #[must_use]
     pub fn truncating<I, S>(raw: I) -> Self
     where
@@ -119,6 +120,9 @@ impl Argv {
         let mut args = Vec::new();
         let mut total = 0_usize;
         let mut cut = false;
+        // Set once an argument was cut to fit the total budget: nothing after it is kept, even
+        // if a few bytes are left because the cut stopped before a multi-byte character.
+        let mut full = false;
         let mut original_count = 0_u64;
         let mut original_bytes = 0_u64;
 
@@ -129,12 +133,16 @@ impl Argv {
             original_bytes = original_bytes.saturating_add(to_u64(arg.len()));
 
             let remaining = Self::MAX_TOTAL_BYTES - total;
-            if args.len() == Self::MAX_ARGS || remaining == 0 {
+            if full || args.len() == Self::MAX_ARGS || remaining == 0 {
                 cut = true;
                 continue; // keep counting the original size
             }
             let kept = prefix(arg, remaining.min(Arg::MAX_LEN));
-            cut |= kept.len() < arg.len();
+            if kept.len() < arg.len() {
+                cut = true;
+                // Cut by the total budget rather than by the per-argument limit.
+                full = remaining <= Arg::MAX_LEN;
+            }
             total += kept.len();
             args.push(Arg::from_prefix(kept));
         }
