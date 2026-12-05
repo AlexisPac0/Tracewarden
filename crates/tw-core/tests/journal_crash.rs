@@ -13,8 +13,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use tw_core::journal::{
-    self, BreakReason, Entry, Journal, JournalConfig, JournalError, RECORD_OVERHEAD,
-    SEGMENT_HEADER_LEN, Verification,
+    self, BreakReason, Entry, Journal, JournalConfig, RECORD_OVERHEAD, SEGMENT_HEADER_LEN,
+    Verification,
 };
 use tw_schema::{
     Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
@@ -190,11 +190,17 @@ fn a_complete_last_record_with_a_wrong_hash_is_tampering_not_a_crash() {
         Verification::Intact(summary) => panic!("tampering reported as intact: {summary:?}"),
     }
     let before = fs::read(&path).unwrap();
-    assert!(Journal::open(&dir, config(64 * 1024)).is_err());
+    let (_journal, report) = Journal::open(&dir, config(64 * 1024)).unwrap();
+    assert!(
+        report.crashes.is_empty(),
+        "tampering must not be repaired as a crash"
+    );
+    let tampering = report.tampered.unwrap();
+    assert_eq!(tampering.found.reason, BreakReason::Modified);
     assert_eq!(
-        fs::read(&path).unwrap(),
+        fs::read(tampering.quarantine.join(path.file_name().unwrap())).unwrap(),
         before,
-        "tampered data must not be cut"
+        "tampered data must be kept as found, not cut"
     );
 }
 
@@ -282,8 +288,7 @@ fn a_hash_ending_in_a_few_zeros_is_still_tampering() {
         journal::verify(&dir).unwrap(),
         Verification::Broken(b) if b.reason == BreakReason::Modified && b.seq == Some(10)
     ));
-    assert!(matches!(
-        Journal::open(&dir, config(64 * 1024)),
-        Err(JournalError::Broken(_))
-    ));
+    let (_journal, report) = Journal::open(&dir, config(64 * 1024)).unwrap();
+    assert!(report.crashes.is_empty());
+    assert!(report.tampered.is_some());
 }

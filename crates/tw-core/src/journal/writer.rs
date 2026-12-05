@@ -8,13 +8,14 @@ use std::time::{Duration, Instant};
 
 use tw_schema::{Event, Timestamp};
 
-use super::error::{JournalError, io_error};
+use super::error::{Break, JournalError, io_error};
 use super::format::{
     Digest, MAX_PAYLOAD_LEN, RECORD_OVERHEAD, RecordKind, SEGMENT_HEADER_LEN, SegmentHeader,
     encode_record,
 };
 use super::fs::{self, SegmentFile};
-use super::reader::Walker;
+use super::quarantine::{self, Restart};
+use super::reader::{Stop, Walker};
 use super::{Anchor, TornTail};
 
 /// Smallest accepted segment size.
@@ -82,14 +83,31 @@ pub struct OpenReport {
     /// Crashes found at the end of the newest segment and repaired. Each is also logged as a
     /// warning.
     pub crashes: Vec<CrashRepair>,
+    /// Tampering found in the newest segment. The old chain was moved to quarantine and a new
+    /// one started; this is also logged at error level.
+    pub tampered: Option<Tampering>,
 }
 
 impl OpenReport {
     /// Whether the journal was found intact, with nothing to report.
     #[must_use]
     pub fn is_clean(&self) -> bool {
-        self.crashes.is_empty()
+        self.crashes.is_empty() && self.tampered.is_none()
     }
+}
+
+/// Tampering found by [`Journal::open`] in the newest segment.
+///
+/// `open` reads only the newest segment; [`super::verify`] checks the others.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Tampering {
+    /// The first break found.
+    pub found: Break,
+    /// Directory every segment of the old chain was moved to, unchanged.
+    pub quarantine: PathBuf,
+    /// The last record of the newest segment that was still valid, if any.
+    pub last_valid: Option<Anchor>,
 }
 
 /// A torn end left by a crash, which [`Journal::open`] removed before writing again.
@@ -156,7 +174,16 @@ impl Journal {
                 break Self::create(dir, config)?;
             };
             let mut walker = Walker::tail(last.clone());
-            while walker.next_record()?.is_some() {}
+            match walk_to_end(&mut walker) {
+                Ok(()) => {}
+                Err(Stop::Broken(found)) => {
+                    let (journal, tampering) =
+                        Self::restart_after_tampering(dir, config, &segments, found, walker.last)?;
+                    report.tampered = Some(tampering);
+                    break journal;
+                }
+                Err(Stop::Io(error)) => return Err(error),
+            }
             match walker.torn_tail.take() {
                 Some(torn) => report.crashes.push(repair_torn_tail(&dir, torn)?),
                 None => break Self::resume(dir, config, last, walker)?,
@@ -180,6 +207,32 @@ impl Journal {
             header.hash(),
             1,
         ))
+    }
+
+    /// Moves the old chain to quarantine and starts a new one whose first record says why.
+    fn restart_after_tampering(
+        dir: PathBuf,
+        config: JournalConfig,
+        segments: &[SegmentFile],
+        found: Break,
+        last_valid: Option<Anchor>,
+    ) -> Result<(Self, Tampering), JournalError> {
+        let (quarantine_path, quarantine_name) = quarantine::quarantine(&dir, segments)?;
+        let restart = Restart {
+            quarantine: quarantine_name,
+            last_valid,
+            reason: found.to_string(),
+        };
+        let mut journal = Self::create(dir, config)?;
+        journal.append_record(RecordKind::Restart, &restart.encode())?;
+        journal.sync()?;
+        quarantine::log_tampering(&found, &quarantine_path, last_valid);
+        let tampering = Tampering {
+            found,
+            quarantine: quarantine_path,
+            last_valid,
+        };
+        Ok((journal, tampering))
     }
 
     /// Continues an existing chain after the last valid record of its last segment, read to
@@ -372,6 +425,12 @@ impl Drop for Journal {
             let _ = self.file.sync_data();
         }
     }
+}
+
+/// Reads a walk to its end, stopping at the first break.
+fn walk_to_end(walker: &mut Walker) -> Result<(), Stop> {
+    while walker.next_record()?.is_some() {}
+    Ok(())
 }
 
 /// Removes a torn end: cuts the segment back to its last complete record, or removes it if

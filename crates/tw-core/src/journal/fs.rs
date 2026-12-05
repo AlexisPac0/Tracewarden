@@ -53,6 +53,13 @@ pub(crate) fn ensure_private_dir(dir: &Path) -> Result<(), JournalError> {
     }
 }
 
+/// Creates a new directory with mode 0700. Fails with `AlreadyExists` if the path exists.
+pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
+    DirBuilder::new().mode(DIR_MODE).create(dir)?;
+    // Set explicitly: the mode given at creation is reduced by the umask.
+    fs::set_permissions(dir, Permissions::from_mode(DIR_MODE))
+}
+
 /// Checks that `dir` is a real directory (not a symbolic link) with no group or other access.
 pub(crate) fn check_private_dir(dir: &Path) -> Result<(), JournalError> {
     let metadata = fs::symlink_metadata(dir).map_err(io_error(dir))?;

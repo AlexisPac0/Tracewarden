@@ -11,6 +11,7 @@
 mod error;
 mod format;
 mod fs;
+mod quarantine;
 mod reader;
 mod writer;
 
@@ -22,7 +23,8 @@ pub use error::{Break, BreakReason, JournalError};
 pub use format::{
     Digest, HeaderFault, MAX_PAYLOAD_LEN, ParseDigestError, RECORD_OVERHEAD, SEGMENT_HEADER_LEN,
 };
-pub use writer::{CrashRepair, FsyncPolicy, Journal, JournalConfig, OpenReport};
+pub use quarantine::Restart;
+pub use writer::{CrashRepair, FsyncPolicy, Journal, JournalConfig, OpenReport, Tampering};
 
 use format::RecordKind;
 use reader::{RawRecord, Walker};
@@ -116,6 +118,13 @@ pub enum Entry {
         /// The event, decoded and validated again.
         event: Event,
     },
+    /// The first record of a chain restarted after tampering: what was set aside and why.
+    Restart {
+        /// Sequence number of its record (1: it starts a chain).
+        seq: u64,
+        /// What the restart record holds.
+        restart: Restart,
+    },
 }
 
 /// Reads every entry of the journal in `dir`, oldest first.
@@ -148,7 +157,7 @@ impl Iterator for Entries {
             return None;
         }
         let result = match self.walker.next_record() {
-            Ok(Some(record)) => decode_entry(record),
+            Ok(Some(record)) => decode_entry(record, &self.walker.current_segment()),
             Ok(None) => {
                 self.done = true;
                 return None;
@@ -162,17 +171,24 @@ impl Iterator for Entries {
     }
 }
 
-fn decode_entry(record: RawRecord) -> Result<Entry, JournalError> {
+fn decode_entry(record: RawRecord, segment: &Path) -> Result<Entry, JournalError> {
     let seq = record.seq;
+    let bad_payload = || {
+        JournalError::Broken(Break {
+            segment: segment.to_path_buf(),
+            offset: record.offset,
+            seq: Some(seq),
+            reason: BreakReason::BadPayload,
+        })
+    };
     match record.kind {
         RecordKind::Event => Event::from_json(&record.payload)
             .map(|event| Entry::Event { seq, event })
             .map_err(|source| JournalError::Decode { seq, source }),
-        RecordKind::Prune | RecordKind::Restart => Err(JournalError::Broken(Break {
-            segment: PathBuf::new(),
-            offset: record.offset,
-            seq: Some(seq),
-            reason: BreakReason::BadPayload,
-        })),
+        RecordKind::Restart => Restart::decode(&record.payload)
+            .map(|restart| Entry::Restart { seq, restart })
+            .ok_or_else(bad_payload),
+        // Prune markers are read once retention exists.
+        RecordKind::Prune => Err(bad_payload()),
     }
 }

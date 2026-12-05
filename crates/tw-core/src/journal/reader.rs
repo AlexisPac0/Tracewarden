@@ -340,6 +340,13 @@ impl Walker {
         Ok(true)
     }
 
+    /// The segment of the record last returned, or of the walk's last break.
+    pub(crate) fn current_segment(&self) -> PathBuf {
+        self.current
+            .as_ref()
+            .map_or_else(PathBuf::new, |reader| reader.path.clone())
+    }
+
     /// Whether the segment being read is the last one of the walk.
     fn in_last_segment(&self) -> bool {
         self.next_segment == self.segments.len()
