@@ -4,7 +4,7 @@
 //! from `tw-sensor`, evaluates rules, keeps the provenance graph and storage, serves the local
 //! API, and sends signed action requests to `tw-act`. See `docs/ARCHITECTURE.md`.
 //!
-//! Status: placeholder, the event bus and storage land in phase P0.
+//! Status: the event bus is in the library (`tw_core::bus`); this binary is not wired yet.
 
 use std::process::ExitCode;
 
