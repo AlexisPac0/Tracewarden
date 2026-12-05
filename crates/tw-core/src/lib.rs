@@ -3,3 +3,8 @@
 //! The daemon's internals live here rather than in `main.rs` so they can be tested with
 //! `cargo test` as an ordinary user, without the daemon running and without any privilege.
 //! The binary only wires these pieces together. See `docs/ARCHITECTURE.md`.
+
+pub mod bus;
+
+/// The bus carrying normalised events from the sensor connection to the engine and storage.
+pub type EventBus = bus::Bus<tw_schema::Event>;
