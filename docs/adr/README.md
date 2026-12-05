@@ -11,5 +11,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0004](0004-storage.md) | Journal, SQLite and DuckDB for storage | Accepted |
 | [0005](0005-local-first.md) | Local first, connected features opt-in, no telemetry | Accepted |
 | [0006](0006-licensing.md) | Apache-2.0 OR MIT, eBPF under GPL-2.0 OR MIT | Accepted |
+| [0007](0007-event-schema-implementation-and-bus.md) | Event schema implementation and in-process event bus | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
