@@ -10,11 +10,18 @@ pub const SCHEMA_VERSION: &str = "tw.event/1";
 
 mod argv;
 mod error;
+mod event;
+mod id;
 mod text;
+mod timestamp;
+mod wire;
 
 pub use argv::{Argv, ArgvTruncation};
-pub use error::ValidationError;
+pub use error::{JsonError, ValidationError};
+pub use event::{Category, Container, Event, FileTarget, Process, ProcessTarget, Target};
+pub use id::EventId;
 pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Source};
+pub use timestamp::Timestamp;
 
 #[cfg(test)]
 mod tests {
