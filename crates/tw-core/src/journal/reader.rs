@@ -5,17 +5,17 @@
 //! chain before it is handed out.
 
 use std::fs::File;
-use std::io::{BufReader, Read as _};
+use std::io::{self, BufReader, Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use super::Anchor;
 use super::error::{Break, BreakReason, JournalError, io_error};
 use super::format::HeaderFault;
 use super::format::{
-    Digest, MAX_PAYLOAD_LEN, RECORD_PREFIX_LEN, RecordKind, RecordPrefix, SEGMENT_HEADER_LEN,
-    SegmentHeader, record_hash_raw,
+    Digest, MAX_PAYLOAD_LEN, RECORD_OVERHEAD, RECORD_PREFIX_LEN, RecordKind, RecordPrefix,
+    SEGMENT_HEADER_LEN, SegmentHeader, record_hash_raw,
 };
 use super::fs::SegmentFile;
+use super::{Anchor, TornTail};
 
 /// Why a walk stopped early.
 #[derive(Debug)]
@@ -104,6 +104,16 @@ impl SegmentReader {
         }
         let remaining = self.file_len - offset;
         if remaining < RECORD_PREFIX_LEN as u64 {
+            // Even a cut prefix must not declare an impossible length: that was forged.
+            if remaining >= 4 {
+                let mut len = [0_u8; 4];
+                self.read(&mut len)?;
+                let len = u32::from_le_bytes(len);
+                if len as usize > MAX_PAYLOAD_LEN {
+                    let len = u64::from(len);
+                    return Err(broken(&self.path, offset, BreakReason::Oversized { len }));
+                }
+            }
             return Err(broken(&self.path, offset, BreakReason::Truncated));
         }
         let mut prefix_bytes = [0_u8; RECORD_PREFIX_LEN];
@@ -179,6 +189,8 @@ pub(crate) struct Walker {
     pub(crate) records: u64,
     pub(crate) first_seq: Option<u64>,
     pub(crate) last: Option<Anchor>,
+    /// End of the last segment left incomplete by a crash, if any.
+    pub(crate) torn_tail: Option<TornTail>,
     /// Length of the last segment opened, once it has been read to the end.
     pub(crate) last_segment_len: u64,
 }
@@ -201,6 +213,7 @@ impl Walker {
             records: 0,
             first_seq: None,
             last: None,
+            torn_tail: None,
             last_segment_len: 0,
         }
     }
@@ -241,9 +254,23 @@ impl Walker {
             let file_len = reader.file_len;
             let path = reader.path.clone();
             let next = reader.next_record();
+            // A crash can only tear the end of the newest segment.
+            let (next, segment_end) = match next {
+                Err(Stop::Broken(found)) if self.in_last_segment() => {
+                    match torn_record(&path, file_len, &found)? {
+                        Some(torn) => {
+                            let end = torn.offset;
+                            self.torn_tail = Some(torn);
+                            (Ok(None), end)
+                        }
+                        None => (Err(Stop::Broken(found)), file_len),
+                    }
+                }
+                other => (other, file_len),
+            };
             let Some(record) = next.map_err(|stop| self.with_seq(stop))? else {
                 self.check_empty_segment_name(&path)?;
-                self.last_segment_len = file_len;
+                self.last_segment_len = segment_end;
                 self.current = None;
                 continue;
             };
@@ -267,7 +294,22 @@ impl Walker {
             return Ok(false);
         };
         self.next_segment += 1;
-        let mut reader = SegmentReader::open(&segment.path).map_err(|stop| self.with_seq(stop))?;
+        let mut reader = match SegmentReader::open(&segment.path) {
+            Ok(reader) => reader,
+            Err(Stop::Broken(found))
+                if self.in_last_segment() && matches!(found.reason, BreakReason::BadHeader(_)) =>
+            {
+                // A crash while rotating can leave the newest header incomplete.
+                return match torn_header(&segment.path)? {
+                    Some(torn) => {
+                        self.torn_tail = Some(torn);
+                        Ok(false)
+                    }
+                    None => Err(self.with_seq(Stop::Broken(found))),
+                };
+            }
+            Err(stop) => return Err(self.with_seq(stop)),
+        };
         if self.started && reader.header.prev_hash != self.link {
             // Either the segments before this one are gone, or this header was forged: the
             // first record tells which.
@@ -296,6 +338,11 @@ impl Walker {
         self.last_segment_len = reader.file_len;
         self.current = Some(reader);
         Ok(true)
+    }
+
+    /// Whether the segment being read is the last one of the walk.
+    fn in_last_segment(&self) -> bool {
+        self.next_segment == self.segments.len()
     }
 
     /// Checks that a record carries the expected sequence number, sits in the segment named
@@ -408,4 +455,70 @@ impl Walker {
             io @ Stop::Io(_) => io,
         }
     }
+}
+
+/// Length of a stored record hash.
+const HASH_LEN: u64 = 32;
+
+/// Whether the first failing record of the last segment was torn by a crash rather than
+/// tampered with.
+///
+/// Only two shapes come from a power cut: a record whose valid length runs past the end of
+/// the file (the write did not finish), and a file ending in zeros that start inside the
+/// record and cover at least its whole stored hash (the size reached the disk, the data did
+/// not). A complete record with non-zero content and a wrong hash is tampering, and so is an
+/// impossible length.
+fn torn_record(path: &Path, file_len: u64, found: &Break) -> Result<Option<TornTail>, Stop> {
+    let torn = match found.reason {
+        BreakReason::Truncated => true,
+        BreakReason::Modified => {
+            let mut file = File::open(path).map_err(io_error(path))?;
+            let mut len = [0_u8; 4];
+            file.seek(SeekFrom::Start(found.offset))
+                .and_then(|_| file.read_exact(&mut len))
+                .map_err(io_error(path))?;
+            let record_end =
+                found.offset + RECORD_OVERHEAD as u64 + u64::from(u32::from_le_bytes(len));
+            let zeros =
+                zero_run_start(&mut file, found.offset, file_len).map_err(io_error(path))?;
+            zeros.saturating_add(HASH_LEN) <= record_end
+        }
+        _ => false,
+    };
+    Ok(torn.then(|| TornTail {
+        segment: path.to_path_buf(),
+        offset: found.offset,
+        len: file_len - found.offset,
+    }))
+}
+
+/// Whether a bad header of the last segment was torn by a crash: the file is shorter than a
+/// header, or holds nothing but zeros.
+fn torn_header(path: &Path) -> Result<Option<TornTail>, Stop> {
+    let mut file = File::open(path).map_err(io_error(path))?;
+    let file_len = file.metadata().map_err(io_error(path))?.len();
+    let torn = file_len < SEGMENT_HEADER_LEN as u64
+        || zero_run_start(&mut file, 0, file_len).map_err(io_error(path))? == 0;
+    Ok(torn.then(|| TornTail {
+        segment: path.to_path_buf(),
+        offset: 0,
+        len: file_len,
+    }))
+}
+
+/// Start of the run of zero bytes that ends the file, looking no earlier than `floor`.
+fn zero_run_start(file: &mut File, floor: u64, file_len: u64) -> io::Result<u64> {
+    let mut chunk = [0_u8; 8192];
+    let mut end = file_len;
+    while end > floor {
+        let start = end.saturating_sub(chunk.len() as u64).max(floor);
+        let part = &mut chunk[..(end - start) as usize];
+        file.seek(SeekFrom::Start(start))?;
+        file.read_exact(part)?;
+        if let Some(last_non_zero) = part.iter().rposition(|&byte| byte != 0) {
+            return Ok(start + last_non_zero as u64 + 1);
+        }
+        end = start;
+    }
+    Ok(floor)
 }

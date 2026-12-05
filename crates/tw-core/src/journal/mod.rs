@@ -14,7 +14,7 @@ mod fs;
 mod reader;
 mod writer;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tw_schema::Event;
 
@@ -22,7 +22,7 @@ pub use error::{Break, BreakReason, JournalError};
 pub use format::{
     Digest, HeaderFault, MAX_PAYLOAD_LEN, ParseDigestError, RECORD_OVERHEAD, SEGMENT_HEADER_LEN,
 };
-pub use writer::{FsyncPolicy, Journal, JournalConfig, OpenReport};
+pub use writer::{CrashRepair, FsyncPolicy, Journal, JournalConfig, OpenReport};
 
 use format::RecordKind;
 use reader::{RawRecord, Walker};
@@ -57,6 +57,23 @@ pub struct Summary {
     pub first_seq: Option<u64>,
     /// The newest record, if any: compare it with an anchor kept elsewhere.
     pub last: Option<Anchor>,
+    /// End of the newest segment left incomplete by a crash; [`Journal::open`] cuts it.
+    pub torn_tail: Option<TornTail>,
+}
+
+/// The end of the newest segment, left incomplete by a crash such as a power cut.
+///
+/// Only the newest segment can be torn: older ones were synced before the next one was
+/// created, so the same damage there is reported as a break.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TornTail {
+    /// The segment file.
+    pub segment: PathBuf,
+    /// Where the incomplete data starts; 0 when the segment header itself is incomplete.
+    pub offset: u64,
+    /// Number of bytes from `offset` to the end of the file.
+    pub len: u64,
 }
 
 /// Checks the whole chain of the journal in `dir`.
@@ -84,6 +101,7 @@ pub fn verify(dir: impl AsRef<Path>) -> Result<Verification, JournalError> {
         records: walker.records,
         first_seq: walker.first_seq,
         last: walker.last,
+        torn_tail: walker.torn_tail,
     }))
 }
 
@@ -151,7 +169,7 @@ fn decode_entry(record: RawRecord) -> Result<Entry, JournalError> {
             .map(|event| Entry::Event { seq, event })
             .map_err(|source| JournalError::Decode { seq, source }),
         RecordKind::Prune | RecordKind::Restart => Err(JournalError::Broken(Break {
-            segment: std::path::PathBuf::new(),
+            segment: PathBuf::new(),
             offset: record.offset,
             seq: Some(seq),
             reason: BreakReason::BadPayload,

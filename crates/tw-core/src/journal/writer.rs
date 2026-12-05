@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use tw_schema::{Event, Timestamp};
 
-use super::Anchor;
 use super::error::{JournalError, io_error};
 use super::format::{
     Digest, MAX_PAYLOAD_LEN, RECORD_OVERHEAD, RecordKind, SEGMENT_HEADER_LEN, SegmentHeader,
@@ -16,6 +15,7 @@ use super::format::{
 };
 use super::fs::{self, SegmentFile};
 use super::reader::Walker;
+use super::{Anchor, TornTail};
 
 /// Smallest accepted segment size.
 const MIN_SEGMENT_BYTES: u64 = 4096;
@@ -78,14 +78,34 @@ impl JournalConfig {
 #[must_use = "an open report may describe a crash or tampering that must be surfaced"]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct OpenReport {}
+pub struct OpenReport {
+    /// Crashes found at the end of the newest segment and repaired. Each is also logged as a
+    /// warning.
+    pub crashes: Vec<CrashRepair>,
+}
 
 impl OpenReport {
     /// Whether the journal was found intact, with nothing to report.
     #[must_use]
     pub fn is_clean(&self) -> bool {
-        true
+        self.crashes.is_empty()
     }
+}
+
+/// A torn end left by a crash, which [`Journal::open`] removed before writing again.
+///
+/// The records removed were never complete on disk, so nothing that was synced is lost.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CrashRepair {
+    /// The segment that was cut or removed.
+    pub segment: PathBuf,
+    /// Where the incomplete data started.
+    pub offset: u64,
+    /// Number of bytes removed.
+    pub bytes_removed: u64,
+    /// Whether the whole segment was removed, because its header was incomplete.
+    pub segment_removed: bool,
 }
 
 /// The writing side of the journal: appends events to the active segment.
@@ -128,11 +148,19 @@ impl Journal {
         config.validate()?;
         let dir = dir.as_ref().to_path_buf();
         fs::ensure_private_dir(&dir)?;
-        let report = OpenReport::default();
-        let segments = fs::list_segments(&dir)?;
-        let journal = match segments.last() {
-            None => Self::create(dir, config)?,
-            Some(last) => Self::resume(dir, config, last)?,
+        let mut report = OpenReport::default();
+        // Each repair removes data, so this ends.
+        let journal = loop {
+            let segments = fs::list_segments(&dir)?;
+            let Some(last) = segments.last() else {
+                break Self::create(dir, config)?;
+            };
+            let mut walker = Walker::tail(last.clone());
+            while walker.next_record()?.is_some() {}
+            match walker.torn_tail.take() {
+                Some(torn) => report.crashes.push(repair_torn_tail(&dir, torn)?),
+                None => break Self::resume(dir, config, last, walker)?,
+            }
         };
         Ok((journal, report))
     }
@@ -154,15 +182,15 @@ impl Journal {
         ))
     }
 
-    /// Continues an existing chain after the last valid record of its last segment.
+    /// Continues an existing chain after the last valid record of its last segment, read to
+    /// the end by `walker`.
     fn resume(
         dir: PathBuf,
         config: JournalConfig,
         last: &SegmentFile,
+        walker: Walker,
     ) -> Result<Self, JournalError> {
-        let mut walker = Walker::tail(last.clone());
-        // Reading to the end opens the segment, so the walker's link is set.
-        while walker.next_record()?.is_some() {}
+        // Reading to the end opened the segment, so the walker's link is set.
         let link = walker.link();
         let next_seq = match walker.last {
             Some(anchor) => anchor.seq.saturating_add(1),
@@ -344,6 +372,34 @@ impl Drop for Journal {
             let _ = self.file.sync_data();
         }
     }
+}
+
+/// Removes a torn end: cuts the segment back to its last complete record, or removes it if
+/// its header is incomplete.
+fn repair_torn_tail(dir: &Path, torn: TornTail) -> Result<CrashRepair, JournalError> {
+    let segment_removed = torn.offset == 0;
+    if segment_removed {
+        std::fs::remove_file(&torn.segment).map_err(io_error(&torn.segment))?;
+        fs::sync_dir(dir)?;
+    } else {
+        let file = fs::open_for_append(&torn.segment)?;
+        file.set_len(torn.offset)
+            .and_then(|()| file.sync_all())
+            .map_err(io_error(&torn.segment))?;
+    }
+    tracing::warn!(
+        segment = %torn.segment.display(),
+        offset = torn.offset,
+        bytes_removed = torn.len,
+        segment_removed,
+        "journal: removed the incomplete end of a segment left by a crash"
+    );
+    Ok(CrashRepair {
+        segment: torn.segment,
+        offset: torn.offset,
+        bytes_removed: torn.len,
+        segment_removed,
+    })
 }
 
 /// Current time in nanoseconds since the Unix epoch; saturates after the year 2262.
