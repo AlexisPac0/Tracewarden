@@ -8,9 +8,11 @@
 /// Bump the number on any breaking change and record the change in an ADR.
 pub const SCHEMA_VERSION: &str = "tw.event/1";
 
+mod argv;
 mod error;
 mod text;
 
+pub use argv::{Argv, ArgvTruncation};
 pub use error::ValidationError;
 pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Source};
 

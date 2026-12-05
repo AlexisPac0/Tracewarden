@@ -44,4 +44,11 @@ pub enum ValidationError {
         /// Human-readable description of the allowed characters.
         allowed: &'static str,
     },
+
+    /// Truncation metadata contradicts the data that was kept.
+    #[error("argv truncation metadata is inconsistent: {reason}")]
+    InconsistentTruncation {
+        /// What does not add up.
+        reason: &'static str,
+    },
 }

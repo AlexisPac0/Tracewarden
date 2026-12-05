@@ -60,10 +60,6 @@ fn check(
 }
 
 /// Returns the longest prefix of `value` that fits in `max` bytes without splitting a character.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by argv truncation, next commit")
-)]
 pub(crate) fn prefix(value: &str, max: usize) -> &str {
     if value.len() <= max {
         return value;
@@ -156,7 +152,8 @@ bounded_text! {
 bounded_text! {
     /// One command-line argument, at most 4096 bytes; may be empty.
     ///
-    /// Any character is accepted.
+    /// Any character is accepted. Use [`crate::Argv::truncating`] to build arguments from
+    /// raw input of any size.
     Arg { field: "argv item", max: 4096, allow_empty: true, charset: None }
 }
 
@@ -175,6 +172,17 @@ bounded_text! {
     /// What happened, such as `exec`: at most 32 bytes of lowercase ASCII letters, digits
     /// and `_`.
     Action { field: "action", max: 32, allow_empty: false, charset: Some(&ACTION_CHARSET) }
+}
+
+impl Arg {
+    /// Wraps a value the caller already cut to [`Arg::MAX_LEN`] (used by argv truncation).
+    pub(crate) fn from_prefix(value: &str) -> Self {
+        debug_assert!(
+            value.len() <= Self::MAX_LEN,
+            "caller must cut the value first"
+        );
+        Self(value.to_owned())
+    }
 }
 
 // Identifiers are restricted to safe ASCII, so printing them directly is harmless.
