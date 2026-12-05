@@ -1,0 +1,50 @@
+# Features
+
+The full catalogue lists about 200 features. Each one has a stable ID of the form
+`TW-<DOMAIN>-<number>` that never changes, even if the idea is dropped: issues, branches,
+commits and rules reference it.
+
+## How to read an entry
+
+| Field | Values |
+| --- | --- |
+| Mode | Real time (daemon), Audit (on demand), Both, Configuration |
+| Difficulty | Easy, Medium, Hard, Research (uncertain outcome, we try and document what we learn) |
+| Phase | P0 to P5, PW for Windows, see the roadmap in the README |
+
+## Domains
+
+An attacker gets in, acts, then hides. Ten domains watch a specific layer; the others work across all of them.
+
+| Layer | Domain | Code | Examples |
+| --- | --- | --- | --- |
+| Get in | Network and exposed services | NET, SVC | Port scans, beaconing, DNS tunnels, web attacks in server logs |
+| Get in | Physical and hardware | PHY | USB inventory and allowlist, keystroke injection, webcam and microphone use |
+| Get in | Identities and sessions | IDN | Brute force, success after failures, new admin, SSH key added, PAM backdoor |
+| Get in | Software supply chain | SUP | Vulnerable packages, `curl \| bash` installs, install scripts, update behaviour diff |
+| Act | Processes and privileges | EXE | Generic privilege escalation, reverse shells, fileless execution, persistence |
+| Act | Files, data and secrets | FIL | File integrity, processes reading browser cookies or SSH keys, ransomware |
+| Hide | Kernel | KRN | Kernel modules, loaded eBPF programs, hidden hooks, cross-view comparison |
+| Hide | Boot and firmware | BOOT | Secure Boot state, `/boot` integrity, TPM measured boot, UEFI analysis |
+| Hide | Containers and virtualisation | VIRT | Container escapes, Proxmox audit, hypervisor-level monitoring |
+| Everywhere | Decoys | DEC | SSH tarpit, canary tokens, honeypots, single packet authorization |
+| Everywhere | Response | RSP | Bans, dry-run, quarantine, VM snapshot, evidence collection |
+| Everywhere | Audit and posture | AUD | Score out of 100, SELinux, disk encryption, "am I already compromised?" |
+| Everywhere | Threat intelligence | INT | Public blocklists, offline GeoIP, indicators of compromise |
+| Everywhere | Detection engine | ENG | YAML and Sigma rules, correlation, provenance graph, baselines |
+| Everywhere | Self-protection | SELF | Privilege separation, hash-chained journal, signed rules, anti-blinding |
+| Everywhere | Learning and lab | LRN | Learning sheets, training mode, measured ATT&CK coverage |
+| Everywhere | Interfaces | UI | CLI, terminal UI, web dashboard, notifications |
+| Everywhere | Profiles and sharing | PRF | Built-in profiles, safe import, architecture plans, community hub |
+| Platform | Windows | WIN | Event log, RDP brute force, ETW sensor, LSASS access, Windows Firewall bans |
+
+## Flagship features
+
+| ID | Feature | Why it matters |
+| --- | --- | --- |
+| TW-ENG-007 | Provenance graph | An alert arrives with the full story of the attack |
+| TW-EXE-002 | Generic privilege escalation | Catches unknown kernel exploits by their effect |
+| TW-VIRT-006 | Hypervisor-level monitoring | Sees what a rootkit inside a VM hides |
+| TW-LRN-001 to 008 | Learning mode | Explains every alert, measures real coverage |
+
+The detailed tables, one per domain, will be imported into `docs/catalogue/` as the work starts.

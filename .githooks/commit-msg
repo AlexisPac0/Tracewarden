@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Removes AI attribution lines, then checks the Conventional Commits format.
+# Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+msg_file="$1"
+
+# GNU sed (Fedora, Debian, Ubuntu). The `I` flag makes the match case-insensitive.
+sed -i -E '/^(Co-Authored-By:.*(claude|anthropic)|Claude-Session:|.*Generated with \[Claude Code\])/Id' "$msg_file"
+
+subject="$(grep -v '^#' "$msg_file" | head -n 1)"
+
+case "$subject" in
+  Merge* | Revert* | fixup!* | squash!* | amend!*) exit 0 ;;
+esac
+
+pattern='^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: [^ ].*$'
+if ! grep -Eq "$pattern" <<<"$subject"; then
+  echo "commit-msg: the subject must follow Conventional Commits, e.g. 'feat(engine): add rule loader'" >&2
+  echo "commit-msg: got: $subject" >&2
+  exit 1
+fi
+
+if [ "${#subject}" -gt 72 ]; then
+  echo "commit-msg: the subject is ${#subject} characters long, keep it under 72" >&2
+  exit 1
+fi

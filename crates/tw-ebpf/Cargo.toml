@@ -1,0 +1,15 @@
+[package]
+name = "tw-ebpf"
+description = "Tracewarden eBPF programs, loaded into the kernel by tw-sensor."
+version = "0.0.0"
+edition = "2024"
+# The kernel refuses programs that use GPL-only helpers without a GPL-compatible license.
+license = "GPL-2.0 OR MIT"
+authors = ["Alexis Pacaud"]
+repository = "https://github.com/AlexisPac0/Tracewarden"
+publish = false
+
+# Excluded from the workspace: it targets `bpfel-unknown-none` and is built by `cargo xtask build`
+# once the first probes land in phase P2 (based on aya-template).
+
+[workspace]

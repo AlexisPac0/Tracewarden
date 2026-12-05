@@ -1,0 +1,22 @@
+# Build output
+/target
+**/target
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Secrets and local configuration
+.env
+.env.*
+*.pem
+*.key
+.claude/settings.local.json
+
+# Local runtime data
+/var/
+*.db
+*.db-wal
+*.db-shm

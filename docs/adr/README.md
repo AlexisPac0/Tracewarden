@@ -1,0 +1,15 @@
+# Architecture decision records
+
+Each structural decision is written down once, with its context and the alternatives that were
+rejected. A decision is never edited after it is accepted: a new ADR supersedes it.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-rust-and-aya.md) | Rust and Aya for the agent and the eBPF programs | Accepted |
+| [0002](0002-three-process-privilege-separation.md) | Three processes split by privilege | Accepted |
+| [0003](0003-event-schema.md) | One versioned event schema, `tw.event/1` | Accepted |
+| [0004](0004-storage.md) | Journal, SQLite and DuckDB for storage | Accepted |
+| [0005](0005-local-first.md) | Local first, connected features opt-in, no telemetry | Accepted |
+| [0006](0006-licensing.md) | Apache-2.0 OR MIT, eBPF under GPL-2.0 OR MIT | Accepted |
+
+Template for a new record: [0000-template.md](0000-template.md).
