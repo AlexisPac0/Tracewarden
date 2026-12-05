@@ -133,6 +133,43 @@ pub enum BreakReason {
     },
     /// A record is cut short before the end of the journal.
     Truncated,
+    /// A valid record is missing: the record found has a higher sequence number and the
+    /// expected one does not appear later.
+    Missing {
+        /// Sequence number expected.
+        expected: u64,
+        /// Sequence number found.
+        found: u64,
+    },
+    /// A valid record is out of place: an earlier one is repeated, or the expected one appears
+    /// later in the segment.
+    Reordered {
+        /// Sequence number expected.
+        expected: u64,
+        /// Sequence number found.
+        found: u64,
+    },
+    /// A whole segment is missing between two others.
+    MissingSegment {
+        /// First sequence number missing.
+        expected: u64,
+        /// First sequence number of the next segment present.
+        found: u64,
+    },
+    /// The journal does not start where it should: its oldest segments were removed.
+    OldestSegmentsMissing {
+        /// Sequence number the journal should start at.
+        expected_first: u64,
+        /// Sequence number it starts at.
+        found_first: u64,
+    },
+    /// A segment file is not named after the first record it holds.
+    MisnamedSegment {
+        /// Sequence number in the file name.
+        name_seq: u64,
+        /// Sequence number of its first record (or of the next record, for an empty segment).
+        first_seq: u64,
+    },
     /// A record has a kind this build does not know.
     UnknownKind(u8),
     /// A journal-internal record (prune marker, chain restart) has a malformed payload.
@@ -148,6 +185,36 @@ impl fmt::Display for BreakReason {
             Self::Oversized { len } => {
                 write!(f, "record declares an oversized payload ({len} bytes)")
             }
+            Self::Missing { expected, found } => write!(
+                f,
+                "records {expected} to {} are missing",
+                found.saturating_sub(1)
+            ),
+            Self::Reordered { expected, found } => write!(
+                f,
+                "record {found} is where record {expected} should be: records were reordered \
+                 or replayed"
+            ),
+            Self::MissingSegment { expected, found } => write!(
+                f,
+                "a segment is missing: records {expected} to {} are gone",
+                found.saturating_sub(1)
+            ),
+            Self::OldestSegmentsMissing {
+                expected_first,
+                found_first,
+            } => write!(
+                f,
+                "the journal starts at record {found_first} instead of {expected_first}: its \
+                 oldest segments were removed"
+            ),
+            Self::MisnamedSegment {
+                name_seq,
+                first_seq,
+            } => write!(
+                f,
+                "segment file is named for record {name_seq} but its first record is {first_seq}"
+            ),
             Self::Truncated => f.write_str("record is cut short"),
             Self::UnknownKind(kind) => write!(f, "record has unknown kind {kind}"),
             Self::BadPayload => f.write_str("journal record has a malformed payload"),

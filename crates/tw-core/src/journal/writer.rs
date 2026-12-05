@@ -160,7 +160,7 @@ impl Journal {
         config: JournalConfig,
         last: &SegmentFile,
     ) -> Result<Self, JournalError> {
-        let mut walker = Walker::new(vec![last.clone()]);
+        let mut walker = Walker::tail(last.clone());
         // Reading to the end opens the segment, so the walker's link is set.
         while walker.next_record()?.is_some() {}
         let link = walker.link();

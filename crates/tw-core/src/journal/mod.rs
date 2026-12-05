@@ -5,7 +5,8 @@
 //! `docs/adr/0008-hash-chained-event-journal.md`.
 //!
 //! - [`Journal`] appends events, rotates segments and syncs them to disk;
-//! - [`read`] reads every entry back, checking the chain as it goes.
+//! - [`read`] reads every entry back, checking the chain as it goes;
+//! - [`verify`] checks the whole chain and reports the first break.
 
 mod error;
 mod format;
@@ -33,6 +34,57 @@ pub struct Anchor {
     pub seq: u64,
     /// Hash of the record.
     pub hash: Digest,
+}
+
+/// Result of [`verify`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verification {
+    /// Every segment and record is in place.
+    Intact(Summary),
+    /// The chain is broken; this is the first problem found.
+    Broken(Break),
+}
+
+/// What a successful [`verify`] walked through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Summary {
+    /// Number of segment files.
+    pub segments: usize,
+    /// Number of records.
+    pub records: u64,
+    /// Sequence number of the oldest record, if any.
+    pub first_seq: Option<u64>,
+    /// The newest record, if any: compare it with an anchor kept elsewhere.
+    pub last: Option<Anchor>,
+}
+
+/// Checks the whole chain of the journal in `dir`.
+///
+/// Every record must match its hash, follow the one before it, and sit in the segment named
+/// after it; every header must continue the previous segment; the oldest segment must start
+/// the chain. Reports the first problem with its location and reason. Permissions are not
+/// checked, so a copy of a journal can be verified anywhere.
+///
+/// # Errors
+///
+/// Fails on an I/O error. A broken chain is not an error: it is [`Verification::Broken`].
+pub fn verify(dir: impl AsRef<Path>) -> Result<Verification, JournalError> {
+    let mut walker = Walker::new(fs::list_segments(dir.as_ref())?);
+    loop {
+        match walker.next_record() {
+            Ok(Some(_)) => {}
+            Ok(None) => break,
+            Err(reader::Stop::Broken(broken)) => return Ok(Verification::Broken(broken)),
+            Err(reader::Stop::Io(error)) => return Err(error),
+        }
+    }
+    Ok(Verification::Intact(Summary {
+        segments: walker.segments_seen(),
+        records: walker.records,
+        first_seq: walker.first_seq,
+        last: walker.last,
+    }))
 }
 
 /// One entry of the journal, as read back.

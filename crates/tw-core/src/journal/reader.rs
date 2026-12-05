@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use super::Anchor;
 use super::error::{Break, BreakReason, JournalError, io_error};
+use super::format::HeaderFault;
 use super::format::{
     Digest, MAX_PAYLOAD_LEN, RECORD_PREFIX_LEN, RecordKind, RecordPrefix, SEGMENT_HEADER_LEN,
     SegmentHeader, record_hash_raw,
@@ -79,7 +80,7 @@ impl SegmentReader {
             return Err(broken(
                 path,
                 0,
-                BreakReason::BadHeader(super::HeaderFault::Truncated),
+                BreakReason::BadHeader(HeaderFault::Truncated),
             ));
         }
         let mut bytes = [0_u8; SEGMENT_HEADER_LEN];
@@ -146,17 +147,35 @@ impl SegmentReader {
     }
 }
 
+/// The oldest segment of a walk, checked against the start of the chain at the end.
+struct FirstSegment {
+    path: PathBuf,
+    header_prev: Digest,
+    name_seq: u64,
+}
+
 /// Walks the records of several segments in order and checks that they form one chain.
+///
+/// A full walk also checks, once every segment is read, that the chain starts at its beginning,
+/// so removing the oldest segments is detected.
 pub(crate) struct Walker {
     segments: Vec<SegmentFile>,
     next_segment: usize,
     current: Option<SegmentReader>,
+    /// Sequence number the current segment's file name announces.
+    current_name_seq: u64,
     /// Hash the next record must point to; meaningful once a segment is open.
     link: Digest,
     /// Whether a segment was opened, so the next header must continue the chain.
     started: bool,
     /// Sequence number the next record must have, once the first one is known.
     expected_seq: Option<u64>,
+    /// Whether no record of the current segment was read yet.
+    first_in_segment: bool,
+    /// Whether to check the start of the chain at the end (not when resuming a last segment).
+    check_start: bool,
+    finished: bool,
+    first_segment: Option<FirstSegment>,
     pub(crate) records: u64,
     pub(crate) first_seq: Option<u64>,
     pub(crate) last: Option<Anchor>,
@@ -165,19 +184,38 @@ pub(crate) struct Walker {
 }
 
 impl Walker {
+    /// Walks a whole journal, from its first segment.
     pub(crate) fn new(segments: Vec<SegmentFile>) -> Self {
         Self {
             segments,
             next_segment: 0,
             current: None,
+            current_name_seq: 0,
             link: Digest::GENESIS,
             started: false,
             expected_seq: None,
+            first_in_segment: false,
+            check_start: true,
+            finished: false,
+            first_segment: None,
             records: 0,
             first_seq: None,
             last: None,
             last_segment_len: 0,
         }
+    }
+
+    /// Walks only the last segment, to resume writing after it.
+    pub(crate) fn tail(segment: SegmentFile) -> Self {
+        Self {
+            check_start: false,
+            ..Self::new(vec![segment])
+        }
+    }
+
+    /// Number of segments opened so far.
+    pub(crate) fn segments_seen(&self) -> usize {
+        self.next_segment
     }
 
     /// The hash the next record must point to: the last record, or the last header read.
@@ -188,21 +226,29 @@ impl Walker {
     /// Returns the next record that is valid and in its place, or `None` at the end.
     pub(crate) fn next_record(&mut self) -> Result<Option<RawRecord>, Stop> {
         loop {
+            if self.finished {
+                return Ok(None);
+            }
             let Some(reader) = self.current.as_mut() else {
                 if !self.open_next_segment()? {
+                    self.finished = true;
+                    self.check_chain_start()?;
                     return Ok(None);
                 }
                 continue;
             };
             // Done with `reader` (a borrow of `self.current`) before `self` is used again.
             let file_len = reader.file_len;
+            let path = reader.path.clone();
             let next = reader.next_record();
             let Some(record) = next.map_err(|stop| self.with_seq(stop))? else {
+                self.check_empty_segment_name(&path)?;
                 self.last_segment_len = file_len;
                 self.current = None;
                 continue;
             };
-            self.check_place(&record)?;
+            self.check_place(&path, &record)?;
+            self.first_in_segment = false;
             self.link = record.hash;
             self.expected_seq = Some(record.seq.saturating_add(1));
             self.first_seq.get_or_insert(record.seq);
@@ -217,41 +263,139 @@ impl Walker {
 
     /// Opens the next segment and checks its header against the chain so far.
     fn open_next_segment(&mut self) -> Result<bool, Stop> {
-        let Some(segment) = self.segments.get(self.next_segment) else {
+        let Some(segment) = self.segments.get(self.next_segment).cloned() else {
             return Ok(false);
         };
-        let path = segment.path.clone();
         self.next_segment += 1;
-        let reader = SegmentReader::open(&path)?;
-        // Not a let chain: those need Rust 1.88 and the workspace supports 1.85.
+        let mut reader = SegmentReader::open(&segment.path).map_err(|stop| self.with_seq(stop))?;
         if self.started && reader.header.prev_hash != self.link {
-            return Err(self.with_seq(broken(
-                &path,
-                0,
-                BreakReason::BadHeader(super::HeaderFault::PrevHashMismatch),
-            )));
+            // Either the segments before this one are gone, or this header was forged: the
+            // first record tells which.
+            let reason = match (reader.next_record(), self.expected_seq) {
+                (Ok(Some(first)), Some(expected)) if first.seq > expected => {
+                    BreakReason::MissingSegment {
+                        expected,
+                        found: first.seq,
+                    }
+                }
+                _ => BreakReason::BadHeader(HeaderFault::PrevHashMismatch),
+            };
+            return Err(self.with_seq(broken(&segment.path, 0, reason)));
+        }
+        if !self.started {
+            self.first_segment = Some(FirstSegment {
+                path: segment.path.clone(),
+                header_prev: reader.header.prev_hash,
+                name_seq: segment.first_seq,
+            });
         }
         self.link = reader.header.hash();
         self.started = true;
+        self.first_in_segment = true;
+        self.current_name_seq = segment.first_seq;
         self.last_segment_len = reader.file_len;
         self.current = Some(reader);
         Ok(true)
     }
 
-    /// Checks that a record carries the expected sequence number and points to the right link.
-    fn check_place(&self, record: &RawRecord) -> Result<(), Stop> {
-        let in_sequence = self
-            .expected_seq
-            .is_none_or(|expected| record.seq == expected);
-        let linked = self.link == record.prev_hash;
-        if in_sequence && linked {
+    /// Checks that a record carries the expected sequence number, sits in the segment named
+    /// after it, and points to the right link.
+    fn check_place(&self, path: &Path, record: &RawRecord) -> Result<(), Stop> {
+        let fail = |reason| Err(self.with_seq(broken(path, record.offset, reason)));
+        if let Some(expected) = self.expected_seq {
+            if record.seq > expected {
+                return if self.appears_later(path, record.offset, expected) {
+                    fail(BreakReason::Reordered {
+                        expected,
+                        found: record.seq,
+                    })
+                } else {
+                    fail(BreakReason::Missing {
+                        expected,
+                        found: record.seq,
+                    })
+                };
+            }
+            if record.seq < expected {
+                return fail(BreakReason::Reordered {
+                    expected,
+                    found: record.seq,
+                });
+            }
+        }
+        if self.first_in_segment && record.seq != self.current_name_seq {
+            return Err(self.with_seq(broken(
+                path,
+                0,
+                BreakReason::MisnamedSegment {
+                    name_seq: self.current_name_seq,
+                    first_seq: record.seq,
+                },
+            )));
+        }
+        if record.prev_hash != self.link {
+            return if self.first_in_segment {
+                // The first record points to the header's hash: a header field changed.
+                fail(BreakReason::BadHeader(HeaderFault::HashMismatch))
+            } else {
+                fail(BreakReason::ChainMismatch)
+            };
+        }
+        Ok(())
+    }
+
+    /// Whether a valid record with sequence number `seq` appears after `offset` in the
+    /// segment: tells a reordering apart from a deletion. Only runs once a break is found.
+    fn appears_later(&self, path: &Path, offset: u64, seq: u64) -> bool {
+        let Ok(mut reader) = SegmentReader::open(path) else {
+            return false;
+        };
+        while let Ok(Some(record)) = reader.next_record() {
+            if record.offset > offset && record.seq == seq {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A segment without records must be named after the record expected next: `open` uses
+    /// that name to continue the chain.
+    fn check_empty_segment_name(&self, path: &Path) -> Result<(), Stop> {
+        if !self.first_in_segment {
             return Ok(());
         }
-        let path = self
-            .current
-            .as_ref()
-            .map_or_else(PathBuf::new, |r| r.path.clone());
-        Err(self.with_seq(broken(&path, record.offset, BreakReason::ChainMismatch)))
+        match self.expected_seq {
+            Some(expected) if expected != self.current_name_seq => Err(broken(
+                path,
+                0,
+                BreakReason::MisnamedSegment {
+                    name_seq: self.current_name_seq,
+                    first_seq: expected,
+                },
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Checks that the chain starts at its beginning: the oldest segment points to the genesis
+    /// hash and starts at record 1.
+    fn check_chain_start(&self) -> Result<(), Stop> {
+        let Some(first) = self.first_segment.as_ref().filter(|_| self.check_start) else {
+            return Ok(());
+        };
+        let found_first = self.first_seq.unwrap_or(first.name_seq);
+        if first.header_prev == Digest::GENESIS && found_first == 1 {
+            return Ok(());
+        }
+        Err(Stop::Broken(Break {
+            segment: first.path.clone(),
+            offset: 0,
+            seq: Some(found_first),
+            reason: BreakReason::OldestSegmentsMissing {
+                expected_first: 1,
+                found_first,
+            },
+        }))
     }
 
     /// Fills in the sequence number expected where a break was found.
