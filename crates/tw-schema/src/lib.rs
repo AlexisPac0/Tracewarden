@@ -2,13 +2,17 @@
 //!
 //! Every sensor normalises what it sees into one event format, `tw.event/<n>`, inspired by
 //! OCSF so events can be exported to other tools. See `docs/adr/0003-event-schema.md`.
-//!
-//! Status: only the schema identifier exists so far; the event types land in phase P0.
 
 /// Identifier of the event schema version produced by this build.
 ///
 /// Bump the number on any breaking change and record the change in an ADR.
 pub const SCHEMA_VERSION: &str = "tw.event/1";
+
+mod error;
+mod text;
+
+pub use error::ValidationError;
+pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Source};
 
 #[cfg(test)]
 mod tests {
