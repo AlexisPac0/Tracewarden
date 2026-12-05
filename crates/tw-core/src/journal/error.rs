@@ -170,6 +170,25 @@ pub enum BreakReason {
         /// Sequence number of its first record (or of the next record, for an empty segment).
         first_seq: u64,
     },
+    /// The journal ends before the anchored record: its newest records were removed.
+    TailMissing {
+        /// Sequence number of the anchor.
+        anchor_seq: u64,
+        /// Sequence number of the last record found (0 if none).
+        last_seq: u64,
+    },
+    /// The record with the anchor's sequence number has another hash: the chain was rewritten.
+    AnchorMismatch {
+        /// Sequence number of the anchor.
+        seq: u64,
+    },
+    /// The anchored record was removed by retention, so the anchor can no longer be checked.
+    AnchorPruned {
+        /// Sequence number of the anchor.
+        anchor_seq: u64,
+        /// Sequence number the journal now starts at.
+        first_seq: u64,
+    },
     /// A record has a kind this build does not know.
     UnknownKind(u8),
     /// A journal-internal record (prune marker, chain restart) has a malformed payload.
@@ -214,6 +233,26 @@ impl fmt::Display for BreakReason {
             } => write!(
                 f,
                 "segment file is named for record {name_seq} but its first record is {first_seq}"
+            ),
+            Self::TailMissing {
+                anchor_seq,
+                last_seq,
+            } => write!(
+                f,
+                "the journal ends at record {last_seq} but the anchor is record {anchor_seq}: its \
+                 newest records were removed"
+            ),
+            Self::AnchorMismatch { seq } => write!(
+                f,
+                "record {seq} does not match the anchor: the chain was rewritten"
+            ),
+            Self::AnchorPruned {
+                anchor_seq,
+                first_seq,
+            } => write!(
+                f,
+                "anchored record {anchor_seq} was removed by retention (the journal starts at \
+                 {first_seq}) and can no longer be checked"
             ),
             Self::Truncated => f.write_str("record is cut short"),
             Self::UnknownKind(kind) => write!(f, "record has unknown kind {kind}"),

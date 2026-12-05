@@ -365,6 +365,21 @@ impl Walker {
             .map_or_else(PathBuf::new, |reader| reader.path.clone())
     }
 
+    /// The first segment of the walk and its header's `prev_hash`, once it was opened.
+    pub(crate) fn start(&self) -> Option<(PathBuf, Digest)> {
+        self.first_segment
+            .as_ref()
+            .map(|first| (first.path.clone(), first.header_prev))
+    }
+
+    /// The last segment opened.
+    pub(crate) fn last_opened(&self) -> PathBuf {
+        self.next_segment
+            .checked_sub(1)
+            .and_then(|index| self.segments.get(index))
+            .map_or_else(PathBuf::new, |segment| segment.path.clone())
+    }
+
     /// Whether the segment being read is the last one of the walk.
     fn in_last_segment(&self) -> bool {
         self.next_segment == self.segments.len()

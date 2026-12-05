@@ -280,7 +280,12 @@ impl Journal {
         let mut journal = Self::with_state(dir, config, file, last.path.clone(), link, next_seq);
         journal.segment_len = walker.last_segment_len;
         journal.segment_records = walker.records;
-        journal.last = walker.last;
+        // An empty segment: the last record is the one its header points to.
+        journal.last = walker.last.or_else(|| {
+            let (_, prev) = walker.start()?;
+            let seq = last.first_seq.checked_sub(1).filter(|&seq| seq > 0)?;
+            Some(Anchor { seq, hash: prev })
+        });
         Ok(journal)
     }
 
@@ -506,6 +511,16 @@ impl Journal {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// The last record written: export it regularly to a place an attacker on this host
+    /// cannot rewrite, and check the journal against it with [`super::verify_against`].
+    /// `None` for an empty journal.
+    ///
+    /// The record may not be synced yet; call [`Journal::sync`] first to export a durable one.
+    #[must_use]
+    pub fn head(&self) -> Option<Anchor> {
+        self.last
     }
 
     /// Number of records written but not yet synced.

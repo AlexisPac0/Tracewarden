@@ -6,7 +6,8 @@
 //!
 //! - [`Journal`] appends events, rotates segments and syncs them to disk;
 //! - [`read`] reads every entry back, checking the chain as it goes;
-//! - [`verify`] checks the whole chain and reports the first break.
+//! - [`verify`] checks the whole chain and reports the first break;
+//! - [`Journal::head`] and [`verify_against`] tie the journal to an anchor kept elsewhere.
 
 mod error;
 mod format;
@@ -90,21 +91,106 @@ pub struct TornTail {
 /// Fails on an I/O error. A broken chain is not an error: it is [`Verification::Broken`].
 pub fn verify(dir: impl AsRef<Path>) -> Result<Verification, JournalError> {
     let mut walker = Walker::new(fs::list_segments(dir.as_ref())?);
+    match walk(&mut walker, |_, _| {})? {
+        Some(broken) => Ok(Verification::Broken(broken)),
+        None => Ok(Verification::Intact(summary(walker))),
+    }
+}
+
+/// Checks the whole chain like [`verify`], then checks that it still holds the record of
+/// `anchor`, a head exported earlier with [`Journal::head`].
+///
+/// This detects what `verify` cannot: newest records removed (the chain that remains is
+/// valid) and a chain rewritten from the start. It is only as trustworthy as the place the
+/// anchor was kept. An anchor older than the oldest record kept by retention cannot be
+/// checked and is reported as such, except the last record removed, still known from the
+/// next segment's header.
+///
+/// # Errors
+///
+/// Fails on an I/O error. A mismatch is not an error: it is [`Verification::Broken`].
+pub fn verify_against(
+    dir: impl AsRef<Path>,
+    anchor: &Anchor,
+) -> Result<Verification, JournalError> {
+    let mut walker = Walker::new(fs::list_segments(dir.as_ref())?);
+    let mut at_anchor = None;
+    let walked = walk(&mut walker, |record, segment| {
+        if record.seq == anchor.seq {
+            at_anchor = Some((record.hash, segment.to_path_buf(), record.offset));
+        }
+    })?;
+    if let Some(broken) = walked {
+        return Ok(Verification::Broken(broken));
+    }
+    let mismatch = |segment, offset, reason| {
+        Ok(Verification::Broken(Break {
+            segment,
+            offset,
+            seq: Some(anchor.seq),
+            reason,
+        }))
+    };
+    let last_seq = walker.last.map_or(0, |last| last.seq);
+    match at_anchor {
+        Some((hash, segment, offset)) => {
+            if hash != anchor.hash {
+                return mismatch(
+                    segment,
+                    offset,
+                    BreakReason::AnchorMismatch { seq: anchor.seq },
+                );
+            }
+        }
+        None if anchor.seq > last_seq => {
+            let reason = BreakReason::TailMissing {
+                anchor_seq: anchor.seq,
+                last_seq,
+            };
+            return mismatch(walker.last_opened(), walker.last_segment_len, reason);
+        }
+        None => {
+            // Before the first record: only the one just before it is still known.
+            let first_seq = walker.first_seq.unwrap_or(last_seq.saturating_add(1));
+            let (segment, prev) = walker.start().unwrap_or((PathBuf::new(), Digest::GENESIS));
+            if anchor.seq.saturating_add(1) != first_seq {
+                let reason = BreakReason::AnchorPruned {
+                    anchor_seq: anchor.seq,
+                    first_seq,
+                };
+                return mismatch(segment, 0, reason);
+            }
+            if prev != anchor.hash {
+                return mismatch(segment, 0, BreakReason::AnchorMismatch { seq: anchor.seq });
+            }
+        }
+    }
+    Ok(Verification::Intact(summary(walker)))
+}
+
+/// Walks every record, handing each to `visit` with its segment; returns the first break.
+fn walk(
+    walker: &mut Walker,
+    mut visit: impl FnMut(&RawRecord, &Path),
+) -> Result<Option<Break>, JournalError> {
     loop {
         match walker.next_record() {
-            Ok(Some(_)) => {}
-            Ok(None) => break,
-            Err(reader::Stop::Broken(broken)) => return Ok(Verification::Broken(broken)),
+            Ok(Some(record)) => visit(&record, &walker.current_segment()),
+            Ok(None) => return Ok(None),
+            Err(reader::Stop::Broken(broken)) => return Ok(Some(broken)),
             Err(reader::Stop::Io(error)) => return Err(error),
         }
     }
-    Ok(Verification::Intact(Summary {
+}
+
+fn summary(walker: Walker) -> Summary {
+    Summary {
         segments: walker.segments_seen(),
         records: walker.records,
         first_seq: walker.first_seq,
         last: walker.last,
         torn_tail: walker.torn_tail,
-    }))
+    }
 }
 
 /// One entry of the journal, as read back.
