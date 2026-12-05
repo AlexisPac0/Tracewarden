@@ -5,6 +5,7 @@
 //! The binary only wires these pieces together. See `docs/ARCHITECTURE.md`.
 
 pub mod bus;
+pub mod journal;
 
 /// The bus carrying normalised events from the sensor connection to the engine and storage.
 pub type EventBus = bus::Bus<tw_schema::Event>;
