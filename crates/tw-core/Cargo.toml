@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 tw-engine.workspace = true
+tw-schema.workspace = true
 
 [lints]
 workspace = true

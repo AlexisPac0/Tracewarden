@@ -44,11 +44,28 @@ One versioned format for every source, inspired by OCSF so events can be exporte
   "actor": { "pid": 4182, "ppid": 4120, "uid": 1000, "exe": "/usr/bin/bash" },
   "target": { "exe": "/tmp/.x/run", "argv": ["/tmp/.x/run", "-d"] },
   "container": null,
-  "caused_by": "01JF7Q2W3A8C6E2G4J7L9N1Q3S"
+  "caused_by": "01JF7Q2W3A8C6E2G4J7K9N1Q3S"
 }
 ```
 
 `caused_by` links each event to its cause: it is what the provenance graph is built from.
+
+Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/0007-event-schema-implementation-and-bus.md)):
+
+- decoding is strict: unknown fields, duplicate keys and any schema other than `tw.event/1` are refused;
+- every text field has a size limit in bytes (paths 4096, host 253, argv 256 arguments and 32 KiB),
+  and text an attacker controls keeps every character, escaped only when displayed;
+- sensors truncate argv explicitly: the event then carries `argv_truncated`,
+  `argv_original_count` and `argv_original_bytes`, so padding a command line is visible rather
+  than a way to hide it;
+- the category follows from the target, so the two cannot disagree.
+
+## Event bus
+
+Inside `tw-core`, decoded events go through an in-process bus to every subscriber (the engine,
+storage). Each subscriber has its own bounded queue; publishing never waits, and an event that
+does not fit in a full queue is dropped for that subscriber only. Published, delivered and
+dropped counters are kept per subscriber and feed the "events dropped" self-protection alert.
 
 ## Storage
 
