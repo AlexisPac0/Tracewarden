@@ -1,0 +1,167 @@
+//! Framing of events on the sensor socket: a preamble, then length-prefixed JSON frames.
+//!
+//! The reader treats every byte as hostile: the length is checked before anything is allocated
+//! or read, and every malformed input has its own error.
+
+// Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
+#![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
+
+use std::io::{self, Cursor, Read};
+
+use tw_schema::framing::{self, FrameError, PREAMBLE};
+use tw_schema::{
+    Action, Argv, Event, EventId, FilePath, Hostname, MAX_EVENT_JSON_BYTES, Process, ProcessTarget,
+    Source, Target, Timestamp,
+};
+
+fn event(n: usize) -> Event {
+    Event {
+        id: EventId::generate(),
+        time: Timestamp::now(),
+        host: Hostname::new("test-host").unwrap(),
+        source: Source::new("tw-sensor.heartbeat").unwrap(),
+        action: Action::new("heartbeat").unwrap(),
+        actor: Process {
+            pid: 100,
+            ppid: 1,
+            uid: 0,
+            exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+        },
+        target: Target::Process(ProcessTarget {
+            exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+            argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
+        }),
+        container: None,
+        caused_by: None,
+    }
+}
+
+fn frame(payload: &[u8]) -> Vec<u8> {
+    let mut bytes = u32::try_from(payload.len()).unwrap().to_le_bytes().to_vec();
+    bytes.extend_from_slice(payload);
+    bytes
+}
+
+/// A reader that hands out `bytes`, then panics if asked for more: proves that the frame
+/// reader stops after the length.
+struct PanicsAfter {
+    bytes: Cursor<Vec<u8>>,
+}
+
+impl Read for PanicsAfter {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.bytes.read(buf)?;
+        assert!(
+            read > 0 || buf.is_empty(),
+            "the reader went past the length prefix"
+        );
+        Ok(read)
+    }
+}
+
+#[test]
+fn frames_written_read_back_in_order_then_a_clean_end() {
+    let events: Vec<Event> = (0..5).map(event).collect();
+    let mut stream = Vec::new();
+    framing::write_preamble(&mut stream).unwrap();
+    for e in &events {
+        stream.extend_from_slice(&framing::encode_frame(e).unwrap());
+    }
+
+    let mut reader = Cursor::new(stream);
+    framing::read_preamble(&mut reader).unwrap();
+    for e in &events {
+        assert_eq!(&framing::read_frame(&mut reader).unwrap().unwrap(), e);
+    }
+    assert!(framing::read_frame(&mut reader).unwrap().is_none());
+}
+
+#[test]
+fn the_preamble_is_twsensr_and_version_1() {
+    assert_eq!(&PREAMBLE, b"TWSENSR\x01");
+}
+
+#[test]
+fn a_wrong_or_short_preamble_is_refused() {
+    for bytes in [&b"TWSENSR\x02"[..], b"GET / HT", b"TWSE", b""] {
+        assert!(
+            matches!(
+                framing::read_preamble(&mut Cursor::new(bytes)),
+                Err(FrameError::BadPreamble)
+            ),
+            "{bytes:?}"
+        );
+    }
+}
+
+#[test]
+fn an_oversized_length_is_refused_before_reading_the_payload() {
+    for len in [MAX_EVENT_JSON_BYTES as u32 + 1, u32::MAX] {
+        let mut reader = PanicsAfter {
+            bytes: Cursor::new(len.to_le_bytes().to_vec()),
+        };
+        assert!(matches!(
+            framing::read_frame(&mut reader),
+            Err(FrameError::Oversized { len: found }) if found == u64::from(len)
+        ));
+    }
+}
+
+#[test]
+fn a_length_of_exactly_the_maximum_is_read() {
+    // Not oversized: it fails later, as invalid JSON.
+    let payload = vec![b'x'; MAX_EVENT_JSON_BYTES];
+    assert!(matches!(
+        framing::read_frame(&mut Cursor::new(frame(&payload))),
+        Err(FrameError::Invalid(_))
+    ));
+}
+
+#[test]
+fn a_zero_length_frame_is_refused() {
+    assert!(matches!(
+        framing::read_frame(&mut Cursor::new(frame(b""))),
+        Err(FrameError::Empty)
+    ));
+}
+
+#[test]
+fn a_frame_cut_short_is_truncated() {
+    let full = framing::encode_frame(&event(1)).unwrap();
+    for cut in [1, 3, 4, 10, full.len() - 1] {
+        assert!(
+            matches!(
+                framing::read_frame(&mut Cursor::new(&full[..cut])),
+                Err(FrameError::Truncated)
+            ),
+            "cut at {cut}"
+        );
+    }
+}
+
+#[test]
+fn invalid_json_and_a_wrong_schema_version_are_invalid() {
+    let good = event(1).to_json().unwrap();
+    let other_version = good.replacen("tw.event/1", "tw.event/9", 1);
+    for payload in ["not json", "{}", other_version.as_str()] {
+        assert!(
+            matches!(
+                framing::read_frame(&mut Cursor::new(frame(payload.as_bytes()))),
+                Err(FrameError::Invalid(_))
+            ),
+            "{payload}"
+        );
+    }
+}
+
+#[test]
+fn errors_name_what_went_wrong_without_echoing_raw_input() {
+    let error = FrameError::Oversized { len: 1 << 30 };
+    assert!(error.to_string().contains("1073741824"));
+    let payload = "\u{1b}[31mnot json\n";
+    let Err(error) = framing::read_frame(&mut Cursor::new(frame(payload.as_bytes()))) else {
+        panic!("expected an error");
+    };
+    let text = error.to_string();
+    assert!(!text.contains('\u{1b}') && !text.contains('\n'), "{text:?}");
+}

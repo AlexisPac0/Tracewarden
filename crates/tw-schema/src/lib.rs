@@ -19,6 +19,7 @@ pub const MAX_EVENT_JSON_BYTES: usize = 512 * 1024;
 mod argv;
 mod error;
 mod event;
+pub mod framing;
 mod id;
 mod text;
 mod timestamp;

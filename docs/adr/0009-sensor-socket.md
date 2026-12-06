@@ -15,7 +15,7 @@ synthetic heartbeat as the only source, so it can be tested without root.
 
 ## Decision
 
-### Wire format (`tw_schema::wire`)
+### Wire format (`tw_schema::framing`)
 
 - On connecting, the sensor sends an 8-byte preamble, `TWSENSR` followed by the protocol version
   byte `1`. Anything else is refused. It versions the protocol and turns away clients that
