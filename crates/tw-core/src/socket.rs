@@ -355,7 +355,17 @@ fn prepare_directory(dir: &Path) -> Result<(), SocketError> {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
         Err(source) => return Err(io_error("create")(source)),
     }
-    let meta = fs::symlink_metadata(dir).map_err(io_error("inspect"))?;
+    check_directory(dir)
+}
+
+/// Checks, without changing it, that `dir` is a real directory owned by this process's user,
+/// that its group cannot write and others cannot enter: safe to create files in.
+pub(crate) fn check_directory(dir: &Path) -> Result<(), SocketError> {
+    let meta = fs::symlink_metadata(dir).map_err(|source| SocketError::Io {
+        action: "inspect",
+        path: dir.to_path_buf(),
+        source,
+    })?;
     if !meta.file_type().is_dir() {
         return Err(SocketError::NotADirectory(dir.to_path_buf()));
     }

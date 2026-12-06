@@ -28,6 +28,8 @@ fn a_missing_file_means_the_defaults() {
         config.journal.dir,
         Path::new("/var/lib/tracewarden/journal")
     );
+    assert_eq!(config.api.socket, Path::new("/run/tracewarden/api.sock"));
+    assert_eq!(config.api.group, "tracewarden");
 }
 
 #[test]
@@ -42,12 +44,18 @@ fn every_key_is_read() {
 
         [journal]
         dir = "/tmp/tw/journal"
+
+        [api]
+        socket = "/tmp/tw/api.sock"
+        group = "wheel"
         "#,
     );
     let config = CoreConfig::load(&path).unwrap();
     assert_eq!(config.sensor.socket, Path::new("/tmp/tw/sensor.sock"));
     assert_eq!(config.sensor.allowed_uid, 1000);
     assert_eq!(config.journal.dir, Path::new("/tmp/tw/journal"));
+    assert_eq!(config.api.socket, Path::new("/tmp/tw/api.sock"));
+    assert_eq!(config.api.group, "wheel");
 }
 
 #[test]
@@ -68,6 +76,7 @@ fn unknown_keys_and_sections_are_errors() {
         ("[sensor]\nallowed_ui = 1\n", "allowed_ui"),
         ("[sensors]\nallowed_uid = 1\n", "sensors"),
         ("top_level = true\n", "top_level"),
+        ("[api]\ngroups = \"x\"\n", "groups"),
     ] {
         let path = write(tmp.path(), text);
         let error = CoreConfig::load(&path).unwrap_err();
@@ -85,6 +94,11 @@ fn wrong_types_and_relative_paths_are_errors() {
         "[sensor]\nallowed_uid = \"root\"\n",
         "[sensor]\nsocket = \"sensor.sock\"\n",
         "[journal]\ndir = \"journal\"\n",
+        "[api]\nsocket = \"api.sock\"\n",
+        "[api]\ngroup = \"\"\n",
+        "[api]\ngroup = \"trace\\nwarden\"\n",
+        "[api]\ngroup = 1000\n",
+        "[api]\nsocket = \"/run/tracewarden/sensor.sock\"\n",
         "not toml at all",
     ] {
         let path = write(tmp.path(), text);
@@ -103,4 +117,15 @@ fn an_unreadable_file_is_an_error_not_the_defaults() {
         CoreConfig::load(tmp.path()),
         Err(ConfigError::Read { .. })
     ));
+}
+
+#[test]
+fn a_config_built_in_code_puts_the_api_next_to_the_sensor_socket() {
+    let config = CoreConfig::new(
+        PathBuf::from("/tmp/tw/run/sensor.sock"),
+        1000,
+        PathBuf::from("/tmp/tw/journal"),
+    );
+    assert_eq!(config.api.socket, Path::new("/tmp/tw/run/api.sock"));
+    assert_eq!(config.api.group, "tracewarden");
 }

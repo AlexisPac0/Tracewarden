@@ -4,6 +4,7 @@
 //! `cargo test` as an ordinary user, without the daemon running and without any privilege.
 //! The binary only wires these pieces together. See `docs/ARCHITECTURE.md`.
 
+pub mod api;
 pub mod bus;
 pub mod cli;
 pub mod config;
