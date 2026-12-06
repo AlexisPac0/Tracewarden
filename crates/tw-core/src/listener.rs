@@ -23,6 +23,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use nix::sys::socket::getsockopt;
+use nix::sys::socket::sockopt::PeerCredentials;
 use tw_schema::framing::{self, FrameError};
 
 use crate::EventBus;
@@ -303,14 +305,15 @@ impl AcceptLoop {
     }
 
     fn admit(&mut self, stream: UnixStream) {
-        // Checked first: a refused peer gets neither a thread nor a single byte read.
-        match rustix::net::sockopt::socket_peercred(&stream) {
-            Ok(cred) if cred.uid.as_raw() == self.allowed_uid => {}
+        // Checked first: a refused peer gets neither a thread nor a single byte read. The pid is
+        // 0 when the peer is outside our pid namespace; it is only logged.
+        match getsockopt(&stream, PeerCredentials) {
+            Ok(cred) if cred.uid() == self.allowed_uid => {}
             Ok(cred) => {
                 bump(&self.counters.refused_peer);
                 tracing::warn!(
-                    uid = cred.uid.as_raw(),
-                    pid = cred.pid.as_raw_nonzero().get(),
+                    uid = cred.uid(),
+                    pid = cred.pid(),
                     allowed_uid = self.allowed_uid,
                     "refused a sensor connection from another user"
                 );
@@ -481,7 +484,7 @@ fn prepare_directory(dir: &Path) -> Result<(), ListenerError> {
     if !meta.file_type().is_dir() {
         return Err(ListenerError::NotADirectory(dir.to_path_buf()));
     }
-    let expected = rustix::process::geteuid().as_raw();
+    let expected = nix::unistd::geteuid().as_raw();
     if meta.uid() != expected {
         return Err(ListenerError::DirectoryOwner {
             path: dir.to_path_buf(),

@@ -30,7 +30,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 type Counter = fn(&ListenerCounts) -> u64;
 
 fn my_uid() -> u32 {
-    rustix::process::getuid().as_raw()
+    nix::unistd::getuid().as_raw()
 }
 
 fn event(n: usize) -> Event {

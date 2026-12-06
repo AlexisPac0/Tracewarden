@@ -41,7 +41,7 @@ about fifteen crates and a second concurrency model for no gain at this scale. T
 `shutdown(2)`, which ends their blocking reads. The local API for the CLI may still choose a
 runtime in its own ADR.
 
-### Peer credentials with rustix
+### Peer credentials with nix
 
 On every connection, `tw-core` reads the peer's credentials with `SO_PEERCRED` and refuses any uid
 but the one allowed in its configuration (default 0, since the sensor runs as root). The kernel
@@ -49,10 +49,16 @@ records the credentials at `connect(2)`, so a client cannot forge them.
 
 `std::os::unix::net::UnixStream::peer_cred` is still unstable in Rust 1.85: it fails with
 `E0658 … peer_credentials_unix_socket`. `unsafe` is forbidden in `tw-core`, so a raw `libc`
-`getsockopt` is out. We use `rustix::net::sockopt::socket_peercred`, a safe API from the Bytecode
-Alliance, already in the dependency tree through `tempfile` (1.1.6, MSRV 1.65); we only enable its
-`net` and `process` features. RUSTSEC-2026-0486 affects only rustix's xattr functions before
-1.1.6.
+`getsockopt` is out. We use `nix::sys::socket::getsockopt` with `PeerCredentials` (0.30, MSRV
+1.69, features `socket` and `user` only), which returns the kernel's `struct ucred` as plain
+integers; `nix` also gives `geteuid` and, in the sensor, a non-blocking `recv`. RUSTSEC-2021-0119
+affects only `nix` before 0.23.
+
+rustix was the first choice, being already in the tree through `tempfile`, but its
+`socket_peercred` (1.1.6, the latest) reads the kernel's answer into a `UCred` whose pid is a
+`NonZero` type. The kernel reports pid 0 when the peer's process is not visible in the reader's
+pid namespace, for example with `tw-core` under systemd's `PrivatePIDs=` or in a container: the
+call would then create an invalid value, undefined behaviour on a path a peer can trigger.
 
 ### Socket file and permissions
 
@@ -124,8 +130,8 @@ exits with an error.
 - One event travels from the sensor to the journal, and the whole path is tested in a temporary
   directory without privileges, including the real `tw-core` binary stopped by SIGTERM.
 - New dependencies: `signal-hook` (with `signal-hook-registry`; `libc` was already there) in both
-  binaries, `toml` and `tracing-subscriber` in `tw-core`. `rustix` moves from a test dependency to
-  a normal one.
+  binaries, `toml` and `tracing-subscriber` in `tw-core`, `nix` (with `memoffset`; `bitflags`,
+  `cfg-if` and `libc` were already there) in both.
 - The protocol is versioned by the preamble; a change of frame layout bumps its version byte.
 - Heartbeats are stored like any event until `tw.event/2`; every rule must exclude `tw-sensor.*`.
 - Thread per connection is fine for a handful of sensors, not for many clients: the CLI API
@@ -135,9 +141,9 @@ exits with an error.
 
 - **tokio for the listener:** scales to many clients, but brings a runtime and many crates for
   one connection, and a second concurrency model next to the thread-based bus and storage.
-- **`nix` for credentials:** safe too, but a crate the tree does not have yet. **Raw `libc`:**
-  needs `unsafe`, forbidden in `tw-core`. **`SO_PASSCRED` and `SCM_CREDENTIALS` per message:**
-  more complex, and needs nothing `SO_PEERCRED` cannot do for a single trusted peer.
+- **rustix for credentials:** already in the tree, but unsound on pid 0 (see above). **Raw
+  `libc`:** needs `unsafe`, forbidden in `tw-core`. **`SO_PASSCRED` and `SCM_CREDENTIALS` per
+  message:** more complex, and needs nothing `SO_PEERCRED` cannot do for a single trusted peer.
 - **Length-prefixed frames without a preamble:** no way to version the protocol or reject a
   stray client early.
 - **Newline-delimited JSON:** a reader must buffer up to the newline before knowing the size, the
