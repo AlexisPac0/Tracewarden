@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 nix.workspace = true
 serde.workspace = true
+signal-hook.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
@@ -24,6 +25,7 @@ tw-schema.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 tempfile.workspace = true
+tw-sensor.workspace = true
 
 [lints]
 workspace = true

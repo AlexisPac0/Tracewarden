@@ -123,15 +123,21 @@ all three.
 `tw-sensor` logs the same way, with the fmt layer's default fields: it only logs its own values
 (paths from its flags, counters, system errors), never text received from elsewhere.
 
-### Shutdown
+### Start and shutdown
+
+`tw-core` starts the listener before it opens the journal: a second instance started with the
+same configuration fails on the socket, before it can touch a journal the first one is writing.
+Events that arrive before the storage thread runs wait in its bus queue.
 
 On SIGTERM or SIGINT, handled with `signal-hook`:
-1. the listener stops and its connection threads are joined, since they hold copies of the bus;
-2. the last bus handle is dropped, so the storage thread drains its queue, syncs and stops;
-3. the socket file is removed.
+1. the listener stops accepting, closes every connection, joins their threads, since they hold
+   copies of the bus, and removes the socket file;
+2. with the last bus handle gone, the storage thread drains its queue, syncs and stops.
 
 If the storage thread stops on its own (a poisoned journal), `tw-core` shuts down the same way and
-exits with an error.
+exits with an error. Frames still in a connection's socket buffer at shutdown are lost: the
+sensor counts them as sent. Two instances with different sockets but the same journal directory
+are not detected yet; a lock on the journal directory is left to a later task.
 
 ## Consequences
 

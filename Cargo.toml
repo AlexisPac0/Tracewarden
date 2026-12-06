@@ -32,6 +32,8 @@ tw-common = { path = "crates/tw-common" }
 tw-schema = { path = "crates/tw-schema" }
 tw-engine = { path = "crates/tw-engine" }
 tw-audit = { path = "crates/tw-audit" }
+# Only as a dev-dependency of tw-core, for end-to-end tests: production tw-core never links it.
+tw-sensor = { path = "crates/tw-sensor" }
 clap = { version = "4", features = ["derive"] }
 jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
