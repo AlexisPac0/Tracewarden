@@ -11,7 +11,7 @@ use tw_schema::{Event, Timestamp};
 use super::error::{Break, JournalError, io_error};
 use super::format::{
     Digest, MAX_PAYLOAD_LEN, RECORD_OVERHEAD, RecordKind, SEGMENT_HEADER_LEN, SegmentHeader,
-    encode_record,
+    encode_prune, encode_record,
 };
 use super::fs::{self, SegmentFile};
 use super::quarantine::{self, Restart};
@@ -20,6 +20,12 @@ use super::{Anchor, TornTail};
 
 /// Smallest accepted segment size.
 const MIN_SEGMENT_BYTES: u64 = 4096;
+
+/// How often [`Journal::prune_if_due`] prunes when no segment was rotated.
+const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
+
+/// Default retention: 30 days.
+const DEFAULT_RETENTION: Duration = Duration::from_secs(30 * 24 * 3600);
 
 /// When written records are forced to disk with `fsync`.
 ///
@@ -52,6 +58,9 @@ pub struct JournalConfig {
     pub max_segment_bytes: u64,
     /// When records are synced to disk.
     pub fsync: FsyncPolicy,
+    /// How long records are kept (default 30 days); `None` keeps everything. Whole segments
+    /// are removed, once the segment after them was created longer ago than this.
+    pub retention: Option<Duration>,
 }
 
 impl Default for JournalConfig {
@@ -59,6 +68,7 @@ impl Default for JournalConfig {
         Self {
             max_segment_bytes: 64 * 1024 * 1024,
             fsync: FsyncPolicy::default(),
+            retention: Some(DEFAULT_RETENTION),
         }
     }
 }
@@ -94,6 +104,16 @@ impl OpenReport {
     pub fn is_clean(&self) -> bool {
         self.crashes.is_empty() && self.tampered.is_none()
     }
+}
+
+/// What a prune removed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Pruned {
+    /// Number of segment files removed.
+    pub segments: usize,
+    /// The last record removed, as recorded by the prune marker; `None` if nothing was removed.
+    pub through: Option<Anchor>,
 }
 
 /// Tampering found by [`Journal::open`] in the newest segment.
@@ -145,6 +165,9 @@ pub struct Journal {
     last_sync: Instant,
     poisoned: bool,
     buffer: Vec<u8>,
+    /// A segment was rotated since the last prune.
+    prune_pending: bool,
+    last_prune: Instant,
 }
 
 impl Journal {
@@ -157,8 +180,9 @@ impl Journal {
     ///
     /// # Errors
     ///
-    /// Fails on an invalid configuration, insecure permissions, an I/O error, or a broken last
-    /// segment.
+    /// Fails on an invalid configuration, insecure permissions or an I/O error. Damage is not
+    /// an error: a crash is repaired and tampering quarantined, both listed in the report.
+    /// Expired segments are pruned.
     pub fn open(
         dir: impl AsRef<Path>,
         config: JournalConfig,
@@ -189,6 +213,8 @@ impl Journal {
                 None => break Self::resume(dir, config, last, walker)?,
             }
         };
+        let mut journal = journal;
+        journal.prune()?;
         Ok((journal, report))
     }
 
@@ -254,7 +280,12 @@ impl Journal {
         let mut journal = Self::with_state(dir, config, file, last.path.clone(), link, next_seq);
         journal.segment_len = walker.last_segment_len;
         journal.segment_records = walker.records;
-        journal.last = walker.last;
+        // An empty segment: the last record is the one its header points to.
+        journal.last = walker.last.or_else(|| {
+            let (_, prev) = walker.start()?;
+            let seq = last.first_seq.checked_sub(1).filter(|&seq| seq > 0)?;
+            Some(Anchor { seq, hash: prev })
+        });
         Ok(journal)
     }
 
@@ -280,6 +311,8 @@ impl Journal {
             last_sync: Instant::now(),
             poisoned: false,
             buffer: Vec::new(),
+            prune_pending: false,
+            last_prune: Instant::now(),
         }
     }
 
@@ -363,19 +396,141 @@ impl Journal {
         self.segment_len = SEGMENT_HEADER_LEN as u64;
         self.segment_records = 0;
         self.link = header.hash();
+        self.prune_pending = true;
         Ok(())
+    }
+
+    /// Removes the segments that have expired now. See [`Journal::prune_at`].
+    ///
+    /// # Errors
+    ///
+    /// Fails on an I/O error, or if the prune marker cannot be written.
+    pub fn prune(&mut self) -> Result<Pruned, JournalError> {
+        self.prune_at(Timestamp::now())
+    }
+
+    /// Removes the oldest segments that have expired at `now`, behind a prune marker.
+    ///
+    /// A segment expires once the segment after it was created longer ago than the retention
+    /// window: all its records are older than that. The active segment is never removed.
+    /// Before deleting, a prune marker (kind 2) recording the last record removed is appended
+    /// and synced, so `verify` can tell retention from deletion by hand. Pruning stops at a
+    /// header that cannot be read, keeping it as evidence.
+    ///
+    /// # Errors
+    ///
+    /// Fails on an I/O error, or if the prune marker cannot be written.
+    pub fn prune_at(&mut self, now: Timestamp) -> Result<Pruned, JournalError> {
+        self.prune_pending = false;
+        self.last_prune = Instant::now();
+        let Some(retention) = self.config.retention else {
+            return Ok(Pruned::default());
+        };
+        let retention = i128::try_from(retention.as_nanos()).unwrap_or(i128::MAX);
+        let cutoff = now.as_unix_nanos().saturating_sub(retention);
+
+        let segments = fs::list_segments(&self.dir)?;
+        let mut expired = 0;
+        let mut through = None;
+        for pair in segments.windows(2) {
+            let Some(next) = fs::read_header(&pair[1].path)? else {
+                break;
+            };
+            if i128::from(next.created_at_nanos) >= cutoff {
+                break;
+            }
+            expired += 1;
+            through = Some(Anchor {
+                seq: pair[1].first_seq.saturating_sub(1),
+                hash: next.prev_hash,
+            });
+        }
+        let Some(through) = through else {
+            return Ok(Pruned::default());
+        };
+        if !Self::chain_holds(&segments[..=expired])? {
+            return Ok(Pruned::default());
+        }
+
+        self.append_record(RecordKind::Prune, &encode_prune(&through))?;
+        self.sync()?;
+        // Oldest first: a crash part way leaves segments the marker still accounts for.
+        for segment in &segments[..expired] {
+            std::fs::remove_file(&segment.path).map_err(io_error(&segment.path))?;
+        }
+        fs::sync_dir(&self.dir)?;
+        tracing::info!(
+            segments = expired,
+            through_seq = through.seq,
+            "journal: removed expired segments"
+        );
+        Ok(Pruned {
+            segments: expired,
+            through: Some(through),
+        })
+    }
+
+    /// Whether the segments about to be removed, and the first one kept, form a valid chain
+    /// whose last segment holds a record.
+    ///
+    /// Pruning must never erase tampering behind a marker that verifies, and the expiry is
+    /// read from the first kept header, which only its first record authenticates. On damage,
+    /// nothing is removed and the segments stay as evidence for `verify`.
+    fn chain_holds(segments: &[SegmentFile]) -> Result<bool, JournalError> {
+        let Some(first_kept) = segments.last() else {
+            return Ok(false);
+        };
+        let mut walker = Walker::unanchored(segments.to_vec());
+        match walk_to_end(&mut walker) {
+            Ok(()) => {}
+            Err(Stop::Broken(found)) => {
+                tracing::warn!(
+                    reason = %found,
+                    "journal: not pruning, the segments to remove do not verify"
+                );
+                return Ok(false);
+            }
+            Err(Stop::Io(error)) => return Err(error),
+        }
+        let kept_has_record = walker
+            .last
+            .is_some_and(|last| last.seq >= first_kept.first_seq);
+        Ok(walker.torn_tail.is_none() && kept_has_record)
+    }
+
+    /// Prunes if a segment was rotated since the last prune, or an hour has passed. Returns
+    /// what was pruned, or `None` if no prune was due. Call it regularly, as with
+    /// [`Journal::sync_if_due`].
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Journal::prune`].
+    pub fn prune_if_due(&mut self) -> Result<Option<Pruned>, JournalError> {
+        if self.config.retention.is_none()
+            || !(self.prune_pending || self.last_prune.elapsed() >= PRUNE_INTERVAL)
+        {
+            return Ok(None);
+        }
+        self.prune().map(Some)
     }
 
     /// Forces written records to disk.
     ///
     /// # Errors
     ///
-    /// Fails if `fsync` fails.
+    /// Fails if `fsync` fails. The journal then refuses further writes and syncs: after a
+    /// failed `fsync`, Linux may have dropped the unwritten data and cleared the error, so a
+    /// retry could report success for records that never reached the disk. A journal that
+    /// refuses writes for any reason never reports a successful sync.
     pub fn sync(&mut self) -> Result<(), JournalError> {
+        if self.poisoned {
+            return Err(JournalError::Poisoned);
+        }
         if self.unsynced > 0 {
-            self.file
-                .sync_data()
-                .map_err(io_error(&self.segment_path))?;
+            if let Err(error) = self.file.sync_data() {
+                self.poisoned = true;
+                return Err(io_error(&self.segment_path)(error));
+            }
             self.unsynced = 0;
         }
         self.last_sync = Instant::now();
@@ -396,10 +551,26 @@ impl Journal {
         Ok(false)
     }
 
+    /// The last record written: export it regularly to a place an attacker on this host
+    /// cannot rewrite, and check the journal against it with [`super::verify_against`].
+    /// `None` for an empty journal.
+    ///
+    /// The record may not be synced yet; call [`Journal::sync`] first to export a durable one.
+    #[must_use]
+    pub fn head(&self) -> Option<Anchor> {
+        self.last
+    }
+
     /// Number of records written but not yet synced.
     #[must_use]
     pub fn unsynced(&self) -> u32 {
         self.unsynced
+    }
+
+    /// The settings the journal was opened with.
+    #[must_use]
+    pub fn config(&self) -> &JournalConfig {
+        &self.config
     }
 
     /// The journal directory.

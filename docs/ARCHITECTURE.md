@@ -71,10 +71,22 @@ dropped counters are kept per subscriber and feed the "events dropped" self-prot
 
 | Data | Storage | Default retention |
 | --- | --- | --- |
-| Raw events | Append-only journal, compressed segments, hash-chained | 30 days |
+| Raw events | Append-only journal, hash-chained segments (compression planned) | 30 days |
 | Alerts, incidents, state | SQLite in WAL mode | 1 year |
 | Provenance graph | In memory over a sliding window, snapshots on disk | 7 days in detail, incidents kept |
 | Hunting and history | DuckDB over Parquet exports | On demand |
+
+### Event journal
+
+A storage subscriber thread (`tw_core::storage`) owns the journal (`tw_core::journal`) and
+appends every event of the bus to it, in order. Each record holds the hash of the one before it,
+so editing, deleting or reordering an entry breaks the chain, and `verify` names the first break.
+Between events the thread syncs to disk (every 1 000 records or 1 s) and prunes expired segments
+behind a prune marker that keeps the chain anchored. On start, a torn end left by a power cut is
+cut and reported as a crash; tampering with the newest segment moves the whole chain to
+`quarantine/` and starts a new one whose first record says why. `Journal::head` and
+`verify_against` let an anchor kept elsewhere detect a cut tail or a rewritten chain. Design and
+limits: [ADR 0008](adr/0008-hash-chained-event-journal.md).
 
 ## Modules
 

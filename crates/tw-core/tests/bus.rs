@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use tw_core::EventBus;
-use tw_core::bus::{Bus, BusStats, SubscriberStats};
+use tw_core::bus::{Bus, BusStats, Recv, SubscriberStats};
 
 fn cap(n: usize) -> NonZeroUsize {
     NonZeroUsize::new(n).unwrap()
@@ -210,11 +210,44 @@ fn subscribers_see_the_end_once_every_publisher_is_gone() {
 }
 
 #[test]
-fn recv_timeout_returns_none_when_nothing_arrives() {
+fn recv_timeout_reports_a_timeout_when_nothing_arrives() {
     let mut builder = Bus::<u64>::builder();
     let subscriber = builder.subscribe("engine", cap(1));
     let _bus = builder.build();
-    assert_eq!(subscriber.recv_timeout(Duration::from_millis(10)), None);
+    assert_eq!(
+        subscriber.recv_timeout(Duration::from_millis(10)),
+        Recv::Timeout
+    );
+}
+
+#[test]
+fn recv_timeout_returns_a_waiting_message() {
+    let mut builder = Bus::<u64>::builder();
+    let subscriber = builder.subscribe("engine", cap(1));
+    let bus = builder.build();
+    bus.publish(5);
+    assert_eq!(
+        subscriber.recv_timeout(Duration::from_secs(10)),
+        Recv::Message(Arc::new(5))
+    );
+}
+
+#[test]
+fn recv_timeout_reports_the_end_once_the_bus_is_gone_and_drained() {
+    // A storage thread must tell "quiet, sync now" from "shut down": a timeout is not the end.
+    let mut builder = Bus::<u64>::builder();
+    let subscriber = builder.subscribe("storage", cap(4));
+    let bus = builder.build();
+    bus.publish(1);
+    drop(bus);
+    assert_eq!(
+        subscriber.recv_timeout(Duration::from_secs(10)),
+        Recv::Message(Arc::new(1))
+    );
+    assert_eq!(
+        subscriber.recv_timeout(Duration::from_secs(10)),
+        Recv::Closed
+    );
 }
 
 #[test]
