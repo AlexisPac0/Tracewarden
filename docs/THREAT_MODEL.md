@@ -14,7 +14,8 @@ threat is handled. Update it with every new sensor, action or input format.
 
 1. **Kernel to `tw-sensor`**: events come from eBPF programs and system sources. Their content
    (paths, command lines, log lines) is attacker-controlled.
-2. **`tw-sensor` to `tw-core`**: Unix socket. `tw-core` treats every event as untrusted input.
+2. **`tw-sensor` to `tw-core`**: Unix socket. `tw-core` treats every event as untrusted input,
+   and accepts only the uid set in its configuration (ADR 0009).
 3. **`tw-core` to `tw-act`**: signed requests for a closed list of actions.
 4. **Users to `tw-core`**: local API on a Unix socket restricted to the `tracewarden` group.
 5. **Outside world to Tracewarden**: rules, profiles and updates, only when the user enables them.
@@ -26,6 +27,11 @@ threat is handled. Update it with every new sensor, action or input format.
 | A forged log line or malformed packet exploits a parser | Parsers run in unprivileged `tw-core`; Rust; size limits; continuous fuzzing |
 | An attacker who already has root blinds the agent | Cannot be fully prevented from inside the host. Detected (`TW-SELF-006`); the hash-chained journal reveals deleted, edited or reordered entries, but root can rewrite the whole chain or cut its end, which only an anchor kept off the host detects (`verify_against`, ADR 0008); an external heartbeat flags a silent agent; hypervisor monitoring (P5) gives an outside view |
 | An intruder edits or deletes journal entries to hide their tracks | Hash chain across records and segment headers: `verify` names the first break; a tampered newest segment is quarantined, never cut, and logged at error level; retention removes segments only behind a prune marker and never past a segment that does not verify; files 0600 in a 0700 directory |
+| A local process impersonates the sensor to inject fake events | Socket in a 0750 directory, socket 0660; the peer's uid, read with `SO_PEERCRED` and set by the kernel at connect, must be the configured one, checked before a byte is read; refusals are counted and logged |
+| A compromised or buggy sensor sends hostile frames | Frame length checked against `MAX_EVENT_JSON_BYTES` before any allocation; a bad preamble, an empty, oversized or truncated frame, or an invalid event closes the connection and is counted; at most 4 connections, 5 s to send the preamble |
+| Attacker text in a logged field (path, argv, a refused key) forges a log line or drives the reader's terminal | Every control character, line separator and bidirectional control is escaped as a visible `\u{..}`, backslashes are doubled, and values with a space, `=` or quote are quoted; one entry is always one line |
+| `tw-core` stalls or stops, and the root sensor grows until the host runs out of memory | Sensor queue bounded in events and in bytes; when full, events are dropped and counted, never buffered without limit; reconnection with backoff |
+| A wrong socket path makes root change a system directory (for example `/tmp/sensor.sock`) | `tw-core` only sets the mode of a directory it creates; an existing one must already be its own and 0750 or tighter, or it refuses to start |
 | A power cut leaves a half-written journal | Only an incomplete last record or a zero-filled tail counts as a crash; it is cut and reported, never silently. A complete record with a wrong hash is tampering |
 | Malicious rules or updates | Signatures checked before loading; refused on failure |
 | Abuse of `tw-act` to run actions | Closed list of actions, requests signed with a local key, rate limits, allowlist that rules cannot override |
