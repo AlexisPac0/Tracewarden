@@ -1,0 +1,144 @@
+# 0009. Sensor socket between tw-sensor and tw-core
+
+- Status: Accepted
+- Date: 2026-12-06
+
+## Context
+
+[ADR 0002](0002-three-process-privilege-separation.md) splits the agent into a privileged
+`tw-sensor` and an unprivileged `tw-core` linked by a Unix socket, and asks for a versioned
+protocol. [ADR 0007](0007-event-schema-implementation-and-bus.md) requires that socket to cap the
+size of a frame before decoding it, and defers the choice of an async runtime to this point. The
+socket is trust boundary 2 of the [threat model](../THREAT_MODEL.md): `tw-core` must treat every
+byte as hostile, and only the sensor may connect. TW-SELF-001 builds that path end to end, with a
+synthetic heartbeat as the only source, so it can be tested without root.
+
+## Decision
+
+### Wire format (`tw_schema::wire`)
+
+- On connecting, the sensor sends an 8-byte preamble, `TWSENSR` followed by the protocol version
+  byte `1`. Anything else is refused. It versions the protocol and turns away clients that
+  connect by mistake.
+- Then one frame per event: a `u32` length, little-endian like the journal, followed by that many
+  bytes of `tw.event/1` JSON. The length must be between 1 and `tw_schema::MAX_EVENT_JSON_BYTES`
+  (512 KiB). It is checked **before** any buffer is allocated or any payload byte is read.
+- The format lives in `tw-schema`, which both processes already depend on, so writer and reader
+  cannot drift apart and no crate is added. Decoding runs only in `tw-core`.
+- In `tw-core`, a bad preamble, a length of zero or above the maximum, a frame cut short, invalid
+  JSON or an event that fails validation (wrong schema version included) closes the connection.
+  Each case has its own counter and is logged as a warning. The sensor reconnects, so one bad
+  frame costs one connection, never the process.
+
+### Threads, not an async runtime
+
+`tw-core` serves the socket with standard threads: one accept thread, and one thread per allowed
+connection, at most 4 at a time. A peer is checked right after `accept`, so a refused peer never
+gets a thread. There is one sensor, perhaps a few later, and the work is blocking I/O feeding a
+bus that never blocks; the bus and the storage are already threads (ADR 0007). tokio would add
+about fifteen crates and a second concurrency model for no gain at this scale. To shut down,
+`accept` polls every 100 ms, so it notices the stop flag, and open connections are closed with
+`shutdown(2)`, which ends their blocking reads. The local API for the CLI may still choose a
+runtime in its own ADR.
+
+### Peer credentials with rustix
+
+On every connection, `tw-core` reads the peer's credentials with `SO_PEERCRED` and refuses any uid
+but the one allowed in its configuration (default 0, since the sensor runs as root). The kernel
+records the credentials at `connect(2)`, so a client cannot forge them.
+
+`std::os::unix::net::UnixStream::peer_cred` is still unstable in Rust 1.85: it fails with
+`E0658 … peer_credentials_unix_socket`. `unsafe` is forbidden in `tw-core`, so a raw `libc`
+`getsockopt` is out. We use `rustix::net::sockopt::socket_peercred`, a safe API from the Bytecode
+Alliance, already in the dependency tree through `tempfile` (1.1.6, MSRV 1.65); we only enable its
+`net` and `process` features. RUSTSEC-2026-0486 affects only rustix's xattr functions before
+1.1.6.
+
+### Socket file and permissions
+
+- The socket defaults to `/run/tracewarden/sensor.sock` and is configurable. Its directory must
+  be a real directory (not a link) owned by `tw-core`'s user, and is set to mode 0750; `tw-core`
+  creates it if missing (under systemd, `RuntimeDirectory=` does). Group and others never get
+  write access to the directory.
+- Before binding, an existing path is checked: anything but a socket is refused, a socket that
+  accepts a connection means another `tw-core` is running and is refused too, and a stale socket
+  is removed.
+- After `bind` the socket is set to 0660. Between `bind` and `chmod` it briefly has the
+  umask's mode; the 0750 directory and the uid check still guard it then. The socket file is
+  removed on a clean shutdown.
+
+### Sensor client: bounded and reconnecting
+
+- Sources hand events to a bounded queue (`sync_channel`, 1024 events by default) with
+  `try_send`; a full queue drops the event and counts it. A single thread writes to the socket.
+  When `tw-core` is slow, the socket buffer fills, then the queue, then events are dropped:
+  memory never grows.
+- Reconnection backs off from 100 ms, doubling up to 5 s, and resets after a successful connect.
+  An event being written when the connection breaks is counted as lost.
+- `tw-sensor` takes command-line flags only (`--socket`, `--heartbeat-secs`): the root process
+  parses no file.
+
+### Heartbeat: a temporary event
+
+The only source in this task is a heartbeat, sent every few seconds, so the whole path runs
+without root. `tw.event/1` has only `process` and `file` targets, so the heartbeat is a process
+event about the sensor itself: `source = "tw-sensor.heartbeat"`, `action = "heartbeat"`, the
+sensor as actor and target, and `argv = [exe, "heartbeat", "<counter>"]`.
+
+**This is a stopgap.** Rules must ignore every `source` starting with `tw-sensor.`, so a
+heartbeat is never mistaken for a real exec. A proper "agent" target belongs to `tw.event/2`,
+which TW-SELF-005 needs anyway.
+
+### Configuration of tw-core
+
+`tw-core` reads a strict TOML file given with `--config PATH`; a missing file means defaults, and
+an unknown key is an error. This task introduces `[sensor] socket` and `allowed_uid`, and
+`[journal] dir`. `toml` 1.1.8 has MSRV 1.85, exactly ours. The file is trusted: root writes it.
+
+### Logs
+
+`tw-core` logs to stderr, which journald collects under systemd, through `tracing-subscriber`'s
+fmt layer (0.3.20 or later, which fixes RUSTSEC-2025-0055, default features off, no ANSI
+colours). Logged fields can hold attacker-controlled text (paths, argv), so the field formatter
+escapes every control character, newlines and terminal escape codes included. One log entry is
+always one line, and raw escape codes never reach a terminal. A test proves both.
+
+### Shutdown
+
+On SIGTERM or SIGINT, handled with `signal-hook`:
+1. the listener stops and its connection threads are joined, since they hold copies of the bus;
+2. the last bus handle is dropped, so the storage thread drains its queue, syncs and stops;
+3. the socket file is removed.
+
+If the storage thread stops on its own (a poisoned journal), `tw-core` shuts down the same way and
+exits with an error.
+
+## Consequences
+
+- One event travels from the sensor to the journal, and the whole path is tested in a temporary
+  directory without privileges, including the real `tw-core` binary stopped by SIGTERM.
+- New dependencies: `signal-hook` (with `signal-hook-registry`; `libc` was already there) in both
+  binaries, `toml` and `tracing-subscriber` in `tw-core`. `rustix` moves from a test dependency to
+  a normal one.
+- The protocol is versioned by the preamble; a change of frame layout bumps its version byte.
+- Heartbeats are stored like any event until `tw.event/2`; every rule must exclude `tw-sensor.*`.
+- Thread per connection is fine for a handful of sensors, not for many clients: the CLI API
+  decides separately.
+
+## Alternatives considered
+
+- **tokio for the listener:** scales to many clients, but brings a runtime and many crates for
+  one connection, and a second concurrency model next to the thread-based bus and storage.
+- **`nix` for credentials:** safe too, but a crate the tree does not have yet. **Raw `libc`:**
+  needs `unsafe`, forbidden in `tw-core`. **`SO_PASSCRED` and `SCM_CREDENTIALS` per message:**
+  more complex, and needs nothing `SO_PEERCRED` cannot do for a single trusted peer.
+- **Length-prefixed frames without a preamble:** no way to version the protocol or reject a
+  stray client early.
+- **Newline-delimited JSON:** a reader must buffer up to the newline before knowing the size, the
+  very problem ADR 0007 raised.
+- **Unbounded sensor buffer:** a stalled `tw-core` would make the root process grow without limit.
+- **A hand-written log formatter:** fewer crates, but log code in a security tool should not be
+  reinvented; `tracing-subscriber` is the maintained standard, and our field formatter only adds
+  escaping.
+- **Flags for `tw-core` too:** simpler now, but the architecture already fixes TOML, and every
+  later task needs the file.
