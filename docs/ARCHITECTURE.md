@@ -60,6 +60,23 @@ Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/00
   than a way to hide it;
 - the category follows from the target, so the two cannot disagree.
 
+## Sensor socket
+
+`tw-sensor` sends events to `tw-core` over a Unix socket, `/run/tracewarden/sensor.sock` by
+default, in a directory of mode 0750; the socket itself is 0660. A connection starts with the
+8-byte preamble `TWSENSR1`, which names the protocol version, then carries one frame per event: a
+`u32` length, little-endian, and the event's JSON. The format lives in `tw_schema::framing`, so
+both processes share it.
+
+`tw-core` (`tw_core::listener`) checks each peer's uid with `SO_PEERCRED` before reading a byte
+and serves at most 4 connections, one thread each. It checks a frame's length against
+`MAX_EVENT_JSON_BYTES` before allocating anything, and closes a connection at its first bad
+preamble or frame, with a counter per fault. `tw-sensor` (`tw_sensor::client`) queues events in
+a buffer bounded in events and in bytes, drops and counts them when it is full, and reconnects
+with a backoff from 100 ms to 5 s. Until real sensors land, its only source is a heartbeat
+(`tw-sensor.heartbeat`), which rules must ignore. Design and limits:
+[ADR 0009](adr/0009-sensor-socket.md).
+
 ## Event bus
 
 Inside `tw-core`, decoded events go through an in-process bus to every subscriber (the engine,
@@ -128,3 +145,9 @@ Targets measured in CI from phase P2:
 
 TOML in `/etc/tracewarden/config.toml` plus a `conf.d/` directory, defaults that work without
 any change, and `tracewarden config check` to validate before a restart.
+
+Today `tw-core` reads one strict file (`--config PATH`, a missing file means the defaults, an
+unknown key is an error) with `[sensor] socket`, `allowed_uid` and `[journal] dir`. `tw-sensor`
+reads no file at all: it takes flags (`--socket`, `--heartbeat-secs`), so the root process
+parses nothing it does not need to. Both log to stderr, one line per entry, with control
+characters in logged values escaped.

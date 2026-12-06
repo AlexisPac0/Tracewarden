@@ -13,5 +13,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0006](0006-licensing.md) | Apache-2.0 OR MIT, eBPF under GPL-2.0 OR MIT | Accepted |
 | [0007](0007-event-schema-implementation-and-bus.md) | Event schema implementation and in-process event bus | Accepted |
 | [0008](0008-hash-chained-event-journal.md) | Hash-chained event journal | Accepted |
+| [0009](0009-sensor-socket.md) | Sensor socket between tw-sensor and tw-core | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
