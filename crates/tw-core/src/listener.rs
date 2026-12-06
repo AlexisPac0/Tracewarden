@@ -254,8 +254,9 @@ impl Listener {
         self.view.clone()
     }
 
-    /// Stops accepting, closes every connection, waits for their threads, and removes the
-    /// socket file. Returns the final counters.
+    /// Stops listening (the socket file is removed first, so a sensor cannot reconnect to a
+    /// stopping `tw-core`), then closes every connection and waits for their threads. Returns
+    /// the final counters.
     ///
     /// Once this returns, no thread of the listener holds the bus any more.
     pub fn stop(mut self) -> ListenerCounts {

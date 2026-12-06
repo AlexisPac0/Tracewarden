@@ -393,3 +393,25 @@ fn open_sensor_connections_are_listed_with_their_pid_and_start() {
     let counts = setup.listener.stop();
     assert_eq!(counts.accepted, 2);
 }
+
+#[test]
+fn stop_stops_listening_before_it_closes_connections() {
+    let Setup {
+        _dir: dir,
+        path,
+        listener,
+        events: _events,
+    } = start();
+    let mut stream = connect(&path);
+    stream.write_all(&PREAMBLE).unwrap();
+    wait_for(&listener, |c| c.accepted == 1);
+
+    let stopping = std::thread::spawn(move || listener.stop());
+    assert_closed_by_server(&mut stream);
+    // A sensor reconnects as soon as its connection closes: by then there must be nothing
+    // left to reach, or the kernel would queue it on a socket nobody will ever accept from.
+    assert!(!path.exists(), "the socket file outlived the connections");
+    assert!(UnixStream::connect(&path).is_err());
+    stopping.join().unwrap();
+    drop(dir);
+}
