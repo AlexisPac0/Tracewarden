@@ -518,12 +518,15 @@ impl Journal {
     ///
     /// # Errors
     ///
-    /// Fails if `fsync` fails.
+    /// Fails if `fsync` fails. The journal then refuses further writes: after a failed
+    /// `fsync`, Linux may have dropped the unwritten data and cleared the error, so a retry
+    /// could report success for records that never reached the disk.
     pub fn sync(&mut self) -> Result<(), JournalError> {
         if self.unsynced > 0 {
-            self.file
-                .sync_data()
-                .map_err(io_error(&self.segment_path))?;
+            if let Err(error) = self.file.sync_data() {
+                self.poisoned = true;
+                return Err(io_error(&self.segment_path)(error));
+            }
             self.unsynced = 0;
         }
         self.last_sync = Instant::now();

@@ -74,8 +74,9 @@ pub enum JournalError {
     #[error("the journal is broken: {0}")]
     Broken(Break),
 
-    /// A failed write could not be undone, so appending more would follow garbage.
-    #[error("a failed write could not be undone; the journal refuses further writes")]
+    /// A failed write could not be undone, or an `fsync` failed: appending more would follow
+    /// garbage, or records reported as written may not be on disk.
+    #[error("a write or sync failed unrecoverably; the journal refuses further writes")]
     Poisoned,
 }
 

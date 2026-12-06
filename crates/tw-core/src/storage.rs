@@ -33,7 +33,7 @@ pub struct StorageReport {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum StorageError {
-    /// The journal refuses further writes, or its final sync failed.
+    /// The journal refuses further writes, or a sync failed.
     #[error("journal: {0}")]
     Journal(#[from] JournalError),
     /// The thread panicked.
@@ -104,8 +104,10 @@ fn run(
             Recv::Timeout => {}
             Recv::Closed => break,
         }
+        // Fail closed: records may be lost, and the journal refuses further writes.
         if let Err(error) = journal.sync_if_due() {
-            tracing::error!(%error, "journal: sync failed");
+            tracing::error!(%error, "journal: sync failed, stopping the storage thread");
+            return Err(error.into());
         }
         if let Err(error) = journal.prune_if_due() {
             tracing::warn!(%error, "journal: pruning failed");
