@@ -7,6 +7,7 @@
 pub mod bus;
 pub mod config;
 pub mod journal;
+pub mod logging;
 pub mod storage;
 
 /// The bus carrying normalised events from the sensor connection to the engine and storage.

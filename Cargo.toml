@@ -44,6 +44,8 @@ sha2 = "0.10"
 tempfile = "3"
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
+# fmt layer only, no ANSI colours; 0.3.20 fixes RUSTSEC-2025-0055 (log injection).
+tracing-subscriber = { version = "0.3.20", default-features = false, features = ["fmt", "std"] }
 ulid = { version = "3", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
