@@ -350,3 +350,46 @@ fn stop_closes_open_connections_promptly() {
     );
     assert_closed_by_server(&mut stream);
 }
+
+/// Waits until `count` sensors are listed: a connection's thread lists it just after it is
+/// counted as accepted.
+fn wait_for_sensors(listener: &Listener, count: usize) {
+    let deadline = Instant::now() + PATIENCE;
+    while listener.sensors().len() != count {
+        assert!(
+            Instant::now() < deadline,
+            "{} sensors listed, expected {count}",
+            listener.sensors().len()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn open_sensor_connections_are_listed_with_their_pid_and_start() {
+    let setup = start();
+    assert!(setup.listener.sensors().is_empty());
+    let before = Timestamp::now();
+    let mut first = connect(&setup.path);
+    first.write_all(&PREAMBLE).unwrap();
+    wait_for_sensors(&setup.listener, 1);
+    let mut second = connect(&setup.path);
+    second.write_all(&PREAMBLE).unwrap();
+    wait_for_sensors(&setup.listener, 2);
+    let after = Timestamp::now();
+
+    let sensors = setup.listener.sensors();
+    assert_eq!(sensors.len(), 2);
+    for sensor in &sensors {
+        assert_eq!(sensor.pid, std::process::id());
+        assert!(before <= sensor.since && sensor.since <= after);
+    }
+    assert!(sensors[0].since <= sensors[1].since, "oldest first");
+
+    first.shutdown(Shutdown::Both).unwrap();
+    wait_for(&setup.listener, |c| c.closed_clean == 1);
+    wait_for_sensors(&setup.listener, 1);
+    drop(second);
+    let counts = setup.listener.stop();
+    assert_eq!(counts.accepted, 2);
+}

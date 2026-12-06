@@ -24,9 +24,9 @@
 //! ```
 
 use std::num::NonZeroUsize;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 /// Sets up a [`Bus`]: subscribers are registered here, before the bus exists.
@@ -136,6 +136,27 @@ impl<T> Bus<T> {
     /// `delivered + dropped == published * number of subscribers`.
     #[must_use]
     pub fn stats(&self) -> BusStats {
+        self.inner.stats()
+    }
+
+    /// Counters of each subscriber, in the order they subscribed.
+    #[must_use]
+    pub fn subscriber_stats(&self) -> Vec<SubscriberStats> {
+        self.inner.subscriber_stats()
+    }
+
+    /// A handle that reads the counters without keeping the bus open: subscribers see it
+    /// closed once every [`Bus`] is dropped, even while monitors remain.
+    #[must_use]
+    pub fn monitor(&self) -> BusMonitor<T> {
+        BusMonitor {
+            inner: Arc::downgrade(&self.inner),
+        }
+    }
+}
+
+impl<T> Inner<T> {
+    fn stats(&self) -> BusStats {
         let (delivered, dropped) = self
             .subscriber_stats()
             .iter()
@@ -143,17 +164,14 @@ impl<T> Bus<T> {
                 (delivered + s.delivered, dropped + s.dropped)
             });
         BusStats {
-            published: self.inner.published.load(Ordering::Relaxed),
+            published: self.published.load(Ordering::Relaxed),
             delivered,
             dropped,
         }
     }
 
-    /// Counters of each subscriber, in the order they subscribed.
-    #[must_use]
-    pub fn subscriber_stats(&self) -> Vec<SubscriberStats> {
-        self.inner
-            .slots
+    fn subscriber_stats(&self) -> Vec<SubscriberStats> {
+        self.slots
             .iter()
             .map(|slot| SubscriberStats {
                 name: slot.name,
@@ -161,6 +179,35 @@ impl<T> Bus<T> {
                 dropped: slot.dropped.load(Ordering::Relaxed),
             })
             .collect()
+    }
+}
+
+/// Reads a [`Bus`]'s counters without keeping it open, for status. Made by [`Bus::monitor`].
+#[derive(Debug)]
+pub struct BusMonitor<T> {
+    inner: Weak<Inner<T>>,
+}
+
+// Written by hand, as for `Bus`: only the `Weak` is cloned.
+impl<T> Clone for BusMonitor<T> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Weak::clone(&self.inner),
+        }
+    }
+}
+
+impl<T> BusMonitor<T> {
+    /// As [`Bus::stats`]; `None` once every [`Bus`] is dropped.
+    #[must_use]
+    pub fn stats(&self) -> Option<BusStats> {
+        self.inner.upgrade().map(|inner| inner.stats())
+    }
+
+    /// As [`Bus::subscriber_stats`]; `None` once every [`Bus`] is dropped.
+    #[must_use]
+    pub fn subscriber_stats(&self) -> Option<Vec<SubscriberStats>> {
+        self.inner.upgrade().map(|inner| inner.subscriber_stats())
     }
 }
 

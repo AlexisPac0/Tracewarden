@@ -237,6 +237,7 @@ fn a_torn_header_removes_the_new_segment_and_continues_in_the_previous_one() {
     assert!(crash.segment_removed);
     assert_eq!(crash.segment, last);
     assert!(!last.exists());
+    assert_eq!(journal.segments(), files.len() - 1);
     let next = journal.append(&event(0)).unwrap();
     journal.close().unwrap();
     assert_eq!(next, 200 - records_in_last as u64 + 1);

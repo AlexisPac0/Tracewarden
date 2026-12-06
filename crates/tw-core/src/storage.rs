@@ -3,15 +3,19 @@
 //! It owns the [`Journal`] and its [`Subscriber`]. Between events it syncs and prunes when due,
 //! so a quiet period neither leaves records unsynced nor delays retention. It stops once the
 //! bus is closed and its queue drained, after a final sync.
+//!
+//! The journal's head and segment count are shown to other threads through a
+//! [`JournalStateView`], updated after every write and prune, for status (TW-UI-001).
 
 use std::io;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use tw_schema::Event;
 
 use crate::bus::{Recv, Subscriber};
-use crate::journal::{Journal, JournalError};
+use crate::journal::{Anchor, Journal, JournalError};
 
 /// Longest wait for an event before checking the fsync and retention timers.
 const MAX_TICK: Duration = Duration::from_secs(1);
@@ -41,13 +45,56 @@ pub enum StorageError {
     Panicked,
 }
 
+/// The journal as the storage thread last left it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct JournalState {
+    /// The last record written, if any.
+    pub head: Option<Anchor>,
+    /// Number of segment files.
+    pub segments: usize,
+}
+
+impl JournalState {
+    fn of(journal: &Journal) -> Self {
+        Self {
+            head: journal.head(),
+            segments: journal.segments(),
+        }
+    }
+}
+
+/// A view of the [`JournalState`], readable from any thread while storage runs.
+#[derive(Debug, Clone, Default)]
+pub struct JournalStateView(Arc<Mutex<JournalState>>);
+
+impl JournalStateView {
+    /// The latest state.
+    #[must_use]
+    pub fn read(&self) -> JournalState {
+        // The state is a plain copy, valid even if a writer panicked while holding the lock.
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn update(&self, journal: &Journal) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = JournalState::of(journal);
+    }
+}
+
 /// Handle on the running storage thread.
 #[derive(Debug)]
 pub struct StorageHandle {
     thread: JoinHandle<Result<StorageReport, StorageError>>,
+    state: JournalStateView,
 }
 
 impl StorageHandle {
+    /// A view of the journal's head and segment count, kept up to date by the thread.
+    #[must_use]
+    pub fn journal_state(&self) -> JournalStateView {
+        self.state.clone()
+    }
+
     /// Whether the thread has stopped.
     #[must_use]
     pub fn is_finished(&self) -> bool {
@@ -70,22 +117,28 @@ impl StorageHandle {
 ///
 /// Fails if the thread cannot be created.
 pub fn spawn(subscriber: Subscriber<Event>, journal: Journal) -> io::Result<StorageHandle> {
+    let state = JournalStateView(Arc::new(Mutex::new(JournalState::of(&journal))));
+    let shown = state.clone();
     let thread = thread::Builder::new()
         .name("tw-storage".to_owned())
-        .spawn(move || run(&subscriber, journal))?;
-    Ok(StorageHandle { thread })
+        .spawn(move || run(&subscriber, journal, &shown))?;
+    Ok(StorageHandle { thread, state })
 }
 
 fn run(
     subscriber: &Subscriber<Event>,
     mut journal: Journal,
+    state: &JournalStateView,
 ) -> Result<StorageReport, StorageError> {
     let tick = (journal.config().fsync.max_delay / 2).clamp(MIN_TICK, MAX_TICK);
     let mut report = StorageReport::default();
     loop {
         match subscriber.recv_timeout(tick) {
             Recv::Message(event) => match journal.append(&event) {
-                Ok(_) => report.written += 1,
+                Ok(_) => {
+                    report.written += 1;
+                    state.update(&journal);
+                }
                 // Every later write would fail too: stop and say so.
                 Err(JournalError::Poisoned) => return Err(JournalError::Poisoned.into()),
                 Err(error) => {
@@ -109,8 +162,10 @@ fn run(
             tracing::error!(%error, "journal: sync failed, stopping the storage thread");
             return Err(error.into());
         }
-        if let Err(error) = journal.prune_if_due() {
-            tracing::warn!(%error, "journal: pruning failed");
+        match journal.prune_if_due() {
+            Ok(Some(_)) => state.update(&journal),
+            Ok(None) => {}
+            Err(error) => tracing::warn!(%error, "journal: pruning failed"),
         }
     }
     journal.close()?;

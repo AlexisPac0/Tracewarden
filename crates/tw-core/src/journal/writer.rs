@@ -161,6 +161,8 @@ pub struct Journal {
     /// Hash the next record points to: the last record, or the active segment's header.
     link: Digest,
     last: Option<Anchor>,
+    /// Number of segment files, kept up to date so status never lists the directory.
+    segments: usize,
     unsynced: u32,
     last_sync: Instant,
     poisoned: bool,
@@ -210,7 +212,11 @@ impl Journal {
             }
             match walker.torn_tail.take() {
                 Some(torn) => report.crashes.push(repair_torn_tail(&dir, torn)?),
-                None => break Self::resume(dir, config, last, walker)?,
+                None => {
+                    let mut journal = Self::resume(dir, config, last, walker)?;
+                    journal.segments = segments.len();
+                    break journal;
+                }
             }
         };
         let mut journal = journal;
@@ -307,6 +313,7 @@ impl Journal {
             next_seq,
             link,
             last: None,
+            segments: 1,
             unsynced: 0,
             last_sync: Instant::now(),
             poisoned: false,
@@ -396,6 +403,7 @@ impl Journal {
         self.segment_len = SEGMENT_HEADER_LEN as u64;
         self.segment_records = 0;
         self.link = header.hash();
+        self.segments += 1;
         self.prune_pending = true;
         Ok(())
     }
@@ -457,6 +465,7 @@ impl Journal {
         // Oldest first: a crash part way leaves segments the marker still accounts for.
         for segment in &segments[..expired] {
             std::fs::remove_file(&segment.path).map_err(io_error(&segment.path))?;
+            self.segments = self.segments.saturating_sub(1);
         }
         fs::sync_dir(&self.dir)?;
         tracing::info!(
@@ -559,6 +568,12 @@ impl Journal {
     #[must_use]
     pub fn head(&self) -> Option<Anchor> {
         self.last
+    }
+
+    /// Number of segment files in the chain.
+    #[must_use]
+    pub fn segments(&self) -> usize {
+        self.segments
     }
 
     /// Number of records written but not yet synced.

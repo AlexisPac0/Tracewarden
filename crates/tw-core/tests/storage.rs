@@ -115,3 +115,46 @@ fn a_quiet_bus_keeps_the_storage_thread_alive_until_it_closes() {
     assert_eq!(report.written, 2);
     assert_eq!(read_events(&dir).len(), 2);
 }
+
+#[test]
+fn the_storage_thread_shows_the_journal_head_and_segments_while_it_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("journal");
+    let config = JournalConfig {
+        max_segment_bytes: 4096,
+        ..JournalConfig::default()
+    };
+    let (journal, _report) = Journal::open(&dir, config).unwrap();
+    let mut builder = EventBus::builder();
+    let subscriber = builder.subscribe("storage", NonZeroUsize::new(4096).unwrap());
+    let bus = builder.build();
+    let storage = storage::spawn(subscriber, journal).unwrap();
+    let state = storage.journal_state();
+    assert_eq!(state.read().head, None);
+    assert_eq!(state.read().segments, 1);
+
+    for n in 0..100 {
+        bus.publish(event(n));
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while state.read().head.map(|anchor| anchor.seq) != Some(100) {
+        assert!(
+            Instant::now() < deadline,
+            "head stuck at {:?}",
+            state.read()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let shown = state.read();
+    assert!(shown.segments > 1, "the test needs rotations");
+    drop(bus);
+    storage.join().unwrap();
+
+    // What was shown is what is on disk.
+    let Verification::Intact(summary) = journal::verify(&dir).unwrap() else {
+        panic!("expected an intact journal");
+    };
+    assert_eq!(summary.segments, shown.segments);
+    let (reopened, _report) = Journal::open(&dir, JournalConfig::default()).unwrap();
+    assert_eq!(reopened.head(), shown.head);
+}

@@ -278,3 +278,23 @@ fn a_segment_size_below_4_kib_is_refused() {
         "nothing is created for an invalid configuration"
     );
 }
+
+#[test]
+fn the_journal_counts_its_segments_without_listing_them() {
+    let (_tmp, dir) = journal_dir();
+    let mut journal = open(&dir, small_segments());
+    assert_eq!(journal.segments(), 1);
+    for n in 0..100 {
+        journal.append(&event(n)).unwrap();
+        assert_eq!(
+            journal.segments(),
+            segment_files(&dir).len(),
+            "after event {n}"
+        );
+    }
+    assert!(journal.segments() > 3, "the test needs rotations");
+    let written = journal.segments();
+    journal.close().unwrap();
+    let journal = open(&dir, small_segments());
+    assert_eq!(journal.segments(), written);
+}

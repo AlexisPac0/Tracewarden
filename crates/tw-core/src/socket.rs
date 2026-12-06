@@ -157,7 +157,7 @@ pub(crate) trait Service: Send + Sync + 'static {
     /// Counts and logs what the accept loop saw.
     fn note(&self, event: ServerEvent<'_>);
     /// Serves one admitted connection, on its own thread, until it ends.
-    fn serve(&self, stream: UnixStream);
+    fn serve(&self, stream: UnixStream, peer: UnixCredentials);
 }
 
 /// Serves a [`Socket`] with a [`Service`]. Stop it with [`Server::stop`]; dropping it stops it
@@ -252,29 +252,31 @@ impl<S: Service> AcceptLoop<S> {
 
     fn admit(&mut self, stream: UnixStream) {
         // Checked first: a refused peer gets neither a thread nor a single byte read.
-        if !self.service.admit(getsockopt(&stream, PeerCredentials)) {
+        let credentials = getsockopt(&stream, PeerCredentials);
+        let admitted = self.service.admit(credentials);
+        let (true, Ok(peer)) = (admitted, credentials) else {
             return;
-        }
+        };
         if self.connections.len() >= self.max_connections {
             self.service.note(ServerEvent::Busy {
                 open: self.connections.len(),
             });
             return;
         }
-        match self.spawn_connection(stream) {
+        match self.spawn_connection(stream, peer) {
             Ok(()) => self.service.note(ServerEvent::Accepted),
             Err(error) => self.service.note(ServerEvent::SpawnFailed(&error)),
         }
     }
 
-    fn spawn_connection(&mut self, stream: UnixStream) -> io::Result<()> {
+    fn spawn_connection(&mut self, stream: UnixStream, peer: UnixCredentials) -> io::Result<()> {
         // Linux does not pass non-blocking mode to accepted sockets, but say so anyway.
         stream.set_nonblocking(false)?;
         let handle = stream.try_clone()?;
         let service = Arc::clone(&self.service);
         let thread = thread::Builder::new()
             .name(format!("{}-conn", self.name))
-            .spawn(move || service.serve(stream))?;
+            .spawn(move || service.serve(stream, peer))?;
         self.connections.push(Connection {
             stream: handle,
             thread,

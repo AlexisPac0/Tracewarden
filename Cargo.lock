@@ -856,6 +856,7 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "tw-api",
  "tw-engine",
  "tw-schema",
  "tw-sensor",
