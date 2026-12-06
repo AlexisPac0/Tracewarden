@@ -1,0 +1,19 @@
+[package]
+name = "tw-api"
+description = "Request and response format of tw-core's local API, shared by tw-core and its interfaces."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tw-schema.workspace = true
+
+[lints]
+workspace = true

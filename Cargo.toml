@@ -6,6 +6,7 @@ members = [
     "crates/tw-engine",
     "crates/tw-core",
     "crates/tw-sensor",
+    "crates/tw-api",
     "crates/tw-act",
     "crates/tw-audit",
     "crates/tw-deception",
@@ -30,6 +31,7 @@ publish = false
 [workspace.dependencies]
 tw-common = { path = "crates/tw-common" }
 tw-schema = { path = "crates/tw-schema" }
+tw-api = { path = "crates/tw-api" }
 tw-engine = { path = "crates/tw-engine" }
 tw-audit = { path = "crates/tw-audit" }
 # Only as a dev-dependency of tw-core, for end-to-end tests: production tw-core never links it.
