@@ -788,6 +788,7 @@ name = "tw-core"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

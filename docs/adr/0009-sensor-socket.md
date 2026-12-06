@@ -56,16 +56,22 @@ Alliance, already in the dependency tree through `tempfile` (1.1.6, MSRV 1.65); 
 
 ### Socket file and permissions
 
-- The socket defaults to `/run/tracewarden/sensor.sock` and is configurable. Its directory must
-  be a real directory (not a link) owned by `tw-core`'s user, and is set to mode 0750; `tw-core`
-  creates it if missing (under systemd, `RuntimeDirectory=` does). Group and others never get
-  write access to the directory.
+- The socket defaults to `/run/tracewarden/sensor.sock` and is configurable. If its directory
+  is missing, `tw-core` creates it with mode 0750. An existing directory must be a real
+  directory (not a link), owned by `tw-core`'s user, with no write access for its group and no
+  access for others (0750 or tighter); otherwise `tw-core` refuses to start. It never changes
+  an existing directory's mode: a wrong path such as `/tmp/sensor.sock` must not let a root
+  process loosen or lock down a system directory. Under systemd, `RuntimeDirectory=` with
+  `RuntimeDirectoryMode=0750` creates it.
 - Before binding, an existing path is checked: anything but a socket is refused, a socket that
   accepts a connection means another `tw-core` is running and is refused too, and a stale socket
   is removed.
 - After `bind` the socket is set to 0660. Between `bind` and `chmod` it briefly has the
   umask's mode; the 0750 directory and the uid check still guard it then. The socket file is
-  removed on a clean shutdown.
+  removed on a clean shutdown, only if it is still the one this instance bound (same device and
+  inode).
+- A peer that connects but sends no preamble within 5 seconds is disconnected, so it cannot
+  hold one of the 4 connection slots.
 
 ### Sensor client: bounded and reconnecting
 
