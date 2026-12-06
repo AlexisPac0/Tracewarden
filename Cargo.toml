@@ -48,7 +48,7 @@ nix = { version = "0.30", default-features = false, features = ["hostname", "sig
 # Only reading: no writer, no colours. toml 1.x needs Rust 1.85, our minimum.
 toml = { version = "1.2", default-features = false, features = ["std", "serde", "parse"] }
 # 0.11 needs Rust 1.88; the workspace supports 1.85.
-sha2 = "0.10"
+sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
