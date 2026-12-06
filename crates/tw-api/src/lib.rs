@@ -216,6 +216,10 @@ pub struct ListenerStatus {
     pub invalid: u64,
     /// Connections closed, and accepts failed, on an I/O error.
     pub io_errors: u64,
+    /// Connections whose remaining frames were not all read when `tw-core` stopped. Absent
+    /// from older `tw-core` versions, read as 0.
+    #[serde(default)]
+    pub cut_at_shutdown: u64,
 }
 
 /// The journal.
