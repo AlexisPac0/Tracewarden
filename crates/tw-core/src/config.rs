@@ -11,6 +11,10 @@
 //!
 //! [journal]
 //! dir = "/var/lib/tracewarden/journal"
+//!
+//! [api]
+//! socket = "/run/tracewarden/api.sock"
+//! group = "tracewarden"
 //! ```
 
 use std::io;
@@ -52,6 +56,8 @@ pub struct CoreConfig {
     pub sensor: SensorSection,
     /// The event journal.
     pub journal: JournalSection,
+    /// The local API, for `tracewarden status` (ADR 0010).
+    pub api: ApiSection,
 }
 
 /// `[sensor]`: the socket between `tw-sensor` and `tw-core`.
@@ -93,6 +99,28 @@ impl Default for JournalSection {
     }
 }
 
+/// `[api]`: the read-only local API (ADR 0010).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct ApiSection {
+    /// Path of the socket (default `/run/tracewarden/api.sock`), under the same directory
+    /// rules as the sensor socket.
+    pub socket: PathBuf,
+    /// The group allowed to ask, besides root (default `tracewarden`). The socket gets this
+    /// group and mode 0660. If it does not exist, `tw-core` runs without the API.
+    pub group: String,
+}
+
+impl Default for ApiSection {
+    fn default() -> Self {
+        Self {
+            socket: PathBuf::from(tw_api::DEFAULT_SOCKET),
+            group: "tracewarden".to_owned(),
+        }
+    }
+}
+
 impl CoreConfig {
     /// Loads the configuration from `path`; a missing file gives the defaults.
     ///
@@ -121,15 +149,21 @@ impl CoreConfig {
         Ok(config)
     }
 
-    /// Builds a configuration in code, for tests and embedding.
+    /// Builds a configuration in code, for tests and embedding. The API socket is `api.sock`
+    /// next to the sensor socket, for the default group.
     #[must_use]
     pub fn new(socket: PathBuf, allowed_uid: u32, journal_dir: PathBuf) -> Self {
+        let api = ApiSection {
+            socket: socket.with_file_name("api.sock"),
+            ..ApiSection::default()
+        };
         Self {
             sensor: SensorSection {
                 socket,
                 allowed_uid,
             },
             journal: JournalSection { dir: journal_dir },
+            api,
         }
     }
 
@@ -140,6 +174,15 @@ impl CoreConfig {
         }
         if !self.journal.dir.is_absolute() {
             return Err("journal.dir must be an absolute path");
+        }
+        if !self.api.socket.is_absolute() || self.api.socket.file_name().is_none() {
+            return Err("api.socket must be an absolute path to a file");
+        }
+        if self.api.socket == self.sensor.socket {
+            return Err("api.socket and sensor.socket must differ");
+        }
+        if self.api.group.is_empty() || self.api.group.chars().any(char::is_control) {
+            return Err("api.group must be a group name");
         }
         Ok(())
     }

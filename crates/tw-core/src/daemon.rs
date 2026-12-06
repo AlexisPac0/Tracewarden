@@ -5,20 +5,30 @@
 //! journal and starts the storage thread. Events that arrive in between wait in the storage
 //! queue.
 //!
+//! The local API (ADR 0010) starts last. If it cannot, `tw-core` runs without it: an
+//! installation mistake on a read-only status socket must never switch off detection and the
+//! journal. The reason is logged at error level and written next to the API socket, where
+//! `tracewarden status` finds it.
+//!
 //! [`Daemon::shutdown`] stops in the order that loses nothing: the listener closes every
 //! connection and joins their threads, which drops the last handles on the bus; the storage
 //! thread then drains its queue, syncs the journal a last time, and stops.
 
-use std::io;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 use std::num::NonZeroUsize;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use tw_schema::Timestamp;
 
 use crate::EventBus;
+use crate::api::ApiServer;
 use crate::config::CoreConfig;
 use crate::journal::{Journal, JournalConfig, JournalError};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
+use crate::socket::check_directory;
 use crate::status::{self, StatusSource};
 use crate::storage::{self, StorageError, StorageHandle, StorageReport};
 
@@ -49,6 +59,10 @@ pub struct Daemon {
     listener: Listener,
     storage: StorageHandle,
     status: StatusSource,
+    /// `None` when the API could not start.
+    api: Option<ApiServer>,
+    /// The reason file this daemon wrote, removed at shutdown.
+    disabled_marker: Option<PathBuf>,
 }
 
 impl Daemon {
@@ -91,10 +105,32 @@ impl Daemon {
             journal: storage.journal_state(),
             last_open: status::last_open(&report),
         };
+        let source = status.clone();
+        let marker = tw_api::disabled_marker(&config.api.socket);
+        let (api, disabled_marker) =
+            match ApiServer::start_for_group(&config.api.socket, &config.api.group, move || {
+                source.status()
+            }) {
+                Ok(api) => {
+                    remove_marker(&marker);
+                    (Some(api), None)
+                }
+                Err(error) => {
+                    tracing::error!(
+                        %error,
+                        socket = %config.api.socket.display(),
+                        "local API disabled: tw-core runs without it"
+                    );
+                    let written = write_marker(&marker, &error.to_string());
+                    (None, written.then_some(marker))
+                }
+            };
         Ok(Self {
             listener,
             storage,
             status,
+            api,
+            disabled_marker,
         })
     }
 
@@ -120,8 +156,58 @@ impl Daemon {
     /// Stops the listener, then lets the storage thread drain, sync and stop. Returns the
     /// listener's final counters and how storage ended.
     pub fn shutdown(self) -> (ListenerCounts, Result<StorageReport, StorageError>) {
+        if let Some(api) = self.api {
+            api.stop();
+        }
+        if let Some(marker) = &self.disabled_marker {
+            remove_marker(marker);
+        }
         // Joins every connection thread: once this returns, nothing holds the bus.
         let counts = self.listener.stop();
         (counts, self.storage.join())
+    }
+}
+
+/// Records why the API is disabled at `marker`, for `tracewarden status`. Only in a directory
+/// that is ours and private: elsewhere a planted link could redirect the write. Returns whether
+/// the file was written.
+fn write_marker(marker: &Path, reason: &str) -> bool {
+    let safe = marker
+        .parent()
+        .is_some_and(|dir| check_directory(dir).is_ok());
+    if !safe {
+        tracing::warn!(
+            path = %marker.display(),
+            "cannot record why the local API is disabled: its directory is missing or not private"
+        );
+        return false;
+    }
+    let mut end = reason.len().min(tw_api::MAX_DISABLED_REASON_BYTES);
+    while !reason.is_char_boundary(end) {
+        end -= 1;
+    }
+    // A leftover file is replaced; `create_new` never follows a link planted in its place.
+    remove_marker(marker);
+    let written = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o644)
+        .open(marker)
+        .and_then(|mut file| file.write_all(&reason.as_bytes()[..end]));
+    if let Err(error) = written {
+        tracing::warn!(path = %marker.display(), %error, "cannot record why the local API is disabled");
+        return false;
+    }
+    true
+}
+
+/// Removes the reason file, if any.
+fn remove_marker(marker: &Path) {
+    match fs::remove_file(marker) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            tracing::warn!(path = %marker.display(), %error, "cannot remove the API reason file")
+        }
     }
 }

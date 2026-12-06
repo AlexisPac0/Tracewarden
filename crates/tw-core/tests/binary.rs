@@ -60,14 +60,27 @@ impl Drop for KillOnDrop {
 }
 
 fn tw_core(args: &[&str]) -> KillOnDrop {
+    tw_core_logging_to(args, Stdio::null())
+}
+
+fn tw_core_logging_to(args: &[&str], log: impl Into<Stdio>) -> KillOnDrop {
     KillOnDrop(
         Command::new(env!("CARGO_BIN_EXE_tw-core"))
             .args(args)
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(log)
             .spawn()
             .unwrap(),
     )
+}
+
+fn stop(daemon: &mut KillOnDrop) -> ExitStatus {
+    kill(
+        Pid::from_raw(i32::try_from(daemon.0.id()).unwrap()),
+        Signal::SIGTERM,
+    )
+    .unwrap();
+    wait_exit(daemon)
 }
 
 fn wait_exit(child: &mut KillOnDrop) -> ExitStatus {
@@ -89,15 +102,27 @@ fn wait_until(what: &str, done: impl Fn() -> bool) {
     }
 }
 
-fn write_config(dir: &Path, socket: &Path, journal: &Path) -> PathBuf {
+/// Our primary group's name, which we can give the API socket without root.
+fn my_group() -> String {
+    nix::unistd::Group::from_gid(nix::unistd::getegid())
+        .unwrap()
+        .expect("the test user's primary group has a name")
+        .name
+}
+
+/// A configuration with every path under `dir`; the API socket is `api.sock` next to `socket`.
+fn write_config(dir: &Path, socket: &Path, journal: &Path, api_group: &str) -> PathBuf {
     let path = dir.join("config.toml");
     fs::write(
         &path,
         format!(
-            "[sensor]\nsocket = {:?}\nallowed_uid = {}\n\n[journal]\ndir = {:?}\n",
+            "[sensor]\nsocket = {:?}\nallowed_uid = {}\n\n[journal]\ndir = {:?}\n\n\
+             [api]\nsocket = {:?}\ngroup = {:?}\n",
             socket.to_str().unwrap(),
             nix::unistd::getuid().as_raw(),
             journal.to_str().unwrap(),
+            socket.with_file_name("api.sock").to_str().unwrap(),
+            api_group,
         ),
     )
     .unwrap();
@@ -122,9 +147,12 @@ fn the_daemon_journals_events_and_stops_cleanly_on_sigterm() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("run").join("sensor.sock");
     let journal_dir = dir.path().join("journal");
-    let config = write_config(dir.path(), &socket, &journal_dir);
+    let config = write_config(dir.path(), &socket, &journal_dir, &my_group());
     let mut daemon = tw_core(&["--config", config.to_str().unwrap()]);
     wait_until("the socket", || socket.exists());
+    wait_until("the API socket", || {
+        socket.with_file_name("api.sock").exists()
+    });
 
     let client = Client::start(ClientConfig::new(socket.clone())).unwrap();
     let beating = Heartbeat::for_this_process()
@@ -135,14 +163,10 @@ fn the_daemon_journals_events_and_stops_cleanly_on_sigterm() {
     beating.stop();
     client.stop();
 
-    kill(
-        Pid::from_raw(i32::try_from(daemon.0.id()).unwrap()),
-        Signal::SIGTERM,
-    )
-    .unwrap();
-    let status = wait_exit(&mut daemon);
+    let status = stop(&mut daemon);
     assert!(status.success(), "{status}");
     assert!(!socket.exists(), "the socket is removed on shutdown");
+    assert!(!socket.with_file_name("api.sock").exists());
 
     assert!(matches!(
         journal::verify(&journal_dir).unwrap(),
@@ -153,4 +177,37 @@ fn the_daemon_journals_events_and_stops_cleanly_on_sigterm() {
         .filter(|entry| matches!(entry, Ok(Entry::Event { .. })))
         .count();
     assert!(events >= 1, "no event reached the journal");
+}
+
+#[test]
+fn a_missing_api_group_is_an_error_in_the_log_not_a_failed_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("run").join("sensor.sock");
+    let config = write_config(
+        dir.path(),
+        &socket,
+        &dir.path().join("journal"),
+        "tw-test-no-such-group",
+    );
+    let log_path = dir.path().join("tw-core.log");
+    let log = fs::File::create(&log_path).unwrap();
+    let mut daemon = tw_core_logging_to(&["--config", config.to_str().unwrap()], log);
+    let marker = tw_api::disabled_marker(&socket.with_file_name("api.sock"));
+    wait_until("the reason file", || marker.exists());
+    assert!(socket.exists(), "the sensor socket is served");
+    assert!(
+        daemon.0.try_wait().unwrap().is_none(),
+        "tw-core keeps running"
+    );
+
+    let status = stop(&mut daemon);
+    assert!(status.success(), "{status}");
+    let log = fs::read_to_string(&log_path).unwrap();
+    let line = log
+        .lines()
+        .find(|line| line.contains("local API disabled"))
+        .unwrap_or_else(|| panic!("no error line in:\n{log}"));
+    assert!(line.contains("ERROR"), "{line}");
+    assert!(line.contains("tw-test-no-such-group"), "{line}");
+    assert!(!marker.exists(), "the reason is removed on shutdown");
 }

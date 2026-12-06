@@ -273,3 +273,81 @@ fn status_reports_a_quarantine_at_the_last_open() {
     );
     let _ = daemon.shutdown();
 }
+
+/// The name of our primary group, which we can give the API socket without root.
+fn my_group() -> String {
+    nix::unistd::Group::from_gid(nix::unistd::getegid())
+        .unwrap()
+        .expect("the test user's primary group has a name")
+        .name
+}
+
+fn ask_status(socket: &Path) -> tw_api::Status {
+    let mut stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
+    stream.set_read_timeout(Some(PATIENCE)).unwrap();
+    tw_api::write_request(&mut stream, &tw_api::Request::Status).unwrap();
+    match tw_api::read_response(&mut stream).unwrap() {
+        tw_api::Response::Status(status) => *status,
+        other => panic!("expected a status, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_api_answers_with_the_daemon_status() {
+    let paths = paths();
+    let mut config = config(&paths);
+    config.api.group = my_group();
+    let api_socket = config.api.socket.clone();
+    let marker = tw_api::disabled_marker(&api_socket);
+    // A reason left by an earlier run is cleared once the API starts.
+    std::fs::create_dir_all(api_socket.parent().unwrap()).unwrap();
+    std::fs::write(&marker, "stale").unwrap();
+    std::fs::set_permissions(
+        api_socket.parent().unwrap(),
+        std::os::unix::fs::PermissionsExt::from_mode(0o750),
+    )
+    .unwrap();
+
+    let daemon = Daemon::start(&config).unwrap();
+    assert!(!marker.exists(), "a stale reason is removed");
+    let (client, beating) = sensor(&paths.socket);
+    wait_for(&daemon, |c| c.events >= 3);
+    beating.stop();
+
+    let status = ask_status(&api_socket);
+    assert_eq!(status.sensor.connections.len(), 1);
+    assert!(status.listener.events >= 3);
+    assert_eq!(status.bus.published, status.listener.events);
+    client.stop();
+    let _ = daemon.shutdown();
+    assert!(
+        !api_socket.exists(),
+        "the API socket is removed on shutdown"
+    );
+}
+
+#[test]
+fn without_its_group_tw_core_runs_without_the_api_and_says_why() {
+    let paths = paths();
+    let mut config = config(&paths);
+    config.api.group = "tw-test-no-such-group".to_owned();
+    let api_socket = config.api.socket.clone();
+    let marker = tw_api::disabled_marker(&api_socket);
+
+    // Detection and the journal still run.
+    let daemon = Daemon::start(&config).unwrap();
+    assert!(!api_socket.exists());
+    let reason = std::fs::read_to_string(&marker).unwrap();
+    assert!(reason.contains("tw-test-no-such-group"), "{reason}");
+    assert!(reason.contains("does not exist"), "{reason}");
+    assert!(reason.len() <= tw_api::MAX_DISABLED_REASON_BYTES);
+    let (client, beating) = sensor(&paths.socket);
+    wait_for(&daemon, |c| c.events >= 3);
+    beating.stop();
+    let sent = client.stop().sent;
+    wait_for(&daemon, |c| c.closed_clean == 1);
+    let (_, storage) = daemon.shutdown();
+    assert_eq!(storage.unwrap().written, sent);
+
+    assert!(!marker.exists(), "the reason is removed on shutdown");
+}
