@@ -1,0 +1,5 @@
+//! The parts of the `tracewarden` command line that are worth testing on their own.
+//!
+//! The binary in `main.rs` only parses arguments and calls into here.
+
+pub mod status;
