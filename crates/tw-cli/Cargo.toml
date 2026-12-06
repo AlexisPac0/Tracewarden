@@ -15,7 +15,15 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+serde_json.workspace = true
+tw-api.workspace = true
 tw-schema.workspace = true
+
+[dev-dependencies]
+nix.workspace = true
+tempfile.workspace = true
+tw-core.workspace = true
+tw-sensor.workspace = true
 
 [lints]
 workspace = true
