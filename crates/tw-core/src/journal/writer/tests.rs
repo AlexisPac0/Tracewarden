@@ -72,3 +72,17 @@ fn a_prune_marker_must_point_to_a_segment_boundary() {
         ));
     }
 }
+
+#[test]
+fn a_poisoned_journal_never_reports_a_successful_sync() {
+    // After a failed fsync, a retry may succeed although the data was dropped: once poisoned,
+    // sync and close must keep failing rather than report records as durable.
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut journal, _) = Journal::open(tmp.path().join("j"), JournalConfig::default()).unwrap();
+    journal.append_record(RecordKind::Event, b"{}").unwrap();
+    assert_eq!(journal.unsynced, 1);
+    journal.poisoned = true;
+    assert!(matches!(journal.sync(), Err(JournalError::Poisoned)));
+    assert_eq!(journal.unsynced, 1);
+    assert!(matches!(journal.close(), Err(JournalError::Poisoned)));
+}
