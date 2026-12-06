@@ -24,7 +24,9 @@ threat is handled. Update it with every new sensor, action or input format.
 | Threat | Mitigation |
 | --- | --- |
 | A forged log line or malformed packet exploits a parser | Parsers run in unprivileged `tw-core`; Rust; size limits; continuous fuzzing |
-| An attacker who already has root blinds the agent | Cannot be fully prevented from inside the host. Detected (`TW-SELF-006`); the hash-chained journal reveals deletions; an external heartbeat flags a silent agent; hypervisor monitoring (P5) gives an outside view |
+| An attacker who already has root blinds the agent | Cannot be fully prevented from inside the host. Detected (`TW-SELF-006`); the hash-chained journal reveals deleted, edited or reordered entries, but root can rewrite the whole chain or cut its end, which only an anchor kept off the host detects (`verify_against`, ADR 0008); an external heartbeat flags a silent agent; hypervisor monitoring (P5) gives an outside view |
+| An intruder edits or deletes journal entries to hide their tracks | Hash chain across records and segment headers: `verify` names the first break; a tampered newest segment is quarantined, never cut, and logged at error level; retention removes segments only behind a prune marker and never past a segment that does not verify; files 0600 in a 0700 directory |
+| A power cut leaves a half-written journal | Only an incomplete last record or a zero-filled tail counts as a crash; it is cut and reported, never silently. A complete record with a wrong hash is tampering |
 | Malicious rules or updates | Signatures checked before loading; refused on failure |
 | Abuse of `tw-act` to run actions | Closed list of actions, requests signed with a local key, rate limits, allowlist that rules cannot override |
 | Unauthorised access to the API | Unix socket restricted to the `tracewarden` group; no network port by default |

@@ -121,14 +121,35 @@ appends a prune marker (kind 2) holding the sequence number and hash of the last
 syncs it, then deletes the files. Verification requires the first remaining segment to start
 exactly where the latest marker points (header `prev_hash` equal to the marker's hash), or, with
 no marker, at the genesis hash and sequence number 1. Deleting more old segments by hand is
-thus detected, while a crash between writing the marker and deleting the files leaves extra
-segments that still verify.
+thus detected. Deletions go oldest first, so a crash between writing the marker and the end of
+the deletions leaves older segments in place: the journal may start earlier than the marker's
+boundary, and those segments still verify because the chain links them back from the segment
+the marker points to. A marker pointing to no segment boundary is refused.
+
+Before writing a marker, `prune` walks the segments it would remove and the first one kept. On
+any break, a torn end, or a first kept segment without a record (its header, which holds the
+expiry time, would then be authenticated by nothing), it removes nothing and logs a warning:
+retention must never erase tampering behind a marker that verifies. Expiry follows the wall
+clock: a clock set far ahead prunes early, which is the same power as deleting files, and the
+marker still records it.
+
+Pruning runs on open, after a rotation and at least hourly, from the storage thread.
 
 ### External anchor
 
 `Journal::head()` returns the sequence number and hash of the last record, and
-`verify_against(dir, anchor)` checks that the journal still contains that record with that hash.
+`verify_against(dir, anchor)` checks that the journal still contains that record with that hash:
+`TailMissing` if the journal now ends before it, `AnchorMismatch` if that record has another hash
+(the chain was rewritten). An anchor older than retention is reported as `AnchorPruned` rather
+than passed, except the last record removed, still known from the next segment's header.
 Nothing exports the anchor yet; this is the hook for the mitigations below.
+
+### Storage subscriber
+
+A dedicated thread owns the journal and the bus subscription: it appends each event, syncs and
+prunes when due between events, and stops after a final sync once the bus is closed. To tell a
+quiet bus from a closed one, `Subscriber::recv_timeout` returns `Recv::{Message, Timeout,
+Closed}`.
 
 ### Files and permissions
 
