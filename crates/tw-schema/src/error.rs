@@ -1,5 +1,7 @@
 //! Errors returned when a value does not satisfy the schema.
 
+use std::fmt;
+
 use crate::Category;
 
 /// A value was refused because it breaks a rule of the schema.
@@ -83,8 +85,48 @@ pub enum ValidationError {
 
 /// Encoding or decoding an event as JSON failed.
 ///
-/// The message describes the first problem found, with its line and column. Values from the
-/// input are never echoed in full.
-#[derive(Debug, thiserror::Error)]
-#[error(transparent)]
+/// The message describes the first problem found, with its line and column. serde_json quotes
+/// input in some messages (an unknown key, an unexpected string), so the message is capped and
+/// every control character, line separator and bidirectional control in it is escaped: it is
+/// safe to log and to show in a terminal.
+#[derive(Debug)]
 pub struct JsonError(pub(crate) serde_json::Error);
+
+/// Longest message shown, in characters, before it is cut with an ellipsis.
+const MAX_MESSAGE_CHARS: usize = 300;
+
+impl fmt::Display for JsonError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_escaped(f, &self.0.to_string(), MAX_MESSAGE_CHARS)
+    }
+}
+
+// No `source`: the inner error's message is the raw one this type exists to hide.
+impl std::error::Error for JsonError {}
+
+/// Writes `text`, at most `max_chars` characters of it, with every character that could forge
+/// a log line or drive a terminal written as `\u{..}`.
+pub(crate) fn write_escaped(f: &mut impl fmt::Write, text: &str, max_chars: usize) -> fmt::Result {
+    for (index, c) in text.chars().enumerate() {
+        if index == max_chars {
+            return f.write_str("…");
+        }
+        if is_dangerous(c) {
+            write!(f, "\\u{{{:x}}}", u32::from(c))?;
+        } else {
+            f.write_char(c)?;
+        }
+    }
+    Ok(())
+}
+
+/// Control characters (newlines, terminal escapes), Unicode line and paragraph separators, and
+/// bidirectional controls, which can reorder what a reader sees.
+fn is_dangerous(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{2028}' | '\u{2029}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}'
+                | '\u{2066}'..='\u{2069}'
+        )
+}

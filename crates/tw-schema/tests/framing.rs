@@ -165,3 +165,48 @@ fn errors_name_what_went_wrong_without_echoing_raw_input() {
     let text = error.to_string();
     assert!(!text.contains('\u{1b}') && !text.contains('\n'), "{text:?}");
 }
+
+#[test]
+fn json_errors_never_carry_control_characters_from_the_input() {
+    // serde_json echoes unknown keys and unexpected strings in its messages: a peer could put
+    // a terminal escape or a newline there to forge a log line.
+    let good = event(1).to_json().unwrap();
+    let evil_key = good.replacen("{", r#"{"\u001b[31mevil\nINFO fake line\r ":1,"#, 1);
+    let evil_value = good.replacen(
+        r#""host":"test-host""#,
+        &format!(
+            r#""host":{{"x":"\u001b]0;pwned\u0007{}"}}"#,
+            "A".repeat(5000)
+        ),
+        1,
+    );
+    for payload in [evil_key, evil_value] {
+        let Err(FrameError::Invalid(error)) =
+            framing::read_frame(&mut Cursor::new(frame(payload.as_bytes())))
+        else {
+            panic!("expected an invalid event");
+        };
+        let text = FrameError::Invalid(error).to_string();
+        assert!(
+            !text.chars().any(|c| c.is_control() || c == '\u{2028}'),
+            "{text:?}"
+        );
+        assert!(
+            text.chars().count() < 600,
+            "messages are capped: {}",
+            text.len()
+        );
+    }
+}
+
+#[test]
+fn escaped_characters_stay_visible() {
+    // Hidden characters are shown, not dropped: a reader sees that someone tried.
+    let good = event(1).to_json().unwrap();
+    let payload = good.replacen("{", r#"{"a\u001bb\nc":1,"#, 1);
+    let Err(error) = framing::read_frame(&mut Cursor::new(frame(payload.as_bytes()))) else {
+        panic!("expected an invalid event");
+    };
+    let text = error.to_string();
+    assert!(text.contains(r"a\u{1b}b\u{a}c"), "{text}");
+}
