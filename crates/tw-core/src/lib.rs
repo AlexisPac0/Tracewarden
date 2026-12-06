@@ -12,6 +12,7 @@ pub mod journal;
 pub mod listener;
 pub mod logging;
 pub mod socket;
+mod status;
 pub mod storage;
 
 /// The bus carrying normalised events from the sensor connection to the engine and storage.

@@ -11,11 +11,15 @@
 
 use std::io;
 use std::num::NonZeroUsize;
+use std::time::Instant;
+
+use tw_schema::Timestamp;
 
 use crate::EventBus;
 use crate::config::CoreConfig;
 use crate::journal::{Journal, JournalConfig, JournalError};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
+use crate::status::{self, StatusSource};
 use crate::storage::{self, StorageError, StorageHandle, StorageReport};
 
 /// Events the storage thread can lag behind the bus before new ones are dropped and counted.
@@ -44,6 +48,7 @@ pub enum DaemonError {
 pub struct Daemon {
     listener: Listener,
     storage: StorageHandle,
+    status: StatusSource,
 }
 
 impl Daemon {
@@ -54,14 +59,17 @@ impl Daemon {
     /// Fails if the socket, the journal or the storage thread cannot be set up; whatever was
     /// already started is stopped first.
     pub fn start(config: &CoreConfig) -> Result<Self, DaemonError> {
+        let started_at = Timestamp::now();
+        let started = Instant::now();
         let mut builder = EventBus::builder();
         let storage_events = builder.subscribe("storage", STORAGE_QUEUE);
         let bus = builder.build();
+        let bus_monitor = bus.monitor();
         let listener = Listener::start(&config.sensor.socket, config.sensor.allowed_uid, bus)?;
 
-        let journal = match Journal::open(&config.journal.dir, JournalConfig::default()) {
-            // Repairs are logged by `open` itself.
-            Ok((journal, _report)) => journal,
+        let (journal, report) = match Journal::open(&config.journal.dir, JournalConfig::default()) {
+            // Repairs are logged by `open` itself; status keeps their summary.
+            Ok(opened) => opened,
             Err(error) => {
                 listener.stop();
                 return Err(error.into());
@@ -75,7 +83,25 @@ impl Daemon {
             }
         };
         tracing::info!(journal = %config.journal.dir.display(), "journal open");
-        Ok(Self { listener, storage })
+        let status = StatusSource {
+            started_at,
+            started,
+            bus: bus_monitor,
+            listener: listener.view(),
+            journal: storage.journal_state(),
+            last_open: status::last_open(&report),
+        };
+        Ok(Self {
+            listener,
+            storage,
+            status,
+        })
+    }
+
+    /// The daemon's state now: what `tracewarden status` shows.
+    #[must_use]
+    pub fn status(&self) -> tw_api::Status {
+        self.status.status()
     }
 
     /// The listener's counters so far.

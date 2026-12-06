@@ -304,3 +304,14 @@ fn a_backdated_first_kept_header_does_not_extend_pruning() {
     assert_eq!(pruned.segments, 0);
     assert_eq!(segments(&dir), files);
 }
+
+#[test]
+fn pruning_lowers_the_segment_count() {
+    let (_tmp, dir, mut journal) = journal_dir();
+    let files = segments(&dir);
+    assert_eq!(journal.segments(), files.len());
+    let (now, expired) = time_expiring_before(&files, 3);
+    let pruned = journal.prune_at(now).unwrap();
+    assert_eq!(pruned.segments, expired);
+    assert_eq!(journal.segments(), segments(&dir).len());
+}

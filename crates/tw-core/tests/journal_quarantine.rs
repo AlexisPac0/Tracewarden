@@ -130,6 +130,7 @@ fn a_tampered_newest_segment_is_quarantined_and_a_new_chain_starts() {
 
     // The new chain starts at genesis and its first record tells what happened.
     assert_eq!(segments(&dir).len(), 1);
+    assert_eq!(journal.segments(), 1);
     assert_eq!(journal.append(&event(0)).unwrap(), 2);
     journal.close().unwrap();
     let entries: Vec<Entry> = journal::read(&dir).unwrap().map(Result::unwrap).collect();

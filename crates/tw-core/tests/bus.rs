@@ -324,3 +324,39 @@ fn the_event_bus_carries_schema_events() {
     bus.publish(event.clone());
     assert_eq!(*engine.try_recv().unwrap(), event);
 }
+
+#[test]
+fn a_monitor_reads_the_counters_but_never_keeps_the_bus_open() {
+    let mut builder = Bus::builder();
+    let storage = builder.subscribe("storage", cap(1));
+    let bus = builder.build();
+    let monitor = bus.monitor();
+    bus.publish(1_u64);
+    bus.publish(2);
+    assert_eq!(
+        monitor.stats(),
+        Some(BusStats {
+            published: 2,
+            delivered: 1,
+            dropped: 1,
+        })
+    );
+    assert_eq!(
+        monitor.subscriber_stats(),
+        Some(vec![SubscriberStats {
+            name: "storage",
+            delivered: 1,
+            dropped: 1,
+        }])
+    );
+
+    drop(bus);
+    assert_eq!(
+        storage.recv_timeout(Duration::from_secs(5)),
+        Recv::Message(Arc::new(1))
+    );
+    // With only the monitor left, the subscriber sees the bus closed.
+    assert_eq!(storage.recv_timeout(Duration::from_secs(5)), Recv::Closed);
+    assert_eq!(monitor.stats(), None);
+    assert_eq!(monitor.subscriber_stats(), None);
+}

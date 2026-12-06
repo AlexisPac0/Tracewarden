@@ -11,11 +11,12 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use tw_api::LastOpen;
 use tw_core::config::CoreConfig;
 use tw_core::daemon::Daemon;
 use tw_core::journal::{self, Entry, Verification};
 use tw_core::listener::ListenerCounts;
-use tw_schema::{Event, Target};
+use tw_schema::{Event, Target, Timestamp};
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::heartbeat::{Beating, Heartbeat, SOURCE};
 
@@ -157,4 +158,118 @@ fn a_second_daemon_on_the_same_socket_is_refused() {
     other.journal.dir = paths.journal.with_file_name("other-journal");
     assert!(Daemon::start(&other).is_err());
     daemon.shutdown().1.unwrap();
+}
+
+#[test]
+fn status_shows_the_sensor_the_counters_and_the_journal() {
+    let paths = paths();
+    let before = Timestamp::now();
+    let daemon = Daemon::start(&config(&paths)).unwrap();
+    let status = daemon.status();
+    assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
+    assert!(before <= status.started_at && status.started_at <= Timestamp::now());
+    assert!(status.sensor.connections.is_empty());
+    assert_eq!(status.journal.head, None);
+    assert_eq!(status.journal.segments, 1);
+    assert_eq!(status.journal.last_open, LastOpen::Clean);
+
+    let (client, beating) = sensor(&paths.socket);
+    wait_for(&daemon, |c| c.events >= 3);
+    beating.stop();
+    // Every heartbeat sent is written: the journal head reaches the count sent.
+    let deadline = Instant::now() + PATIENCE;
+    let status = loop {
+        let status = daemon.status();
+        let sent = client.stats().sent;
+        let head = status.journal.head.as_ref().map(|head| head.seq);
+        if status.listener.events == sent && head == Some(sent) {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "never settled: {status:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+
+    let sent = client.stats().sent;
+    assert_eq!(status.sensor.connections.len(), 1);
+    assert_eq!(status.sensor.connections[0].pid, std::process::id());
+    assert!(status.sensor.connections[0].since >= status.started_at);
+    assert_eq!(status.listener.accepted, 1);
+    assert_eq!(status.bus.published, sent);
+    assert_eq!(status.bus.delivered, sent);
+    assert_eq!(status.bus.dropped, 0);
+    assert_eq!(status.bus.subscribers.len(), 1);
+    assert_eq!(status.bus.subscribers[0].name, "storage");
+    assert_eq!(status.bus.subscribers[0].delivered, sent);
+    let head = status.journal.head.clone().unwrap();
+    assert_eq!(head.hash.len(), 64);
+    assert!(
+        head.hash
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    );
+
+    client.stop();
+    let _ = daemon.shutdown();
+    let (reopened, _report) =
+        tw_core::journal::Journal::open(&paths.journal, Default::default()).unwrap();
+    assert_eq!(reopened.head().map(|a| a.hash.to_string()), Some(head.hash));
+}
+
+#[test]
+fn status_reports_a_crash_cut_at_the_last_open() {
+    let paths = paths();
+    let daemon = Daemon::start(&config(&paths)).unwrap();
+    let (client, beating) = sensor(&paths.socket);
+    wait_for(&daemon, |c| c.events >= 3);
+    beating.stop();
+    client.stop();
+    let _ = daemon.shutdown();
+    // A torn last record, as a power cut leaves it.
+    let segment = std::fs::read_dir(&paths.journal)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "twj"))
+        .unwrap();
+    let len = std::fs::metadata(&segment).unwrap().len();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&segment)
+        .unwrap()
+        .set_len(len - 3)
+        .unwrap();
+
+    let daemon = Daemon::start(&config(&paths)).unwrap();
+    assert_eq!(
+        daemon.status().journal.last_open,
+        LastOpen::CrashCut { crashes: 1 }
+    );
+    let _ = daemon.shutdown();
+}
+
+#[test]
+fn status_reports_a_quarantine_at_the_last_open() {
+    let paths = paths();
+    let daemon = Daemon::start(&config(&paths)).unwrap();
+    let (client, beating) = sensor(&paths.socket);
+    wait_for(&daemon, |c| c.events >= 3);
+    beating.stop();
+    client.stop();
+    let _ = daemon.shutdown();
+    // One byte of the last record's event changed: tampering, not a crash.
+    let segment = std::fs::read_dir(&paths.journal)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "twj"))
+        .unwrap();
+    let mut bytes = std::fs::read(&segment).unwrap();
+    let at = bytes.len() - 40;
+    bytes[at] ^= 0x01;
+    std::fs::write(&segment, &bytes).unwrap();
+
+    let daemon = Daemon::start(&config(&paths)).unwrap();
+    assert_eq!(
+        daemon.status().journal.last_open,
+        LastOpen::Quarantined { crashes: 0 }
+    );
+    let _ = daemon.shutdown();
 }

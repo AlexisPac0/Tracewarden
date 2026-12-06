@@ -12,12 +12,13 @@
 use std::io::BufReader;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use nix::errno::Errno;
 use nix::sys::socket::UnixCredentials;
+use tw_schema::Timestamp;
 use tw_schema::framing::{self, FrameError};
 
 use crate::EventBus;
@@ -34,6 +35,52 @@ const READ_BUFFER: usize = 64 * 1024;
 
 /// Why the listener could not start: its socket could not be set up.
 pub type ListenerError = SocketError;
+
+/// An open sensor connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ConnectedSensor {
+    /// The sensor's pid, as the kernel reported it at connect: 0 if it is outside our pid
+    /// namespace. Only informative: the pid may be reused once the sensor exits.
+    pub pid: u32,
+    /// When the connection was accepted.
+    pub since: Timestamp,
+}
+
+/// The open sensor connections, oldest first, each with an id to remove it by.
+#[derive(Debug, Default)]
+struct Connected {
+    next_id: u64,
+    open: Vec<(u64, ConnectedSensor)>,
+}
+
+/// Lists a connection while it lives: removed when dropped, even if its thread panics.
+struct Listed<'a> {
+    connected: &'a Mutex<Connected>,
+    id: u64,
+}
+
+impl<'a> Listed<'a> {
+    fn new(connected: &'a Mutex<Connected>, pid: u32) -> Self {
+        let mut list = connected.lock().unwrap_or_else(PoisonError::into_inner);
+        let id = list.next_id;
+        list.next_id += 1;
+        // Read under the lock, so the list stays in order of time.
+        let since = Timestamp::now();
+        list.open.push((id, ConnectedSensor { pid, since }));
+        Self { connected, id }
+    }
+}
+
+impl Drop for Listed<'_> {
+    fn drop(&mut self) {
+        let mut list = self
+            .connected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        list.open.retain(|(id, _)| *id != self.id);
+    }
+}
 
 /// What the listener saw, since it started.
 ///
@@ -129,7 +176,28 @@ impl Counters {
 #[derive(Debug)]
 pub struct Listener {
     server: Server,
+    view: ListenerView,
+}
+
+/// Reads a listener's counters and open connections from another thread, for status.
+#[derive(Debug, Clone)]
+pub(crate) struct ListenerView {
     counters: Arc<Counters>,
+    connected: Arc<Mutex<Connected>>,
+}
+
+impl ListenerView {
+    pub(crate) fn counts(&self) -> ListenerCounts {
+        self.counters.snapshot()
+    }
+
+    pub(crate) fn sensors(&self) -> Vec<ConnectedSensor> {
+        let list = self
+            .connected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        list.open.iter().map(|(_, sensor)| *sensor).collect()
+    }
 }
 
 impl Listener {
@@ -143,10 +211,12 @@ impl Listener {
     pub fn start(path: &Path, allowed_uid: u32, bus: EventBus) -> Result<Self, ListenerError> {
         let socket = Socket::bind(path, None)?;
         let counters = Arc::new(Counters::default());
+        let connected = Arc::new(Mutex::new(Connected::default()));
         let service = Arc::new(Sensors {
             allowed_uid,
             bus,
             counters: Arc::clone(&counters),
+            connected: Arc::clone(&connected),
         });
         let server =
             Server::start(socket, service, MAX_CONNECTIONS, "tw-sensor").map_err(|source| {
@@ -157,13 +227,31 @@ impl Listener {
                 }
             })?;
         tracing::info!(path = %path.display(), allowed_uid, "listening for the sensor");
-        Ok(Self { server, counters })
+        Ok(Self {
+            server,
+            view: ListenerView {
+                counters,
+                connected,
+            },
+        })
     }
 
     /// The counters so far.
     #[must_use]
     pub fn counts(&self) -> ListenerCounts {
-        self.counters.snapshot()
+        self.view.counts()
+    }
+
+    /// The open sensor connections, oldest first. A connection is listed by its own thread,
+    /// just after it is counted as accepted.
+    #[must_use]
+    pub fn sensors(&self) -> Vec<ConnectedSensor> {
+        self.view.sensors()
+    }
+
+    /// A handle that reads the counters and connections from another thread.
+    pub(crate) fn view(&self) -> ListenerView {
+        self.view.clone()
     }
 
     /// Stops accepting, closes every connection, waits for their threads, and removes the
@@ -172,7 +260,7 @@ impl Listener {
     /// Once this returns, no thread of the listener holds the bus any more.
     pub fn stop(mut self) -> ListenerCounts {
         self.server.stop();
-        self.counters.snapshot()
+        self.view.counts()
     }
 }
 
@@ -181,6 +269,7 @@ struct Sensors {
     allowed_uid: u32,
     bus: EventBus,
     counters: Arc<Counters>,
+    connected: Arc<Mutex<Connected>>,
 }
 
 impl Service for Sensors {
@@ -224,7 +313,9 @@ impl Service for Sensors {
         }
     }
 
-    fn serve(&self, stream: UnixStream) {
+    fn serve(&self, stream: UnixStream, peer: UnixCredentials) {
+        let pid = u32::try_from(peer.pid()).unwrap_or(0);
+        let _listed = Listed::new(&self.connected, pid);
         serve(&stream, &self.bus, &self.counters);
     }
 }
