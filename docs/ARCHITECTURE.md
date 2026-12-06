@@ -77,6 +77,30 @@ with a backoff from 100 ms to 5 s. Until real sensors land, its only source is a
 (`tw-sensor.heartbeat`), which rules must ignore. Design and limits:
 [ADR 0009](adr/0009-sensor-socket.md).
 
+## Local API
+
+Interfaces ask `tw-core` over a second Unix socket, `/run/tracewarden/api.sock` by default, mode
+0660 in the `[api] group` (default `tracewarden`). The format lives in the `tw-api` crate, shared
+by `tw-core` and the CLI, which does not link the daemon. A connection carries the preamble
+`TWLOCAL1`, one request frame and one response frame, on the same frames as the sensor socket,
+with the length checked before allocation: 4 KiB for a request, 64 KiB for a response. Requests
+are decoded strictly; responses accept unknown fields, so an older CLI reads a newer `tw-core`.
+The only request today is `status`, and every request is read-only.
+
+`tw-core` (`tw_core::api`) checks each peer with `SO_PEERCRED` before reading a byte: root, the
+group as primary gid, or a member of the group in the group database. It serves at most 8
+connections, 2 s each in total, and counts each kind of malformed request. Socket setup and the
+accept loop are shared with the sensor listener (`tw_core::socket`).
+
+If the API cannot start, for example because the group does not exist, `tw-core` runs without
+it: it logs the reason at error level and writes it to `api.sock.disabled`, where
+`tracewarden status` finds it. Detection and the journal never depend on the status page.
+
+`tracewarden status` prints the version and uptime, the sensor connections, the bus and listener
+counters, and the journal head, segment count and last open; `--json` prints the same as JSON.
+It exits with 1 and a message saying what to fix when there is no answer. Design and limits:
+[ADR 0010](adr/0010-local-status-api.md).
+
 ## Event bus
 
 Inside `tw-core`, decoded events go through an in-process bus to every subscriber (the engine,
@@ -147,7 +171,8 @@ TOML in `/etc/tracewarden/config.toml` plus a `conf.d/` directory, defaults that
 any change, and `tracewarden config check` to validate before a restart.
 
 Today `tw-core` reads one strict file (`--config PATH`, a missing file means the defaults, an
-unknown key is an error) with `[sensor] socket`, `allowed_uid` and `[journal] dir`. `tw-sensor`
+unknown key is an error) with `[sensor] socket`, `allowed_uid`, `[journal] dir` and `[api] socket`,
+`group`. `tracewarden status` takes `--socket` and `--json`. `tw-sensor`
 reads no file at all: it takes flags (`--socket`, `--heartbeat-secs`), so the root process
 parses nothing it does not need to. Both log to stderr, one line per entry, with control
 characters in logged values escaped.

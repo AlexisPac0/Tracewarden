@@ -17,7 +17,9 @@ threat is handled. Update it with every new sensor, action or input format.
 2. **`tw-sensor` to `tw-core`**: Unix socket. `tw-core` treats every event as untrusted input,
    and accepts only the uid set in its configuration (ADR 0009).
 3. **`tw-core` to `tw-act`**: signed requests for a closed list of actions.
-4. **Users to `tw-core`**: local API on a Unix socket restricted to the `tracewarden` group.
+4. **Users to `tw-core`**: local API on a Unix socket restricted to root and the configured
+   group (`tracewarden` by default). Requests are untrusted input; today all are read-only
+   (ADR 0010).
 5. **Outside world to Tracewarden**: rules, profiles and updates, only when the user enables them.
 
 ## Threats and mitigations
@@ -35,7 +37,10 @@ threat is handled. Update it with every new sensor, action or input format.
 | A power cut leaves a half-written journal | Only an incomplete last record or a zero-filled tail counts as a crash; it is cut and reported, never silently. A complete record with a wrong hash is tampering |
 | Malicious rules or updates | Signatures checked before loading; refused on failure |
 | Abuse of `tw-act` to run actions | Closed list of actions, requests signed with a local key, rate limits, allowlist that rules cannot override |
-| Unauthorised access to the API | Unix socket restricted to the `tracewarden` group; no network port by default |
+| Unauthorised access to the API | Unix socket 0660 in the configured group, in a 0750 directory; `tw-core` checks each peer again with `SO_PEERCRED` before reading a byte (root, primary gid, or a listed member: the database can lag behind a peer's real groups, ADR 0010); refusals are counted and logged; every request is read-only; no network port by default |
+| A local client sends hostile requests to the API | Length checked before allocation (4 KiB), strict decoding, one request per connection, 2 s per connection in total, at most 8 at once; each fault closes the connection and is counted |
+| A misconfigured API group switches off detection | `tw-core` starts without the API instead, logs the reason at error level and records it for `tracewarden status`; the reason file is only written in a private directory of its own, never through a link |
+| Text from `tw-core` or the reason file drives the terminal of the user running `tracewarden status` | Control characters in every printed string are escaped; the reason file is read up to 1 KiB |
 | Leak of collected data | Files readable by the `tracewarden` user only; secrets masked at ingestion; optional encryption at rest |
 | Compromised dependency | Few dependencies, `cargo-deny` and advisories in CI, reviewed updates, committed `Cargo.lock` |
 | Event flooding to saturate the agent | Bounded queues, priorities, sampling, explicit alert when events are dropped |
