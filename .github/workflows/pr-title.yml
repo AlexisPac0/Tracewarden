@@ -1,0 +1,33 @@
+name: PR title
+
+# Rebase merges keep every commit, but GitHub still offers the PR title as a default commit
+# message elsewhere, and titles default to the branch name ("Feat/tw self 001 ..."). The title
+# must follow the same format as commits.
+#
+# A separate workflow, so that editing the title re-runs only this job: ci.yml cancels its
+# runs per branch and would restart the whole Rust test suite on every edit.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: PR title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Self-test the checker
+        run: scripts/test-check-commits.sh
+      - name: Check the title
+        # The title is attacker-controlled: it reaches the shell only as a quoted variable,
+        # never through an expression inside `run`, which would be pasted into the script.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: scripts/check-commits.sh --subject "$PR_TITLE"
