@@ -222,8 +222,9 @@ fn a_slow_tw_core_makes_the_sensor_drop_and_count_not_grow() {
     let stats = stop_promptly(client);
     assert_accounted(&stats, OFFERED);
     // What is held at once is bounded by the queue and the kernel's socket buffer (a few
-    // hundred heartbeats), never by the number of events offered.
-    assert!(stats.queued() <= 8, "{stats:?}");
+    // hundred heartbeats), never by the number of events offered. The writer also keeps the
+    // one frame the stop interrupted, for a resend: the queue's 8 plus that one.
+    assert!(stats.queued() <= 8 + 1, "{stats:?}");
     assert!(stats.dropped > OFFERED / 2, "{stats:?}");
     drop(stalled);
 }
@@ -246,4 +247,37 @@ fn stop_is_prompt_even_during_a_long_backoff() {
     let client = Client::start(config).unwrap();
     std::thread::sleep(Duration::from_millis(50));
     stop_promptly(client);
+}
+
+#[test]
+fn a_frame_interrupted_by_a_restart_is_resent_first_and_only_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = socket_path(&dir);
+    let listener = UnixListener::bind(&path).unwrap();
+    let client = Client::start(config(&path)).unwrap();
+    let sender = client.sender();
+
+    assert!(sender.send(&event(0)));
+    let conn = accept(&listener);
+    wait_for(&client, |s| s.sent == 1);
+    // tw-core stops as it does now: it stops listening, then closes the connection, reading
+    // what the sensor had already written (nothing here).
+    drop(listener);
+    fs::remove_file(&path).unwrap();
+    conn.get_ref().shutdown(std::net::Shutdown::Both).unwrap();
+    // Written at once: this write meets the closed connection and fails.
+    assert!(sender.send(&event(1)));
+    assert!(sender.send(&event(2)));
+
+    let listener = UnixListener::bind(&path).unwrap();
+    let mut conn = accept(&listener);
+    assert_eq!(next_event(&mut conn).target, event(1).target);
+    assert_eq!(next_event(&mut conn).target, event(2).target);
+    let stats = wait_for(&client, |s| s.sent == 3);
+    assert_eq!(
+        (stats.connects, stats.lost, stats.dropped),
+        (2, 0, 0),
+        "{stats:?}"
+    );
+    assert_accounted(&stop_promptly(client), 3);
 }
