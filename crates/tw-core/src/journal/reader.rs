@@ -233,9 +233,14 @@ impl Walker {
 
     /// Walks only the last segment, to resume writing after it.
     pub(crate) fn tail(segment: SegmentFile) -> Self {
+        Self::unanchored(vec![segment])
+    }
+
+    /// Walks consecutive segments without checking where the chain starts.
+    pub(crate) fn unanchored(segments: Vec<SegmentFile>) -> Self {
         Self {
             check_start: false,
-            ..Self::new(vec![segment])
+            ..Self::new(segments)
         }
     }
 

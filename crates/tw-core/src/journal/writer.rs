@@ -448,6 +448,9 @@ impl Journal {
         let Some(through) = through else {
             return Ok(Pruned::default());
         };
+        if !Self::chain_holds(&segments[..=expired])? {
+            return Ok(Pruned::default());
+        }
 
         self.append_record(RecordKind::Prune, &encode_prune(&through))?;
         self.sync()?;
@@ -465,6 +468,34 @@ impl Journal {
             segments: expired,
             through: Some(through),
         })
+    }
+
+    /// Whether the segments about to be removed, and the first one kept, form a valid chain
+    /// whose last segment holds a record.
+    ///
+    /// Pruning must never erase tampering behind a marker that verifies, and the expiry is
+    /// read from the first kept header, which only its first record authenticates. On damage,
+    /// nothing is removed and the segments stay as evidence for `verify`.
+    fn chain_holds(segments: &[SegmentFile]) -> Result<bool, JournalError> {
+        let Some(first_kept) = segments.last() else {
+            return Ok(false);
+        };
+        let mut walker = Walker::unanchored(segments.to_vec());
+        match walk_to_end(&mut walker) {
+            Ok(()) => {}
+            Err(Stop::Broken(found)) => {
+                tracing::warn!(
+                    reason = %found,
+                    "journal: not pruning, the segments to remove do not verify"
+                );
+                return Ok(false);
+            }
+            Err(Stop::Io(error)) => return Err(error),
+        }
+        let kept_has_record = walker
+            .last
+            .is_some_and(|last| last.seq >= first_kept.first_seq);
+        Ok(walker.torn_tail.is_none() && kept_has_record)
     }
 
     /// Prunes if a segment was rotated since the last prune, or an hour has passed. Returns

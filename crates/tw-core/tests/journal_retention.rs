@@ -261,3 +261,46 @@ fn prune_if_due_runs_after_a_rotation() {
 fn default_retention_is_30_days() {
     assert_eq!(JournalConfig::default().retention, Some(30 * DAY));
 }
+
+#[test]
+fn a_tampered_segment_is_never_pruned_away() {
+    // Otherwise editing an old record and waiting for retention would erase the evidence
+    // behind a marker that verifies.
+    let (_tmp, dir, mut journal) = journal_dir();
+    let files = segments(&dir);
+    let (now, _expired) = time_expiring_before(&files, 3);
+    let mut bytes = fs::read(&files[1]).unwrap();
+    bytes[journal::SEGMENT_HEADER_LEN + 60] ^= 0x01;
+    fs::write(&files[1], &bytes).unwrap();
+
+    let pruned = journal.prune_at(now).unwrap();
+    assert_eq!(pruned.segments, 0);
+    assert_eq!(segments(&dir), files);
+    journal.close().unwrap();
+    assert!(matches!(
+        journal::verify(&dir).unwrap(),
+        Verification::Broken(b) if b.reason == BreakReason::Modified
+    ));
+}
+
+#[test]
+fn a_backdated_first_kept_header_does_not_extend_pruning() {
+    // Expiry is read from the header of the segment after; its hash must still verify.
+    let (_tmp, dir, mut journal) = journal_dir();
+    let files = segments(&dir);
+    let target = &files[1];
+    let mut bytes = fs::read(target).unwrap();
+    let created = i64::from_le_bytes(bytes[16..24].try_into().unwrap());
+    let year: i64 = 365 * 24 * 3600 * 1_000_000_000;
+    bytes[16..24].copy_from_slice(&(created - year).to_le_bytes());
+    fs::write(target, &bytes).unwrap();
+
+    // Only that header looks old enough: segment 0 would go if it were trusted.
+    let now = Timestamp::from_unix_nanos(
+        i128::from(created - year) + i128::from(DAY.as_secs()) * 1_000_000_000 + 1,
+    )
+    .unwrap();
+    let pruned = journal.prune_at(now).unwrap();
+    assert_eq!(pruned.segments, 0);
+    assert_eq!(segments(&dir), files);
+}
