@@ -87,9 +87,12 @@ call would then create an invalid value, undefined behaviour on a path a peer ca
   root process. A single thread writes to the socket. When `tw-core` is slow, the socket buffer
   fills, then the queue, then events are dropped: memory never grows.
 - Reconnection backs off from 100 ms, doubling up to 5 s, and resets after a successful connect.
-  An event being written when the connection breaks is counted as lost. While idle, the writer
-  checks every 100 ms, with a non-blocking `recv`, whether `tw-core` closed the connection, so a
-  restart is usually noticed before any event is at stake.
+  An event being written when the connection breaks is kept and written first on the next
+  connection, so a clean `tw-core` restart loses nothing and keeps the order. This never
+  duplicates an event: `tw-core` publishes only whole frames, and a write that failed did not
+  hand it the whole frame. The frame is resent once; if that write fails too, it is counted as
+  lost, so a frame `tw-core` keeps refusing cannot block the queue. While idle, the writer checks
+  every 100 ms, with a non-blocking `recv`, whether `tw-core` closed the connection.
 - `tw-sensor` takes command-line flags only (`--socket`, `--heartbeat-secs`): the root process
   parses no file.
 
@@ -130,14 +133,30 @@ same configuration fails on the socket, before it can touch a journal the first 
 Events that arrive before the storage thread runs wait in its bus queue.
 
 On SIGTERM or SIGINT, handled with `signal-hook`:
-1. the listener stops accepting, closes every connection, joins their threads, since they hold
-   copies of the bus, and removes the socket file;
-2. with the last bus handle gone, the storage thread drains its queue, syncs and stops.
+1. the listener stops listening: it removes the socket file and closes the listening socket, so
+   a sensor that reconnects at once fails and backs off instead of reaching a backlog nobody
+   will accept from;
+2. it closes every connection. Frames the sensor already wrote stay readable on Linux: each
+   connection reads and publishes them, within `DRAIN_DEADLINE` (1 s) with the usual frame
+   checks, then its thread is joined, since it holds a copy of the bus. A connection still being
+   read at the deadline is cut, logged and counted (`cut_at_shutdown`), so a stuck or hostile
+   peer cannot delay shutdown or the final journal sync;
+3. with the last bus handle gone, the storage thread drains its queue, syncs and stops.
+
+Together with the sensor's resend, a clean restart of `tw-core` loses no event: every event the
+sensor enqueued reaches the journal exactly once, in order, unless the queue was full (dropped
+and counted) or the drain deadline cut a connection (counted).
+
+A **crash** of `tw-core` is different: frames in its socket buffer, which the sensor counted as
+sent, are gone with the process. Acknowledgements would close that gap: the sensor would keep
+each event until `tw-core` confirms it was journaled, and resend the unconfirmed ones after a
+reconnect, with an event id or sequence number so `tw-core` can drop repeats. That needs a
+second protocol version, traffic in both directions and a bounded replay buffer in the sensor;
+it is left to a later ADR, when real sensors make the volume worth it.
 
 If the storage thread stops on its own (a poisoned journal), `tw-core` shuts down the same way and
-exits with an error. Frames still in a connection's socket buffer at shutdown are lost: the
-sensor counts them as sent. Two instances with different sockets but the same journal directory
-are not detected yet; a lock on the journal directory is left to a later task.
+exits with an error. Two instances with different sockets but the same journal directory are not
+detected yet; a lock on the journal directory is left to a later task.
 
 ## Consequences
 
@@ -165,6 +184,11 @@ are not detected yet; a lock on the journal directory is left to a later task.
 - **Newline-delimited JSON:** a reader must buffer up to the newline before knowing the size, the
   very problem ADR 0007 raised.
 - **Unbounded sensor buffer:** a stalled `tw-core` would make the root process grow without limit.
+- **Acknowledgements now:** they also cover a `tw-core` crash, but change the protocol and add a
+  replay buffer for a heartbeat-only sensor; the drain and the resend make a clean restart
+  lossless without them (see "Start and shutdown").
+- **Resending a failed frame without limit:** one frame `tw-core` keeps refusing would block every
+  event behind it.
 - **A hand-written log formatter:** fewer crates, but log code in a security tool should not be
   reinvented; `tracing-subscriber` is the maintained standard, and our field formatter only adds
   escaping.
