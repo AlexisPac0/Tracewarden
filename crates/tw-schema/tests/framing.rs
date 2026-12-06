@@ -210,3 +210,15 @@ fn escaped_characters_stay_visible() {
     let text = error.to_string();
     assert!(text.contains(r"a\u{1b}b\u{a}c"), "{text}");
 }
+
+#[test]
+fn a_backslash_in_the_input_cannot_imitate_an_escape() {
+    // The JSON key below decodes to `a\u{a}b` written out: a backslash, not a newline.
+    let good = event(1).to_json().unwrap();
+    let payload = good.replacen("{", r#"{"a\\u{a}b":1,"#, 1);
+    let Err(error) = framing::read_frame(&mut Cursor::new(frame(payload.as_bytes()))) else {
+        panic!("expected an invalid event");
+    };
+    let text = error.to_string();
+    assert!(text.contains(r"a\\u{a}b"), "{text}");
+}

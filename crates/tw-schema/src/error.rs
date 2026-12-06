@@ -86,9 +86,9 @@ pub enum ValidationError {
 /// Encoding or decoding an event as JSON failed.
 ///
 /// The message describes the first problem found, with its line and column. serde_json quotes
-/// input in some messages (an unknown key, an unexpected string), so the message is capped and
-/// every control character, line separator and bidirectional control in it is escaped: it is
-/// safe to log and to show in a terminal.
+/// input in some messages (an unknown key, an unexpected string), so the message is capped,
+/// every control character, line separator and bidirectional control in it is escaped, and
+/// every backslash doubled: it is safe to log and to show in a terminal.
 #[derive(Debug)]
 pub struct JsonError(pub(crate) serde_json::Error);
 
@@ -105,13 +105,16 @@ impl fmt::Display for JsonError {
 impl std::error::Error for JsonError {}
 
 /// Writes `text`, at most `max_chars` characters of it, with every character that could forge
-/// a log line or drive a terminal written as `\u{..}`.
+/// a log line or drive a terminal written as `\u{..}`, and every backslash doubled so the input
+/// cannot imitate those escapes.
 pub(crate) fn write_escaped(f: &mut impl fmt::Write, text: &str, max_chars: usize) -> fmt::Result {
     for (index, c) in text.chars().enumerate() {
         if index == max_chars {
             return f.write_str("…");
         }
-        if is_dangerous(c) {
+        if c == '\\' {
+            f.write_str(r"\\")?;
+        } else if is_dangerous(c) {
             write!(f, "\\u{{{:x}}}", u32::from(c))?;
         } else {
             f.write_char(c)?;
