@@ -81,12 +81,15 @@ call would then create an invalid value, undefined behaviour on a path a peer ca
 
 ### Sensor client: bounded and reconnecting
 
-- Sources hand events to a bounded queue (`sync_channel`, 1024 events by default) with
-  `try_send`; a full queue drops the event and counts it. A single thread writes to the socket.
-  When `tw-core` is slow, the socket buffer fills, then the queue, then events are dropped:
-  memory never grows.
+- Sources hand events to a queue bounded in events (`sync_channel`, 1024 by default) and in
+  bytes (8 MiB by default), with `try_send`; a full queue drops the event and counts it. The
+  byte bound matters: 1024 events of up to 512 KiB each would otherwise allow 512 MiB in the
+  root process. A single thread writes to the socket. When `tw-core` is slow, the socket buffer
+  fills, then the queue, then events are dropped: memory never grows.
 - Reconnection backs off from 100 ms, doubling up to 5 s, and resets after a successful connect.
-  An event being written when the connection breaks is counted as lost.
+  An event being written when the connection breaks is counted as lost. While idle, the writer
+  checks every 100 ms, with a non-blocking `recv`, whether `tw-core` closed the connection, so a
+  restart is usually noticed before any event is at stake.
 - `tw-sensor` takes command-line flags only (`--socket`, `--heartbeat-secs`): the root process
   parses no file.
 

@@ -1,0 +1,371 @@
+//! The sensor's connection to `tw-core` (ADR 0009).
+//!
+//! Sources hand events to an [`EventSender`], which never waits: the event is encoded and put
+//! in a queue bounded both in events and in bytes, or dropped and counted if the queue is full.
+//! One writer thread connects, sends the preamble, and writes the queued frames in order.
+//!
+//! - If `tw-core` is down, the writer retries with a backoff that doubles from
+//!   [`ClientConfig::backoff_min`] to [`ClientConfig::backoff_max`]; events wait in the queue,
+//!   then are dropped once it is full.
+//! - If `tw-core` is slow, the socket buffer fills, the writer blocks, the queue fills, and
+//!   events are dropped. Memory never grows with the number of events.
+//! - A frame being written when the connection breaks is counted as lost. While idle, the
+//!   writer checks every 100 ms whether `tw-core` closed the connection, so a restart is
+//!   usually noticed before any event is at stake.
+
+use std::io::{self, Write};
+use std::num::NonZeroUsize;
+use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use nix::errno::Errno;
+use nix::sys::socket::{MsgFlags, recv};
+use tw_schema::Event;
+use tw_schema::framing;
+
+/// How often an idle writer checks for a closed connection and for [`Client::stop`].
+const IDLE_CHECK: Duration = Duration::from_millis(100);
+
+/// Longest sleep between two checks for [`Client::stop`] during a backoff.
+const STOP_CHECK: Duration = Duration::from_millis(20);
+
+/// Settings of a [`Client`]. Start from [`ClientConfig::new`] and change what you need.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ClientConfig {
+    /// The socket `tw-core` listens on.
+    pub socket: PathBuf,
+    /// Most events waiting to be written (default 1024).
+    pub queue_events: NonZeroUsize,
+    /// Most bytes of frames waiting to be written (default 8 MiB), so a burst of large events
+    /// cannot hold `queue_events` times the largest event.
+    pub queue_bytes: NonZeroUsize,
+    /// First wait before reconnecting (default 100 ms).
+    pub backoff_min: Duration,
+    /// Longest wait before reconnecting (default 5 s).
+    pub backoff_max: Duration,
+}
+
+impl ClientConfig {
+    /// The defaults, for the socket at `socket`.
+    #[must_use]
+    pub fn new(socket: PathBuf) -> Self {
+        Self {
+            socket,
+            queue_events: NonZeroUsize::new(1024).unwrap_or(NonZeroUsize::MIN),
+            queue_bytes: NonZeroUsize::new(8 * 1024 * 1024).unwrap_or(NonZeroUsize::MIN),
+            backoff_min: Duration::from_millis(100),
+            backoff_max: Duration::from_secs(5),
+        }
+    }
+}
+
+/// What the client did, since it started.
+///
+/// Each counter is exact; read while events flow, they are not all from one instant. Once the
+/// client is stopped, `enqueued + dropped` is every event offered, and
+/// `sent + lost + queued()` is `enqueued`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ClientStats {
+    /// Events accepted into the queue.
+    pub enqueued: u64,
+    /// Events refused: queue full, by count or by bytes, or client stopped.
+    pub dropped: u64,
+    /// Events written to `tw-core`.
+    pub sent: u64,
+    /// Events taken from the queue but not fully written, because the connection broke.
+    pub lost: u64,
+    /// Successful connections to `tw-core`, the first one included.
+    pub connects: u64,
+    /// Whether a connection is open now.
+    pub connected: bool,
+}
+
+impl ClientStats {
+    /// Events still waiting in the queue.
+    #[must_use]
+    pub fn queued(&self) -> u64 {
+        self.enqueued.saturating_sub(self.sent + self.lost)
+    }
+}
+
+#[derive(Debug, Default)]
+struct Shared {
+    enqueued: AtomicU64,
+    dropped: AtomicU64,
+    sent: AtomicU64,
+    lost: AtomicU64,
+    connects: AtomicU64,
+    connected: AtomicBool,
+    queued_bytes: AtomicUsize,
+    stop: AtomicBool,
+    /// A handle on the open connection, so [`Client::stop`] can end a blocked write.
+    current: Mutex<Option<UnixStream>>,
+}
+
+/// Adds one. Relaxed: these are statistics, exact but not ordered with other memory.
+fn bump(counter: &AtomicU64) {
+    counter.fetch_add(1, Ordering::Relaxed);
+}
+
+impl Shared {
+    fn stats(&self) -> ClientStats {
+        let read = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
+        ClientStats {
+            enqueued: read(&self.enqueued),
+            dropped: read(&self.dropped),
+            sent: read(&self.sent),
+            lost: read(&self.lost),
+            connects: read(&self.connects),
+            connected: self.connected.load(Ordering::Relaxed),
+        }
+    }
+
+    fn stopping(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+
+    /// The lock never guards an invariant a panic could break, so a poisoned one is used as is.
+    fn current(&self) -> MutexGuard<'_, Option<UnixStream>> {
+        self.current
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// Hands events to the client without ever waiting. Cheap to clone, one per source.
+#[derive(Debug, Clone)]
+pub struct EventSender {
+    queue: SyncSender<Vec<u8>>,
+    shared: Arc<Shared>,
+    max_bytes: usize,
+}
+
+impl EventSender {
+    /// Queues `event` for `tw-core`; returns `false` if it was dropped (and counted) because the
+    /// queue is full or the client stopped.
+    pub fn send(&self, event: &Event) -> bool {
+        let frame = match framing::encode_frame(event) {
+            Ok(frame) => frame,
+            Err(error) => {
+                // Cannot happen for a valid event; counted rather than lost silently.
+                bump(&self.shared.dropped);
+                tracing::warn!(%error, "dropped an event that cannot be encoded");
+                return false;
+            }
+        };
+        let len = frame.len();
+        // Reserve the bytes first, so concurrent senders cannot overshoot the budget together.
+        let before = self.shared.queued_bytes.fetch_add(len, Ordering::SeqCst);
+        if before.saturating_add(len) > self.max_bytes {
+            self.shared.queued_bytes.fetch_sub(len, Ordering::SeqCst);
+            bump(&self.shared.dropped);
+            return false;
+        }
+        if self.queue.try_send(frame).is_err() {
+            self.shared.queued_bytes.fetch_sub(len, Ordering::SeqCst);
+            bump(&self.shared.dropped);
+            return false;
+        }
+        bump(&self.shared.enqueued);
+        true
+    }
+}
+
+/// The connection to `tw-core`, kept up by a writer thread. Stop it with [`Client::stop`];
+/// dropping it stops it too.
+#[derive(Debug)]
+pub struct Client {
+    sender: EventSender,
+    shared: Arc<Shared>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Client {
+    /// Starts the writer thread, which connects at once and keeps reconnecting.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the thread cannot be started.
+    pub fn start(config: ClientConfig) -> io::Result<Self> {
+        let (queue, frames) = mpsc::sync_channel(config.queue_events.get());
+        let shared = Arc::new(Shared::default());
+        let sender = EventSender {
+            queue,
+            shared: Arc::clone(&shared),
+            max_bytes: config.queue_bytes.get(),
+        };
+        let writer = Writer {
+            config,
+            frames,
+            shared: Arc::clone(&shared),
+        };
+        let thread = thread::Builder::new()
+            .name("tw-sensor-writer".to_owned())
+            .spawn(move || writer.run())?;
+        Ok(Self {
+            sender,
+            shared,
+            thread: Some(thread),
+        })
+    }
+
+    /// A sender for a source.
+    #[must_use]
+    pub fn sender(&self) -> EventSender {
+        self.sender.clone()
+    }
+
+    /// The counters so far.
+    #[must_use]
+    pub fn stats(&self) -> ClientStats {
+        self.shared.stats()
+    }
+
+    /// Stops the writer, even if blocked on a slow `tw-core`, and returns the final counters.
+    /// Events still queued are not written; [`ClientStats::queued`] counts them.
+    pub fn stop(mut self) -> ClientStats {
+        self.shut_down();
+        self.shared.stats()
+    }
+
+    fn shut_down(&mut self) {
+        self.shared.stop.store(true, Ordering::SeqCst);
+        if let Some(stream) = self.shared.current().as_ref() {
+            // Ends a write blocked on a full socket buffer.
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
+        if let Some(thread) = self.thread.take() {
+            if thread.join().is_err() {
+                tracing::error!("the sensor writer thread panicked");
+            }
+        }
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.shut_down();
+    }
+}
+
+/// Why the writer left a connection.
+enum Outcome {
+    Stopped,
+    Broken,
+}
+
+struct Writer {
+    config: ClientConfig,
+    frames: Receiver<Vec<u8>>,
+    shared: Arc<Shared>,
+}
+
+impl Writer {
+    fn run(self) {
+        let mut backoff = self.config.backoff_min;
+        let mut outage_reported = false;
+        while !self.shared.stopping() {
+            let stream = match self.connect() {
+                Ok(stream) => stream,
+                Err(error) => {
+                    if !outage_reported {
+                        tracing::warn!(
+                            path = %self.config.socket.display(),
+                            %error,
+                            "cannot reach tw-core; retrying"
+                        );
+                        outage_reported = true;
+                    }
+                    self.sleep(backoff);
+                    backoff = backoff.saturating_mul(2).min(self.config.backoff_max);
+                    continue;
+                }
+            };
+            backoff = self.config.backoff_min;
+            outage_reported = false;
+            bump(&self.shared.connects);
+            self.shared.connected.store(true, Ordering::Relaxed);
+            tracing::info!(path = %self.config.socket.display(), "connected to tw-core");
+
+            let outcome = self.pump(&stream);
+            self.shared.connected.store(false, Ordering::Relaxed);
+            *self.shared.current() = None;
+            if matches!(outcome, Outcome::Broken) && !self.shared.stopping() {
+                tracing::warn!("lost the connection to tw-core; reconnecting");
+            }
+        }
+    }
+
+    fn connect(&self) -> io::Result<UnixStream> {
+        let mut stream = UnixStream::connect(&self.config.socket)?;
+        // Published before the stop check below, so stop() either sees the stream to shut it
+        // down, or this thread sees the stop flag before it can block on a write.
+        *self.shared.current() = Some(stream.try_clone()?);
+        if self.shared.stopping() {
+            return Err(io::Error::other("stopping"));
+        }
+        framing::write_preamble(&mut stream)?;
+        Ok(stream)
+    }
+
+    /// Writes queued frames until the connection breaks or the client stops.
+    fn pump(&self, stream: &UnixStream) -> Outcome {
+        loop {
+            if self.shared.stopping() {
+                return Outcome::Stopped;
+            }
+            match self.frames.recv_timeout(IDLE_CHECK) {
+                Ok(frame) => {
+                    self.shared
+                        .queued_bytes
+                        .fetch_sub(frame.len(), Ordering::SeqCst);
+                    let mut writer = stream;
+                    if let Err(error) = writer.write_all(&frame) {
+                        bump(&self.shared.lost);
+                        tracing::debug!(%error, "a frame was lost with the connection");
+                        return Outcome::Broken;
+                    }
+                    bump(&self.shared.sent);
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    if peer_closed(stream) {
+                        return Outcome::Broken;
+                    }
+                }
+                // The client holds a sender until it stops, so this only happens on the way out.
+                Err(RecvTimeoutError::Disconnected) => return Outcome::Stopped,
+            }
+        }
+    }
+
+    /// Sleeps for `duration`, waking early if the client stops.
+    fn sleep(&self, duration: Duration) {
+        let deadline = Instant::now() + duration;
+        while !self.shared.stopping() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            thread::sleep(left.min(STOP_CHECK));
+        }
+    }
+}
+
+/// Whether `tw-core` closed the connection. It never sends anything, so readable means closed;
+/// the check does not wait.
+fn peer_closed(stream: &UnixStream) -> bool {
+    let mut byte = [0_u8; 1];
+    match recv(stream.as_raw_fd(), &mut byte, MsgFlags::MSG_DONTWAIT) {
+        Err(Errno::EAGAIN | Errno::EINTR) => false,
+        // End of stream, an error, or bytes tw-core should never send.
+        Ok(_) | Err(_) => true,
+    }
+}

@@ -859,6 +859,12 @@ dependencies = [
 [[package]]
 name = "tw-sensor"
 version = "0.0.0"
+dependencies = [
+ "nix",
+ "tempfile",
+ "tracing",
+ "tw-schema",
+]
 
 [[package]]
 name = "tw-tui"
