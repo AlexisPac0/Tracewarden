@@ -95,6 +95,7 @@ fn listener_status(counts: ListenerCounts) -> ListenerStatus {
         truncated: counts.truncated,
         invalid: counts.invalid,
         io_errors: counts.io_errors,
+        cut_at_shutdown: counts.cut_at_shutdown,
     }
 }
 

@@ -139,3 +139,12 @@ fn the_json_form_is_the_status_itself() {
     assert_eq!(parsed, status());
     assert!(json.ends_with('\n'));
 }
+
+#[test]
+fn connections_cut_at_shutdown_are_shown_with_the_faults() {
+    let mut status = status();
+    status.listener.oversized = 0;
+    status.listener.cut_at_shutdown = 1;
+    let text = render_text(&status);
+    assert!(text.contains("1 fault (1 cut at shutdown)"), "{text}");
+}

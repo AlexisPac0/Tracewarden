@@ -166,6 +166,9 @@ pub(crate) trait Service: Send + Sync + 'static {
     fn note(&self, event: ServerEvent<'_>);
     /// Serves one admitted connection, on its own thread, until it ends.
     fn serve(&self, stream: UnixStream, peer: UnixCredentials);
+    /// Called once at stop, after the socket stopped listening and before the connections are
+    /// closed and joined: a service can bound how long its connections may still run.
+    fn stopping(&self) {}
 }
 
 /// Serves a [`Socket`] with a [`Service`]. Stop it with [`Server::stop`]; dropping it stops it
@@ -264,6 +267,7 @@ impl<S: Service> AcceptLoop<S> {
         if let Some(socket) = self.socket.take() {
             socket.close();
         }
+        self.service.stopping();
         self.close_all();
     }
 

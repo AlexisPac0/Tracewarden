@@ -8,13 +8,19 @@
 //!
 //! The socket is prepared, set to 0660, served and removed by [`crate::socket`], whose rules
 //! for the directory and for a stale socket apply here.
+//!
+//! At stop, `tw-core` stops listening, then closes each connection. Frames the sensor already
+//! wrote stay readable after the close: they are read and published, so every write that
+//! succeeded on the sensor's side reaches the bus. This drain is bounded by
+//! [`DRAIN_DEADLINE`], so a hostile or stuck peer cannot delay shutdown or the final journal
+//! sync; a connection still being read then is cut, logged and counted.
 
 use std::io::BufReader;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use nix::errno::Errno;
 use nix::sys::socket::UnixCredentials;
@@ -26,6 +32,9 @@ use crate::socket::{Server, ServerEvent, Service, Socket, SocketError};
 
 /// Most sensor connections served at once; more are refused and counted.
 pub const MAX_CONNECTIONS: usize = 4;
+
+/// How long, at stop, `tw-core` keeps reading the frames already sent on its connections.
+pub const DRAIN_DEADLINE: Duration = Duration::from_secs(1);
 
 /// How long a new connection has to send its preamble.
 const PREAMBLE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -111,6 +120,9 @@ pub struct ListenerCounts {
     pub invalid: u64,
     /// Connections closed, and accept attempts failed, because of an I/O error.
     pub io_errors: u64,
+    /// Connections whose remaining frames were not all read at stop, because
+    /// [`DRAIN_DEADLINE`] passed.
+    pub cut_at_shutdown: u64,
 }
 
 impl ListenerCounts {
@@ -134,6 +146,7 @@ struct Counters {
     truncated: AtomicU64,
     invalid: AtomicU64,
     io_errors: AtomicU64,
+    cut_at_shutdown: AtomicU64,
 }
 
 /// Adds one. Relaxed: these are statistics, exact but not ordered with other memory.
@@ -156,6 +169,7 @@ impl Counters {
             truncated: read(&self.truncated),
             invalid: read(&self.invalid),
             io_errors: read(&self.io_errors),
+            cut_at_shutdown: read(&self.cut_at_shutdown),
         }
     }
 
@@ -217,6 +231,7 @@ impl Listener {
             bus,
             counters: Arc::clone(&counters),
             connected: Arc::clone(&connected),
+            drain_until: OnceLock::new(),
         });
         let server =
             Server::start(socket, service, MAX_CONNECTIONS, "tw-sensor").map_err(|source| {
@@ -271,6 +286,8 @@ struct Sensors {
     bus: EventBus,
     counters: Arc<Counters>,
     connected: Arc<Mutex<Connected>>,
+    /// Set at stop: connections read what is left until then.
+    drain_until: OnceLock<Instant>,
 }
 
 impl Service for Sensors {
@@ -317,35 +334,176 @@ impl Service for Sensors {
     fn serve(&self, stream: UnixStream, peer: UnixCredentials) {
         let pid = u32::try_from(peer.pid()).unwrap_or(0);
         let _listed = Listed::new(&self.connected, pid);
-        serve(&stream, &self.bus, &self.counters);
+        serve(&stream, &self.bus, &self.counters, &self.drain_until);
+    }
+
+    fn stopping(&self) {
+        let _ = self.drain_until.set(Instant::now() + DRAIN_DEADLINE);
     }
 }
 
-/// Serves one connection until it ends or breaks the protocol.
-fn serve(stream: &UnixStream, bus: &EventBus, counters: &Counters) {
-    let result = read_events(stream, bus, counters);
-    match result {
+/// Why a connection stopped being read.
+enum Closed {
+    /// A malformed preamble or frame, or an I/O error.
+    Fault(FrameError),
+    /// `tw-core` is stopping and [`DRAIN_DEADLINE`] passed with frames possibly left unread.
+    DrainDeadline,
+}
+
+impl From<FrameError> for Closed {
+    fn from(error: FrameError) -> Self {
+        Self::Fault(error)
+    }
+}
+
+impl From<std::io::Error> for Closed {
+    fn from(error: std::io::Error) -> Self {
+        Self::Fault(FrameError::Io(error))
+    }
+}
+
+/// Serves one connection until it ends, breaks the protocol, or the drain at stop ends.
+fn serve(
+    stream: &UnixStream,
+    bus: &EventBus,
+    counters: &Counters,
+    drain_until: &OnceLock<Instant>,
+) {
+    match read_events(stream, bus, counters, drain_until) {
         Ok(()) => {
             bump(&counters.closed_clean);
-            tracing::info!("the sensor closed its connection");
+            tracing::info!("the sensor connection ended");
         }
-        Err(error) => {
+        Err(Closed::Fault(error)) => {
             bump(counters.fault(&error));
             tracing::warn!(%error, "closed a sensor connection");
+        }
+        Err(Closed::DrainDeadline) => {
+            bump(&counters.cut_at_shutdown);
+            tracing::warn!(
+                deadline_ms = DRAIN_DEADLINE.as_millis(),
+                "stopped reading a sensor connection at the shutdown deadline; events it still \
+                 held are lost"
+            );
         }
     }
     // Dropping the stream closes the connection.
 }
 
-fn read_events(stream: &UnixStream, bus: &EventBus, counters: &Counters) -> Result<(), FrameError> {
+fn read_events(
+    stream: &UnixStream,
+    bus: &EventBus,
+    counters: &Counters,
+    drain_until: &OnceLock<Instant>,
+) -> Result<(), Closed> {
     let mut reader = BufReader::with_capacity(READ_BUFFER, stream);
     stream.set_read_timeout(Some(PREAMBLE_TIMEOUT))?;
     framing::read_preamble(&mut reader)?;
     // A quiet sensor is normal: once it has identified itself, wait as long as it needs.
     stream.set_read_timeout(None)?;
-    while let Some(event) = framing::read_frame(&mut reader)? {
+    read_frames(&mut reader, bus, counters, drain_until)
+}
+
+/// Publishes every frame until the end of the stream, or until the drain deadline once set.
+///
+/// After `tw-core` closes a connection, reads never wait: they return what the sensor already
+/// wrote, then the end of the stream. The deadline bounds that drain all the same.
+fn read_frames(
+    reader: &mut impl std::io::Read,
+    bus: &EventBus,
+    counters: &Counters,
+    drain_until: &OnceLock<Instant>,
+) -> Result<(), Closed> {
+    loop {
+        if drain_until
+            .get()
+            .is_some_and(|&until| Instant::now() >= until)
+        {
+            return Err(Closed::DrainDeadline);
+        }
+        let Some(event) = framing::read_frame(reader)? else {
+            return Ok(());
+        };
         bus.publish(event);
         bump(&counters.events);
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
+
+    use std::io::Cursor;
+    use std::num::NonZeroUsize;
+    use std::sync::OnceLock;
+    use std::time::{Duration, Instant};
+
+    use tw_schema::framing;
+    use tw_schema::{
+        Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
+        Timestamp,
+    };
+
+    use super::{Closed, Counters, read_frames};
+    use crate::EventBus;
+
+    fn frames(count: usize) -> Cursor<Vec<u8>> {
+        let event = Event {
+            id: EventId::generate(),
+            time: Timestamp::now(),
+            host: Hostname::new("test-host").unwrap(),
+            source: Source::new("tw-sensor.heartbeat").unwrap(),
+            action: Action::new("heartbeat").unwrap(),
+            actor: Process {
+                pid: 1,
+                ppid: 0,
+                uid: 0,
+                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+            },
+            target: Target::Process(ProcessTarget {
+                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+                argv: Argv::truncating(["tw-sensor"]),
+            }),
+            container: None,
+            caused_by: None,
+        };
+        let frame = framing::encode_frame(&event).unwrap();
+        Cursor::new(frame.repeat(count))
+    }
+
+    fn bus() -> EventBus {
+        let mut builder = EventBus::builder();
+        let _ = builder.subscribe("test", NonZeroUsize::new(16).unwrap());
+        builder.build()
+    }
+
+    #[test]
+    fn without_a_stop_every_frame_is_read() {
+        let counters = Counters::default();
+        let result = read_frames(&mut frames(3), &bus(), &counters, &OnceLock::new());
+        assert!(result.is_ok());
+        assert_eq!(counters.snapshot().events, 3);
+    }
+
+    #[test]
+    fn past_the_drain_deadline_nothing_more_is_read() {
+        let counters = Counters::default();
+        let deadline = OnceLock::new();
+        deadline.set(Instant::now()).unwrap();
+        let result = read_frames(&mut frames(3), &bus(), &counters, &deadline);
+        assert!(matches!(result, Err(Closed::DrainDeadline)));
+        assert_eq!(counters.snapshot().events, 0);
+    }
+
+    #[test]
+    fn before_the_drain_deadline_what_is_left_is_read() {
+        let counters = Counters::default();
+        let deadline = OnceLock::new();
+        deadline
+            .set(Instant::now() + Duration::from_secs(60))
+            .unwrap();
+        let result = read_frames(&mut frames(3), &bus(), &counters, &deadline);
+        assert!(result.is_ok());
+        assert_eq!(counters.snapshot().events, 3);
+    }
 }

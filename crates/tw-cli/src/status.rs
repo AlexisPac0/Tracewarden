@@ -292,6 +292,7 @@ fn listener(counts: &ListenerStatus) -> String {
         (counts.truncated, "truncated"),
         (counts.invalid, "invalid"),
         (counts.io_errors, "I/O"),
+        (counts.cut_at_shutdown, "cut at shutdown"),
     ];
     let fault_total: u64 = faults.iter().map(|(count, _)| count).sum();
     format!(

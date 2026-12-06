@@ -221,3 +221,18 @@ fn the_disabled_marker_sits_next_to_the_socket() {
         Path::new("/run/tracewarden/api.sock.disabled")
     );
 }
+
+#[test]
+fn a_status_from_a_tw_core_without_the_shutdown_counter_is_still_read() {
+    let mut json = serde_json::to_value(Response::Status(Box::new(status()))).unwrap();
+    json["status"]["listener"]
+        .as_object_mut()
+        .unwrap()
+        .remove("cut_at_shutdown")
+        .expect("the field exists today");
+    let bytes = frame(json.to_string().as_bytes());
+    let Response::Status(read) = tw_api::read_response(&mut Cursor::new(bytes)).unwrap() else {
+        panic!("expected a status");
+    };
+    assert_eq!(read.listener.cut_at_shutdown, 0);
+}

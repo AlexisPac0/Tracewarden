@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use tw_core::EventBus;
 use tw_core::bus::{Recv, Subscriber};
-use tw_core::listener::{Listener, ListenerCounts, ListenerError, MAX_CONNECTIONS};
+use tw_core::listener::{DRAIN_DEADLINE, Listener, ListenerCounts, ListenerError, MAX_CONNECTIONS};
 use tw_schema::framing::{self, PREAMBLE};
 use tw_schema::{
     Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
@@ -413,5 +413,78 @@ fn stop_stops_listening_before_it_closes_connections() {
     assert!(!path.exists(), "the socket file outlived the connections");
     assert!(UnixStream::connect(&path).is_err());
     stopping.join().unwrap();
+    drop(dir);
+}
+
+/// Runs `listener.stop()` on a helper thread, so a stop that hangs fails the test instead of
+/// blocking it.
+fn stop_within(listener: Listener, limit: Duration) -> ListenerCounts {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || done.send(listener.stop()));
+    finished
+        .recv_timeout(limit)
+        .unwrap_or_else(|_| panic!("stop did not return within {limit:?}"))
+}
+
+#[test]
+fn a_peer_that_never_closes_its_side_cannot_hold_up_stop() {
+    let Setup {
+        _dir: dir,
+        path,
+        listener,
+        events: _events,
+    } = start();
+    let mut stream = connect(&path);
+    stream.write_all(&PREAMBLE).unwrap();
+    for n in 0..3 {
+        stream
+            .write_all(&framing::encode_frame(&event(n)).unwrap())
+            .unwrap();
+    }
+    // Half of a fourth frame, and the stream stays open: no end of file ever comes.
+    let fourth = framing::encode_frame(&event(3)).unwrap();
+    stream.write_all(&fourth[..fourth.len() / 2]).unwrap();
+    wait_for(&listener, |c| c.events == 3);
+
+    let started = Instant::now();
+    let counts = stop_within(listener, DRAIN_DEADLINE + PATIENCE);
+    assert!(started.elapsed() < DRAIN_DEADLINE + Duration::from_secs(1));
+    assert_eq!((counts.events, counts.truncated), (3, 1), "{counts:?}");
+    drop(stream);
+    drop(dir);
+}
+
+#[test]
+fn every_frame_written_before_stop_is_published() {
+    let Setup {
+        _dir: dir,
+        path,
+        listener,
+        events: _events,
+    } = start();
+    let mut stream = connect(&path);
+    stream.write_all(&PREAMBLE).unwrap();
+    // Writes as fast as it can, so frames are waiting unread when tw-core stops.
+    let writer = std::thread::spawn(move || {
+        let mut written = 0_u64;
+        while stream
+            .write_all(&framing::encode_frame(&event(written as usize)).unwrap())
+            .is_ok()
+        {
+            written += 1;
+        }
+        written
+    });
+    wait_for(&listener, |c| c.events >= 200);
+    let counts = stop_within(listener, DRAIN_DEADLINE + PATIENCE);
+    let written = writer.join().unwrap();
+
+    // A write that succeeded is in tw-core's buffer: it is read and published, never dropped.
+    assert_eq!(counts.events, written, "{counts:?}");
+    assert!(
+        counts.truncated <= 1,
+        "only the frame being written can be cut"
+    );
+    assert_eq!(counts.cut_at_shutdown, 0);
     drop(dir);
 }
