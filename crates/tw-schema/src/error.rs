@@ -104,6 +104,14 @@ impl fmt::Display for JsonError {
 // No `source`: the inner error's message is the raw one this type exists to hide.
 impl std::error::Error for JsonError {}
 
+/// For other protocols that decode JSON, such as the local API (ADR 0010), so their errors are
+/// escaped and capped the same way.
+impl From<serde_json::Error> for JsonError {
+    fn from(error: serde_json::Error) -> Self {
+        Self(error)
+    }
+}
+
 /// Writes `text`, at most `max_chars` characters of it, with every character that could forge
 /// a log line or drive a terminal written as `\u{..}`, and every backslash doubled so the input
 /// cannot imitate those escapes.
