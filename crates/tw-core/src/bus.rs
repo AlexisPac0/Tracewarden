@@ -26,7 +26,7 @@
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::time::Duration;
 
 /// Sets up a [`Bus`]: subscribers are registered here, before the bus exists.
@@ -192,12 +192,27 @@ impl<T> Subscriber<T> {
         self.receiver.try_recv().ok()
     }
 
-    /// Waits at most `timeout` for the next event. Returns `None` on timeout or at the end of
-    /// the stream; use [`Subscriber::recv`] to tell them apart.
+    /// Waits at most `timeout` for the next event, telling a quiet period from the end of the
+    /// stream: a subscriber that works between events (syncing, pruning) needs both.
     #[must_use]
-    pub fn recv_timeout(&self, timeout: Duration) -> Option<Arc<T>> {
-        self.receiver.recv_timeout(timeout).ok()
+    pub fn recv_timeout(&self, timeout: Duration) -> Recv<T> {
+        match self.receiver.recv_timeout(timeout) {
+            Ok(message) => Recv::Message(message),
+            Err(RecvTimeoutError::Timeout) => Recv::Timeout,
+            Err(RecvTimeoutError::Disconnected) => Recv::Closed,
+        }
     }
+}
+
+/// Result of [`Subscriber::recv_timeout`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Recv<T> {
+    /// The next event.
+    Message(Arc<T>),
+    /// Nothing arrived in time; the bus is still open.
+    Timeout,
+    /// The queue is empty and every [`Bus`] clone is gone: time to shut down.
+    Closed,
 }
 
 /// Totals for a [`Bus`].
