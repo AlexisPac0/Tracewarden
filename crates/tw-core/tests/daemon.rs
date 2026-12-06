@@ -130,24 +130,47 @@ fn the_sensor_survives_a_tw_core_restart_and_resumes() {
     let second = Daemon::start(&config(&paths)).unwrap();
     wait_for(&second, |c| c.events >= 3);
     beating.stop();
-    let sensor_stats = client.stop();
+    // Everything enqueued has left the queue, written or lost.
+    wait_until_sent(&client);
+    let stats = client.stop();
     wait_for(&second, |c| c.closed_clean == 1);
     let (second_counts, storage) = second.shutdown();
     storage.unwrap();
 
-    assert_eq!(sensor_stats.connects, 2, "{sensor_stats:?}");
+    // Every heartbeat is accounted for, and none was refused by a full queue.
+    assert_eq!(stats.dropped, 0, "{stats:?}");
+    assert_eq!(stats.enqueued, stats.sent + stats.lost, "{stats:?}");
+    // tw-core stops listening before it closes connections: the sensor never reaches the
+    // stopping instance, so exactly one connection per tw-core.
+    assert_eq!(stats.connects, 2, "{stats:?}");
+    // Only the frame being written when tw-core closed can be lost.
+    assert!(stats.lost <= 1, "{stats:?}");
+
+    // Every event sent is in one chain, exactly once and in order: none is lost silently.
     let counters = journaled_counters(&paths.journal);
+    assert_eq!(counters.len() as u64, stats.sent, "{stats:?} {counters:?}");
     assert_eq!(
         counters.len() as u64,
         first_counts.events + second_counts.events
     );
-    // Both runs are in one chain, in order. A heartbeat may be missing across the restart
-    // (written just as tw-core closed); none is repeated or out of order.
     assert!(
         counters.windows(2).all(|pair| pair[0] < pair[1]),
         "{counters:?}"
     );
-    assert!(counters.len() >= 6);
+    assert!(counters.iter().all(|&n| n < stats.enqueued), "{counters:?}");
+}
+
+/// Waits until the client's queue is empty: every event enqueued was written or lost.
+fn wait_until_sent(client: &Client) {
+    let deadline = Instant::now() + PATIENCE;
+    while client.stats().queued() > 0 {
+        assert!(
+            Instant::now() < deadline,
+            "events stuck in the queue: {:?}",
+            client.stats()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
