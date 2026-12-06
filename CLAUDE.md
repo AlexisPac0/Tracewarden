@@ -24,6 +24,11 @@ Feature overview: docs/FEATURES.md. Design: docs/ARCHITECTURE.md. Threats: docs/
   scope = crate name without `tw-`, or rules, learn, docs, ci, deps.
 - Never add Co-Authored-By, "Generated with" or Claude-Session lines to commits or PRs.
 - Never commit to main. Branch name: `<type>/<TW-ID>-<slug>`. Never push.
+- PRs are rebase-merged: every commit lands on main. Each commit builds and passes its tests;
+  fold any commit that fixes another of the same branch into it before a push
+  (`git commit --fixup`, then `git rebase -i --autosquash origin/main`).
+- PR titles are Conventional Commits (CI checks them). Past ~400 changed lines outside tests,
+  propose splitting the PR.
 - `unsafe` is forbidden by workspace lints, except in tw-ebpf and tw-common;
   every unsafe block carries a `// SAFETY:` comment.
 - No unwrap/expect outside tests (clippy enforces it).
