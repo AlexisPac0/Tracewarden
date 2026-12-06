@@ -278,8 +278,8 @@ impl ApiServer {
         self.counters.snapshot()
     }
 
-    /// Stops accepting, closes every connection, waits for their threads, and removes the
-    /// socket file. Returns the final counters.
+    /// Stops listening (the socket file is removed first), then closes every connection and
+    /// waits for their threads. Returns the final counters.
     pub fn stop(mut self) -> ApiCounts {
         self.server.stop();
         self.counters.snapshot()

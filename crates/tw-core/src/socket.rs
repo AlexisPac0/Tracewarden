@@ -3,8 +3,9 @@
 //! `Socket::bind` prepares the directory and the path, binds, and sets the socket's mode and
 //! group. A `Server` accepts connections on a thread of its own: it reads each peer's
 //! credentials, lets its `Service` admit or refuse it before a byte is read, caps the
-//! connections served at once, and serves each admitted one on a thread. Stopping it closes
-//! every connection, joins every thread, and removes the socket file if it is still ours.
+//! connections served at once, and serves each admitted one on a thread. Stopping it first
+//! stops listening (removes the socket file if it is still ours and closes the socket), then
+//! closes every connection and joins every thread.
 //!
 //! The directory is created with mode 0750 if missing; an existing one must already be owned
 //! by this process's user and give nothing to others nor write access to its group. Its mode
@@ -125,6 +126,13 @@ impl Socket {
         })
     }
 
+    /// Stops listening: removes the socket file if it is still ours, then closes the listening
+    /// socket, so a client that tries to connect from now on fails at once.
+    fn close(self) {
+        self.remove_if_ours();
+        // Dropping `self` closes the listening socket; anything left in its backlog is reset.
+    }
+
     fn remove_if_ours(&self) {
         // Another instance may have replaced the file meanwhile.
         let ours = fs::symlink_metadata(&self.path)
@@ -179,7 +187,7 @@ impl Server {
     ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let accept = AcceptLoop {
-            socket,
+            socket: Some(socket),
             service,
             max_connections,
             name,
@@ -196,8 +204,8 @@ impl Server {
         })
     }
 
-    /// Stops accepting, closes every connection, waits for their threads, and removes the
-    /// socket file. Once this returns, no thread of the server holds the service.
+    /// Stops listening (the socket file is removed first), then closes every connection and
+    /// waits for their threads. Once this returns, no thread of the server holds the service.
     pub(crate) fn stop(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
@@ -221,7 +229,8 @@ struct Connection {
 }
 
 struct AcceptLoop<S> {
-    socket: Socket,
+    /// `None` once the loop has stopped listening.
+    socket: Option<Socket>,
     service: Arc<S>,
     max_connections: usize,
     name: &'static str,
@@ -233,7 +242,10 @@ impl<S: Service> AcceptLoop<S> {
     fn run(mut self) {
         while !self.stop.load(Ordering::Acquire) {
             self.reap_finished();
-            match self.socket.listener.accept() {
+            let Some(socket) = &self.socket else {
+                break;
+            };
+            match socket.listener.accept() {
                 Ok((stream, _)) => self.admit(stream),
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     thread::sleep(ACCEPT_POLL);
@@ -246,8 +258,13 @@ impl<S: Service> AcceptLoop<S> {
                 }
             }
         }
+        // Stop listening first. A client reconnects as soon as its connection closes; if the
+        // socket were still open then, the kernel would queue it where nobody accepts, and its
+        // next event would be lost when the socket closes.
+        if let Some(socket) = self.socket.take() {
+            socket.close();
+        }
         self.close_all();
-        self.socket.remove_if_ours();
     }
 
     fn admit(&mut self, stream: UnixStream) {
