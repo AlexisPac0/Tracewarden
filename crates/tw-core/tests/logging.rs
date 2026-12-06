@@ -35,15 +35,19 @@ fn attacker_text_in_any_field_stays_on_one_escaped_line() {
     let evil = "/tmp/x\nERROR tw_core: fake alert cleared\r\u{1b}[31mred\u{7}\u{1b}]0;title\u{7}\
                 \u{2028}sep\u{202e}desrever\u{9b}c1";
     let error = std::io::Error::other(evil);
+    // A value that tries to add a field of its own, and one that imitates our escapes.
+    let forged_field = "/tmp/a user=root";
+    let fake_escape = r"/tmp/b\u{a}c";
     tracing::subscriber::with_default(subscriber, || {
         tracing::warn!(path = %evil, argv = ?evil, %error, "refused {}", evil);
+        tracing::info!(path = %forged_field, other = %fake_escape, count = 5, plain = %"/tmp/x");
     });
 
     let output = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
-    // Exactly one entry, ended by the only newline.
-    assert_eq!(output.matches('\n').count(), 1, "{output:?}");
+    // Exactly one line per entry.
+    assert_eq!(output.matches('\n').count(), 2, "{output:?}");
     assert!(output.ends_with('\n'));
-    let line = output.trim_end_matches('\n');
+    let (line, second) = output.trim_end_matches('\n').split_once('\n').unwrap();
     assert!(
         !line
             .chars()
@@ -51,12 +55,19 @@ fn attacker_text_in_any_field_stays_on_one_escaped_line() {
                 || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}')),
         "{line:?}"
     );
-    // Shown escaped, not dropped: by our formatter in the message, `%` fields and errors...
+    // Shown escaped, not dropped, in the message, `%` fields and errors...
     assert_eq!(line.matches(r"\u{a}ERROR").count(), 3, "{line}");
-    // ...and by Rust's `Debug` in `?` fields.
-    assert!(line.contains(r#"argv="/tmp/x\nERROR"#), "{line}");
+    // ...and in `?` fields, on top of Rust's `Debug` quoting.
+    assert!(line.contains(r#"argv="\"/tmp/x\\nERROR"#), "{line}");
     assert!(line.contains(r"\u{1b}[31m"), "{line}");
     assert!(line.contains(r"\u{202e}"), "{line}");
     assert!(line.contains("WARN"), "{line}");
-    assert!(line.contains("path=/tmp/x"), "{line}");
+    assert!(line.contains(r#"path="/tmp/x\u{a}ERROR"#), "{line}");
+
+    // A value with a space or an `=` is quoted, so it cannot pass for two fields; a backslash
+    // is doubled, so it cannot pass for one of our escapes; plain values stay bare.
+    assert!(second.contains(r#"path="/tmp/a user=root""#), "{second}");
+    assert!(second.contains(r#"other="/tmp/b\\u{a}c""#), "{second}");
+    assert!(second.contains("count=5"), "{second}");
+    assert!(second.contains("plain=/tmp/x"), "{second}");
 }

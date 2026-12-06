@@ -4,9 +4,14 @@
 //! attacker-controlled text: a path, an argument, a reason quoted from a refused frame. The field
 //! formatter therefore escapes every control character, Unicode line separator and
 //! bidirectional control as `\u{..}`, in the message and in every field, whatever the field's
-//! formatting (`%`, `?` or an error). One entry is always one line, a newline in a value cannot
-//! forge another entry, and raw escape codes never reach a terminal. Escaped characters stay
-//! visible, so a reader sees that someone tried.
+//! formatting (`%`, `?` or an error), and doubles every backslash so input cannot imitate those
+//! escapes. One entry is always one line, a newline in a value cannot forge another entry, and
+//! raw escape codes never reach a terminal. Escaped characters stay visible, so a reader sees
+//! that someone tried.
+//!
+//! Fields follow logfmt: a value made only of safe characters is written bare (`count=5`,
+//! `path=/tmp/x`), any other is quoted, with `"` escaped, so a space or an `=` in a value cannot
+//! pass for another field. Attacker text belongs in fields, not in the free-text message.
 
 use std::fmt::{self, Write as _};
 
@@ -45,25 +50,54 @@ fn write_field(
     field: &tracing::field::Field,
     value: &dyn fmt::Debug,
 ) -> fmt::Result {
-    let mut escaping = Escaping(writer);
     if field.name() == "message" {
-        write!(escaping, "{value:?}")
+        return write!(Escaping::bare(writer), "{value:?}");
+    }
+    // Names are identifiers from our own code; values may come from anyone.
+    write!(writer, "{}=", field.name())?;
+    let text = format!("{value:?}");
+    if is_plain(&text) {
+        writer.write_str(&text)
     } else {
-        // Field names are identifiers from our own code, but escaping them costs nothing.
-        write!(escaping, "{}={value:?}", field.name())
+        writer.write_char('"')?;
+        Escaping::quoted(writer).write_str(&text)?;
+        writer.write_char('"')
     }
 }
 
-/// A writer that escapes every dangerous character on its way through.
-struct Escaping<'a, W: fmt::Write>(&'a mut W);
+/// A value written bare: not empty, and only characters that cannot end it or start a field.
+fn is_plain(text: &str) -> bool {
+    !text.is_empty()
+        && text.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | ':' | '+' | '@')
+        })
+}
+
+/// A writer that escapes every dangerous character on its way through, doubles backslashes,
+/// and escapes `"` inside a quoted value.
+struct Escaping<'a, W: fmt::Write> {
+    out: &'a mut W,
+    quoted: bool,
+}
+
+impl<'a, W: fmt::Write> Escaping<'a, W> {
+    fn bare(out: &'a mut W) -> Self {
+        Self { out, quoted: false }
+    }
+
+    fn quoted(out: &'a mut W) -> Self {
+        Self { out, quoted: true }
+    }
+}
 
 impl<W: fmt::Write> fmt::Write for Escaping<'_, W> {
     fn write_str(&mut self, text: &str) -> fmt::Result {
         for c in text.chars() {
-            if is_dangerous(c) {
-                write!(self.0, "\\u{{{:x}}}", u32::from(c))?;
-            } else {
-                self.0.write_char(c)?;
+            match c {
+                '\\' => self.out.write_str("\\\\")?,
+                '"' if self.quoted => self.out.write_str("\\\"")?,
+                c if is_dangerous(c) => write!(self.out, "\\u{{{:x}}}", u32::from(c))?,
+                c => self.out.write_char(c)?,
             }
         }
         Ok(())
