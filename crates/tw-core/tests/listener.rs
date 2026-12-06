@@ -488,3 +488,85 @@ fn every_frame_written_before_stop_is_published() {
     assert_eq!(counts.cut_at_shutdown, 0);
     drop(dir);
 }
+
+/// The counter carried in a test event's argv.
+fn counter(event: &Event) -> usize {
+    let Target::Process(target) = &event.target else {
+        panic!("a test event targets a process");
+    };
+    target.argv.args()[1].as_str().parse().unwrap()
+}
+
+/// A listener on `path` whose subscriber can hold every event of a test.
+fn start_at(path: &Path) -> (Listener, Subscriber<Event>) {
+    let mut builder = EventBus::builder();
+    let events = builder.subscribe("test", NonZeroUsize::new(1 << 20).unwrap());
+    let listener = Listener::start(path, my_uid(), builder.build()).unwrap();
+    (listener, events)
+}
+
+fn drain(events: &Subscriber<Event>) -> Vec<usize> {
+    std::iter::from_fn(|| events.try_recv())
+        .map(|event| counter(&event))
+        .collect()
+}
+
+#[test]
+fn across_a_restart_every_event_the_sensor_enqueued_arrives_exactly_once() {
+    use tw_sensor::client::{Client, ClientConfig};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("run").join("sensor.sock");
+    let (first, first_events) = start_at(&path);
+    let mut config = ClientConfig::new(path.clone());
+    config.backoff_min = Duration::from_millis(5);
+    config.backoff_max = Duration::from_millis(20);
+    let client = Client::start(config).unwrap();
+
+    // Sends as fast as the queue takes them, so a frame is being written when tw-core stops
+    // and others wait unread in its buffer. Records which events the queue accepted.
+    let sender = client.sender();
+    let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let keep_going = Arc::clone(&running);
+    let producer = std::thread::spawn(move || {
+        let mut enqueued = Vec::new();
+        let mut n = 0;
+        while keep_going.load(std::sync::atomic::Ordering::Relaxed) {
+            if sender.send(&event(n)) {
+                enqueued.push(n);
+            } else {
+                std::thread::yield_now();
+            }
+            n += 1;
+        }
+        enqueued
+    });
+
+    wait_for(&first, |c| c.events >= 500);
+    let first_counts = stop_within(first, DRAIN_DEADLINE + PATIENCE);
+    let (second, second_events) = start_at(&path);
+    wait_for(&second, |c| c.events >= 500);
+    running.store(false, std::sync::atomic::Ordering::Relaxed);
+    let enqueued = producer.join().unwrap();
+    let deadline = Instant::now() + PATIENCE;
+    while client.stats().queued() > 0 {
+        assert!(Instant::now() < deadline, "stuck: {:?}", client.stats());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let stats = client.stop();
+    let second_counts = stop_within(second, DRAIN_DEADLINE + PATIENCE);
+
+    let mut received = drain(&first_events);
+    received.extend(drain(&second_events));
+    assert_eq!(stats.lost, 0, "{stats:?}");
+    assert_eq!(stats.connects, 2, "{stats:?}");
+    assert_eq!(
+        first_counts.cut_at_shutdown + second_counts.cut_at_shutdown,
+        0
+    );
+    assert_eq!(received.len(), enqueued.len(), "{stats:?}");
+    assert!(
+        received == enqueued,
+        "an event is missing, repeated or out of order"
+    );
+}

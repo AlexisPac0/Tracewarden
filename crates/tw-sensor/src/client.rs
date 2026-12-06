@@ -9,9 +9,14 @@
 //!   then are dropped once it is full.
 //! - If `tw-core` is slow, the socket buffer fills, the writer blocks, the queue fills, and
 //!   events are dropped. Memory never grows with the number of events.
-//! - A frame being written when the connection breaks is counted as lost. While idle, the
-//!   writer checks every 100 ms whether `tw-core` closed the connection, so a restart is
-//!   usually noticed before any event is at stake.
+//! - A frame being written when the connection breaks is kept and written first on the next
+//!   connection, so a clean `tw-core` restart loses nothing and keeps the order. It is resent
+//!   once: if that write fails too, it is counted as lost, so a frame `tw-core` keeps refusing
+//!   cannot block the queue. While idle, the writer checks every 100 ms whether `tw-core`
+//!   closed the connection, so a restart is usually noticed before any event is at stake.
+//!
+//! Resending never duplicates an event: `tw-core` publishes only whole frames, and a write that
+//! failed did not hand it the whole frame.
 
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
@@ -31,6 +36,10 @@ use tw_schema::framing;
 
 /// How often an idle writer checks for a closed connection and for [`Client::stop`].
 const IDLE_CHECK: Duration = Duration::from_millis(100);
+
+/// How many times a frame interrupted by a broken connection is resent before it is counted
+/// as lost.
+const MAX_RESENDS: u8 = 1;
 
 /// Longest sleep between two checks for [`Client::stop`] during a backoff.
 const STOP_CHECK: Duration = Duration::from_millis(20);
@@ -80,7 +89,8 @@ pub struct ClientStats {
     pub dropped: u64,
     /// Events written to `tw-core`.
     pub sent: u64,
-    /// Events taken from the queue but not fully written, because the connection broke.
+    /// Events not written although resent: the connection broke during the write, then again
+    /// during the resend.
     pub lost: u64,
     /// Successful connections to `tw-core`, the first one included.
     pub connects: u64,
@@ -89,7 +99,8 @@ pub struct ClientStats {
 }
 
 impl ClientStats {
-    /// Events still waiting in the queue.
+    /// Events still waiting to be written: in the queue, or interrupted and waiting for the
+    /// next connection.
     #[must_use]
     pub fn queued(&self) -> u64 {
         self.enqueued.saturating_sub(self.sent + self.lost)
@@ -206,6 +217,7 @@ impl Client {
             config,
             frames,
             shared: Arc::clone(&shared),
+            interrupted: None,
         };
         let thread = thread::Builder::new()
             .name("tw-sensor-writer".to_owned())
@@ -266,10 +278,19 @@ struct Writer {
     config: ClientConfig,
     frames: Receiver<Vec<u8>>,
     shared: Arc<Shared>,
+    /// The frame a broken connection interrupted, written first on the next one.
+    interrupted: Option<Interrupted>,
+}
+
+/// A frame whose write a broken connection interrupted.
+struct Interrupted {
+    frame: Vec<u8>,
+    /// How many times it was resent already.
+    resends: u8,
 }
 
 impl Writer {
-    fn run(self) {
+    fn run(mut self) {
         let mut backoff = self.config.backoff_min;
         let mut outage_reported = false;
         while !self.shared.stopping() {
@@ -317,7 +338,20 @@ impl Writer {
     }
 
     /// Writes queued frames until the connection breaks or the client stops.
-    fn pump(&self, stream: &UnixStream) -> Outcome {
+    fn pump(&mut self, stream: &UnixStream) -> Outcome {
+        // First the frame the last connection interrupted, so the order is kept.
+        if let Some(Interrupted { frame, resends }) = self.interrupted.take() {
+            let mut writer = stream;
+            if !deliver(
+                &self.shared,
+                &mut self.interrupted,
+                &mut writer,
+                frame,
+                resends,
+            ) {
+                return Outcome::Broken;
+            }
+        }
         loop {
             if self.shared.stopping() {
                 return Outcome::Stopped;
@@ -328,12 +362,9 @@ impl Writer {
                         .queued_bytes
                         .fetch_sub(frame.len(), Ordering::SeqCst);
                     let mut writer = stream;
-                    if let Err(error) = writer.write_all(&frame) {
-                        bump(&self.shared.lost);
-                        tracing::debug!(%error, "a frame was lost with the connection");
+                    if !deliver(&self.shared, &mut self.interrupted, &mut writer, frame, 0) {
                         return Outcome::Broken;
                     }
-                    bump(&self.shared.sent);
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     if peer_closed(stream) {
@@ -359,6 +390,37 @@ impl Writer {
     }
 }
 
+/// Writes `frame`, which was resent `resends` times already, and returns whether it was written.
+/// On failure it is kept in `interrupted` for the next connection, or counted as lost once it
+/// was resent [`MAX_RESENDS`] times.
+fn deliver(
+    shared: &Shared,
+    interrupted: &mut Option<Interrupted>,
+    writer: &mut impl Write,
+    frame: Vec<u8>,
+    resends: u8,
+) -> bool {
+    match writer.write_all(&frame) {
+        Ok(()) => {
+            bump(&shared.sent);
+            true
+        }
+        Err(error) if resends >= MAX_RESENDS => {
+            bump(&shared.lost);
+            tracing::warn!(%error, "a frame was lost: its resend failed too");
+            false
+        }
+        Err(error) => {
+            tracing::debug!(%error, "a frame was interrupted; it is resent on the next connection");
+            *interrupted = Some(Interrupted {
+                frame,
+                resends: resends + 1,
+            });
+            false
+        }
+    }
+}
+
 /// Whether `tw-core` closed the connection. It never sends anything, so readable means closed;
 /// the check does not wait.
 fn peer_closed(stream: &UnixStream) -> bool {
@@ -367,5 +429,63 @@ fn peer_closed(stream: &UnixStream) -> bool {
         Err(Errno::EAGAIN | Errno::EINTR) => false,
         // End of stream, an error, or bytes tw-core should never send.
         Ok(_) | Err(_) => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{self, Write};
+
+    use super::{Interrupted, Shared, deliver};
+
+    /// A connection that always breaks.
+    struct Broken;
+
+    impl Write for Broken {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from(io::ErrorKind::BrokenPipe))
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_interrupted_frame_is_kept_then_lost_if_its_resend_fails_too() {
+        let shared = Shared::default();
+        let mut interrupted = None;
+        assert!(!deliver(
+            &shared,
+            &mut interrupted,
+            &mut Broken,
+            vec![1, 2],
+            0
+        ));
+        let Some(Interrupted { frame, resends }) = interrupted.take() else {
+            panic!("the frame must be kept for the next connection");
+        };
+        assert_eq!((frame.as_slice(), resends), (&[1_u8, 2][..], 1));
+        assert_eq!(shared.stats().lost, 0);
+
+        assert!(!deliver(
+            &shared,
+            &mut interrupted,
+            &mut Broken,
+            frame,
+            resends
+        ));
+        assert!(interrupted.is_none(), "resent once only");
+        assert_eq!((shared.stats().lost, shared.stats().sent), (1, 0));
+    }
+
+    #[test]
+    fn a_resend_that_succeeds_counts_as_sent() {
+        let shared = Shared::default();
+        let mut interrupted = None;
+        let mut written = Vec::new();
+        assert!(deliver(&shared, &mut interrupted, &mut written, vec![7], 1));
+        assert_eq!(written, [7]);
+        assert_eq!((shared.stats().sent, shared.stats().lost), (1, 0));
+        assert!(interrupted.is_none());
     }
 }

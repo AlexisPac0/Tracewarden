@@ -143,21 +143,17 @@ fn the_sensor_survives_a_tw_core_restart_and_resumes() {
     // tw-core stops listening before it closes connections: the sensor never reaches the
     // stopping instance, so exactly one connection per tw-core.
     assert_eq!(stats.connects, 2, "{stats:?}");
-    // Only the frame being written when tw-core closed can be lost.
-    assert!(stats.lost <= 1, "{stats:?}");
+    // A clean restart loses nothing: the frame being written when tw-core closed is resent.
+    assert_eq!(stats.lost, 0, "{stats:?}");
 
-    // Every event sent is in one chain, exactly once and in order: none is lost silently.
+    // Every heartbeat enqueued is in one chain, exactly once and in order.
     let counters = journaled_counters(&paths.journal);
-    assert_eq!(counters.len() as u64, stats.sent, "{stats:?} {counters:?}");
+    let expected: Vec<u64> = (0..stats.enqueued).collect();
+    assert_eq!(counters, expected, "{stats:?}");
     assert_eq!(
         counters.len() as u64,
         first_counts.events + second_counts.events
     );
-    assert!(
-        counters.windows(2).all(|pair| pair[0] < pair[1]),
-        "{counters:?}"
-    );
-    assert!(counters.iter().all(|&n| n < stats.enqueued), "{counters:?}");
 }
 
 /// Waits until the client's queue is empty: every event enqueued was written or lost.
