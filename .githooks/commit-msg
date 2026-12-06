@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Removes AI attribution lines, then checks the Conventional Commits format.
+# Removes AI attribution lines, then checks the subject with scripts/check-commits.sh.
 # Enable once per clone: git config core.hooksPath .githooks
 set -euo pipefail
 
@@ -14,14 +14,9 @@ case "$subject" in
   Merge* | Revert* | fixup!* | squash!* | amend!*) exit 0 ;;
 esac
 
-pattern='^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: [^ ].*$'
-if ! grep -Eq "$pattern" <<<"$subject"; then
-  echo "commit-msg: the subject must follow Conventional Commits, e.g. 'feat(engine): add rule loader'" >&2
-  echo "commit-msg: got: $subject" >&2
-  exit 1
-fi
-
-if [ "${#subject}" -gt 72 ]; then
-  echo "commit-msg: the subject is ${#subject} characters long, keep it under 72" >&2
+# The format is defined once, in check-commits.sh, shared with CI and the PR title check.
+if ! "$(git rev-parse --show-toplevel)/scripts/check-commits.sh" --subject "$subject"; then
+  echo "commit-msg: the subject must follow Conventional Commits in at most 72 characters," >&2
+  echo "commit-msg: e.g. 'feat(engine): add rule loader'" >&2
   exit 1
 fi
