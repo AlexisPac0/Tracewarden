@@ -816,6 +816,16 @@ name = "tw-act"
 version = "0.0.0"
 
 [[package]]
+name = "tw-api"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tw-schema",
+]
+
+[[package]]
 name = "tw-audit"
 version = "0.0.0"
 
