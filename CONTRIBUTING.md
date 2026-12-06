@@ -28,7 +28,22 @@ GitHub Flow: `main` is always green and releasable, every change goes through a 
 | `perf/`, `refactor/`, `docs/`, `test/`, `ci/`, `chore/` | As named | `docs/adr-0007-profiles` |
 | `exp/` | Research experiment, never merged as is | `exp/vmi-kvmi` |
 
-Branches live less than a week. Pull requests are squash-merged.
+Branches live less than a week.
+
+## Pull requests
+
+Pull requests are **rebase-merged**: every commit of the branch lands on `main` as it is. So
+each commit must be clean on its own:
+
+- One logical change per commit, with a message that explains why.
+- Every commit builds and passes its tests. Check the whole branch with
+  `git rebase --exec 'cargo test --workspace' origin/main`.
+- A commit that fixes another commit of the same branch is folded into it before the push:
+  `git commit --fixup <sha>`, then `git rebase -i --autosquash origin/main`. Only fixes to
+  code already on `main` stay separate `fix:` commits.
+- The pull request title follows the same Conventional Commits format as commit subjects; the
+  "PR title" CI job checks it.
+- Keep pull requests small: past about 400 changed lines outside tests, split them.
 
 ## Commits
 
