@@ -93,7 +93,7 @@ which TW-SELF-005 needs anyway.
 
 `tw-core` reads a strict TOML file given with `--config PATH`; a missing file means defaults, and
 an unknown key is an error. This task introduces `[sensor] socket` and `allowed_uid`, and
-`[journal] dir`. `toml` 1.1.8 has MSRV 1.85, exactly ours. The file is trusted: root writes it.
+`[journal] dir`. `toml` 1.2 and the crates it brings need Rust 1.85, exactly our minimum. The file is trusted: root writes it.
 
 ### Logs
 
