@@ -560,6 +560,12 @@ impl Journal {
         self.unsynced
     }
 
+    /// The settings the journal was opened with.
+    #[must_use]
+    pub fn config(&self) -> &JournalConfig {
+        &self.config
+    }
+
     /// The journal directory.
     #[must_use]
     pub fn dir(&self) -> &Path {

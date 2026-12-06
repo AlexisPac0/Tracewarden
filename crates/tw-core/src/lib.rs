@@ -6,6 +6,7 @@
 
 pub mod bus;
 pub mod journal;
+pub mod storage;
 
 /// The bus carrying normalised events from the sensor connection to the engine and storage.
 pub type EventBus = bus::Bus<tw_schema::Event>;
