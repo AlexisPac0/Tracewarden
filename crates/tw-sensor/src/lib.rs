@@ -7,4 +7,6 @@
 //! Status: the connection to `tw-core` ([`client`]) is in place. The journald sensor lands in
 //! phase P1, eBPF probes in phase P2.
 
+pub mod cli;
 pub mod client;
+pub mod heartbeat;

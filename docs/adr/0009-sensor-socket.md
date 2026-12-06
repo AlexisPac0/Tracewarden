@@ -115,8 +115,13 @@ an unknown key is an error. This task introduces `[sensor] socket` and `allowed_
 `tw-core` logs to stderr, which journald collects under systemd, through `tracing-subscriber`'s
 fmt layer (0.3.20 or later, which fixes RUSTSEC-2025-0055, default features off, no ANSI
 colours). Logged fields can hold attacker-controlled text (paths, argv), so the field formatter
-escapes every control character, newlines and terminal escape codes included. One log entry is
-always one line, and raw escape codes never reach a terminal. A test proves both.
+escapes every control character, newlines and terminal escape codes included, and quotes any
+value that holds a space, an `=` or a quote, logfmt style. One log entry is always one line, a
+value cannot pass for another field, and raw escape codes never reach a terminal. Tests prove
+all three.
+
+`tw-sensor` logs the same way, with the fmt layer's default fields: it only logs its own values
+(paths from its flags, counters, system errors), never text received from elsewhere.
 
 ### Shutdown
 
@@ -132,9 +137,11 @@ exits with an error.
 
 - One event travels from the sensor to the journal, and the whole path is tested in a temporary
   directory without privileges, including the real `tw-core` binary stopped by SIGTERM.
-- New dependencies: `signal-hook` (with `signal-hook-registry`; `libc` was already there) in both
-  binaries, `toml` and `tracing-subscriber` in `tw-core`, `nix` (with `memoffset`; `bitflags`,
-  `cfg-if` and `libc` were already there) in both.
+- New dependencies, none with an open RustSec advisory: in both binaries `signal-hook` (with
+  `signal-hook-registry` and `errno`), `nix` (with `memoffset`; `bitflags`, `cfg-if` and `libc`
+  were already there) and `tracing-subscriber` (with `sharded-slab`, `thread_local`,
+  `once_cell` and `lazy_static`); in `tw-core` only, `toml` (with `toml_parser`, `winnow`,
+  `serde_spanned` and `toml_datetime`).
 - The protocol is versioned by the preamble; a change of frame layout bumps its version byte.
 - Heartbeats are stored like any event until `tw.event/2`; every rule must exclude `tw-sensor.*`.
 - Thread per connection is fine for a handful of sensors, not for many clients: the CLI API
