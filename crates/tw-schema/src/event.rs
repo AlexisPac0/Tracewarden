@@ -4,7 +4,8 @@ use std::fmt;
 
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
-    Action, Argv, ContainerId, EventId, FilePath, Hostname, JsonError, LogRecord, Source, Timestamp,
+    Action, Argv, AuthenticationTarget, ContainerId, EventId, FilePath, Hostname, JsonError,
+    LogRecord, Source, Timestamp,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -127,6 +128,9 @@ pub enum Category {
     Process,
     /// A file was read, written or changed; the target is a [`FileTarget`].
     File,
+    /// Someone tried to authenticate; the target is an [`AuthenticationTarget`]. Since
+    /// `tw.event/2`.
+    Authentication,
     /// A log record not parsed yet, a [`LogRecord`], without an actor. Since `tw.event/2`.
     Log,
 }
@@ -138,6 +142,7 @@ impl Category {
         match self {
             Self::Process => "process",
             Self::File => "file",
+            Self::Authentication => "authentication",
             Self::Log => "log",
         }
     }
@@ -170,6 +175,8 @@ pub enum Target {
     Process(ProcessTarget),
     /// A file: category `file`.
     File(FileTarget),
+    /// An authentication attempt: category `authentication`.
+    Authentication(AuthenticationTarget),
 }
 
 impl Target {
@@ -179,6 +186,7 @@ impl Target {
         match self {
             Self::Process(_) => Category::Process,
             Self::File(_) => Category::File,
+            Self::Authentication(_) => Category::Authentication,
         }
     }
 }

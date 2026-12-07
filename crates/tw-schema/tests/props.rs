@@ -6,9 +6,12 @@
 use proptest::collection::vec;
 use proptest::option;
 use proptest::prelude::*;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
 use tw_schema::{
-    Action, Arg, Argv, Body, Container, ContainerId, Event, EventId, FilePath, FileTarget,
-    Hostname, LogRecord, Process, ProcessTarget, RawText, Source, Target, Timestamp,
+    Action, Arg, Argv, AuthenticationTarget, Body, Container, ContainerId, Event, EventId,
+    FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, Process, ProcessTarget, RawText,
+    Remote, Source, Target, Timestamp, UserName,
 };
 
 /// Any text of at most `max` bytes: either any Unicode characters (control characters
@@ -70,7 +73,42 @@ fn target() -> impl Strategy<Value = Target> {
             argv: Argv::truncating(&raw),
         })),
         path().prop_map(|path| Target::File(FileTarget { path })),
+        authentication(),
     ]
+}
+
+fn authentication() -> impl Strategy<Value = Target> {
+    let keyword = "[a-z0-9._/-]{1,64}".prop_map(|word| Keyword::new(word).unwrap());
+    let ip = prop_oneof![
+        any::<u32>().prop_map(|v4| IpAddr::V4(Ipv4Addr::from(v4))),
+        any::<u128>().prop_map(|v6| IpAddr::V6(Ipv6Addr::from(v6))),
+    ];
+    // Names of any bytes, some past the limit so they are cut.
+    let user = prop_oneof![
+        text(64).prop_map(UserName::truncating),
+        vec(any::<u8>(), 0..64).prop_map(UserName::truncating),
+        vec(any::<u8>(), UserName::MAX_LEN..UserName::MAX_LEN + 8).prop_map(UserName::truncating),
+    ];
+    (
+        keyword.clone(),
+        any::<bool>(),
+        user,
+        option::of(keyword),
+        option::of((ip, option::of(any::<u16>()))),
+    )
+        .prop_map(|(service, success, user, method, source)| {
+            Target::Authentication(AuthenticationTarget {
+                service,
+                outcome: if success {
+                    Outcome::Success
+                } else {
+                    Outcome::Failure
+                },
+                user,
+                method,
+                source: source.map(|(ip, port)| Remote::new(ip, port)),
+            })
+        })
 }
 
 /// Raw text of any bytes, valid UTF-8 or not.

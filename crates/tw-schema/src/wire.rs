@@ -10,19 +10,21 @@
 //!   checks the rules that involve several fields (category against target and actor,
 //!   truncation) and the rules of the version the event declares.
 //!
-//! Version 2 is version 1 plus the `log` category and an `actor.ppid` that may be `null`, so
-//! one reader covers both: a version 1 event is refused anything version 2 added. Journals
-//! written by older builds stay readable.
+//! Version 2 is version 1 plus the `authentication` and `log` categories and an `actor.ppid`
+//! that may be `null`, so one reader covers both: a version 1 event is refused anything
+//! version 2 added. Journals written by older builds stay readable.
 
 use std::fmt;
+use std::net::IpAddr;
 
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Target};
 use crate::{
-    Action, Arg, Argv, ArgvTruncation, Body, Category, Event, EventId, FilePath, Hostname,
-    LogRecord, RawText, SCHEMA_VERSION, Source, Timestamp, ValidationError,
+    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Event, EventId,
+    FilePath, Hostname, Keyword, LogRecord, Outcome, RawText, Remote, SCHEMA_VERSION, Source,
+    Timestamp, UserName, ValidationError,
 };
 
 /// A schema version this build reads.
@@ -133,6 +135,13 @@ struct WireTarget {
     argv_original_count: Option<u64>,
     argv_original_bytes: Option<u64>,
     path: Option<FilePath>,
+    service: Option<Keyword>,
+    outcome: Option<Outcome>,
+    user: Option<RawText>,
+    user_original_bytes: Option<u64>,
+    method: Option<Keyword>,
+    source_ip: Option<IpAddr>,
+    source_port: Option<u16>,
     record: Option<RawText>,
     record_original_bytes: Option<u64>,
 }
@@ -250,7 +259,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 8] {
+    fn fields(&self) -> [(&'static str, bool); 15] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -264,6 +273,16 @@ impl WireTarget {
                 self.argv_original_bytes.is_some(),
             ),
             ("target.path", self.path.is_some()),
+            ("target.service", self.service.is_some()),
+            ("target.outcome", self.outcome.is_some()),
+            ("target.user", self.user.is_some()),
+            (
+                "target.user_original_bytes",
+                self.user_original_bytes.is_some(),
+            ),
+            ("target.method", self.method.is_some()),
+            ("target.source_ip", self.source_ip.is_some()),
+            ("target.source_port", self.source_port.is_some()),
             ("target.record", self.record.is_some()),
             (
                 "target.record_original_bytes",
@@ -324,6 +343,40 @@ impl WireTarget {
                 self.allow_only(category, &["target.path"])?;
                 let path = self.path.ok_or_else(|| missing("target.path"))?;
                 Ok(Target::File(FileTarget { path }))
+            }
+            Category::Authentication => {
+                self.allow_only(
+                    category,
+                    &[
+                        "target.service",
+                        "target.outcome",
+                        "target.user",
+                        "target.user_original_bytes",
+                        "target.method",
+                        "target.source_ip",
+                        "target.source_port",
+                    ],
+                )?;
+                let source = match (self.source_ip, self.source_port) {
+                    (None, None) => None,
+                    (None, Some(_)) => return Err(missing("target.source_ip")),
+                    // One host, one spelling: the IPv4-mapped form is refused on input.
+                    (Some(ip), port) if ip.to_canonical() == ip => Some(Remote::new(ip, port)),
+                    (Some(_), _) => {
+                        return Err(ValidationError::InvalidValue {
+                            field: "target.source_ip",
+                            reason: "an IPv4-mapped address must be written as IPv4",
+                        });
+                    }
+                };
+                let user = self.user.ok_or_else(|| missing("target.user"))?;
+                Ok(Target::Authentication(AuthenticationTarget {
+                    service: self.service.ok_or_else(|| missing("target.service"))?,
+                    outcome: self.outcome.ok_or_else(|| missing("target.outcome"))?,
+                    user: UserName::decoded(user, self.user_original_bytes)?,
+                    method: self.method,
+                    source,
+                }))
             }
             // A log event without an actor goes to `into_log`: one with an actor ends here.
             Category::Log => Err(ValidationError::UnexpectedField {
@@ -404,6 +457,20 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     path: Option<&'a FilePath>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    service: Option<&'a Keyword>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outcome: Option<Outcome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_original_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    method: Option<&'a Keyword>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_ip: Option<IpAddr>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_port: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     record: Option<&'a RawText>,
     #[serde(skip_serializing_if = "Option::is_none")]
     record_original_bytes: Option<u64>,
@@ -431,6 +498,19 @@ impl<'a> WireTargetRef<'a> {
                 ..
             } => Self {
                 path: Some(&file.path),
+                ..Self::default()
+            },
+            Body::Act {
+                target: Target::Authentication(auth),
+                ..
+            } => Self {
+                service: Some(&auth.service),
+                outcome: Some(auth.outcome),
+                user: Some(auth.user.name()),
+                user_original_bytes: auth.user.original_bytes(),
+                method: auth.method.as_ref(),
+                source_ip: auth.source.map(|source| source.ip()),
+                source_port: auth.source.and_then(|source| source.port()),
                 ..Self::default()
             },
             Body::Log(log) => Self {
