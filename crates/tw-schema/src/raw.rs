@@ -40,7 +40,13 @@ impl RawText {
     /// Keeps at most [`Self::MAX_LEN`] bytes of `bytes`, and returns the original length if
     /// anything was cut (see [`cut`]).
     pub(crate) fn truncating(bytes: impl Into<Vec<u8>>) -> (Self, Option<u64>) {
-        let (bytes, original) = cut(bytes.into(), Self::MAX_LEN);
+        Self::truncating_to(bytes, Self::MAX_LEN)
+    }
+
+    /// Like [`Self::truncating`], with a lower limit of the field's own; `max` is capped at
+    /// [`Self::MAX_LEN`].
+    pub(crate) fn truncating_to(bytes: impl Into<Vec<u8>>, max: usize) -> (Self, Option<u64>) {
+        let (bytes, original) = cut(bytes.into(), max.min(Self::MAX_LEN));
         (Self(bytes), original)
     }
 
@@ -86,7 +92,7 @@ pub(crate) fn is_cut_of(kept: &RawText, original: u64, max: usize) -> bool {
 /// Input that is valid UTF-8 as a whole is cut on a character boundary, so what is kept stays
 /// text. Any other input is cut at exactly `max` bytes: it is not text, and no character can be
 /// split.
-pub(crate) fn cut(mut bytes: Vec<u8>, max: usize) -> (Vec<u8>, Option<u64>) {
+fn cut(mut bytes: Vec<u8>, max: usize) -> (Vec<u8>, Option<u64>) {
     if bytes.len() <= max {
         return (bytes, None);
     }

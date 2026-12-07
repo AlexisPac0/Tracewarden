@@ -50,13 +50,14 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 `caused_by` links each event to its cause: it is what the provenance graph is built from.
 
-Categories are `process`, `file` and `log` ([ADR 0011](adr/0011-event-schema-v2.md)); the
-`authentication` category, for what `tw-core` parses from logs, follows. A `log` event carries a
-record as a sensor read it, for example one line of `journalctl --output=json`, and has no
-actor: the sensor does not read the record, so it cannot know who wrote it. `tw-core` will parse
-it and publish an event whose `caused_by` points at it. Text that may not be valid UTF-8, such
-as a log record, is kept byte for byte (`RawText`), written as an array of byte values when it
-is not UTF-8.
+Categories are `process`, `file`, `authentication` and `log`
+([ADR 0011](adr/0011-event-schema-v2.md)). A `log` event carries a record as a sensor read it,
+for example one line of `journalctl --output=json`, and has no actor: the sensor does not read
+the record, so it cannot know who wrote it. `tw-core` parses it and publishes an
+`authentication` event (service, outcome, user, method, source address) whose `caused_by`
+points at it. Text that may not be valid UTF-8, such as a log record or a username, is kept
+byte for byte (`RawText`), written as an array of byte values when it is not UTF-8; a username
+is cut at 1 KiB, explicitly.
 
 Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/0007-event-schema-implementation-and-bus.md)):
 

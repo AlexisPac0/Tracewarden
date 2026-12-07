@@ -3,10 +3,12 @@
 // Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
+use std::net::{IpAddr, Ipv6Addr};
+
 use tw_schema::{
-    Action, Arg, Argv, ArgvTruncation, Body, Container, ContainerId, Event, EventId, FilePath,
-    Hostname, LogRecord, MAX_EVENT_JSON_BYTES, Process, ProcessTarget, RawText, Source, Target,
-    Timestamp,
+    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Container, ContainerId, Event,
+    EventId, FilePath, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Process,
+    ProcessTarget, RawText, Remote, Source, Target, Timestamp, UserName,
 };
 
 /// `\u{1}` is written `\u0001` in JSON: 6 bytes for 1, the worst expansion there is.
@@ -83,6 +85,27 @@ fn worst_with(body: Body) -> Event {
     event
 }
 
+fn worst_authentication() -> Event {
+    let keyword = Keyword::new("a".repeat(Keyword::MAX_LEN)).unwrap();
+    let mut user = worst(UserName::MAX_LEN).into_bytes();
+    user.push(b'x');
+    worst_with(Body::Act {
+        actor: worst_event().actor().unwrap().clone(),
+        target: Target::Authentication(AuthenticationTarget {
+            service: keyword.clone(),
+            outcome: Outcome::Failure,
+            user: UserName::truncating(user),
+            method: Some(keyword),
+            source: Some(Remote::new(
+                IpAddr::V6(Ipv6Addr::new(
+                    0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+                )),
+                Some(u16::MAX),
+            )),
+        }),
+    })
+}
+
 fn worst_log() -> Event {
     // A cut record keeps its original length too.
     let mut record = worst(RawText::MAX_LEN).into_bytes();
@@ -110,6 +133,14 @@ fn assert_fits(event: &Event) {
 #[test]
 fn the_largest_log_event_fits_in_the_bound() {
     assert_fits(&worst_log());
+}
+
+#[test]
+fn the_largest_authentication_event_fits_far_below_the_bound() {
+    let event = worst_authentication();
+    assert_fits(&event);
+    // The username is cut at 1 KiB: the actor's path, not the name, is what weighs most.
+    assert!(event.to_json().unwrap().len() < 64 * 1024);
 }
 
 #[test]

@@ -67,6 +67,15 @@ pub enum ValidationError {
         schema: &'static str,
     },
 
+    /// The value has the right type but breaks a rule of its field.
+    #[error("`{field}` is invalid: {reason}")]
+    InvalidValue {
+        /// Path of the field, as written in JSON.
+        field: &'static str,
+        /// What is wrong with it.
+        reason: &'static str,
+    },
+
     /// The text is not a valid ULID.
     #[error("event ID is not a valid ULID")]
     InvalidEventId,

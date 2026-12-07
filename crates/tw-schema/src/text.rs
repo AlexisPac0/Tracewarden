@@ -28,6 +28,14 @@ const ACTION_CHARSET: Charset = Charset {
     allows: |b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_',
 };
 
+/// Lowercase ASCII letters, digits, `.`, `_`, `-` and `/`.
+const KEYWORD_CHARSET: Charset = Charset {
+    description: "lowercase ASCII letters, digits, '.', '_', '-' and '/'",
+    allows: |b| {
+        b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-' | b'/')
+    },
+};
+
 /// Checks one value against the rules of its type.
 fn check(
     field: &'static str,
@@ -174,6 +182,13 @@ bounded_text! {
     Action { field: "action", max: 32, allow_empty: false, charset: Some(&ACTION_CHARSET) }
 }
 
+bounded_text! {
+    /// A short word a trusted program chose, such as a PAM service (`sshd`) or an
+    /// authentication method (`keyboard-interactive/pam`): at most 64 bytes of lowercase ASCII
+    /// letters, digits, `.`, `_`, `-` and `/`.
+    Keyword { field: "keyword", max: 64, allow_empty: false, charset: Some(&KEYWORD_CHARSET) }
+}
+
 impl Arg {
     /// Wraps a value the caller already cut to [`Arg::MAX_LEN`] (used by argv truncation).
     pub(crate) fn from_prefix(value: &str) -> Self {
@@ -187,6 +202,12 @@ impl Arg {
 
 // Identifiers are restricted to safe ASCII, so printing them directly is harmless.
 impl std::fmt::Display for Source {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::fmt::Display for Keyword {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }

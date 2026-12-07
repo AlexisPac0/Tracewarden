@@ -19,6 +19,7 @@ pub const SCHEMA_VERSION: &str = "tw.event/2";
 pub const MAX_EVENT_JSON_BYTES: usize = 512 * 1024;
 
 mod argv;
+mod auth;
 mod error;
 mod event;
 pub mod framing;
@@ -30,12 +31,13 @@ mod timestamp;
 mod wire;
 
 pub use argv::{Argv, ArgvTruncation};
+pub use auth::{AuthenticationTarget, Outcome, Remote, UserName};
 pub use error::{JsonError, ValidationError};
 pub use event::{Body, Category, Container, Event, FileTarget, Process, ProcessTarget, Target};
 pub use id::EventId;
 pub use log_record::LogRecord;
 pub use raw::RawText;
-pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Source};
+pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Keyword, Source};
 pub use timestamp::Timestamp;
 
 #[cfg(test)]
