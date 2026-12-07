@@ -1,15 +1,17 @@
-//! The `tw.event/1` event and its parts.
+//! The event, as `tw.event/2` defines it, and its parts.
 
 use std::fmt;
 
 use crate::wire::{WireEvent, WireEventRef};
-use crate::{Action, Argv, ContainerId, EventId, FilePath, Hostname, JsonError, Source, Timestamp};
+use crate::{
+    Action, Argv, ContainerId, EventId, FilePath, Hostname, JsonError, LogRecord, Source, Timestamp,
+};
 
 /// One normalised event, as produced by every sensor.
 ///
 /// Every field is already validated, so any `Event` value is valid. Encode and decode it
 /// with [`Event::to_json`] and [`Event::from_json`]; the JSON form is described in
-/// `docs/ARCHITECTURE.md`. The category is not stored: it follows from the [`Target`].
+/// `docs/ARCHITECTURE.md`. The category is not stored: it follows from the [`Body`].
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(try_from = "WireEvent")]
 pub struct Event {
@@ -23,10 +25,8 @@ pub struct Event {
     pub source: Source,
     /// What happened, such as `exec`.
     pub action: Action,
-    /// Process that performed the action.
-    pub actor: Process,
-    /// What the action was performed on.
-    pub target: Target,
+    /// Who did what to what, or a log record not read yet.
+    pub body: Body,
     /// Container the actor runs in, if any.
     pub container: Option<Container>,
     /// Event that caused this one, if known; the provenance graph is built from it.
@@ -34,10 +34,28 @@ pub struct Event {
 }
 
 impl Event {
-    /// Category of the event, which follows from its target.
+    /// Category of the event, which follows from its body.
     #[must_use]
     pub fn category(&self) -> Category {
-        self.target.category()
+        self.body.category()
+    }
+
+    /// Process that performed the action; `None` for a log event.
+    #[must_use]
+    pub fn actor(&self) -> Option<&Process> {
+        match &self.body {
+            Body::Act { actor, .. } => Some(actor),
+            Body::Log(_) => None,
+        }
+    }
+
+    /// What the action was performed on; `None` for a log event.
+    #[must_use]
+    pub fn target(&self) -> Option<&Target> {
+        match &self.body {
+            Body::Act { target, .. } => Some(target),
+            Body::Log(_) => None,
+        }
     }
 
     /// Encodes the event as one line of JSON, with `schema` first.
@@ -52,7 +70,8 @@ impl Event {
 
     /// Decodes and validates an event.
     ///
-    /// Input must be UTF-8 JSON for schema `tw.event/1`. Unknown fields, duplicate keys, a
+    /// Input must be UTF-8 JSON for schema `tw.event/1` or `tw.event/2`, each with its own
+    /// rules. Unknown fields, duplicate keys, a
     /// category that does not match the target and any value outside the schema limits are
     /// refused. Callers must cap the input size before calling this: the decoder reads a whole
     /// string before its length is checked.
@@ -71,6 +90,34 @@ impl serde::Serialize for Event {
     }
 }
 
+/// What an event is about.
+///
+/// A log event has no actor, by construction: the sensor forwards the record unread, so who
+/// wrote it is only known once `tw-core` parses it. Every other event has one.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Body {
+    /// A process performed the action on a target; the target decides the category.
+    Act {
+        /// Process that performed the action.
+        actor: Process,
+        /// What the action was performed on.
+        target: Target,
+    },
+    /// A log record, not parsed yet: category `log`.
+    Log(LogRecord),
+}
+
+impl Body {
+    /// Category of an event with this body.
+    #[must_use]
+    pub fn category(&self) -> Category {
+        match self {
+            Self::Act { target, .. } => target.category(),
+            Self::Log(_) => Category::Log,
+        }
+    }
+}
+
 /// Family of an event; it decides the shape of the target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -80,6 +127,8 @@ pub enum Category {
     Process,
     /// A file was read, written or changed; the target is a [`FileTarget`].
     File,
+    /// A log record not parsed yet, a [`LogRecord`], without an actor. Since `tw.event/2`.
+    Log,
 }
 
 impl Category {
@@ -89,6 +138,7 @@ impl Category {
         match self {
             Self::Process => "process",
             Self::File => "file",
+            Self::Log => "log",
         }
     }
 }
@@ -100,13 +150,12 @@ impl fmt::Display for Category {
 }
 
 /// A process, as seen when it acted.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct Process {
     /// Process ID.
     pub pid: u32,
-    /// Parent process ID.
-    pub ppid: u32,
+    /// Parent process ID; `None` when the source does not record it, as journald does not.
+    pub ppid: Option<u32>,
     /// Real user ID.
     pub uid: u32,
     /// Path of the executable.

@@ -5,13 +5,15 @@
 
 /// Identifier of the event schema version produced by this build.
 ///
-/// Bump the number on any breaking change and record the change in an ADR.
-pub const SCHEMA_VERSION: &str = "tw.event/1";
+/// Bump the number on any breaking change and record the change in an ADR. Decoding also
+/// reads every earlier version, each with its own rules, so old journals stay readable.
+pub const SCHEMA_VERSION: &str = "tw.event/2";
 
 /// Largest JSON encoding of a valid event, in bytes.
 ///
 /// The worst case fills every size limit with control characters, which JSON writes as six
-/// bytes each (`\u0001`); it encodes to about 250 KiB (see `tests/size.rs`). Anything that
+/// bytes each (`\u0001`); the largest, a log event with a 64 KiB record, encodes to about
+/// 400 KiB (see `tests/size.rs`). Anything that
 /// stores or receives encoded events (journal records, socket frames) refuses larger input
 /// before decoding it.
 pub const MAX_EVENT_JSON_BYTES: usize = 512 * 1024;
@@ -21,14 +23,18 @@ mod error;
 mod event;
 pub mod framing;
 mod id;
+mod log_record;
+mod raw;
 mod text;
 mod timestamp;
 mod wire;
 
 pub use argv::{Argv, ArgvTruncation};
 pub use error::{JsonError, ValidationError};
-pub use event::{Category, Container, Event, FileTarget, Process, ProcessTarget, Target};
+pub use event::{Body, Category, Container, Event, FileTarget, Process, ProcessTarget, Target};
 pub use id::EventId;
+pub use log_record::LogRecord;
+pub use raw::RawText;
 pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Source};
 pub use timestamp::Timestamp;
 

@@ -1,17 +1,18 @@
-//! JSON encoding of `tw.event/1`: round trips and every way decoding must refuse input.
+//! JSON encoding of events: round trips and every way decoding must refuse input. What
+//! `tw.event/2` added, and reading `tw.event/1`, are tested in `v2.rs`.
 
 // Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
 use serde_json::{Value, json};
 use tw_schema::{
-    Action, Argv, ArgvTruncation, Category, Container, ContainerId, Event, EventId, FilePath,
+    Action, Argv, ArgvTruncation, Body, Category, Container, ContainerId, Event, EventId, FilePath,
     FileTarget, Hostname, Process, ProcessTarget, Source, Target, Timestamp,
 };
 
 /// The example from docs/ARCHITECTURE.md, verbatim.
 const ARCHITECTURE_EXAMPLE: &str = r#"{
-  "schema": "tw.event/1",
+  "schema": "tw.event/2",
   "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S",
   "time": "2026-12-05T15:51:02.481Z",
   "host": "fedora-laptop",
@@ -53,21 +54,30 @@ fn full_event() -> Event {
         host: Hostname::new("srv-01.example.internal").unwrap(),
         source: Source::new("ebpf.exec").unwrap(),
         action: Action::new("exec").unwrap(),
-        actor: Process {
-            pid: 4182,
-            ppid: 1,
-            uid: 0,
-            exe: FilePath::new("/usr/bin/runc").unwrap(),
+        body: Body::Act {
+            actor: Process {
+                pid: 4182,
+                ppid: Some(1),
+                uid: 0,
+                exe: FilePath::new("/usr/bin/runc").unwrap(),
+            },
+            target: Target::Process(ProcessTarget {
+                exe: FilePath::new("/bin/sh").unwrap(),
+                argv,
+            }),
         },
-        target: Target::Process(ProcessTarget {
-            exe: FilePath::new("/bin/sh").unwrap(),
-            argv,
-        }),
         container: Some(Container {
             id: ContainerId::new("4f2a9c1e8b7d").unwrap(),
         }),
         caused_by: Some(EventId::generate()),
     }
+}
+
+fn set_target(event: &mut Event, new: Target) {
+    let Body::Act { target, .. } = &mut event.body else {
+        panic!("expected an event with a target");
+    };
+    *target = new;
 }
 
 // ---------------------------------------------------------------- round trips
@@ -79,9 +89,9 @@ fn architecture_example_decodes_and_encodes_back_identically() {
     assert_eq!(event.category(), Category::Process);
     assert_eq!(event.id.to_string(), "01JF7Q2X9M4K8T3V5B6N0P1R2S");
     assert_eq!(event.host.as_str(), "fedora-laptop");
-    assert_eq!(event.actor.pid, 4182);
+    assert_eq!(event.actor().unwrap().pid, 4182);
     assert_eq!(event.container, None);
-    let Target::Process(target) = &event.target else {
+    let Some(Target::Process(target)) = event.target() else {
         panic!("expected a process target");
     };
     assert_eq!(target.exe.as_str(), "/tmp/.x/run");
@@ -99,7 +109,7 @@ fn schema_is_written_first() {
         .to_json()
         .unwrap();
     assert!(
-        encoded.starts_with(r#"{"schema":"tw.event/1","#),
+        encoded.starts_with(r#"{"schema":"tw.event/2","#),
         "{encoded}"
     );
 }
@@ -131,9 +141,12 @@ fn truncation_fields_appear_only_when_argv_was_cut() {
 fn file_event_round_trips() {
     let mut event = full_event();
     event.action = Action::new("open_write").unwrap();
-    event.target = Target::File(FileTarget {
-        path: FilePath::new("/etc/shadow").unwrap(),
-    });
+    set_target(
+        &mut event,
+        Target::File(FileTarget {
+            path: FilePath::new("/etc/shadow").unwrap(),
+        }),
+    );
     assert_eq!(event.category(), Category::File);
 
     let json = event.to_json().unwrap();
@@ -147,9 +160,12 @@ fn file_event_round_trips() {
 fn hostile_text_survives_a_round_trip_unchanged() {
     let mut event = full_event();
     let name = "/tmp/a\nb\u{1b}[31m\u{0}\u{202e}c";
-    event.target = Target::File(FileTarget {
-        path: FilePath::new(name).unwrap(),
-    });
+    set_target(
+        &mut event,
+        Target::File(FileTarget {
+            path: FilePath::new(name).unwrap(),
+        }),
+    );
     let json = event.to_json().unwrap();
     // JSON escapes control characters, so the encoded line stays one line.
     assert!(!json.contains('\n'));
@@ -161,7 +177,7 @@ fn empty_argv_is_accepted() {
     let mut value = example();
     value["target"]["argv"] = json!([]);
     let event = Event::from_json(value.to_string().as_bytes()).unwrap();
-    let Target::Process(target) = event.target else {
+    let Some(Target::Process(target)) = event.target() else {
         panic!("expected a process target");
     };
     assert!(target.argv.args().is_empty());
@@ -190,10 +206,10 @@ fn explicit_false_truncation_flag_is_accepted_and_omitted_on_output() {
 #[test]
 fn another_schema_version_is_rejected_clearly() {
     let mut value = example();
-    value["schema"] = json!("tw.event/2");
+    value["schema"] = json!("tw.event/9");
     assert_error_contains(
         &value,
-        r#"unsupported event schema "tw.event/2", this build reads "tw.event/1""#,
+        r#"unsupported event schema "tw.event/9", this build reads "tw.event/1" and "tw.event/2""#,
     );
 }
 
@@ -306,8 +322,8 @@ fn unknown_fields_are_rejected_at_every_level() {
 fn duplicate_keys_are_rejected() {
     // Two readers that keep the first or the last value would see two different events.
     let json = ARCHITECTURE_EXAMPLE.replacen(
-        r#""schema": "tw.event/1","#,
-        r#""schema": "tw.event/1", "host": "decoy","#,
+        r#""schema": "tw.event/2","#,
+        r#""schema": "tw.event/2", "host": "decoy","#,
         1,
     );
     let message = Event::from_json(json.as_bytes()).unwrap_err().to_string();
@@ -371,7 +387,7 @@ fn truncation_fields_must_be_complete_and_consistent() {
     valid["target"]["argv_original_count"] = json!(400);
     valid["target"]["argv_original_bytes"] = json!(2_000_000);
     let event = Event::from_json(valid.to_string().as_bytes()).unwrap();
-    let Target::Process(target) = event.target else {
+    let Some(Target::Process(target)) = event.target() else {
         panic!("expected a process target");
     };
     assert_eq!(

@@ -85,16 +85,19 @@ impl Argv {
         let kept_bytes = to_u64(total);
         if truncation.original_count < kept_count {
             return Err(ValidationError::InconsistentTruncation {
+                field: "argv",
                 reason: "the original count is smaller than the number of arguments kept",
             });
         }
         if truncation.original_bytes < kept_bytes {
             return Err(ValidationError::InconsistentTruncation {
+                field: "argv",
                 reason: "the original size is smaller than the size kept",
             });
         }
         if truncation.original_count == kept_count && truncation.original_bytes == kept_bytes {
             return Err(ValidationError::InconsistentTruncation {
+                field: "argv",
                 reason: "marked as truncated but nothing was cut",
             });
         }

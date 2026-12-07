@@ -87,7 +87,7 @@ fn journaled_counters(dir: &Path) -> Vec<u64> {
 
 fn counter(event: &Event) -> u64 {
     assert_eq!(event.source.as_str(), SOURCE);
-    let Target::Process(target) = &event.target else {
+    let Some(Target::Process(target)) = event.target() else {
         panic!("a heartbeat targets a process");
     };
     target.argv.args()[2].as_str().parse().unwrap()

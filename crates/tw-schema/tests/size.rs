@@ -4,8 +4,9 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
 use tw_schema::{
-    Action, Arg, Argv, ArgvTruncation, Container, ContainerId, Event, EventId, FilePath, Hostname,
-    MAX_EVENT_JSON_BYTES, Process, ProcessTarget, Source, Target, Timestamp,
+    Action, Arg, Argv, ArgvTruncation, Body, Container, ContainerId, Event, EventId, FilePath,
+    Hostname, LogRecord, MAX_EVENT_JSON_BYTES, Process, ProcessTarget, RawText, Source, Target,
+    Timestamp,
 };
 
 /// `\u{1}` is written `\u0001` in JSON: 6 bytes for 1, the worst expansion there is.
@@ -26,16 +27,18 @@ fn worst_event() -> Event {
         host: Hostname::new(worst(Hostname::MAX_LEN)).unwrap(),
         source: Source::new("s".repeat(Source::MAX_LEN)).unwrap(),
         action: Action::new("a".repeat(Action::MAX_LEN)).unwrap(),
-        actor: Process {
-            pid: u32::MAX,
-            ppid: u32::MAX,
-            uid: u32::MAX,
-            exe: FilePath::new(worst(FilePath::MAX_LEN)).unwrap(),
+        body: Body::Act {
+            actor: Process {
+                pid: u32::MAX,
+                ppid: Some(u32::MAX),
+                uid: u32::MAX,
+                exe: FilePath::new(worst(FilePath::MAX_LEN)).unwrap(),
+            },
+            target: Target::Process(ProcessTarget {
+                exe: FilePath::new(worst(FilePath::MAX_LEN)).unwrap(),
+                argv,
+            }),
         },
-        target: Target::Process(ProcessTarget {
-            exe: FilePath::new(worst(FilePath::MAX_LEN)).unwrap(),
-            argv,
-        }),
         container: Some(Container {
             id: ContainerId::new(worst(ContainerId::MAX_LEN)).unwrap(),
         }),
@@ -65,4 +68,56 @@ fn the_worst_case_round_trips() {
     let event = worst_event();
     let json = event.to_json().unwrap();
     assert_eq!(Event::from_json(json.as_bytes()).unwrap(), event);
+}
+
+/// The same header and actor, with another body.
+fn worst_with(body: Body) -> Event {
+    let mut event = worst_event();
+    let Body::Act { actor, .. } = event.body else {
+        unreachable!("worst_event builds a process event")
+    };
+    event.body = match body {
+        Body::Act { target, .. } => Body::Act { actor, target },
+        log @ Body::Log(_) => log,
+    };
+    event
+}
+
+fn worst_log() -> Event {
+    // A cut record keeps its original length too.
+    let mut record = worst(RawText::MAX_LEN).into_bytes();
+    record.push(b'x');
+    worst_with(Body::Log(LogRecord::truncating(record)))
+}
+
+/// The event encodes within the bound and decodes back unchanged.
+fn assert_fits(event: &Event) {
+    let json = event.to_json().unwrap();
+    println!(
+        "worst-case {} event: {} bytes",
+        event.category(),
+        json.len()
+    );
+    assert!(
+        json.len() <= MAX_EVENT_JSON_BYTES,
+        "{}: {} bytes, bound is {MAX_EVENT_JSON_BYTES}",
+        event.category(),
+        json.len()
+    );
+    assert_eq!(&Event::from_json(json.as_bytes()).unwrap(), event);
+}
+
+#[test]
+fn the_largest_log_event_fits_in_the_bound() {
+    assert_fits(&worst_log());
+}
+
+#[test]
+fn bytes_that_are_not_utf8_cost_less_than_escaped_text() {
+    // An array of byte values costs at most 4 bytes per byte ("255,"), less than the 6 of
+    // "\u0001", so the worst case above is the escaped string.
+    let raw = RawText::new(vec![0xff; RawText::MAX_LEN]).unwrap();
+    let text = RawText::new(worst(RawText::MAX_LEN)).unwrap();
+    let len = |raw: &RawText| serde_json::to_string(raw).unwrap().len();
+    assert!(len(&raw) < len(&text));
 }

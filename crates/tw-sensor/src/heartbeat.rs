@@ -1,12 +1,12 @@
 //! The heartbeat: a synthetic event about the sensor itself, sent at a fixed interval.
 //!
 //! **A stopgap** (ADR 0009). Until real sensors land it is the only source, so the whole path
-//! from the sensor to the journal runs and is tested without root. `tw.event/1` has only
-//! `process` and `file` targets, so a heartbeat is a process event about the sensor: actor and
-//! target are this process, and the target's argv is `[exe, "heartbeat", "<counter>"]`.
+//! from the sensor to the journal runs and is tested without root. The schema has no target
+//! for the agent itself, so a heartbeat is a process event about the sensor: actor and target
+//! are this process, and the target's argv is `[exe, "heartbeat", "<counter>"]`.
 //!
 //! Rules must ignore every source starting with `tw-sensor.`, so a heartbeat is never mistaken
-//! for a real exec. A proper "agent" target belongs to `tw.event/2`.
+//! for a real exec. A proper "agent" target is left to a later schema version.
 
 use std::io;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use tw_schema::{
-    Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
     Timestamp, ValidationError,
 };
 
@@ -60,7 +60,7 @@ impl Heartbeat {
             action: Action::new(ACTION)?,
             actor: Process {
                 pid: std::process::id(),
-                ppid: std::os::unix::process::parent_id(),
+                ppid: Some(std::os::unix::process::parent_id()),
                 uid: nix::unistd::getuid().as_raw(),
                 exe: exe.map_or_else(|| FilePath::new("/proc/self/exe"), Ok)?,
             },
@@ -79,11 +79,13 @@ impl Heartbeat {
             host: self.host.clone(),
             source: self.source.clone(),
             action: self.action.clone(),
-            actor: self.actor.clone(),
-            target: Target::Process(ProcessTarget {
-                argv: Argv::truncating([exe.as_str(), ACTION, &counter.to_string()]),
-                exe,
-            }),
+            body: Body::Act {
+                actor: self.actor.clone(),
+                target: Target::Process(ProcessTarget {
+                    argv: Argv::truncating([exe.as_str(), ACTION, &counter.to_string()]),
+                    exe,
+                }),
+            },
             container: None,
             caused_by: None,
         }

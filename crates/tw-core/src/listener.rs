@@ -440,8 +440,8 @@ mod tests {
 
     use tw_schema::framing;
     use tw_schema::{
-        Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
-        Timestamp,
+        Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source,
+        Target, Timestamp,
     };
 
     use super::{Closed, Counters, read_frames};
@@ -454,16 +454,18 @@ mod tests {
             host: Hostname::new("test-host").unwrap(),
             source: Source::new("tw-sensor.heartbeat").unwrap(),
             action: Action::new("heartbeat").unwrap(),
-            actor: Process {
-                pid: 1,
-                ppid: 0,
-                uid: 0,
-                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+            body: Body::Act {
+                actor: Process {
+                    pid: 1,
+                    ppid: Some(0),
+                    uid: 0,
+                    exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+                },
+                target: Target::Process(ProcessTarget {
+                    exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+                    argv: Argv::truncating(["tw-sensor"]),
+                }),
             },
-            target: Target::Process(ProcessTarget {
-                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
-                argv: Argv::truncating(["tw-sensor"]),
-            }),
             container: None,
             caused_by: None,
         };

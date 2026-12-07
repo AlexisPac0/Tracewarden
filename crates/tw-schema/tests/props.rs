@@ -7,8 +7,8 @@ use proptest::collection::vec;
 use proptest::option;
 use proptest::prelude::*;
 use tw_schema::{
-    Action, Arg, Argv, Container, ContainerId, Event, EventId, FilePath, FileTarget, Hostname,
-    Process, ProcessTarget, Source, Target, Timestamp,
+    Action, Arg, Argv, Body, Container, ContainerId, Event, EventId, FilePath, FileTarget,
+    Hostname, LogRecord, Process, ProcessTarget, RawText, Source, Target, Timestamp,
 };
 
 /// Any text of at most `max` bytes: either any Unicode characters (control characters
@@ -73,19 +73,39 @@ fn target() -> impl Strategy<Value = Target> {
     ]
 }
 
+/// Raw text of any bytes, valid UTF-8 or not.
+fn raw_text() -> impl Strategy<Value = RawText> {
+    prop_oneof![
+        text(64).prop_map(|text| RawText::new(text).unwrap()),
+        vec(any::<u8>(), 0..64).prop_map(|bytes| RawText::new(bytes).unwrap()),
+    ]
+}
+
+/// A process acting on a target, or a log record, possibly cut.
+fn body() -> impl Strategy<Value = Body> {
+    let actor = (any::<u32>(), option::of(any::<u32>()), any::<u32>(), path()).prop_map(
+        |(pid, ppid, uid, exe)| Process {
+            pid,
+            ppid,
+            uid,
+            exe,
+        },
+    );
+    prop_oneof![
+        (actor, target()).prop_map(|(actor, target)| Body::Act { actor, target }),
+        raw_text().prop_map(|record| Body::Log(LogRecord::new(record))),
+        (vec(any::<u8>(), 0..64), 0..64_usize).prop_map(|(bytes, pad)| {
+            let mut long = bytes;
+            long.resize(RawText::MAX_LEN + 1 + pad, b'x');
+            Body::Log(LogRecord::truncating(long))
+        }),
+    ]
+}
+
 fn event() -> impl Strategy<Value = Event> {
     // Years 1653 to 2286: wide enough to cover any real clock, inside the supported range.
     let time = (-10_i128.pow(19)..10_i128.pow(19))
         .prop_map(|nanos| Timestamp::from_unix_nanos(nanos).unwrap());
-    let actor =
-        (any::<u32>(), any::<u32>(), any::<u32>(), path()).prop_map(|(pid, ppid, uid, exe)| {
-            Process {
-                pid,
-                ppid,
-                uid,
-                exe,
-            }
-        });
     let container = option::of(
         non_empty_text(ContainerId::MAX_LEN).prop_map(|id| Container {
             id: ContainerId::new(id).unwrap(),
@@ -97,20 +117,18 @@ fn event() -> impl Strategy<Value = Event> {
         non_empty_text(Hostname::MAX_LEN),
         "[a-z0-9._-]{1,64}",
         "[a-z0-9_]{1,32}",
-        actor,
-        target(),
+        body(),
         container,
         option::of(any::<u128>()),
     )
         .prop_map(
-            |(id, time, host, source, action, actor, target, container, caused_by)| Event {
+            |(id, time, host, source, action, body, container, caused_by)| Event {
                 id: EventId::from_u128(id),
                 time,
                 host: Hostname::new(host).unwrap(),
                 source: Source::new(source).unwrap(),
                 action: Action::new(action).unwrap(),
-                actor,
-                target,
+                body,
                 container,
                 caused_by: caused_by.map(EventId::from_u128),
             },

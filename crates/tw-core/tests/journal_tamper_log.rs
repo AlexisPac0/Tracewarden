@@ -14,7 +14,7 @@ use tracing::field::Field;
 use tracing::{Level, Metadata, span};
 use tw_core::journal::{Journal, JournalConfig, SEGMENT_HEADER_LEN};
 use tw_schema::{
-    Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
     Timestamp,
 };
 
@@ -52,16 +52,18 @@ fn event() -> Event {
         host: Hostname::new("test-host").unwrap(),
         source: Source::new("ebpf.exec").unwrap(),
         action: Action::new("exec").unwrap(),
-        actor: Process {
-            pid: 100,
-            ppid: 1,
-            uid: 1000,
-            exe: FilePath::new("/usr/bin/bash").unwrap(),
+        body: Body::Act {
+            actor: Process {
+                pid: 100,
+                ppid: Some(1),
+                uid: 1000,
+                exe: FilePath::new("/usr/bin/bash").unwrap(),
+            },
+            target: Target::Process(ProcessTarget {
+                exe: FilePath::new("/usr/bin/true").unwrap(),
+                argv: Argv::truncating(["true"]),
+            }),
         },
-        target: Target::Process(ProcessTarget {
-            exe: FilePath::new("/usr/bin/true").unwrap(),
-            argv: Argv::truncating(["true"]),
-        }),
         container: None,
         caused_by: None,
     }
