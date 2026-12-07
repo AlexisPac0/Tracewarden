@@ -1,6 +1,7 @@
 //! Log events (`tw.event/2`): a record forwarded as it was read, not parsed yet.
 
 use crate::RawText;
+use crate::raw::is_cut_of;
 
 /// A log record as a sensor read it, such as one line of `journalctl --output=json`.
 ///
@@ -36,10 +37,11 @@ impl LogRecord {
         }
     }
 
-    /// Rebuilds a record that was cut, from its JSON form. `original_bytes` must be larger than
-    /// what was kept.
+    /// Rebuilds a record that was cut, from its JSON form. It must be what
+    /// [`Self::truncating`] leaves: `original_bytes` past [`RawText::MAX_LEN`], and the record
+    /// kept as long as the cut makes it.
     pub(crate) fn with_original_bytes(record: RawText, original_bytes: u64) -> Option<Self> {
-        (original_bytes > record.len() as u64).then_some(Self {
+        is_cut_of(&record, original_bytes, RawText::MAX_LEN).then_some(Self {
             record,
             original_bytes: Some(original_bytes),
         })
