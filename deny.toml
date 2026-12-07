@@ -26,6 +26,11 @@ wildcards = "deny"
 # Workspace crates depend on each other by path; they are never published.
 allow-wildcard-paths = true
 
+[[bans.features]]
+# Never needed, and it let crafted JSON overflow the stack: RUSTSEC-2026-0650.
+crate = "serde_json"
+deny = ["raw_value"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
