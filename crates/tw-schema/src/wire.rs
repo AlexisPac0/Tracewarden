@@ -10,9 +10,9 @@
 //!   checks the rules that involve several fields (category against target and actor,
 //!   truncation) and the rules of the version the event declares.
 //!
-//! Version 2 is version 1 plus the `log` category and an optional
-//! `actor.ppid`, so one reader covers both: a version 1 event is refused anything version 2
-//! added. Journals written by older builds stay readable.
+//! Version 2 is version 1 plus the `log` category and an `actor.ppid` that may be `null`, so
+//! one reader covers both: a version 1 event is refused anything version 2 added. Journals
+//! written by older builds stay readable.
 
 use std::fmt;
 
@@ -111,13 +111,14 @@ pub(crate) struct WireEvent {
     caused_by: Option<EventId>,
 }
 
-/// The actor as read from JSON; whether `ppid` may be missing depends on the version.
+/// The actor as read from JSON. `ppid` is `None` when the key is missing and `Some(None)` when
+/// it is `null`; whether `null` is allowed depends on the version.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WireProcess {
     pid: u32,
-    #[serde(default)]
-    ppid: Option<u32>,
+    #[serde(default, deserialize_with = "present")]
+    ppid: Option<Option<u32>>,
     uid: u32,
     exe: FilePath,
 }
@@ -226,15 +227,21 @@ impl WireProcess {
         version: Version,
         category: Category,
     ) -> Result<Process, ValidationError> {
-        if version == Version::V1 && self.ppid.is_none() {
-            return Err(ValidationError::MissingField {
-                category,
-                field: "actor.ppid",
-            });
-        }
+        // The key is required in both versions, since writers always write it; version 1 also
+        // requires a number.
+        let ppid = match self.ppid {
+            Some(Some(ppid)) => Some(ppid),
+            Some(None) if version == Version::V2 => None,
+            _ => {
+                return Err(ValidationError::MissingField {
+                    category,
+                    field: "actor.ppid",
+                });
+            }
+        };
         Ok(Process {
             pid: self.pid,
-            ppid: self.ppid,
+            ppid,
             uid: self.uid,
             exe: self.exe,
         })
@@ -339,7 +346,7 @@ impl WireTarget {
             Some(original) => LogRecord::with_original_bytes(record, original).ok_or(
                 ValidationError::InconsistentTruncation {
                     field: "record",
-                    reason: "`record_original_bytes` must be larger than the record kept",
+                    reason: "the record kept is not what a cut of `record_original_bytes` bytes leaves",
                 },
             ),
         }
@@ -433,4 +440,14 @@ impl<'a> WireTargetRef<'a> {
             },
         }
     }
+}
+
+/// Reads a field that is present, so that a missing key (the `default`, `None`) can be told
+/// apart from a `null` value (`Some(None)`).
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }

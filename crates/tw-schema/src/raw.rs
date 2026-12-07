@@ -69,6 +69,18 @@ impl RawText {
     }
 }
 
+/// Whether `kept` is what [`cut`] leaves of an input of `original` bytes, with limit `max`.
+///
+/// A cut only happens past the limit. It keeps exactly `max` bytes, or, when the input is text,
+/// backs off over the start of a character split by the limit: at most 3 bytes, since a UTF-8
+/// character is at most 4. Decoding uses this so that a stored event cannot claim a cut that
+/// never happened, such as 10 bytes kept of 100.
+pub(crate) fn is_cut_of(kept: &RawText, original: u64, max: usize) -> bool {
+    let len = kept.len();
+    let what_the_cut_keeps = len == max || (kept.as_str().is_some() && len < max && len + 3 >= max);
+    original > max as u64 && what_the_cut_keeps
+}
+
 /// Keeps at most `max` bytes of `bytes`, and returns the original length if anything was cut.
 ///
 /// Input that is valid UTF-8 as a whole is cut on a character boundary, so what is kept stays

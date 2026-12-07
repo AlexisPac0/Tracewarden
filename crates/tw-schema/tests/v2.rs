@@ -1,4 +1,4 @@
-//! `tw.event/2`: log events, an optional parent pid, text that is not UTF-8, and `tw.event/1`
+//! `tw.event/2`: log events, a parent pid that may be null, text that is not UTF-8, and `tw.event/1`
 //! events that stay readable.
 
 // Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
@@ -131,10 +131,10 @@ fn an_unknown_parent_pid_is_written_as_null() {
     assert_eq!(json_of(&event)["actor"]["ppid"], Value::Null);
     assert_eq!(round_trip(&event), event);
 
+    // One spelling: the writer always writes the key, so a missing key is refused.
     let mut absent = json_of(&event);
     absent["actor"].as_object_mut().unwrap().remove("ppid");
-    let decoded = Event::from_json(absent.to_string().as_bytes()).unwrap();
-    assert_eq!(decoded.actor().unwrap().ppid, None);
+    assert_refused(&absent, "category `process` requires `actor.ppid`");
 }
 
 // ------------------------------------------------------------ log events
@@ -218,11 +218,41 @@ fn a_record_that_is_not_utf8_is_cut_on_a_byte() {
     assert_eq!(round_trip(&event), event);
 }
 
-#[test]
-fn record_truncation_must_add_up() {
+/// A log event claiming that `record` is what was kept of `original` bytes.
+fn claimed_cut(record: Value, original: usize) -> Value {
     let mut value = json_of(&log_of("{}"));
-    value["target"]["record_original_bytes"] = json!(2);
-    assert_refused(&value, "truncation metadata is inconsistent");
+    value["target"]["record"] = record;
+    value["target"]["record_original_bytes"] = json!(original);
+    value
+}
+
+/// `len` bytes that are not UTF-8, in their JSON spelling.
+fn not_utf8(len: usize) -> Value {
+    json!(vec![0xffu8; len])
+}
+
+#[test]
+fn a_cut_record_must_be_what_the_cut_leaves() {
+    const MAX: usize = RawText::MAX_LEN;
+    let refused = "record truncation metadata is inconsistent";
+    let text = |len: usize| json!("a".repeat(len));
+
+    // Nothing was cut: the original is not longer than the record.
+    assert_refused(&claimed_cut(text(2), 2), refused);
+    // A cut only happens past the limit, so a short original cannot claim one.
+    assert_refused(&claimed_cut(text(10), 100), refused);
+    assert_refused(&claimed_cut(text(MAX - 1), MAX), refused);
+    // Past the limit, the cut keeps exactly the limit, or backs off over at most 3 bytes of a
+    // character when the record is text.
+    assert_refused(&claimed_cut(text(10), MAX + 100), refused);
+    assert_refused(&claimed_cut(text(MAX - 4), MAX + 100), refused);
+    assert_refused(&claimed_cut(not_utf8(MAX - 1), MAX + 100), refused);
+
+    for kept in [text(MAX), text(MAX - 3), text(MAX - 1), not_utf8(MAX)] {
+        let value = claimed_cut(kept, MAX + 100);
+        let event = Event::from_json(value.to_string().as_bytes()).unwrap();
+        assert_eq!(round_trip(&event), event);
+    }
 }
 
 // ------------------------------------------------------------ text that is not UTF-8
