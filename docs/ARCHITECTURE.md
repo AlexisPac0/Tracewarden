@@ -34,7 +34,7 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 ```json
 {
-  "schema": "tw.event/1",
+  "schema": "tw.event/2",
   "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S",
   "time": "2026-12-05T15:51:02.481Z",
   "host": "fedora-laptop",
@@ -50,15 +50,25 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 `caused_by` links each event to its cause: it is what the provenance graph is built from.
 
+Categories are `process`, `file` and `log` ([ADR 0011](adr/0011-event-schema-v2.md)); the
+`authentication` category, for what `tw-core` parses from logs, follows. A `log` event carries a
+record as a sensor read it, for example one line of `journalctl --output=json`, and has no
+actor: the sensor does not read the record, so it cannot know who wrote it. `tw-core` will parse
+it and publish an event whose `caused_by` points at it. Text that may not be valid UTF-8, such
+as a log record, is kept byte for byte (`RawText`), written as an array of byte values when it
+is not UTF-8.
+
 Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/0007-event-schema-implementation-and-bus.md)):
 
-- decoding is strict: unknown fields, duplicate keys and any schema other than `tw.event/1` are refused;
+- decoding is strict: unknown fields, duplicate keys and any schema other than `tw.event/1` and
+  `tw.event/2` are refused, and each version keeps its own rules, so old journals stay readable;
 - every text field has a size limit in bytes (paths 4096, host 253, argv 256 arguments and 32 KiB),
   and text an attacker controls keeps every character, escaped only when displayed;
 - sensors truncate argv explicitly: the event then carries `argv_truncated`,
   `argv_original_count` and `argv_original_bytes`, so padding a command line is visible rather
   than a way to hide it;
-- the category follows from the target, so the two cannot disagree.
+- the category follows from the target, so the two cannot disagree; only a `log` event has no
+  actor, and the types make any other combination impossible.
 
 ## Sensor socket
 
