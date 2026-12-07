@@ -128,7 +128,7 @@ fn the_binary_sends_heartbeats_and_stops_cleanly_on_sigterm() {
     framing::read_preamble(&mut reader).unwrap();
     let event = framing::read_frame(&mut reader).unwrap().unwrap();
     assert_eq!(event.source.as_str(), SOURCE);
-    assert_eq!(event.actor.pid, child_pid);
+    assert_eq!(event.actor().unwrap().pid, child_pid);
 
     kill(
         Pid::from_raw(i32::try_from(child_pid).unwrap()),

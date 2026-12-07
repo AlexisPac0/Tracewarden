@@ -20,7 +20,7 @@ use tw_core::bus::{Recv, Subscriber};
 use tw_core::listener::{DRAIN_DEADLINE, Listener, ListenerCounts, ListenerError, MAX_CONNECTIONS};
 use tw_schema::framing::{self, PREAMBLE};
 use tw_schema::{
-    Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
     Timestamp,
 };
 
@@ -40,16 +40,18 @@ fn event(n: usize) -> Event {
         host: Hostname::new("test-host").unwrap(),
         source: Source::new("tw-sensor.heartbeat").unwrap(),
         action: Action::new("heartbeat").unwrap(),
-        actor: Process {
-            pid: 100,
-            ppid: 1,
-            uid: 0,
-            exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+        body: Body::Act {
+            actor: Process {
+                pid: 100,
+                ppid: Some(1),
+                uid: 0,
+                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+            },
+            target: Target::Process(ProcessTarget {
+                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+                argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
+            }),
         },
-        target: Target::Process(ProcessTarget {
-            exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
-            argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
-        }),
         container: None,
         caused_by: None,
     }
@@ -155,10 +157,11 @@ fn events_from_the_allowed_peer_reach_the_bus_in_order() {
 #[test]
 fn every_malformed_input_closes_the_connection_and_is_counted() {
     let mut good = framing::encode_frame(&event(1)).unwrap();
-    let other_version = event(2)
-        .to_json()
-        .unwrap()
-        .replacen("tw.event/1", "tw.event/9", 1);
+    let other_version =
+        event(2)
+            .to_json()
+            .unwrap()
+            .replacen(tw_schema::SCHEMA_VERSION, "tw.event/9", 1);
     let with_preamble = |rest: &[u8]| [&PREAMBLE[..], rest].concat();
     good.truncate(good.len() - 1);
     let cases: Vec<(&str, Vec<u8>, Counter)> = vec![
@@ -203,7 +206,7 @@ fn a_bad_frame_after_good_ones_keeps_the_good_ones() {
         .unwrap();
     stream.write_all(&frame(b"{}")).unwrap();
     assert_closed_by_server(&mut stream);
-    assert_eq!(received(&setup.events).target, event(1).target);
+    assert_eq!(received(&setup.events).target(), event(1).target());
     let counts = wait_for(&setup.listener, |c| c.invalid == 1);
     assert_eq!(counts.events, 1);
 }
@@ -244,7 +247,7 @@ fn connections_beyond_the_cap_are_refused_until_one_closes() {
     again
         .write_all(&framing::encode_frame(&event(7)).unwrap())
         .unwrap();
-    assert_eq!(received(&setup.events).target, event(7).target);
+    assert_eq!(received(&setup.events).target(), event(7).target());
 }
 
 #[test]
@@ -322,7 +325,7 @@ fn a_live_socket_or_another_file_is_never_replaced() {
     stream
         .write_all(&framing::encode_frame(&event(3)).unwrap())
         .unwrap();
-    assert_eq!(received(&setup.events).target, event(3).target);
+    assert_eq!(received(&setup.events).target(), event(3).target());
 
     let file = setup.path.with_file_name("not-a-socket");
     fs::write(&file, "keep me").unwrap();
@@ -491,7 +494,7 @@ fn every_frame_written_before_stop_is_published() {
 
 /// The counter carried in a test event's argv.
 fn counter(event: &Event) -> usize {
-    let Target::Process(target) = &event.target else {
+    let Some(Target::Process(target)) = event.target() else {
         panic!("a test event targets a process");
     };
     target.argv.args()[1].as_str().parse().unwrap()

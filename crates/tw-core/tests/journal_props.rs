@@ -7,8 +7,8 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 use tw_core::journal::{self, Entry, Journal, JournalConfig, Verification};
 use tw_schema::{
-    Action, Argv, Event, EventId, FilePath, FileTarget, Hostname, Process, ProcessTarget, Source,
-    Target, Timestamp,
+    Action, Argv, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, ProcessTarget,
+    Source, Target, Timestamp,
 };
 
 /// Any text, control characters included, of at most `max_chars` characters.
@@ -55,13 +55,15 @@ fn event() -> impl Strategy<Value = Event> {
                 host: Hostname::new(host).unwrap(),
                 source: Source::new(source).unwrap(),
                 action: Action::new(action).unwrap(),
-                actor: Process {
-                    pid,
-                    ppid,
-                    uid,
-                    exe,
+                body: Body::Act {
+                    actor: Process {
+                        pid,
+                        ppid: Some(ppid),
+                        uid,
+                        exe,
+                    },
+                    target,
                 },
-                target,
                 container: None,
                 caused_by: caused_by.map(EventId::from_u128),
             },
@@ -95,7 +97,7 @@ proptest! {
         let read: Vec<Event> = journal::read(&dir)
             .unwrap()
             .map(|entry| match entry.unwrap() {
-                Entry::Event { event, .. } => event,
+                Entry::Event { event, .. } => *event,
                 other => panic!("unexpected entry {other:?}"),
             })
             .collect();

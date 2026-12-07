@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use tw_schema::framing;
 use tw_schema::{
-    Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
     Timestamp,
 };
 use tw_sensor::client::{Client, ClientConfig, ClientStats, EventSender};
@@ -32,16 +32,18 @@ fn event(n: usize) -> Event {
         host: Hostname::new("test-host").unwrap(),
         source: Source::new("tw-sensor.heartbeat").unwrap(),
         action: Action::new("heartbeat").unwrap(),
-        actor: Process {
-            pid: 100,
-            ppid: 1,
-            uid: 0,
-            exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+        body: Body::Act {
+            actor: Process {
+                pid: 100,
+                ppid: Some(1),
+                uid: 0,
+                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+            },
+            target: Target::Process(ProcessTarget {
+                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+                argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
+            }),
         },
-        target: Target::Process(ProcessTarget {
-            exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
-            argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
-        }),
         container: None,
         caused_by: None,
     }
@@ -154,7 +156,7 @@ fn the_client_reconnects_after_tw_core_restarts_and_resumes() {
 
     assert!(sender.send(&event(0)));
     let mut conn = accept(&listener);
-    assert_eq!(next_event(&mut conn).target, event(0).target);
+    assert_eq!(next_event(&mut conn).target(), event(0).target());
     // tw-core stops: its socket and connection go away.
     drop(conn);
     drop(listener);
@@ -167,8 +169,8 @@ fn the_client_reconnects_after_tw_core_restarts_and_resumes() {
     assert!(sender.send(&event(2)));
     let listener = UnixListener::bind(&path).unwrap();
     let mut conn = accept(&listener);
-    assert_eq!(next_event(&mut conn).target, event(1).target);
-    assert_eq!(next_event(&mut conn).target, event(2).target);
+    assert_eq!(next_event(&mut conn).target(), event(1).target());
+    assert_eq!(next_event(&mut conn).target(), event(2).target());
 
     let stats = wait_for(&client, |s| s.sent == 3);
     assert_eq!((stats.connects, stats.lost, stats.dropped), (2, 0, 0));
@@ -271,8 +273,8 @@ fn a_frame_interrupted_by_a_restart_is_resent_first_and_only_once() {
 
     let listener = UnixListener::bind(&path).unwrap();
     let mut conn = accept(&listener);
-    assert_eq!(next_event(&mut conn).target, event(1).target);
-    assert_eq!(next_event(&mut conn).target, event(2).target);
+    assert_eq!(next_event(&mut conn).target(), event(1).target());
+    assert_eq!(next_event(&mut conn).target(), event(2).target());
     let stats = wait_for(&client, |s| s.sent == 3);
     assert_eq!(
         (stats.connects, stats.lost, stats.dropped),

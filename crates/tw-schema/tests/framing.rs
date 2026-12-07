@@ -10,8 +10,8 @@ use std::io::{self, Cursor, Read};
 
 use tw_schema::framing::{self, FrameError, PREAMBLE};
 use tw_schema::{
-    Action, Argv, Event, EventId, FilePath, Hostname, MAX_EVENT_JSON_BYTES, Process, ProcessTarget,
-    Source, Target, Timestamp,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, MAX_EVENT_JSON_BYTES, Process,
+    ProcessTarget, Source, Target, Timestamp,
 };
 
 fn event(n: usize) -> Event {
@@ -21,16 +21,18 @@ fn event(n: usize) -> Event {
         host: Hostname::new("test-host").unwrap(),
         source: Source::new("tw-sensor.heartbeat").unwrap(),
         action: Action::new("heartbeat").unwrap(),
-        actor: Process {
-            pid: 100,
-            ppid: 1,
-            uid: 0,
-            exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+        body: Body::Act {
+            actor: Process {
+                pid: 100,
+                ppid: Some(1),
+                uid: 0,
+                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+            },
+            target: Target::Process(ProcessTarget {
+                exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
+                argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
+            }),
         },
-        target: Target::Process(ProcessTarget {
-            exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
-            argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
-        }),
         container: None,
         caused_by: None,
     }
@@ -142,7 +144,7 @@ fn a_frame_cut_short_is_truncated() {
 #[test]
 fn invalid_json_and_a_wrong_schema_version_are_invalid() {
     let good = event(1).to_json().unwrap();
-    let other_version = good.replacen("tw.event/1", "tw.event/9", 1);
+    let other_version = good.replacen(tw_schema::SCHEMA_VERSION, "tw.event/9", 1);
     for payload in ["not json", "{}", other_version.as_str()] {
         assert!(
             matches!(

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use tw_core::journal::{self, Entry, FsyncPolicy, Journal, JournalConfig, JournalError};
 use tw_schema::{
-    Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
     Timestamp,
 };
 
@@ -23,16 +23,18 @@ fn event(n: usize) -> Event {
         host: Hostname::new("test-host").unwrap(),
         source: Source::new("ebpf.exec").unwrap(),
         action: Action::new("exec").unwrap(),
-        actor: Process {
-            pid: 100,
-            ppid: 1,
-            uid: 1000,
-            exe: FilePath::new("/usr/bin/bash").unwrap(),
+        body: Body::Act {
+            actor: Process {
+                pid: 100,
+                ppid: Some(1),
+                uid: 1000,
+                exe: FilePath::new("/usr/bin/bash").unwrap(),
+            },
+            target: Target::Process(ProcessTarget {
+                exe: FilePath::new("/usr/bin/true").unwrap(),
+                argv: Argv::truncating(["true", n_text.as_str()]),
+            }),
         },
-        target: Target::Process(ProcessTarget {
-            exe: FilePath::new("/usr/bin/true").unwrap(),
-            argv: Argv::truncating(["true", n_text.as_str()]),
-        }),
         container: None,
         caused_by: None,
     }
@@ -62,7 +64,7 @@ fn read_events(dir: &Path) -> Vec<(u64, Event)> {
     journal::read(dir)
         .unwrap()
         .map(|entry| match entry.unwrap() {
-            Entry::Event { seq, event } => (seq, event),
+            Entry::Event { seq, event } => (seq, *event),
             other => panic!("unexpected entry {other:?}"),
         })
         .collect()
@@ -153,7 +155,10 @@ fn a_record_larger_than_a_segment_gets_a_segment_of_its_own() {
     let mut journal = open(&dir, small_segments());
     journal.append(&event(1)).unwrap();
     let mut big = event(2);
-    big.target = Target::Process(ProcessTarget {
+    let Body::Act { target, .. } = &mut big.body else {
+        panic!("event() builds a process event");
+    };
+    *target = Target::Process(ProcessTarget {
         exe: FilePath::new("/usr/bin/true").unwrap(),
         argv: Argv::truncating(["x".repeat(4000), "y".repeat(4000)]),
     });

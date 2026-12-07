@@ -50,10 +50,21 @@ pub enum ValidationError {
     },
 
     /// Truncation metadata contradicts the data that was kept.
-    #[error("argv truncation metadata is inconsistent: {reason}")]
+    #[error("{field} truncation metadata is inconsistent: {reason}")]
     InconsistentTruncation {
+        /// What was truncated: `argv` or `record`.
+        field: &'static str,
         /// What does not add up.
         reason: &'static str,
+    },
+
+    /// The category does not exist in the schema version the event declares.
+    #[error("category `{category}` is not part of {schema}")]
+    CategoryNotInVersion {
+        /// Category of the event.
+        category: Category,
+        /// The declared schema version, such as `tw.event/1`.
+        schema: &'static str,
     },
 
     /// The text is not a valid ULID.

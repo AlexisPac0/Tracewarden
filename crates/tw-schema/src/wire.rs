@@ -1,15 +1,18 @@
-//! JSON form of `tw.event/1`.
+//! JSON form of `tw.event/2`, and decoding of `tw.event/1`.
 //!
-//! The public types are shaped for Rust: the category follows from the target, truncation is a
+//! The public types are shaped for Rust: the category follows from the body, truncation is a
 //! single `Option`. The JSON form is flatter. This module converts between the two, and is the
 //! only place that knows the JSON layout:
 //!
-//! - encoding borrows the event ([`WireEventRef`]), so nothing is copied;
+//! - encoding borrows the event ([`WireEventRef`]), so nothing is copied, and always writes
+//!   [`SCHEMA_VERSION`];
 //! - decoding reads [`WireEvent`], where every field is already validated by its own type, then
-//!   checks the rules that involve several fields (category against target, truncation).
+//!   checks the rules that involve several fields (category against target and actor,
+//!   truncation) and the rules of the version the event declares.
 //!
-//! When `tw.event/2` arrives, decoding will dispatch on the version and keep this module for
-//! version 1, so journals written by older builds stay readable.
+//! Version 2 is version 1 plus the `log` category and an optional
+//! `actor.ppid`, so one reader covers both: a version 1 event is refused anything version 2
+//! added. Journals written by older builds stay readable.
 
 use std::fmt;
 
@@ -18,39 +21,60 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Target};
 use crate::{
-    Action, Arg, Argv, ArgvTruncation, Category, Event, EventId, FilePath, Hostname,
-    SCHEMA_VERSION, Source, Timestamp, ValidationError,
+    Action, Arg, Argv, ArgvTruncation, Body, Category, Event, EventId, FilePath, Hostname,
+    LogRecord, RawText, SCHEMA_VERSION, Source, Timestamp, ValidationError,
 };
 
-/// The `schema` field: always written as [`SCHEMA_VERSION`], refused on any other value.
-pub(crate) struct SchemaVersion;
+/// A schema version this build reads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Version {
+    V1,
+    V2,
+}
 
-impl Serialize for SchemaVersion {
+impl Version {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::V1 => "tw.event/1",
+            Self::V2 => "tw.event/2",
+        }
+    }
+}
+
+/// The `schema` field as written: always [`SCHEMA_VERSION`].
+struct CurrentSchema;
+
+impl Serialize for CurrentSchema {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(SCHEMA_VERSION)
     }
 }
 
-impl<'de> Deserialize<'de> for SchemaVersion {
+/// The `schema` field as read: a known version, any other value refused.
+struct DeclaredSchema(Version);
+
+impl<'de> Deserialize<'de> for DeclaredSchema {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct SchemaVisitor;
 
         impl Visitor<'_> for SchemaVisitor {
-            type Value = SchemaVersion;
+            type Value = DeclaredSchema;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "the schema identifier \"{SCHEMA_VERSION}\"")
+                f.write_str(r#"the schema identifier "tw.event/1" or "tw.event/2""#)
             }
 
-            fn visit_str<E: de::Error>(self, value: &str) -> Result<SchemaVersion, E> {
-                if value == SCHEMA_VERSION {
-                    Ok(SchemaVersion)
-                } else {
-                    Err(E::custom(format_args!(
-                        "unsupported event schema {}, this build reads \"{SCHEMA_VERSION}\"",
-                        preview(value)
-                    )))
-                }
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<DeclaredSchema, E> {
+                [Version::V1, Version::V2]
+                    .into_iter()
+                    .find(|version| version.as_str() == value)
+                    .map(DeclaredSchema)
+                    .ok_or_else(|| {
+                        E::custom(format_args!(
+                            r#"unsupported event schema {}, this build reads "tw.event/1" and "tw.event/2""#,
+                            preview(value)
+                        ))
+                    })
             }
         }
 
@@ -71,20 +95,31 @@ fn preview(value: &str) -> String {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct WireEvent {
-    #[expect(dead_code, reason = "checked while decoding, nothing to keep")]
-    schema: SchemaVersion,
+    schema: DeclaredSchema,
     id: EventId,
     time: Timestamp,
     host: Hostname,
     source: Source,
     category: Category,
     action: Action,
-    actor: Process,
+    #[serde(default)]
+    actor: Option<WireProcess>,
     target: WireTarget,
     #[serde(default)]
     container: Option<Container>,
     #[serde(default)]
     caused_by: Option<EventId>,
+}
+
+/// The actor as read from JSON; whether `ppid` may be missing depends on the version.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireProcess {
+    pid: u32,
+    #[serde(default)]
+    ppid: Option<u32>,
+    uid: u32,
+    exe: FilePath,
 }
 
 /// The target as read from JSON: every field a target of any category may have.
@@ -97,6 +132,8 @@ struct WireTarget {
     argv_original_count: Option<u64>,
     argv_original_bytes: Option<u64>,
     path: Option<FilePath>,
+    record: Option<RawText>,
+    record_original_bytes: Option<u64>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -139,7 +176,7 @@ impl TryFrom<WireEvent> for Event {
 
     fn try_from(wire: WireEvent) -> Result<Self, Self::Error> {
         let WireEvent {
-            schema: _,
+            schema: DeclaredSchema(version),
             id,
             time,
             host,
@@ -151,33 +188,110 @@ impl TryFrom<WireEvent> for Event {
             container,
             caused_by,
         } = wire;
+        if version == Version::V1 && !matches!(category, Category::Process | Category::File) {
+            return Err(ValidationError::CategoryNotInVersion {
+                category,
+                schema: version.as_str(),
+            });
+        }
+        let body = match (category, actor) {
+            (Category::Log, None) => Body::Log(target.into_log()?),
+            (_, None) => {
+                return Err(ValidationError::MissingField {
+                    category,
+                    field: "actor",
+                });
+            }
+            (_, Some(actor)) => Body::Act {
+                actor: actor.into_process(version, category)?,
+                target: target.into_target(category)?,
+            },
+        };
         Ok(Self {
             id,
             time,
             host,
             source,
             action,
-            actor,
-            target: target.into_target(category)?,
+            body,
             container,
             caused_by,
         })
     }
 }
 
+impl WireProcess {
+    fn into_process(
+        self,
+        version: Version,
+        category: Category,
+    ) -> Result<Process, ValidationError> {
+        if version == Version::V1 && self.ppid.is_none() {
+            return Err(ValidationError::MissingField {
+                category,
+                field: "actor.ppid",
+            });
+        }
+        Ok(Process {
+            pid: self.pid,
+            ppid: self.ppid,
+            uid: self.uid,
+            exe: self.exe,
+        })
+    }
+}
+
 impl WireTarget {
+    /// Every field, as written in JSON, and whether it is present.
+    fn fields(&self) -> [(&'static str, bool); 8] {
+        [
+            ("target.exe", self.exe.is_some()),
+            ("target.argv", self.argv.is_some()),
+            ("target.argv_truncated", self.argv_truncated.is_some()),
+            (
+                "target.argv_original_count",
+                self.argv_original_count.is_some(),
+            ),
+            (
+                "target.argv_original_bytes",
+                self.argv_original_bytes.is_some(),
+            ),
+            ("target.path", self.path.is_some()),
+            ("target.record", self.record.is_some()),
+            (
+                "target.record_original_bytes",
+                self.record_original_bytes.is_some(),
+            ),
+        ]
+    }
+
+    /// Refuses any field present that `category` does not allow.
+    fn allow_only(&self, category: Category, allowed: &[&str]) -> Result<(), ValidationError> {
+        match self
+            .fields()
+            .into_iter()
+            .find(|(field, present)| *present && !allowed.contains(field))
+        {
+            Some((field, _)) => Err(ValidationError::UnexpectedField { category, field }),
+            None => Ok(()),
+        }
+    }
+
     /// Builds the target the category calls for, refusing missing and foreign fields.
     fn into_target(self, category: Category) -> Result<Target, ValidationError> {
         let missing = |field| ValidationError::MissingField { category, field };
-        let refuse_present =
-            |fields: &[(&'static str, bool)]| match fields.iter().find(|(_, present)| *present) {
-                Some(&(field, _)) => Err(ValidationError::UnexpectedField { category, field }),
-                None => Ok(()),
-            };
-
         match category {
             Category::Process => {
-                refuse_present(&[("target.path", self.path.is_some())])?;
+                self.allow_only(
+                    category,
+                    &[
+                        "target.exe",
+                        "target.argv",
+                        "target.argv_truncated",
+                        "target.argv_original_count",
+                        "target.argv_original_bytes",
+                    ],
+                )?;
                 let exe = self.exe.ok_or_else(|| missing("target.exe"))?;
                 let WireArgv(args) = self.argv.ok_or_else(|| missing("target.argv"))?;
                 let argv = match (
@@ -191,6 +305,7 @@ impl WireTarget {
                     }
                     _ => {
                         return Err(ValidationError::InconsistentTruncation {
+                            field: "argv",
                             reason: "`argv_truncated: true` requires `argv_original_count` and \
                                      `argv_original_bytes`, which are only allowed with it",
                         });
@@ -199,22 +314,34 @@ impl WireTarget {
                 Ok(Target::Process(ProcessTarget { exe, argv }))
             }
             Category::File => {
-                refuse_present(&[
-                    ("target.exe", self.exe.is_some()),
-                    ("target.argv", self.argv.is_some()),
-                    ("target.argv_truncated", self.argv_truncated.is_some()),
-                    (
-                        "target.argv_original_count",
-                        self.argv_original_count.is_some(),
-                    ),
-                    (
-                        "target.argv_original_bytes",
-                        self.argv_original_bytes.is_some(),
-                    ),
-                ])?;
+                self.allow_only(category, &["target.path"])?;
                 let path = self.path.ok_or_else(|| missing("target.path"))?;
                 Ok(Target::File(FileTarget { path }))
             }
+            // A log event without an actor goes to `into_log`: one with an actor ends here.
+            Category::Log => Err(ValidationError::UnexpectedField {
+                category,
+                field: "actor",
+            }),
+        }
+    }
+
+    /// Builds the record of a log event, refusing every other field.
+    fn into_log(self) -> Result<LogRecord, ValidationError> {
+        let category = Category::Log;
+        self.allow_only(category, &["target.record", "target.record_original_bytes"])?;
+        let record = self.record.ok_or(ValidationError::MissingField {
+            category,
+            field: "target.record",
+        })?;
+        match self.record_original_bytes {
+            None => Ok(LogRecord::new(record)),
+            Some(original) => LogRecord::with_original_bytes(record, original).ok_or(
+                ValidationError::InconsistentTruncation {
+                    field: "record",
+                    reason: "`record_original_bytes` must be larger than the record kept",
+                },
+            ),
         }
     }
 }
@@ -222,14 +349,15 @@ impl WireTarget {
 /// An event borrowed for encoding. Field order is the JSON order: `schema` comes first.
 #[derive(Serialize)]
 pub(crate) struct WireEventRef<'a> {
-    schema: SchemaVersion,
+    schema: CurrentSchema,
     id: &'a EventId,
     time: &'a Timestamp,
     host: &'a Hostname,
     source: &'a Source,
     category: Category,
     action: &'a Action,
-    actor: &'a Process,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    actor: Option<&'a Process>,
     target: WireTargetRef<'a>,
     container: Option<&'a Container>,
     caused_by: Option<&'a EventId>,
@@ -238,15 +366,15 @@ pub(crate) struct WireEventRef<'a> {
 impl<'a> WireEventRef<'a> {
     pub(crate) fn new(event: &'a Event) -> Self {
         Self {
-            schema: SchemaVersion,
+            schema: CurrentSchema,
             id: &event.id,
             time: &event.time,
             host: &event.host,
             source: &event.source,
             category: event.category(),
             action: &event.action,
-            actor: &event.actor,
-            target: WireTargetRef::new(&event.target),
+            actor: event.actor(),
+            target: WireTargetRef::new(&event.body),
             container: event.container.as_ref(),
             caused_by: event.caused_by.as_ref(),
         }
@@ -268,12 +396,19 @@ struct WireTargetRef<'a> {
     argv_original_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     path: Option<&'a FilePath>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record_original_bytes: Option<u64>,
 }
 
 impl<'a> WireTargetRef<'a> {
-    fn new(target: &'a Target) -> Self {
-        match target {
-            Target::Process(process) => {
+    fn new(body: &'a Body) -> Self {
+        match body {
+            Body::Act {
+                target: Target::Process(process),
+                ..
+            } => {
                 let truncation = process.argv.truncation();
                 Self {
                     exe: Some(&process.exe),
@@ -284,8 +419,16 @@ impl<'a> WireTargetRef<'a> {
                     ..Self::default()
                 }
             }
-            Target::File(file) => Self {
+            Body::Act {
+                target: Target::File(file),
+                ..
+            } => Self {
                 path: Some(&file.path),
+                ..Self::default()
+            },
+            Body::Log(log) => Self {
+                record: Some(log.record()),
+                record_original_bytes: log.original_bytes(),
                 ..Self::default()
             },
         }

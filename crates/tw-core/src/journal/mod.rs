@@ -201,8 +201,9 @@ pub enum Entry {
     Event {
         /// Sequence number of its record.
         seq: u64,
-        /// The event, decoded and validated again.
-        event: Event,
+        /// The event, decoded and validated again; boxed, as events are much larger than the
+        /// other entries.
+        event: Box<Event>,
     },
     /// A prune marker: the oldest segments, up to this record, were removed by retention.
     Prune {
@@ -223,7 +224,7 @@ pub enum Entry {
 /// Reads every entry of the journal in `dir`, oldest first.
 ///
 /// The chain is checked as entries are read: the iterator yields an error and stops at the
-/// first break. Events are decoded with the strict `tw.event/1` decoder.
+/// first break. Events are decoded with the strict event decoder, which reads `tw.event/1` and `tw.event/2`.
 ///
 /// # Errors
 ///
@@ -276,7 +277,10 @@ fn decode_entry(record: RawRecord, segment: &Path) -> Result<Entry, JournalError
     };
     match record.kind {
         RecordKind::Event => Event::from_json(&record.payload)
-            .map(|event| Entry::Event { seq, event })
+            .map(|event| Entry::Event {
+                seq,
+                event: Box::new(event),
+            })
             .map_err(|source| JournalError::Decode { seq, source }),
         RecordKind::Restart => Restart::decode(&record.payload)
             .map(|restart| Entry::Restart { seq, restart })
