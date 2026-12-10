@@ -1,12 +1,27 @@
 # Learning sheets
 
 Every detection ships with a sheet that `tracewarden learn <topic>` opens and that each alert
-links to. One Markdown file per topic, licensed CC BY 4.0, with the same sections:
+links to. One Markdown file per topic, `learn/<topic>.md`, licensed CC BY 4.0. A rule names its
+sheet by topic (`learn = "ssh-bruteforce"`), and several rules for one attack share a sheet.
 
-1. **What happened**: what the alert means on this machine.
-2. **How the attack works**: the technique, its MITRE ATT&CK ID, a real-world example.
-3. **How to defend**: configuration, hardening, what Tracewarden does automatically.
-4. **Try it in a lab**: how to reproduce it safely against a lab target.
-5. **Go further**: links.
+Every sheet has these five sections, each a level-2 heading written exactly as below;
+`cargo xtask test-rules` checks them:
+
+```markdown
+## What happened
+What the alert means on this machine.
+
+## How the attack works
+The technique, its MITRE ATT&CK ID, a real-world example.
+
+## How to defend
+Configuration, hardening, what Tracewarden does automatically.
+
+## Try it in a lab
+How to reproduce it safely against a lab target.
+
+## Go further
+Links.
+```
 
 The first sheets arrive with the first detections in phase P1.

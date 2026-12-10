@@ -1,0 +1,295 @@
+# 0012. Rule format `tw.rule/1`
+
+- Status: Accepted
+- Date: 2026-12-10
+
+## Context
+
+Phase P1 brings the first detections: brute force on SSH, `sudo` and local login (TW-IDN-001)
+and a successful login after failures (TW-IDN-002). They need a rule format (TW-ENG-002) that
+the next task, windowed and sequence rules (TW-ENG-005), can extend without breaking.
+
+A rule file is input. `tw-core` will load rules only from a directory owned by root and not
+writable by anyone else, and rules will be signed later ([threat model](../THREAT_MODEL.md)),
+but a broken or hostile file must still fail loudly when it is loaded: with an error that names
+the file, the line and the rule, never with a crash, and never as a rule that silently never
+fires.
+
+The documentation said YAML until now. Sigma rules, which are YAML, come in P3.
+
+## Decision
+
+### TOML, one rule per file
+
+Rules are TOML files, one rule per file, named after the rule's catalogue ID:
+`rules/<domain>/<TW-ID>.toml`, for example `rules/identity/TW-IDN-001.toml`. The loader checks
+that the name matches the `id`.
+
+TOML is already what `tw-core` reads for its configuration, so the format adds no crate: the
+engine uses `toml`, `serde` and the schema types, all already in `Cargo.lock`. The TOML parser
+refuses duplicate keys (the specification forbids them) and nesting deeper than 80 levels;
+cargo-deny bans its `unbounded` feature, which would lift that limit. Sigma rules will be
+imported and converted to this format, with their own decision in P3.
+
+### A declared version, decoded strictly
+
+The first key is `format = "tw.rule/1"`. The engine reads it first, so a file written for
+another version fails with an error naming that version; then it reads the whole file, where
+any unknown key is an error, as for events ([ADR 0007](0007-event-schema-implementation-and-bus.md)).
+
+`tw.rule/1` stays open during P1, like `tw.event/2` ([ADR 0011](0011-event-schema-v2.md)): P1
+tasks may add to it, which is how TW-ENG-005 adds `count` and `sequence`. It is frozen at the
+first release; any change after that is `tw.rule/2`, and the engine then reads both.
+
+### What a rule says about itself
+
+| Key | Required | Rule |
+| --- | --- | --- |
+| `id` | yes | `TW-` + 2 to 5 capital letters + `-` + 3 digits; the file is named after it |
+| `title` | yes | 1 to 120 bytes, one line, no control or invisible character; shown in alerts |
+| `severity` | yes | `info`, `low`, `medium`, `high` or `critical` |
+| `attack` | yes | 1 to 8 MITRE ATT&CK technique IDs, `T1110` or `T1110.001`; only the shape is checked, there is no offline copy of ATT&CK |
+| `learn` | yes | a learning sheet topic: `ssh-bruteforce` is `learn/ssh-bruteforce.md` |
+| `category` | yes | the category of the events the rule reads: `process`, `file` or `authentication` |
+| `description` | no | up to 4 KiB, may span lines |
+
+`learn` is a name of lowercase ASCII letters, digits and `-`, never a path: no rule can point
+`tracewarden learn` outside `learn/`.
+
+`category` is never `log`: rules read the events `tw-core` parsed from log records, never the
+records themselves (ADR 0011).
+
+Whether a rule is enabled, and whether it may trigger a response, belong to profiles and
+responses, not to the rule file.
+
+**IDs 900 to 999 are reserved, in every domain, for test fixtures.** They never appear in the
+catalogue, and the loader refuses them under the real `rules/` tree. The fixture used in this
+record is `TW-IDN-901`.
+
+### Conditions
+
+A rule has `[[match]]` blocks, which must all hold, and `[[except]]` blocks, none of which may
+hold. Each block names one field and one operator:
+
+```toml
+# crates/tw-engine/tests/fixtures/rules/identity/TW-IDN-901.toml
+format = "tw.rule/1"
+id = "TW-IDN-901"
+title = "Failed login as root from a remote host"
+severity = "medium"
+attack = ["T1110.001"]            # Brute Force: Password Guessing
+learn = "ssh-bruteforce"
+category = "authentication"
+
+[[match]]
+field = "target.outcome"
+equals = "failure"
+
+[[match]]
+field = "target.user"
+equals = "root"
+
+[[match]]
+field = "target.source_ip"
+present = true                    # remote only: a local `su` failure has no source
+
+[[except]]
+field = "target.source_ip"
+cidr = ["10.0.0.0/8", "192.168.0.0/16", "fd00::/8"]
+```
+
+A field is named by its path in the event's JSON, as the journal shows it:
+
+| Field | Events | Operators |
+| --- | --- | --- |
+| `source`, `action`, `host` | all | `equals`, `in`; also `prefix` on `source` |
+| `container.id` | all, optional | `equals`, `in`, `present` |
+| `actor.pid`, `actor.uid` | all | `equals`, `in` |
+| `actor.ppid` | all, optional | `equals`, `in`, `present` |
+| `actor.exe` | all | `equals`, `in`, `prefix` |
+| `target.exe` | process | `equals`, `in`, `prefix` |
+| `target.path` | file | `equals`, `in`, `prefix` |
+| `target.service` | authentication | `equals`, `in` |
+| `target.method` | authentication, optional | `equals`, `in`, `present` |
+| `target.outcome` | authentication | `equals`, `in` |
+| `target.user` | authentication | `equals`, `in`, `prefix` |
+| `target.source_ip` | authentication, optional | `equals`, `in`, `cidr`, `present` |
+| `target.source_port` | authentication, optional | `equals`, `in`, `present` |
+
+- `equals` takes one value, `in` a list (any of them), `prefix` the start of the value, `cidr` a
+  list of address blocks, `present` `true` or `false`. One operator per block; OR across
+  fields takes a second rule.
+- Not exposed yet: `target.argv` (rules on arguments need list semantics, with the first
+  process rules in P2), the truncation markers, and the event's `id`, `time` and `caused_by`.
+- **Everything is checked when the rule is loaded.** The field must exist for the rule's
+  category, so a typo is an error listing the real fields. The operator must fit the field.
+  Each value goes through the schema's own checks, so a value no event can hold is refused as
+  "can never match": `target.service = "SSHD"` (a `Keyword` is lowercase), a username over
+  1 KiB, port 65536, an IPv4-mapped address (events hold the IPv4 address, ADR 0011), a CIDR
+  block with host bits set (`10.0.0.1/8`) or a source starting with `tw-sensor.`.
+- **Comparisons are exact, on bytes.** `target.user` is `RawText`: the rule's string is
+  compared byte for byte with the name, with no case folding and no Unicode normalisation; a
+  name that is not UTF-8 never equals a UTF-8 value, and `prefix` works on bytes too. A CIDR
+  block of one family never holds an address of the other.
+- **An absent field makes the condition false**, whatever the operator, except
+  `present = false`. In `[[match]]` the rule does not fire; in `[[except]]` the event is not
+  excluded. Exceptions must stay narrow; an absent value must never silence a detection.
+- **Events the sensor sends about itself never match** (a `source` starting with `tw-sensor.`,
+  such as the heartbeat of [ADR 0009](0009-sensor-socket.md)).
+
+### Path prefixes
+
+A byte prefix on a path is a bypass: `except actor.exe prefix "/usr/bin"` would also exclude
+`/usr/bin-evil/payload`. A `prefix` on a path field (`actor.exe`, `target.exe`, `target.path`)
+must end with `/`, and the error says why.
+
+`prefix` also assumes canonical paths: `/usr/bin/../../tmp/x` starts with `/usr/bin/`. Sensors
+must therefore send resolved paths, with no `..` and no symlink, starting with the first eBPF
+sensor (P2), together with the move of paths to bytes
+([#14](https://github.com/AlexisPac0/Tracewarden/issues/14)). Until then, and as a second
+guard after, a path prefix in `[[except]]` never excludes a path that is visibly not canonical:
+relative, or with an empty, `.` or `..` component. In `[[match]]` the prefix is compared as
+written, so no detection is lost this way. A symlink cannot be seen in the text; only the
+sensor can resolve it.
+
+### No regular expressions yet
+
+No P1 rule needs one: `tw-core`'s parser turns log lines into typed fields, and a regular
+expression over a raw line is what ADR 0011 avoids. When a rule needs one (probably arguments,
+in P2), it will be the `regex` crate only, which runs in linear time, with its size limits set
+and a cap on the pattern length. A backtracking engine is never used: a crafted value could
+make it run for minutes.
+
+### Limits and errors
+
+| What | Limit |
+| --- | --- |
+| A rule file | 64 KiB, checked before parsing |
+| Conditions in a rule | 32, `match` and `except` together, at least one `match` |
+| Items in an `in` or `cidr` list | 1024 |
+| TOML nesting | 80 (the parser's limit) |
+| Rule files in a tree, directory depth | 1024 files, `rules/` and one level of domains (with the loader) |
+| Each value | the limit of its schema type |
+
+Lists are hash sets, so a rule's cost per event does not grow with the length of an `in` list.
+An error reads `rules/identity/TW-IDN-001.toml:14:9: TW-IDN-001: match #3 ("target.usr"): …`;
+every value it quotes, and the parser's own message, is escaped and cut, so it is safe to log.
+Duplicate IDs across the tree are refused, naming both files. The loader does not follow
+symlinks, and reports every broken file, not only the first.
+
+### Where the code lives
+
+Decoding, checks and matching are in `tw-engine`, a library that runs without any privilege and
+is tested without root. `tw-core` will call it with the rules directory once it checks the
+directory's owner and mode (TW-ENG-015). Nothing about rules runs in `tw-sensor` or `tw-act`.
+
+The format lands in steps, all under TW-ENG-002. The first pull request decodes rule files:
+the version, the metadata, and the shape and limits of the conditions. The next one checks each
+condition against the event schema and matches events; until it lands, the engine reads rules
+but evaluates none. The directory loader and `cargo xtask test-rules` follow.
+
+### Rule tests
+
+Test events sit next to their rule, one event per line (JSON Lines), decoded strictly as
+`tw.event/2`:
+
+```text
+rules/identity/TW-IDN-001.toml
+rules/identity/TW-IDN-001.tests/positive-*.jsonl    # the rule fires at least once
+rules/identity/TW-IDN-001.tests/negative-*.jsonl    # the rule never fires
+```
+
+One file can hold a sequence, such as five failures, for windowed rules. `cargo xtask
+test-rules` loads every rule and fails when a rule has no positive or no negative file, when a
+file does not give its result, when a test folder has no rule, when the learning sheet is
+missing or lacks one of the five headings of [learn/README.md](../../learn/README.md), or when a
+rule's ID is not in [FEATURES.md](../FEATURES.md), so the catalogue and the rules cannot drift
+apart. Fixture IDs (900 to 999) are refused under `rules/`.
+
+### Windows and sequences (TW-ENG-005)
+
+The next task implements them; their place in `tw.rule/1` is fixed now, as ADR 0011 fixed the
+authentication category before its code. Until then, `count` and `sequence` are refused with
+an error naming TW-ENG-005.
+
+```toml
+# TW-IDN-001, sshd part: 5 failures from one source in 2 minutes
+category = "authentication"
+
+[[match]]
+field = "target.service"
+equals = "sshd"
+
+[[match]]
+field = "target.outcome"
+equals = "failure"
+
+[count]
+by = ["target.source_ip"]     # checked like a match field
+at_least = 5
+within = "2m"                 # <n>s, <n>m or <n>h, at most 24h
+```
+
+```toml
+# TW-IDN-002: a success after failures from the same source; [[match]] filters every step
+[sequence]
+by = ["target.source_ip"]
+within = "10m"
+collect = ["target.user"]     # listed in the alert: the users tried
+
+[[sequence.step]]
+at_least = 3                  # set with the rule, in TW-IDN-002
+match = [{ field = "target.outcome", equals = "failure" }]
+
+[[sequence.step]]
+match = [{ field = "target.outcome", equals = "success" }]
+
+[[sequence.raise]]            # higher severity when the success is for a user that also failed
+same = ["target.user"]
+severity = "critical"
+```
+
+- **IPv6 sources are grouped by /64** when an address is a `by` key (one host usually holds a
+  whole /64); IPv4 sources by address.
+- **Time is the event's own**, which for authentication events is when journald received the
+  record (`__REALTIME_TIMESTAMP`), never a time written in the message, and never the time it
+  arrived at the engine.
+- **Events too far in the future or past are left out of windows**: by default more than
+  5 minutes ahead of `tw-core`'s clock or more than 1 hour old, bounds a later configuration
+  can change. They are still journaled, and counted in a counter that `tracewarden status`
+  shows (TW-ENG-015), so clock trouble or a replay is visible.
+- **State is bounded.** Each rule tracks a capped number of keys; past the cap the oldest key is
+  dropped and counted, so spraying from many addresses cannot exhaust memory. `collect` keeps
+  at most 32 distinct values per key, plus a count of the others, so trying many usernames
+  cannot grow an alert. TW-ENG-005 sets the key cap.
+
+## Consequences
+
+- A typo, a wrong type or an impossible value is an error at load time, naming the file, the
+  line and the rule.
+- Rules never read log lines or the sensor's own events, and an absent value never excludes an
+  event.
+- Every new event field must be added to the engine's field table to be usable in rules;
+  a test checks that every name in the table is a JSON path of the events it applies to.
+- No new crate: `tw-engine` uses `toml`, `serde` and `tw-schema`.
+- Fixture IDs 900 to 999 are taken out of every domain of the catalogue.
+- Sensors must send canonical paths before path prefixes can be trusted (P2, issue #14).
+- The documentation that said YAML (rules/README.md, FEATURES.md) now says TOML.
+
+## Alternatives considered
+
+- **YAML.** `serde_yaml` is archived, so it would mean a newer, less proven crate. YAML guesses
+  types (in YAML 1.1, `no` is `false`), and anchors and aliases can expand a small file into a
+  huge one.
+- **JSON.** No comments, and rules need them.
+- **Sigma as the native format.** It needs a field mapping, case-insensitive and regular
+  expression modifiers, and a condition language: too much for P1. It is imported later.
+- **Several rules per file.** One file per rule keeps the ID, the file and the tests together,
+  as rules/README.md already decided.
+- **An expression language** (`target.user == "root" && …`): one more parser to write and
+  secure, and worse error messages than a field and an operator per block.
+- **Fields as TOML keys** (`target.user = "root"`): in TOML, a dotted key creates nested
+  tables, so a forgotten pair of quotes changes the meaning; a `field` key is explicit.
+- **An absent field matching negated conditions** (as in SQL's `NOT IN` without nulls): an
+  attacker who can leave a field empty would then decide which exceptions apply.
+- **Regular expressions now, or a backtracking engine at any time**: see above.

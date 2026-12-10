@@ -16,5 +16,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0009](0009-sensor-socket.md) | Sensor socket between tw-sensor and tw-core | Accepted |
 | [0010](0010-local-status-api.md) | Local status API between tw-core and its interfaces | Accepted |
 | [0011](0011-event-schema-v2.md) | Event schema `tw.event/2`: log and authentication events | Accepted |
+| [0012](0012-rule-format.md) | Rule format `tw.rule/1` | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

@@ -31,7 +31,7 @@ An attacker gets in, acts, then hides. Ten domains watch a specific layer; the o
 | Everywhere | Response | RSP | Bans, dry-run, quarantine, VM snapshot, evidence collection |
 | Everywhere | Audit and posture | AUD | Score out of 100, SELinux, disk encryption, "am I already compromised?" |
 | Everywhere | Threat intelligence | INT | Public blocklists, offline GeoIP, indicators of compromise |
-| Everywhere | Detection engine | ENG | YAML and Sigma rules, correlation, provenance graph, baselines |
+| Everywhere | Detection engine | ENG | TOML rules, Sigma import, correlation, provenance graph, baselines |
 | Everywhere | Self-protection | SELF | Privilege separation, hash-chained journal, signed rules, anti-blinding |
 | Everywhere | Learning and lab | LRN | Learning sheets, training mode, measured ATT&CK coverage |
 | Everywhere | Interfaces | UI | CLI, terminal UI, web dashboard, notifications |

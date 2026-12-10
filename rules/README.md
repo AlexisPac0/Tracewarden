@@ -1,16 +1,46 @@
 # Detection rules
 
-One YAML file per rule, named after its catalogue ID (for example `TW-IDN-002.yml`), with its
-test events next to it:
+One TOML file per rule, in format `tw.rule/1`, named after its catalogue ID (for example
+`TW-IDN-002.toml`), with its test events next to it:
 
 ```text
 rules/
 └── identity/
-    ├── TW-IDN-002.yml              # the rule
+    ├── TW-IDN-002.toml             # the rule
     └── TW-IDN-002.tests/
-        ├── positive-*.json         # events that must trigger it
-        └── negative-*.json         # events that must not
+        ├── positive-*.jsonl        # the rule fires at least once on these events
+        └── negative-*.jsonl        # the rule never fires on these
 ```
 
-`cargo xtask test-rules` checks every rule against its test events. The rule format is defined in
-phase P1; Sigma rules are supported from phase P3.
+A test file holds `tw.event/2` events, one per line, so a file can hold a sequence such as five
+failed logins. `cargo xtask test-rules` checks every rule against its test events, and checks
+that its learning sheet (`learn/<topic>.md`) exists and that its ID is in
+[docs/FEATURES.md](../docs/FEATURES.md).
+
+A rule names its events' category and the fields it tests, by their path in the event's JSON:
+
+```toml
+format = "tw.rule/1"
+id = "TW-IDN-901"
+title = "Failed login as root from a remote host"
+severity = "medium"
+attack = ["T1110.001"]
+learn = "ssh-bruteforce"
+category = "authentication"
+
+[[match]]
+field = "target.outcome"
+equals = "failure"
+
+[[match]]
+field = "target.user"
+equals = "root"
+
+[[except]]
+field = "target.source_ip"
+cidr = ["10.0.0.0/8", "192.168.0.0/16"]
+```
+
+The fields, operators, limits and the reasons behind them are in
+[ADR 0012](../docs/adr/0012-rule-format.md). IDs 900 to 999 are reserved for test fixtures in
+every domain and are refused here. Sigma rules will be imported from phase P3.

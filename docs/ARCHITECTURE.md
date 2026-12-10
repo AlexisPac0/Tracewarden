@@ -115,6 +115,19 @@ counters, and the journal head, segment count and last open; `--json` prints the
 It exits with 1 and a message saying what to fix when there is no answer. Design and limits:
 [ADR 0010](adr/0010-local-status-api.md).
 
+## Rules
+
+Detection rules are TOML files in format `tw.rule/1`, one per rule, named after its catalogue
+ID, under `rules/<domain>/`. `tw-engine` decodes them strictly and checks every condition
+against the event schema when a rule is loaded, so a typo is an error naming the file, the line
+and the rule, never a rule that silently never fires. A condition tests one field of an event,
+named by its JSON path (`target.user`), with `equals`, `in`, `prefix`, `cidr` or `present`;
+`[[match]]` conditions must all hold and `[[except]]` conditions exclude. A condition on an
+absent field is false, so an absent value never silences a detection. Rules never read log
+records or the sensor's own events. Limits (64 KiB per file, 32 conditions, 1024 list items),
+the reserved place for windows and sequences (TW-ENG-005) and the reasons:
+[ADR 0012](adr/0012-rule-format.md).
+
 ## Event bus
 
 Inside `tw-core`, decoded events go through an in-process bus to every subscriber (the engine,
