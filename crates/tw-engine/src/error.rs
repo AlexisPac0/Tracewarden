@@ -9,6 +9,9 @@ const MAX_QUOTED_CHARS: usize = 64;
 /// Longest message kept from the TOML parser, in characters.
 const MAX_MESSAGE_CHARS: usize = 300;
 
+/// Why a value was refused, and where it starts in the file (a byte offset), when known.
+pub(crate) type Refusal = (Option<usize>, String);
+
 /// A rule file was refused.
 ///
 /// It is shown as `file:line:column: message` when the position is known. Values from the

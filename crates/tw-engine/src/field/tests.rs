@@ -1,0 +1,100 @@
+//! The field table agrees with the event schema: every name is a JSON path of the events it
+//! applies to, and holds the same value there.
+
+#![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
+
+use serde_json::Value as Json;
+use tw_schema::{
+    Action, Argv, AuthenticationTarget, Body, Category, Container, ContainerId, Event, EventId,
+    FilePath, FileTarget, Hostname, Keyword, Outcome, Process, ProcessTarget, Remote, Source,
+    Target, Timestamp, UserName,
+};
+
+use super::{Field, Value};
+
+/// One event per category a rule can read, with every optional field present.
+fn samples() -> Vec<(Category, Event)> {
+    let actor = Process {
+        pid: 4242,
+        ppid: Some(1),
+        uid: 1000,
+        exe: FilePath::new("/usr/bin/bash").unwrap(),
+    };
+    let targets = [
+        Target::Process(ProcessTarget {
+            exe: FilePath::new("/bin/sh").unwrap(),
+            argv: Argv::truncating(["sh", "-c", "id"]),
+        }),
+        Target::File(FileTarget {
+            path: FilePath::new("/etc/shadow").unwrap(),
+        }),
+        Target::Authentication(AuthenticationTarget {
+            service: Keyword::new("sshd").unwrap(),
+            outcome: Outcome::Failure,
+            user: UserName::new("root").unwrap(),
+            method: Some(Keyword::new("password").unwrap()),
+            source: Some(Remote::new("2001:db8::7".parse().unwrap(), Some(51234))),
+        }),
+    ];
+    targets
+        .into_iter()
+        .map(|target| {
+            let event = Event {
+                id: EventId::generate(),
+                time: Timestamp::from_unix_nanos(1_796_485_862_000_000_000).unwrap(),
+                host: Hostname::new("srv-01").unwrap(),
+                source: Source::new("test.sample").unwrap(),
+                action: Action::new("sample").unwrap(),
+                body: Body::Act {
+                    actor: actor.clone(),
+                    target,
+                },
+                container: Some(Container {
+                    id: ContainerId::new("c0ffee").unwrap(),
+                }),
+                caused_by: None,
+            };
+            (event.category(), event)
+        })
+        .collect()
+}
+
+#[test]
+fn every_name_is_a_json_path_holding_the_same_value() {
+    for (category, event) in samples() {
+        let json: Json = serde_json::from_str(&event.to_json().unwrap()).unwrap();
+        for field in Field::ALL {
+            let value = field.value(&event);
+            assert_eq!(
+                value.is_some(),
+                field.exists_in(category),
+                "{field} in {category}"
+            );
+            let Some(value) = value else { continue };
+            let found = field.name().split('.').fold(&json, |json, key| &json[key]);
+            let expected = match value {
+                Value::Bytes(bytes) => Json::from(std::str::from_utf8(bytes).unwrap()),
+                Value::Integer(number) => Json::from(number),
+                Value::Ip(ip) => Json::from(ip.to_string()),
+            };
+            assert_eq!(found, &expected, "{field} in {category}");
+        }
+    }
+}
+
+#[test]
+fn names_are_unique_and_found_back() {
+    for field in Field::ALL {
+        assert_eq!(Field::from_name(field.name()), Some(field));
+    }
+    assert_eq!(Field::from_name("target"), None);
+}
+
+#[test]
+fn no_field_exists_in_log_events() {
+    assert!(
+        Field::ALL
+            .into_iter()
+            .all(|field| !field.exists_in(Category::Log))
+    );
+}

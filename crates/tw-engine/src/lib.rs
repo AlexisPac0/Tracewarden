@@ -7,7 +7,9 @@
 //! Rules are TOML files in format `tw.rule/1` (see `docs/adr/0012-rule-format.md`),
 //! decoded strictly by [`Rule::from_toml`]. Correlation and the provenance graph arrive in P3.
 
+mod condition;
 mod error;
+mod field;
 mod meta;
 mod rule;
 
