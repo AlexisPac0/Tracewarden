@@ -1,0 +1,24 @@
+# Test fixture, never shipped: IDs 900 to 999 are reserved for fixtures (ADR 0012).
+format = "tw.rule/1"
+id = "TW-IDN-901"
+title = "Failed login as root from a remote host"
+severity = "medium"
+attack = ["T1110.001"]            # Brute Force: Password Guessing
+learn = "ssh-bruteforce"
+category = "authentication"
+
+[[match]]
+field = "target.outcome"
+equals = "failure"
+
+[[match]]
+field = "target.user"
+equals = "root"
+
+[[match]]
+field = "target.source_ip"
+present = true                    # remote only: a local `su` failure has no source
+
+[[except]]
+field = "target.source_ip"
+cidr = ["10.0.0.0/8", "192.168.0.0/16", "fd00::/8"]
