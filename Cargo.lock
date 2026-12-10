@@ -876,7 +876,9 @@ version = "0.0.0"
 name = "tw-engine"
 version = "0.0.0"
 dependencies = [
+ "proptest",
  "serde",
+ "serde_json",
  "toml",
  "tw-schema",
 ]

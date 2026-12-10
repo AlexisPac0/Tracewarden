@@ -10,9 +10,11 @@ use std::path::Path;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use toml::Spanned;
-use tw_schema::Category;
+use tw_schema::{Category, Event};
 
-use crate::error::{RuleError, escape_message, quote};
+use crate::condition::{Condition, RawCondition, compile_all};
+use crate::error::{Refusal, RuleError, escape_message, quote};
+use crate::field::SENSOR_SOURCE_PREFIX;
 use crate::meta::{LearnTopic, RuleId, Severity, Technique, check_description, check_title};
 
 /// The rule format this build reads.
@@ -37,6 +39,8 @@ pub struct Rule {
     attack: Vec<Technique>,
     learn: LearnTopic,
     category: Category,
+    matches: Vec<Condition>,
+    excepts: Vec<Condition>,
 }
 
 /// Only the version, read before the rest of the file.
@@ -66,22 +70,6 @@ struct RawRule {
     count: Option<Spanned<IgnoredAny>>,
     sequence: Option<Spanned<IgnoredAny>>,
 }
-
-/// One `[[match]]` or `[[except]]` block: a field and exactly one operator.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawCondition {
-    field: Spanned<String>,
-    equals: Option<IgnoredAny>,
-    #[serde(rename = "in")]
-    one_of: Option<Vec<IgnoredAny>>,
-    prefix: Option<IgnoredAny>,
-    cidr: Option<Vec<IgnoredAny>>,
-    present: Option<IgnoredAny>,
-}
-
-/// Why a value was refused, and where it starts in the file.
-type Refusal = (Option<usize>, String);
 
 impl Rule {
     /// Decodes the rule file `file`, whose content is `bytes`. The file name must be the rule's
@@ -143,7 +131,7 @@ impl Rule {
         let learn =
             LearnTopic::new(raw.learn.get_ref()).map_err(|message| (start(&raw.learn), message))?;
         let category = category(&raw.category)?;
-        check_conditions(&raw.matches, &raw.excepts)?;
+        let (matches, excepts) = compile_all(category, &raw.matches, &raw.excepts)?;
         Ok(Self {
             id,
             title: raw.title.into_inner(),
@@ -152,6 +140,8 @@ impl Rule {
             attack,
             learn,
             category,
+            matches,
+            excepts,
         })
     }
 
@@ -195,6 +185,20 @@ impl Rule {
     #[must_use]
     pub fn category(&self) -> Category {
         self.category
+    }
+
+    /// Whether `event` matches: it has the rule's category, every `[[match]]` condition holds
+    /// and no `[[except]]` condition excludes it. Events the sensor sends about itself (a `source`
+    /// starting with `tw-sensor.`, such as the heartbeat) never match.
+    #[must_use]
+    pub fn matches(&self, event: &Event) -> bool {
+        event.category() == self.category
+            && !event.source.as_ref().starts_with(SENSOR_SOURCE_PREFIX)
+            && self.matches.iter().all(|condition| condition.holds(event))
+            && !self
+                .excepts
+                .iter()
+                .any(|condition| condition.excludes(event))
     }
 }
 
@@ -268,67 +272,6 @@ fn category(word: &Spanned<String>) -> Result<Category, Refusal> {
             ),
         )),
     }
-}
-
-/// Checks the shape of the conditions: at least one `match`, at most [`MAX_CONDITIONS`], one
-/// operator each, and lists that are neither empty nor longer than [`MAX_LIST_ITEMS`].
-fn check_conditions(
-    matches: &[Spanned<RawCondition>],
-    excepts: &[Spanned<RawCondition>],
-) -> Result<(), Refusal> {
-    if matches.is_empty() {
-        return Err((None, "a rule needs at least one [[match]]".to_owned()));
-    }
-    let total = matches.len() + excepts.len();
-    if total > MAX_CONDITIONS {
-        let message = format!("{total} conditions, the maximum is {MAX_CONDITIONS}");
-        return Err((None, message));
-    }
-    let matches = matches
-        .iter()
-        .enumerate()
-        .map(|(index, c)| ("match", index + 1, c));
-    let excepts = excepts
-        .iter()
-        .enumerate()
-        .map(|(index, c)| ("except", index + 1, c));
-    for (block, number, condition) in matches.chain(excepts) {
-        let at = |message: String| {
-            let field = quote(condition.get_ref().field.get_ref());
-            (
-                start(condition),
-                format!("{block} #{number} ({field}): {message}"),
-            )
-        };
-        let raw = condition.get_ref();
-        let operators = [
-            raw.equals.is_some(),
-            raw.one_of.is_some(),
-            raw.prefix.is_some(),
-            raw.cidr.is_some(),
-            raw.present.is_some(),
-        ];
-        if operators.iter().filter(|&&set| set).count() != 1 {
-            return Err(at(
-                "give exactly one of equals, in, prefix, cidr or present".to_owned(),
-            ));
-        }
-        for (operator, list) in [("in", &raw.one_of), ("cidr", &raw.cidr)] {
-            match list {
-                Some(list) if list.is_empty() => {
-                    return Err(at(format!("`{operator}` is empty")));
-                }
-                Some(list) if list.len() > MAX_LIST_ITEMS => {
-                    return Err(at(format!(
-                        "`{operator}` has {} items, the maximum is {MAX_LIST_ITEMS}",
-                        list.len()
-                    )));
-                }
-                _ => {}
-            }
-        }
-    }
-    Ok(())
 }
 
 /// A refusal from the TOML parser, at the place it points to.

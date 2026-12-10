@@ -1,0 +1,286 @@
+//! Conditions are checked against the event schema when a rule is loaded: a typo, a wrong type
+//! or a value no event can hold is an error, never a rule that silently never fires.
+
+use std::path::Path;
+
+use tw_engine::{Rule, RuleError};
+
+/// A rule of `category` with one `[[match]]` block made of `condition`.
+fn rule(category: &str, condition: &str) -> Result<Rule, RuleError> {
+    let text = format!(
+        "format = \"tw.rule/1\"\nid = \"TW-IDN-901\"\ntitle = \"t\"\nseverity = \"low\"\n\
+         attack = [\"T1110\"]\nlearn = \"ssh-bruteforce\"\ncategory = \"{category}\"\n\
+         \n[[match]]\n{condition}\n"
+    );
+    Rule::from_toml(Path::new("TW-IDN-901.toml"), text.as_bytes())
+}
+
+fn accepted(category: &str, condition: &str) {
+    if let Err(error) = rule(category, condition) {
+        panic!("refused `{condition}`: {error}");
+    }
+}
+
+fn refused(category: &str, condition: &str, expected: &[&str]) {
+    let message = match rule(category, condition) {
+        Ok(_) => panic!("accepted `{condition}`"),
+        Err(error) => error.to_string(),
+    };
+    for part in expected {
+        assert!(message.contains(part), "`{part}` not in: {message}");
+    }
+}
+
+const AUTH: &str = "authentication";
+
+#[test]
+fn every_field_of_each_category_is_accepted() {
+    for field in ["source", "action", "host"] {
+        for category in ["process", "file", AUTH] {
+            accepted(category, &format!("field = \"{field}\"\nequals = \"a\""));
+        }
+    }
+    accepted("file", "field = \"container.id\"\nequals = \"c1\"");
+    accepted("process", "field = \"actor.pid\"\nequals = 1");
+    accepted("process", "field = \"actor.ppid\"\nequals = 1");
+    accepted("file", "field = \"actor.uid\"\nin = [0, 1000]");
+    accepted(AUTH, "field = \"actor.exe\"\nequals = \"/usr/sbin/sshd\"");
+    accepted("process", "field = \"target.exe\"\nprefix = \"/tmp/\"");
+    accepted("file", "field = \"target.path\"\nequals = \"/etc/shadow\"");
+    accepted(
+        AUTH,
+        "field = \"target.service\"\nin = [\"sshd\", \"sudo\", \"login\"]",
+    );
+    accepted(
+        AUTH,
+        "field = \"target.method\"\nequals = \"keyboard-interactive/pam\"",
+    );
+    accepted(AUTH, "field = \"target.outcome\"\nequals = \"success\"");
+    accepted(AUTH, "field = \"target.user\"\nprefix = \"adm\"");
+    accepted(
+        AUTH,
+        "field = \"target.source_ip\"\ncidr = [\"0.0.0.0/0\", \"::/0\"]",
+    );
+    accepted(
+        AUTH,
+        "field = \"target.source_ip\"\nin = [\"203.0.113.7\", \"2001:db8::1\"]",
+    );
+    accepted(AUTH, "field = \"target.source_port\"\nequals = 22");
+}
+
+#[test]
+fn an_unknown_field_is_an_error_listing_the_real_ones() {
+    refused(
+        AUTH,
+        "field = \"target.usr\"\nequals = \"root\"",
+        &[
+            "match #1",
+            "\"target.usr\"",
+            "does not exist",
+            "target.user",
+            "target.source_ip",
+        ],
+    );
+    refused(
+        AUTH,
+        "field = \"target\"\nequals = \"x\"",
+        &["does not exist"],
+    );
+    refused(
+        AUTH,
+        "field = \"target.record\"\nequals = \"x\"",
+        &["does not exist"],
+    );
+}
+
+#[test]
+fn a_field_of_another_category_is_an_error() {
+    refused(
+        AUTH,
+        "field = \"target.path\"\nequals = \"/etc/shadow\"",
+        &["\"target.path\"", "authentication", "target.user"],
+    );
+    refused(
+        "process",
+        "field = \"target.user\"\nequals = \"root\"",
+        &["process"],
+    );
+    refused(
+        "file",
+        "field = \"target.exe\"\nequals = \"/bin/sh\"",
+        &["file"],
+    );
+}
+
+#[test]
+fn each_operator_fits_only_some_fields() {
+    refused(
+        AUTH,
+        "field = \"target.user\"\ncidr = [\"10.0.0.0/8\"]",
+        &["`cidr`", "IP"],
+    );
+    refused(
+        AUTH,
+        "field = \"actor.uid\"\ncidr = [\"10.0.0.0/8\"]",
+        &["`cidr`"],
+    );
+    refused(
+        AUTH,
+        "field = \"target.source_ip\"\nprefix = \"10.\"",
+        &["`prefix`", "cidr"],
+    );
+    refused(
+        AUTH,
+        "field = \"target.service\"\nprefix = \"ss\"",
+        &["`prefix`"],
+    );
+    refused(AUTH, "field = \"actor.uid\"\nprefix = \"1\"", &["`prefix`"]);
+    refused(
+        AUTH,
+        "field = \"target.user\"\npresent = true",
+        &["`present`", "every"],
+    );
+    refused(
+        AUTH,
+        "field = \"actor.exe\"\npresent = false",
+        &["`present`"],
+    );
+    accepted(AUTH, "field = \"target.method\"\npresent = false");
+}
+
+#[test]
+fn values_have_the_type_of_their_field() {
+    refused(
+        AUTH,
+        "field = \"target.user\"\nequals = 0",
+        &["string", "integer"],
+    );
+    refused(
+        AUTH,
+        "field = \"actor.uid\"\nequals = \"0\"",
+        &["integer", "string"],
+    );
+    refused(AUTH, "field = \"actor.uid\"\nin = [0, \"1\"]", &["integer"]);
+    refused(
+        AUTH,
+        "field = \"target.user\"\nequals = true",
+        &["string or an integer"],
+    );
+    refused(
+        AUTH,
+        "field = \"target.method\"\npresent = \"yes\"",
+        &["bool"],
+    );
+}
+
+#[test]
+fn a_value_no_event_can_hold_is_an_error() {
+    let never = "can never match";
+    refused(
+        AUTH,
+        "field = \"target.service\"\nequals = \"SSHD\"",
+        &[never, "\"SSHD\""],
+    );
+    refused(
+        AUTH,
+        "field = \"target.outcome\"\nequals = \"failed\"",
+        &[never, "failure"],
+    );
+    let long = "a".repeat(1025);
+    refused(
+        AUTH,
+        &format!("field = \"target.user\"\nequals = \"{long}\""),
+        &[never, "1024"],
+    );
+    accepted(
+        AUTH,
+        &format!("field = \"target.user\"\nequals = \"{}\"", &long[1..]),
+    );
+    refused(
+        AUTH,
+        "field = \"target.source_port\"\nequals = 65536",
+        &[never, "65535"],
+    );
+    refused(AUTH, "field = \"actor.uid\"\nequals = -1", &[never]);
+    refused(AUTH, "field = \"actor.uid\"\nequals = 4294967296", &[never]);
+    accepted(AUTH, "field = \"actor.uid\"\nequals = 4294967295");
+    refused(AUTH, "field = \"action\"\nequals = \"Login\"", &[never]);
+    refused(
+        AUTH,
+        "field = \"target.source_ip\"\nequals = \"10.0.0\"",
+        &["IP address"],
+    );
+    refused(
+        AUTH,
+        "field = \"target.source_ip\"\nequals = \"::ffff:10.0.0.1\"",
+        &["IPv4-mapped", "10.0.0.1"],
+    );
+}
+
+#[test]
+fn heartbeats_cannot_be_matched_on_purpose() {
+    for condition in [
+        "field = \"source\"\nequals = \"tw-sensor.heartbeat\"",
+        "field = \"source\"\nin = [\"ebpf.exec\", \"tw-sensor.heartbeat\"]",
+        "field = \"source\"\nprefix = \"tw-sensor.\"",
+    ] {
+        refused("process", condition, &["tw-sensor."]);
+    }
+    accepted("process", "field = \"source\"\nprefix = \"ebpf.\"");
+}
+
+#[test]
+fn cidr_blocks_are_canonical() {
+    let cidr = |block: &str| format!("field = \"target.source_ip\"\ncidr = [\"{block}\"]");
+    for good in [
+        "10.0.0.0/8",
+        "203.0.113.7/32",
+        "0.0.0.0/0",
+        "2001:db8::/32",
+        "::/0",
+        "::1/128",
+    ] {
+        accepted(AUTH, &cidr(good));
+    }
+    refused(AUTH, &cidr("10.0.0.1/8"), &["10.0.0.0/8"]);
+    refused(AUTH, &cidr("2001:db8::1/32"), &["2001:db8::/32"]);
+    refused(AUTH, &cidr("10.0.0.0/33"), &["32"]);
+    refused(AUTH, &cidr("::/129"), &["128"]);
+    refused(AUTH, &cidr("10.0.0.0"), &["equals"]);
+    refused(AUTH, &cidr("10.0.0.0/+8"), &["CIDR"]);
+    refused(AUTH, &cidr("10.0.0.0/"), &["CIDR"]);
+    refused(AUTH, &cidr("ten/8"), &["CIDR"]);
+    refused(AUTH, &cidr("::ffff:10.0.0.0/104"), &["IPv4-mapped"]);
+    refused(AUTH, &cidr("::ffff:0:0/96"), &["IPv4-mapped"]);
+}
+
+#[test]
+fn a_path_prefix_must_end_with_a_slash() {
+    refused(
+        AUTH,
+        "field = \"actor.exe\"\nprefix = \"/usr/bin\"",
+        &["end with '/'", "/usr/bin-evil", "\"/usr/bin/\""],
+    );
+    refused(
+        "file",
+        "field = \"target.path\"\nprefix = \"/etc/ssh\"",
+        &["end with '/'"],
+    );
+    refused(
+        "process",
+        "field = \"target.exe\"\nprefix = \"/tmp\"",
+        &["end with '/'"],
+    );
+    accepted("process", "field = \"target.exe\"\nprefix = \"/tmp/\"");
+    // A username is not a path: any prefix is fine.
+    accepted(AUTH, "field = \"target.user\"\nprefix = \"adm\"");
+}
+
+#[test]
+fn except_blocks_are_checked_the_same_way() {
+    refused(
+        AUTH,
+        "field = \"target.user\"\nequals = \"root\"\n\n[[except]]\nfield = \"target.ip\"\nequals = \"10.0.0.1\"",
+        &["except #1", "\"target.ip\"", "does not exist"],
+    );
+}
