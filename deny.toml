@@ -31,6 +31,12 @@ allow-wildcard-paths = true
 crate = "serde_json"
 deny = ["raw_value"]
 
+[[bans.features]]
+# Rule files are input: this feature removes the parser's nesting limit (depth 80), so a
+# deeply nested file could overflow the stack.
+crate = "toml"
+deny = ["unbounded"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
