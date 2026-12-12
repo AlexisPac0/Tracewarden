@@ -49,7 +49,7 @@ signal-hook = { version = "0.4.6", default-features = false, features = ["iterat
 # Peer credentials (SO_PEERCRED), uids and non-blocking recv without unsafe; std's peer_cred is
 # unstable on 1.85, and rustix 1.1.6 builds its UCred with a NonZero pid, which is undefined
 # behaviour when the kernel reports pid 0 (a peer outside our pid namespace).
-nix = { version = "0.30", default-features = false, features = ["hostname", "signal", "socket", "user"] }
+nix = { version = "0.32", default-features = false, features = ["hostname", "signal", "socket", "user"] }
 # Only reading: no writer, no colours. toml 1.x needs Rust 1.85, our minimum.
 toml = { version = "1.2", default-features = false, features = ["std", "serde", "parse"] }
 # 0.11 needs Rust 1.88; the workspace supports 1.85.
