@@ -18,3 +18,9 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    ignore:
+      # The MSRV job in ci.yml pins dtolnay/rust-toolchain@1.85.0 to check that the workspace
+      # still builds on its minimum Rust (`rust-version` in Cargo.toml). That tag is the MSRV,
+      # not a dependency to keep current: a bump would make the job test a recent Rust and
+      # never the minimum. The MSRV changes by hand, with Cargo.toml.
+      - dependency-name: dtolnay/rust-toolchain
