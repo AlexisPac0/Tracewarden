@@ -134,6 +134,9 @@ A field is named by its path in the event's JSON, as the journal shows it:
 - **An absent field makes the condition false**, whatever the operator, except
   `present = false`. In `[[match]]` the rule does not fire; in `[[except]]` the event is not
   excluded. Exceptions must stay narrow; an absent value must never silence a detection.
+- **`[[except]]` refuses `prefix` on the fields an attacker chooses**, `target.user` and
+  `target.source_port`, or `except target.user prefix "svc_"` would let them avoid detection by
+  trying `svc_root`; an exact `equals` or `in` stays allowed, as a deliberate choice.
 - **Events the sensor sends about itself never match** (a `source` starting with `tw-sensor.`,
   such as the heartbeat of [ADR 0009](0009-sensor-socket.md)).
 

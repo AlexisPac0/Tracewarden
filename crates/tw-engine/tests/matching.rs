@@ -224,6 +224,25 @@ fn cidr_blocks_match_their_own_family_only() {
 }
 
 #[test]
+fn an_attacker_chosen_name_cannot_slip_under_an_exception() {
+    // The attacker picks the username: with `except target.user prefix "svc_"`, trying
+    // "svc_root" would avoid detection. Such a rule is refused when it is loaded.
+    let blocks = "[[match]]\nfield = \"target.outcome\"\nequals = \"failure\"\n\n\
+                  [[except]]\nfield = \"target.user\"\n";
+    let text = format!(
+        "format = \"tw.rule/1\"\nid = \"TW-IDN-902\"\ntitle = \"t\"\nseverity = \"low\"\n\
+         attack = [\"T1110\"]\nlearn = \"ssh-bruteforce\"\ncategory = \"authentication\"\n\
+         {blocks}prefix = \"svc_\"\n"
+    );
+    assert!(Rule::from_toml(Path::new("TW-IDN-902.toml"), text.as_bytes()).is_err());
+    // An exact exception excludes only the account it names.
+    let exact = rule("authentication", &format!("{blocks}in = [\"svc_backup\"]"));
+    assert!(!exact.matches(&failure(b"svc_backup", Some("203.0.113.7"))));
+    assert!(exact.matches(&failure(b"svc_root", Some("203.0.113.7"))));
+    assert!(exact.matches(&failure(b"svc_backup2", Some("203.0.113.7"))));
+}
+
+#[test]
 fn a_path_prefix_cannot_be_bypassed_by_a_longer_name() {
     let rule = rule(
         "process",

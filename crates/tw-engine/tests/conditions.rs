@@ -284,3 +284,29 @@ fn except_blocks_are_checked_the_same_way() {
         &["except #1", "\"target.ip\"", "does not exist"],
     );
 }
+
+#[test]
+fn an_exception_on_an_attacker_chosen_field_must_be_exact() {
+    let except = |operator: &str| {
+        format!(
+            "field = \"target.outcome\"\nequals = \"failure\"\n\n[[except]]\n\
+             field = \"target.user\"\n{operator}"
+        )
+    };
+    refused(
+        AUTH,
+        &except("prefix = \"svc_\""),
+        &[
+            "except #1",
+            "\"target.user\"",
+            "attacker",
+            "\"svc_root\"",
+            "equals or in",
+        ],
+    );
+    // An exact exception is a deliberate choice.
+    accepted(AUTH, &except("equals = \"svc_backup\""));
+    accepted(AUTH, &except("in = [\"svc_backup\", \"svc_deploy\"]"));
+    // In [[match]], a prefix only widens what fires.
+    accepted(AUTH, "field = \"target.user\"\nprefix = \"svc_\"");
+}

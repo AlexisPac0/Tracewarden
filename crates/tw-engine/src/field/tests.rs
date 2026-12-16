@@ -98,3 +98,12 @@ fn no_field_exists_in_log_events() {
             .all(|field| !field.exists_in(Category::Log))
     );
 }
+
+#[test]
+fn the_attacker_chooses_the_username_and_the_source_port() {
+    let chosen: Vec<Field> = Field::ALL
+        .into_iter()
+        .filter(|field| field.is_attacker_chosen())
+        .collect();
+    assert_eq!(chosen, [Field::TargetUser, Field::TargetSourcePort]);
+}

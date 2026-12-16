@@ -177,6 +177,13 @@ impl Field {
         }
     }
 
+    /// Whether whoever attempts the action chooses the field's value: anyone can try any
+    /// username or connect from any port. An `[[except]]` on such a field must name exact
+    /// values, or `prefix = "svc_"` would let an attacker avoid detection by trying `svc_root`.
+    pub(crate) fn is_attacker_chosen(self) -> bool {
+        matches!(self, Self::TargetUser | Self::TargetSourcePort)
+    }
+
     /// Whether `prefix` applies to the field.
     pub(crate) fn prefix_use(self) -> PrefixUse {
         match self {

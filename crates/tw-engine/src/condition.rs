@@ -3,7 +3,8 @@
 //!
 //! A condition on a field the event does not have is false, whatever the operator (except
 //! `present = false`). In `[[match]]` the rule then does not fire; in `[[except]]` the event is
-//! not excluded: an absent value never silences a detection.
+//! not excluded: an absent value never silences a detection. For the same reason, an
+//! `[[except]]` on a field the attacker chooses must name exact values, never a `prefix`.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -134,11 +135,11 @@ pub(crate) fn compile_all(
         let message = format!("{total} conditions, the maximum is {MAX_CONDITIONS}");
         return Err((None, message));
     }
-    let compile_block = |block: &str, list: &[Spanned<RawCondition>]| {
+    let compile_block = |block: Block, list: &[Spanned<RawCondition>]| {
         list.iter()
             .enumerate()
             .map(|(index, condition)| {
-                compile(category, condition.get_ref()).map_err(|message| {
+                compile(category, block, condition.get_ref()).map_err(|message| {
                     let field = quote(condition.get_ref().field.get_ref());
                     let number = index + 1;
                     let span = condition.span();
@@ -151,12 +152,30 @@ pub(crate) fn compile_all(
             .collect::<Result<Vec<_>, _>>()
     };
     Ok((
-        compile_block("match", matches)?,
-        compile_block("except", excepts)?,
+        compile_block(Block::Match, matches)?,
+        compile_block(Block::Except, excepts)?,
     ))
 }
 
-fn compile(category: Category, raw: &RawCondition) -> Result<Condition, String> {
+/// Which kind of block a condition is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Block {
+    /// `[[match]]`: must hold for the rule to fire.
+    Match,
+    /// `[[except]]`: excludes the event when it holds.
+    Except,
+}
+
+impl fmt::Display for Block {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Match => "match",
+            Self::Except => "except",
+        })
+    }
+}
+
+fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condition, String> {
     let operators = [
         raw.equals.is_some(),
         raw.one_of.is_some(),
@@ -198,7 +217,17 @@ fn compile(category: Category, raw: &RawCondition) -> Result<Condition, String> 
     } else if let Some(values) = &raw.one_of {
         one_of(field, values)?
     } else if let Some(prefix) = &raw.prefix {
-        Test::Prefix(prefix_of(field, prefix)?)
+        let bytes = prefix_of(field, prefix)?;
+        if block == Block::Except && field.is_attacker_chosen() {
+            return Err(format!(
+                "`prefix` is refused in [[except]] on {field}: the attacker chooses its value, so \
+                 excepting names that start with {} would let them avoid detection by trying \
+                 {}; list exact values with equals or in",
+                quote(prefix),
+                quote(&format!("{prefix}root"))
+            ));
+        }
+        Test::Prefix(bytes)
     } else if let Some(blocks) = &raw.cidr {
         let Kind::Ip = field.kind() else {
             return Err("`cidr` applies only to IP address fields".to_owned());
