@@ -170,6 +170,7 @@ make it run for minutes.
 | TOML nesting | 80 (the parser's limit) |
 | Rule files in a tree, directory depth | 1024 files, `rules/` and one level of domains; at most 4096 entries read per folder |
 | Each value | the limit of its schema type |
+| A test file (`cargo xtask test-rules`) | 1 MiB and 10 000 events, lines counted before decoding |
 
 Lists are hash sets, so a rule's cost per event does not grow with the length of an `in` list.
 An error reads `rules/identity/TW-IDN-001.toml:14:9: TW-IDN-001: match #3 ("target.usr"): …`;

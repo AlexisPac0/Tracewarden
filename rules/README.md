@@ -12,8 +12,8 @@ rules/
         └── negative-*.jsonl        # the rule never fires on these
 ```
 
-A test file holds `tw.event/2` events, one per line, so a file can hold a sequence such as five
-failed logins. `cargo xtask test-rules` checks every rule against its test events, and checks
+A test file holds `tw.event/2` events, one per line with no blank line, so a file can hold a
+sequence such as five failed logins; at most 1 MiB and 10 000 events. `cargo xtask test-rules` checks every rule against its test events, and checks
 that its learning sheet (`learn/<topic>.md`) exists and that its ID is in
 [docs/FEATURES.md](../docs/FEATURES.md).
 

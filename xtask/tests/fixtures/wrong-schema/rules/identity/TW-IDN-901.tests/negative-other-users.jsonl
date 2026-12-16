@@ -1,0 +1,1 @@
+{"schema":"tw.event/1","id":"01JF7Q2X9M4K8T3V5B6N0P1R2S","time":"2026-12-05T15:51:02.481Z","host":"fedora-laptop","source":"ebpf.exec","category":"process","action":"exec","actor":{"pid":4182,"ppid":4120,"uid":1000,"exe":"/usr/bin/bash"},"target":{"exe":"/tmp/.x/run","argv":["/tmp/.x/run","-d"]},"container":null,"caused_by":null}

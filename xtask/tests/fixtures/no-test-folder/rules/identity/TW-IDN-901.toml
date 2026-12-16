@@ -1,0 +1,16 @@
+# Test fixture for `cargo xtask test-rules`, never shipped (ADR 0012).
+format = "tw.rule/1"
+id = "TW-IDN-901"
+title = "Failed login as root"
+severity = "medium"
+attack = ["T1110.001"]
+learn = "ssh-bruteforce"
+category = "authentication"
+
+[[match]]
+field = "target.outcome"
+equals = "failure"
+
+[[match]]
+field = "target.user"
+equals = "root"
