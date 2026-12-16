@@ -47,6 +47,8 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - run: cargo nextest run --workspace
       - run: cargo test --workspace --doc
+      # Every rule against its test events, learning sheet and catalogue entry (ADR 0012).
+      - run: cargo xtask test-rules
 
   msrv:
     name: MSRV
