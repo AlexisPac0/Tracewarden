@@ -1,10 +1,12 @@
 //! What a rule remembers across events, and what it reports (ADR 0012).
 //!
-//! A rule without `[count]` fires on each event it matches. A count rule keeps, for each key
+//! A rule without a window fires on each event it matches. A count rule keeps, for each key
 //! (the values of its `by` fields), the times of its latest `at_least` events, and fires when
-//! they fall within `within` of each other. Time is the event's own; the caller passes its own
-//! clock as `now`, used only to leave out events too far ahead or too old and to pace reports,
-//! so the state is deterministic and testable without any privilege.
+//! they fall within `within` of each other. A sequence rule keeps its first-step events the
+//! same way, and fires on a final-step event that falls within `within` of the latest
+//! `at_least` of them; a final event never changes the key. Time is the event's own; the
+//! caller passes its own clock as `now`, used only to leave out events too far ahead or too
+//! old and to pace reports, so the state is deterministic and testable without any privilege.
 
 use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -19,6 +21,7 @@ use crate::count::Count;
 use crate::field::{Field, Value};
 use crate::meta::{RuleId, Severity};
 use crate::rule::Rule;
+use crate::sequence::Sequence;
 
 /// Most keys one rule tracks; past it, the key whose newest event is oldest is dropped.
 pub const MAX_KEYS: usize = 4096;
@@ -84,20 +87,22 @@ pub struct Collected {
 pub struct Firing {
     /// The rule.
     pub rule: RuleId,
-    /// How serious it is.
+    /// How serious it is, after a sequence's `raise`.
     pub severity: Severity,
-    /// The key that fired, field by field; empty for a rule without `[count]`.
+    /// The key that fired, field by field; empty for a rule without a window.
     pub key: Vec<(&'static str, KeyValue)>,
     /// Time of the first event counted.
     pub first: Timestamp,
     /// Time of the last event counted.
     pub last: Timestamp,
     /// How many events this firing counts: `at_least`, or for a repeat the events since the
-    /// key last fired.
+    /// key last fired. For a sequence, these are first-step events; the final one is not
+    /// counted.
     pub count: u64,
     /// Whether the key fired before in the same burst.
     pub repeat: bool,
-    /// The key's latest events, at most [`MAX_FIRING_EVENTS`], oldest first.
+    /// The key's latest events, at most [`MAX_FIRING_EVENTS`], oldest first; for a sequence,
+    /// the final event comes last.
     pub events: Vec<EventId>,
     /// The values of the rule's `collect` fields.
     pub collected: Vec<Collected>,
@@ -178,6 +183,8 @@ struct Burst {
     since: u64,
     /// Time of the first of them.
     since_first: Option<Timestamp>,
+    /// Severity of the last firing: a sequence that fires more severely is never held back.
+    severity: Severity,
 }
 
 /// Values of one `collect` field, each with a hash of the whole value so that two values cut
@@ -191,7 +198,9 @@ struct Gathered {
 /// What a rule remembers across events. Feed it every event, in arrival order.
 pub struct RuleState {
     rule: Rule,
-    count: Option<Arc<Count>>,
+    /// The window of a count rule, or the run of a sequence rule.
+    window: Option<Arc<Count>>,
+    sequence: Option<Arc<Sequence>>,
     max_keys: usize,
     keys: HashMap<Key, KeyState>,
     /// Keys by newest event time: the first is the one to drop.
@@ -214,7 +223,12 @@ impl RuleState {
     #[must_use]
     pub fn with_max_keys(rule: Rule, max_keys: usize) -> Self {
         Self {
-            count: rule.count().cloned().map(Arc::new),
+            window: rule
+                .count()
+                .or_else(|| rule.sequence().map(|sequence| &sequence.run))
+                .cloned()
+                .map(Arc::new),
+            sequence: rule.sequence().cloned().map(Arc::new),
             rule,
             max_keys: max_keys.max(1),
             keys: HashMap::new(),
@@ -246,12 +260,13 @@ impl RuleState {
     }
 
     /// Takes `event` into account, `now` being the caller's clock. Returns what it caused: a
-    /// firing, a report of dropped keys, both or nothing.
+    /// firing, a report of dropped keys, both or nothing. For a sequence rule, an event that
+    /// matches both steps counts as a first-step event.
     pub fn observe(&mut self, event: &Event, now: Timestamp) -> Vec<Signal> {
         if !self.rule.matches(event) {
             return Vec::new();
         }
-        let Some(count) = self.count.as_ref().map(Arc::clone) else {
+        let Some(count) = self.window.as_ref().map(Arc::clone) else {
             return vec![Signal::Fired(Firing {
                 rule: self.rule.id().clone(),
                 severity: self.rule.severity(),
@@ -264,6 +279,13 @@ impl RuleState {
                 collected: Vec::new(),
                 trigger: event.id,
             })];
+        };
+        let sequence = self.sequence.as_ref().map(Arc::clone);
+        let last_step = match &sequence {
+            Some(steps) if steps.first.iter().all(|c| c.holds(event)) => false,
+            Some(steps) if steps.last.iter().all(|c| c.holds(event)) => true,
+            Some(_) => return Vec::new(),
+            None => false,
         };
         let (time, now) = (event.time.as_unix_nanos(), now.as_unix_nanos());
         if time > now + nanos(MAX_AHEAD) {
@@ -280,6 +302,13 @@ impl RuleState {
             .iter()
             .map(|field| key_value(*field, event))
             .collect();
+        if let (true, Some(sequence)) = (last_step, &sequence) {
+            return self
+                .finish(sequence, &key, event, now)
+                .map(Signal::Fired)
+                .into_iter()
+                .collect();
+        }
         let mut signals = Vec::new();
         if !self.keys.contains_key(&key) {
             if self.keys.len() >= self.max_keys {
@@ -296,19 +325,10 @@ impl RuleState {
             self.next_seq += 1;
             self.keys.insert(Arc::clone(&key), state);
         }
+        self.reset_if_ahead(&key, time, now);
         let Some(state) = self.keys.get_mut(&key) else {
             return signals;
         };
-        if state.newest > now + nanos(MAX_AHEAD) {
-            // The key's newest event is dated past what the clock now allows: the clock stepped
-            // back. Its times cannot be trusted, and every new event would look late, so the key
-            // starts again from this event.
-            self.counters.clock_reset += 1;
-            self.order.remove(&(state.newest, state.seq));
-            state.newest = time;
-            self.order.insert((time, state.seq), Arc::clone(&key));
-            state.restart();
-        }
         if time < state.newest - within {
             self.counters.late += 1;
             return signals;
@@ -330,31 +350,19 @@ impl RuleState {
         for (field, gathered) in count.collect.iter().zip(&mut state.collected) {
             gather(&self.hasher, *field, event, gathered);
         }
+        if sequence.is_some() {
+            // A first-step event: the final one decides whether the rule fires.
+            if let Some(burst) = &mut state.burst {
+                burst.since += 1;
+                burst.since_first.get_or_insert(event.time);
+            }
+            return signals;
+        }
         let fire = |count_events: u64, first: Timestamp, repeat: bool, state: &KeyState| Firing {
-            rule: self.rule.id().clone(),
-            severity: self.rule.severity(),
-            key: count
-                .by
-                .iter()
-                .map(|f| f.name())
-                .zip(key.iter().cloned())
-                .collect(),
             first,
-            last: event.time,
             count: count_events,
             repeat,
-            events: latest_ids(&state.recent),
-            collected: count
-                .collect
-                .iter()
-                .zip(&state.collected)
-                .map(|(field, gathered)| Collected {
-                    field: field.name(),
-                    values: gathered.values.iter().map(|(_, v)| v.clone()).collect(),
-                    others: gathered.others,
-                })
-                .collect(),
-            trigger: event.id,
+            ..firing(&self.rule, &count, &key, state, event)
         };
         match &mut state.burst {
             None => {
@@ -369,6 +377,7 @@ impl RuleState {
                             last_fire: time,
                             since: 0,
                             since_first: None,
+                            severity: self.rule.severity(),
                         });
                     }
                 }
@@ -382,12 +391,106 @@ impl RuleState {
                         last_fire: time,
                         since: 0,
                         since_first: None,
+                        severity: self.rule.severity(),
                     };
                     signals.push(Signal::Fired(fire(since, first, true, state)));
                 }
             }
         }
         signals
+    }
+
+    /// Takes a final-step event of `sequence` for `key`: it fires when it and the key's latest
+    /// `at_least` first-step events are at most `within` apart. It never changes the key's
+    /// events, so a success never erases the failures before it; only a clock that stepped
+    /// back resets them.
+    fn finish(
+        &mut self,
+        sequence: &Sequence,
+        key: &Key,
+        event: &Event,
+        now: i128,
+    ) -> Option<Firing> {
+        let time = event.time.as_unix_nanos();
+        self.reset_if_ahead(key, time, now);
+        let run = &sequence.run;
+        let state = self.keys.get(key)?;
+        let (Some((oldest, _)), Some((newest, _))) = (state.recent.front(), state.recent.back())
+        else {
+            return None;
+        };
+        let span = newest.as_unix_nanos().max(time) - oldest.as_unix_nanos().min(time);
+        if state.recent.len() < run.at_least as usize || span > nanos(run.within) {
+            return None;
+        }
+        let oldest = *oldest;
+        let severity = sequence
+            .raises
+            .iter()
+            .filter(|raise| {
+                raise.same.iter().all(|(field, at)| {
+                    let hash = field.value(event).map(|value| self.hasher.hash_one(value));
+                    state.collected.get(*at).is_some_and(|gathered| {
+                        // When values were not kept, the final one may be among them.
+                        gathered.others > 0
+                            || hash.is_some_and(|h| gathered.values.iter().any(|(s, _)| *s == h))
+                    })
+                })
+            })
+            .map(|raise| raise.severity)
+            .fold(self.rule.severity(), Ord::max);
+        let mut events: Vec<EventId> = state.recent.iter().map(|(_, id)| *id).collect();
+        events.push(event.id);
+        events.drain(..events.len().saturating_sub(MAX_FIRING_EVENTS));
+        let base = Firing {
+            severity,
+            first: oldest,
+            count: u64::from(run.at_least),
+            events,
+            ..firing(&self.rule, run, key, state, event)
+        };
+        let state = self.keys.get_mut(key)?;
+        let next = Burst {
+            last_fire: time,
+            since: 0,
+            since_first: None,
+            severity,
+        };
+        match &mut state.burst {
+            None => {
+                state.burst = Some(next);
+                Some(base)
+            }
+            Some(burst) => {
+                if time - burst.last_fire < nanos(REPEAT_EVERY) && severity <= burst.severity {
+                    return None;
+                }
+                let firing = Firing {
+                    first: burst.since_first.unwrap_or(oldest),
+                    count: burst.since,
+                    repeat: true,
+                    ..base
+                };
+                *burst = next;
+                Some(firing)
+            }
+        }
+    }
+
+    /// Restarts `key` if its newest event is dated past what the clock now allows: the clock
+    /// stepped back. Its times cannot be trusted, and every new event would look late, so the
+    /// key starts again from the event at `time`.
+    fn reset_if_ahead(&mut self, key: &Key, time: i128, now: i128) {
+        let Some(state) = self.keys.get_mut(key) else {
+            return;
+        };
+        if state.newest > now + nanos(MAX_AHEAD) {
+            self.counters.clock_reset += 1;
+            self.order.remove(&(state.newest, state.seq));
+            state.newest = time;
+            self.order.insert((time, state.seq), Arc::clone(key));
+            state.restart();
+        }
     }
 
     /// Drops a key, and reports it unless the rule reported less than [`REPORT_EVERY`] ago. The
@@ -424,6 +527,38 @@ impl RuleState {
                 self.last_report = Some(now);
             }
         }
+    }
+}
+
+/// A firing of `rule` for `key` on `event`, with `window`'s collected values: the parts every
+/// firing shares. The caller sets `first`, `count`, `repeat` and, for a sequence, `severity`
+/// and `events`.
+fn firing(rule: &Rule, window: &Count, key: &Key, state: &KeyState, event: &Event) -> Firing {
+    Firing {
+        rule: rule.id().clone(),
+        severity: rule.severity(),
+        key: window
+            .by
+            .iter()
+            .map(|field| field.name())
+            .zip(key.iter().cloned())
+            .collect(),
+        first: event.time,
+        last: event.time,
+        count: 0,
+        repeat: false,
+        events: latest_ids(&state.recent),
+        collected: window
+            .collect
+            .iter()
+            .zip(&state.collected)
+            .map(|(field, gathered)| Collected {
+                field: field.name(),
+                values: gathered.values.iter().map(|(_, v)| v.clone()).collect(),
+                others: gathered.others,
+            })
+            .collect(),
+        trigger: event.id,
     }
 }
 

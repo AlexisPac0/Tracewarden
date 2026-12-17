@@ -48,10 +48,6 @@ struct RawRaise {
 /// A checked `[sequence]` table: a run of `at_least` events of one key, then a final event,
 /// all within `within`.
 #[derive(Debug, Clone)]
-#[expect(
-    dead_code,
-    reason = "the steps and raises are read by RuleState, in the next commit"
-)]
 pub struct Sequence {
     /// The run's key, `at_least`, window and collected fields, kept as a count window is.
     pub(crate) run: Count,
@@ -64,7 +60,6 @@ pub struct Sequence {
 
 /// A checked `[[sequence.raise]]` block.
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "read by RuleState, in the next commit")]
 pub(crate) struct Raise {
     /// Each field of `same`, with its place in `collect`.
     pub(crate) same: Vec<(Field, usize)>,
