@@ -15,6 +15,9 @@
 //! [api]
 //! socket = "/run/tracewarden/api.sock"
 //! group = "tracewarden"
+//!
+//! [rules]
+//! dir = "/etc/tracewarden/rules"
 //! ```
 
 use std::io;
@@ -58,6 +61,8 @@ pub struct CoreConfig {
     pub journal: JournalSection,
     /// The local API, for `tracewarden status` (ADR 0010).
     pub api: ApiSection,
+    /// The detection rules (ADR 0013).
+    pub rules: RulesSection,
 }
 
 /// `[sensor]`: the socket between `tw-sensor` and `tw-core`.
@@ -121,6 +126,24 @@ impl Default for ApiSection {
     }
 }
 
+/// `[rules]`: where the detection rules are (ADR 0013).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct RulesSection {
+    /// The rules tree (default `/etc/tracewarden/rules`), loaded once at start. It and every
+    /// folder above it must be owned by root and not writable by group or others.
+    pub dir: PathBuf,
+}
+
+impl Default for RulesSection {
+    fn default() -> Self {
+        Self {
+            dir: PathBuf::from("/etc/tracewarden/rules"),
+        }
+    }
+}
+
 impl CoreConfig {
     /// Loads the configuration from `path`; a missing file gives the defaults.
     ///
@@ -164,6 +187,7 @@ impl CoreConfig {
             },
             journal: JournalSection { dir: journal_dir },
             api,
+            rules: RulesSection::default(),
         }
     }
 
@@ -174,6 +198,9 @@ impl CoreConfig {
         }
         if !self.journal.dir.is_absolute() {
             return Err("journal.dir must be an absolute path");
+        }
+        if !self.rules.dir.is_absolute() {
+            return Err("rules.dir must be an absolute path");
         }
         if !self.api.socket.is_absolute() || self.api.socket.file_name().is_none() {
             return Err("api.socket must be an absolute path to a file");
