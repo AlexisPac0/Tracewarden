@@ -30,7 +30,8 @@ record:
 - `seq` starts at 1 and grows by one per record across segments.
 - `kind` 1 is an event (its `tw.event/1` JSON), 2 a prune marker, 3 a chain restart (a strict
   JSON object: `quarantine`, `last_seq`, `last_hash`, `reason`, readable by a person inspecting
-  the files). Unknown kinds are refused.
+  the files). Since [ADR 0013](0013-rules-loading-and-alerts.md), 4 is an alert (`tw.alert/1`).
+  Unknown kinds are refused.
 - `len` may not exceed `tw_schema::MAX_EVENT_JSON_BYTES` (512 KiB), the largest JSON a valid
   event can encode to, checked by a test that builds the worst case.
 - Segments rotate when the next record would make them exceed a configurable size (64 MiB by
