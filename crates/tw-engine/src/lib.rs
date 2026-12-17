@@ -15,6 +15,7 @@ mod error;
 mod field;
 mod meta;
 mod rule;
+mod sequence;
 mod state;
 mod tree;
 
@@ -22,6 +23,7 @@ pub use count::{Count, MAX_AT_LEAST, MAX_KEY_FIELDS, MAX_WITHIN, MIN_AT_LEAST};
 pub use error::{Position, RuleError};
 pub use meta::{LearnTopic, RuleId, Severity, Technique};
 pub use rule::{MAX_CONDITIONS, MAX_LIST_ITEMS, MAX_RULE_FILE_BYTES, RULE_FORMAT, Rule};
+pub use sequence::{MAX_RAISES, Sequence};
 pub use state::{
     Collected, CollectedValue, Counters, Firing, KeyValue, MAX_AGE, MAX_AHEAD, MAX_COLLECTED,
     MAX_COLLECTED_BYTES, MAX_FIRING_EVENTS, MAX_KEYS, REPEAT_EVERY, REPORT_EVERY, RuleState,

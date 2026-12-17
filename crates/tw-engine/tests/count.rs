@@ -213,18 +213,3 @@ fn count_is_strict_and_errors_point_at_the_value() {
     assert!(message.starts_with("TW-IDN-901.toml:16:"), "{message}");
     assert!(message.contains("TW-IDN-901: "), "{message}");
 }
-
-#[test]
-fn sequences_are_still_refused_until_their_pr() {
-    let sequence = "format = \"tw.rule/1\"\nid = \"TW-IDN-901\"\ntitle = \"t\"\n\
-                    severity = \"low\"\nattack = [\"T1110\"]\nlearn = \"ssh-bruteforce\"\n\
-                    category = \"authentication\"\n\n[[match]]\nfield = \"target.outcome\"\n\
-                    equals = \"failure\"\n\n[sequence]\nwithin = \"2m\"\n";
-    let message = Rule::from_toml(Path::new("TW-IDN-901.toml"), sequence.as_bytes())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        message.contains("`sequence`") && message.contains("TW-ENG-005"),
-        "{message}"
-    );
-}

@@ -17,6 +17,7 @@ use crate::count::{Count, RawCount};
 use crate::error::{Refusal, RuleError, escape_message, quote};
 use crate::field::SENSOR_SOURCE_PREFIX;
 use crate::meta::{LearnTopic, RuleId, Severity, Technique, check_description, check_title};
+use crate::sequence::{RawSequence, Sequence};
 
 /// The rule format this build reads.
 pub const RULE_FORMAT: &str = "tw.rule/1";
@@ -43,6 +44,7 @@ pub struct Rule {
     matches: Vec<Condition>,
     excepts: Vec<Condition>,
     count: Option<Count>,
+    sequence: Option<Sequence>,
 }
 
 /// Only the version, read before the rest of the file.
@@ -69,8 +71,7 @@ struct RawRule {
     #[serde(default, rename = "except")]
     excepts: Vec<Spanned<RawCondition>>,
     count: Option<RawCount>,
-    // Reserved for sequence rules (TW-ENG-005), refused until they land.
-    sequence: Option<Spanned<IgnoredAny>>,
+    sequence: Option<Spanned<RawSequence>>,
 }
 
 impl Rule {
@@ -112,10 +113,8 @@ impl Rule {
     }
 
     fn from_raw(id: RuleId, raw: RawRule) -> Result<Self, Refusal> {
-        if let Some(table) = &raw.sequence {
-            let message = "`sequence` needs sequence rules (TW-ENG-005), which this build does \
-                           not have yet"
-                .to_owned();
+        if let (Some(_), Some(table)) = (&raw.count, &raw.sequence) {
+            let message = "a rule has `count` or `sequence`, not both".to_owned();
             return Err((start(table), message));
         }
         check_title(raw.title.get_ref()).map_err(|message| (start(&raw.title), message))?;
@@ -135,6 +134,11 @@ impl Rule {
             Some(count) => Some(Count::from_raw(category, count)?),
             None => None,
         };
+        let used = raw.matches.len() + raw.excepts.len();
+        let sequence = match &raw.sequence {
+            Some(table) => Some(Sequence::from_raw(category, raw.severity, used, table)?),
+            None => None,
+        };
         Ok(Self {
             id,
             title: raw.title.into_inner(),
@@ -146,6 +150,7 @@ impl Rule {
             matches,
             excepts,
             count,
+            sequence,
         })
     }
 
@@ -198,10 +203,17 @@ impl Rule {
         self.count.as_ref()
     }
 
+    /// The two steps of a sequence rule: it fires on a final event after a run of others from
+    /// the same key. `None` for a rule that is not a sequence.
+    #[must_use]
+    pub fn sequence(&self) -> Option<&Sequence> {
+        self.sequence.as_ref()
+    }
+
     /// Whether `event` matches: it has the rule's category, every `[[match]]` condition holds
     /// and no `[[except]]` condition excludes it. Events the sensor sends about itself (a `source`
-    /// starting with `tw-sensor.`, such as the heartbeat) never match. For a count rule, a
-    /// matching event is one it counts; whether it fires depends on the others.
+    /// starting with `tw-sensor.`, such as the heartbeat) never match. A count or sequence rule
+    /// takes a matching event into account; whether it fires depends on the others.
     #[must_use]
     pub fn matches(&self, event: &Event) -> bool {
         event.category() == self.category

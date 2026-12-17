@@ -135,26 +135,43 @@ pub(crate) fn compile_all(
         let message = format!("{total} conditions, the maximum is {MAX_CONDITIONS}");
         return Err((None, message));
     }
-    let compile_block = |block: Block, list: &[Spanned<RawCondition>]| {
-        list.iter()
-            .enumerate()
-            .map(|(index, condition)| {
-                compile(category, block, condition.get_ref()).map_err(|message| {
-                    let field = quote(condition.get_ref().field.get_ref());
-                    let number = index + 1;
-                    let span = condition.span();
-                    (
-                        Some(span.start),
-                        format!("{block} #{number} ({field}): {message}"),
-                    )
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()
-    };
     Ok((
-        compile_block(Block::Match, matches)?,
-        compile_block(Block::Except, excepts)?,
+        compile_block(category, Block::Match, "match", matches)?,
+        compile_block(category, Block::Except, "except", excepts)?,
     ))
+}
+
+/// Compiles the conditions of a sequence step, which hold as `[[match]]` blocks do; errors
+/// name them `label` and their number.
+pub(crate) fn compile_list(
+    category: Category,
+    label: &str,
+    list: &[Spanned<RawCondition>],
+) -> Result<Vec<Condition>, Refusal> {
+    compile_block(category, Block::Match, label, list)
+}
+
+/// Compiles the conditions of one kind of block; errors name them `label` and their number.
+fn compile_block(
+    category: Category,
+    block: Block,
+    label: &str,
+    list: &[Spanned<RawCondition>],
+) -> Result<Vec<Condition>, Refusal> {
+    list.iter()
+        .enumerate()
+        .map(|(index, condition)| {
+            compile(category, block, condition.get_ref()).map_err(|message| {
+                let field = quote(condition.get_ref().field.get_ref());
+                let number = index + 1;
+                let span = condition.span();
+                (
+                    Some(span.start),
+                    format!("{label} #{number} ({field}): {message}"),
+                )
+            })
+        })
+        .collect()
 }
 
 /// Which kind of block a condition is in.
