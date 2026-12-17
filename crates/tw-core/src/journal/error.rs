@@ -56,12 +56,12 @@ pub enum JournalError {
         max: usize,
     },
 
-    /// The event could not be encoded.
-    #[error("could not encode the event: {0}")]
+    /// The event or alert could not be encoded.
+    #[error("could not encode the event or alert: {0}")]
     Encode(#[source] tw_schema::JsonError),
 
-    /// A record passed every integrity check but its event cannot be decoded.
-    #[error("journal record {seq} holds an event that cannot be decoded: {source}")]
+    /// A record passed every integrity check but its event or alert cannot be decoded.
+    #[error("journal record {seq} holds an event or alert that cannot be decoded: {source}")]
     Decode {
         /// Sequence number of the record.
         seq: u64,

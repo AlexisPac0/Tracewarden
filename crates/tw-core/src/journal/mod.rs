@@ -4,7 +4,7 @@
 //! editing or reordering a record breaks the chain and is detected. Design, format and limits:
 //! `docs/adr/0008-hash-chained-event-journal.md`.
 //!
-//! - [`Journal`] appends events, rotates segments and syncs them to disk;
+//! - [`Journal`] appends events and alerts, rotates segments and syncs them to disk;
 //! - [`read`] reads every entry back, checking the chain as it goes;
 //! - [`verify`] checks the whole chain and reports the first break;
 //! - [`Journal::head`] and [`verify_against`] tie the journal to an anchor kept elsewhere.
@@ -19,6 +19,7 @@ mod writer;
 use std::path::{Path, PathBuf};
 
 use tw_schema::Event;
+use tw_schema::alert::Alert;
 
 pub use error::{Break, BreakReason, JournalError};
 pub use format::{
@@ -205,6 +206,14 @@ pub enum Entry {
         /// other entries.
         event: Box<Event>,
     },
+    /// An alert (ADR 0013).
+    Alert {
+        /// Sequence number of its record.
+        seq: u64,
+        /// The alert, decoded and checked again; boxed, as alerts are much larger than the
+        /// other entries.
+        alert: Box<Alert>,
+    },
     /// A prune marker: the oldest segments, up to this record, were removed by retention.
     Prune {
         /// Sequence number of the marker.
@@ -224,7 +233,8 @@ pub enum Entry {
 /// Reads every entry of the journal in `dir`, oldest first.
 ///
 /// The chain is checked as entries are read: the iterator yields an error and stops at the
-/// first break. Events are decoded with the strict event decoder, which reads `tw.event/1` and `tw.event/2`.
+/// first break. Events are decoded with the strict event decoder, which reads `tw.event/1` and
+/// `tw.event/2`, and alerts with the strict `tw.alert/1` decoder.
 ///
 /// # Errors
 ///
@@ -280,6 +290,12 @@ fn decode_entry(record: RawRecord, segment: &Path) -> Result<Entry, JournalError
             .map(|event| Entry::Event {
                 seq,
                 event: Box::new(event),
+            })
+            .map_err(|source| JournalError::Decode { seq, source }),
+        RecordKind::Alert => Alert::from_json(&record.payload)
+            .map(|alert| Entry::Alert {
+                seq,
+                alert: Box::new(alert),
             })
             .map_err(|source| JournalError::Decode { seq, source }),
         RecordKind::Restart => Restart::decode(&record.payload)

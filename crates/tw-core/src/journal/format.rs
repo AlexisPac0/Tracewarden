@@ -100,6 +100,8 @@ pub(crate) enum RecordKind {
     Prune = 2,
     /// The chain restarted after tampering was found; see the ADR.
     Restart = 3,
+    /// An alert, as `tw.alert/1` JSON (ADR 0013).
+    Alert = 4,
 }
 
 impl RecordKind {
@@ -108,6 +110,7 @@ impl RecordKind {
             1 => Some(Self::Event),
             2 => Some(Self::Prune),
             3 => Some(Self::Restart),
+            4 => Some(Self::Alert),
             _ => None,
         }
     }

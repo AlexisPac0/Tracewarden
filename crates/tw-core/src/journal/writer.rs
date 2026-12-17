@@ -6,6 +6,7 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use tw_schema::alert::Alert;
 use tw_schema::{Event, Timestamp};
 
 use super::error::{Break, JournalError, io_error};
@@ -332,6 +333,17 @@ impl Journal {
     pub fn append(&mut self, event: &Event) -> Result<u64, JournalError> {
         let json = event.to_json().map_err(JournalError::Encode)?;
         self.append_record(RecordKind::Event, json.as_bytes())
+    }
+
+    /// Appends an alert and returns its sequence number.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the alert breaks a limit of `tw.alert/1` (nothing is written), on an I/O error
+    /// (the partial record is removed), or if an earlier failure could not be undone.
+    pub fn append_alert(&mut self, alert: &Alert) -> Result<u64, JournalError> {
+        let json = alert.to_json().map_err(JournalError::Encode)?;
+        self.append_record(RecordKind::Alert, json.as_bytes())
     }
 
     /// Appends one record of any kind and returns its sequence number.
