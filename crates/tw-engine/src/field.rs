@@ -40,7 +40,7 @@ pub(crate) enum Field {
 }
 
 /// The value of a field in one event, borrowed from it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Value<'e> {
     /// Text or bytes, compared byte for byte.
     Bytes(&'e [u8]),
