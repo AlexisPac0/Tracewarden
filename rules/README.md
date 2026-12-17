@@ -14,7 +14,8 @@ rules/
 
 A test file holds `tw.event/2` events, one per line with no blank line, so a file can hold a
 sequence such as five failed logins; at most 1 MiB and 10 000 events. Each file is fed in order
-to a fresh rule state, so files never add up. `cargo xtask test-rules` checks every rule against its test events, and checks
+to a fresh rule state, so files never add up, with a clock at the newest event time so far.
+`cargo xtask test-rules` checks every rule against its test events, and checks
 that its learning sheet (`learn/<topic>.md`) exists and that its ID is in
 [docs/FEATURES.md](../docs/FEATURES.md).
 

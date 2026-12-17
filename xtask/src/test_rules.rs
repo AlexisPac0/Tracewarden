@@ -174,13 +174,16 @@ fn check_file(rule: &Rule, path: &Path, positive: bool, failures: &mut Vec<Strin
         }
     };
     let id = rule.id();
-    // A fresh state for each file, fed in file order, each event at its own time: windows see
-    // the events as written, and the bounds on event time never leave one out.
+    // A fresh state for each file, fed in file order. The clock is the newest event time so
+    // far, as a real clock never runs behind the events it already took: an event that comes
+    // late is judged as it would be live, and the clock never seems to step back.
     let mut state = RuleState::new(rule.clone());
+    let mut clock = None;
     let fired: Vec<usize> = (1..)
         .zip(&events)
         .filter(|(_, event)| {
-            let signals = state.observe(event, event.time);
+            let now = *clock.insert(clock.map_or(event.time, |time| event.time.max(time)));
+            let signals = state.observe(event, now);
             signals
                 .iter()
                 .any(|signal| matches!(signal, Signal::Fired(_)))
