@@ -1,0 +1,28 @@
+# Test fixture for `cargo xtask test-rules`, never shipped (ADR 0012).
+format = "tw.rule/1"
+id = "TW-IDN-902"
+title = "A login after three failures from the same source"
+severity = "high"
+attack = ["T1110.001"]
+learn = "ssh-bruteforce"
+category = "authentication"
+
+[[match]]
+field = "target.service"
+equals = "sshd"
+
+[sequence]
+by = ["target.source_ip"]
+within = "5m"
+collect = ["target.user"]
+
+[[sequence.step]]
+at_least = 3
+match = [{ field = "target.outcome", equals = "failure" }]
+
+[[sequence.step]]
+match = [{ field = "target.outcome", equals = "success" }]
+
+[[sequence.raise]]
+same = ["target.user"]
+severity = "critical"
