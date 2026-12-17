@@ -6,6 +6,7 @@
 //!
 //! Rules are TOML files in format `tw.rule/1` (see `docs/adr/0012-rule-format.md`),
 //! decoded strictly by [`Rule::from_toml`]; [`load_tree`] loads a whole rules folder.
+//! [`RuleState`] runs a rule over events in arrival order, with windows for count rules.
 //! Correlation and the provenance graph arrive in P3.
 
 mod condition;
@@ -14,12 +15,18 @@ mod error;
 mod field;
 mod meta;
 mod rule;
+mod state;
 mod tree;
 
 pub use count::{Count, MAX_AT_LEAST, MAX_KEY_FIELDS, MAX_WITHIN, MIN_AT_LEAST};
 pub use error::{Position, RuleError};
 pub use meta::{LearnTopic, RuleId, Severity, Technique};
 pub use rule::{MAX_CONDITIONS, MAX_LIST_ITEMS, MAX_RULE_FILE_BYTES, RULE_FORMAT, Rule};
+pub use state::{
+    Collected, CollectedValue, Counters, Firing, KeyValue, MAX_AGE, MAX_AHEAD, MAX_COLLECTED,
+    MAX_COLLECTED_BYTES, MAX_FIRING_EVENTS, MAX_KEYS, REPEAT_EVERY, REPORT_EVERY, RuleState,
+    Signal, StateFull,
+};
 pub use tree::{LoadedRule, MAX_RULE_FILES, TreeKind, load_tree};
 
 /// Version of the event schema this engine understands.
