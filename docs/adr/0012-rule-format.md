@@ -215,8 +215,7 @@ apart. Fixture IDs (900 to 999) are refused under `rules/`.
 ### Windows and sequences (TW-ENG-005)
 
 Their place in `tw.rule/1` was fixed before their code, as ADR 0011 fixed the authentication
-category. Counting rules come first; until sequences land, `sequence` is refused with an error
-naming TW-ENG-005.
+category. A rule has a `[count]` table, a `[sequence]` table, or neither, never both.
 
 ```toml
 # TW-IDN-001, sshd part: 5 failures from one source in 2 minutes
@@ -245,13 +244,13 @@ within = "10m"
 collect = ["target.user"]     # listed in the alert: the users tried
 
 [[sequence.step]]
-at_least = 3                  # set with the rule, in TW-IDN-002
+at_least = 3                  # 1 to 100, first step only; set with the rule, in TW-IDN-002
 match = [{ field = "target.outcome", equals = "failure" }]
 
 [[sequence.step]]
 match = [{ field = "target.outcome", equals = "success" }]
 
-[[sequence.raise]]            # higher severity when the success is for a user that also failed
+[[sequence.raise]]            # up to 4; higher severity when the success is for a user that also failed
 same = ["target.user"]
 severity = "critical"
 ```
@@ -297,12 +296,23 @@ How they are evaluated:
   said so; `tw-core` turns this into an alert (TW-SELF-008: "detection state full for
   TW-IDN-001: N keys dropped").
 - **Sequences have exactly two steps in P1**: a run of events, then a final one. That is what
-  TW-IDN-002 needs; more steps are refused until a rule needs them. Each field in a `raise`
-  block's `same` must also be in `collect`, and a `raise` severity must be higher than the
-  rule's. A success never erases the failures before it, whether it fired or not, or an
-  attacker with any valid account could log in between guesses to reset the trail; only the
-  window expires them. When `collect` overflowed and the final value is not among the 32 kept,
-  `raise` applies anyway: when in doubt, detect.
+  TW-IDN-002 needs; more steps are refused until a rule needs them. Each step needs a
+  condition, and step conditions count toward the 32 of a rule. An event that matches both
+  steps counts in the run.
+- **When a sequence fires.** Run events are kept per key as in a count window: the latest
+  `at_least`, with the same bounds, `late` events and restart after a quiet `within`. A final
+  event fires when it and the key's latest `at_least` run events are at most `within` apart.
+  A final event never creates or changes a key, so a success never erases the failures before
+  it, whether it fired or not; otherwise an attacker with any valid account could log in
+  between guesses to reset the trail. Only the window expires them. While the run goes on, the
+  rule fires again at most once an hour, as a count rule does, except that a firing more severe
+  than the key's last one is never held back: logging in first with one's own account must not
+  hide the cracked one.
+- **`raise`**, up to 4 blocks. Each field in `same` must also be in `collect`, and the severity
+  must be higher than the rule's. A block holds when the final event's value of every `same`
+  field is among the values collected from the run, compared whole, not cut; the most severe
+  block that holds wins. When `collect` overflowed and the final value is not among the 32
+  kept, `raise` applies anyway: when in doubt, detect.
 
 Known limits:
 
