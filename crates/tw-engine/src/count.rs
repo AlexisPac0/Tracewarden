@@ -94,7 +94,7 @@ impl Count {
 
 /// The fields of `by` or `collect`: 1 to [`MAX_KEY_FIELDS`], distinct, each existing in
 /// `category` events.
-fn fields(
+pub(crate) fn fields(
     category: Category,
     key: &str,
     list: &Spanned<Vec<Spanned<String>>>,
@@ -132,7 +132,7 @@ fn fields(
 
 /// A window such as `2m`: a whole number of seconds, minutes or hours, from 1s to
 /// [`MAX_WITHIN`].
-fn parse_within(text: &str) -> Result<Duration, String> {
+pub(crate) fn parse_within(text: &str) -> Result<Duration, String> {
     let shape = || {
         format!(
             "`within` is <n>s, <n>m or <n>h, such as \"2m\", found {}",

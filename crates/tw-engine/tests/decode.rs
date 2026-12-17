@@ -273,12 +273,6 @@ fn a_rule_reads_one_category_and_never_log_records() {
 }
 
 #[test]
-fn sequences_are_refused_until_tw_eng_005_lands_them() {
-    let text = format!("{BASE}\n[sequence]\nwithin = \"2m\"\n");
-    assert_error(&text, &["`sequence`", "TW-ENG-005"]);
-}
-
-#[test]
 fn an_oversized_file_is_refused_before_parsing() {
     let mut text = BASE.to_owned();
     text.push('#');
