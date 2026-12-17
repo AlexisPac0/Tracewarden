@@ -47,4 +47,12 @@ An attacker gets in, acts, then hides. Ten domains watch a specific layer; the o
 | TW-VIRT-006 | Hypervisor-level monitoring | Sees what a rootkit inside a VM hides |
 | TW-LRN-001 to 008 | Learning mode | Explains every alert, measures real coverage |
 
+## Added with the code
+
+Entries the code needed before the detailed tables were imported.
+
+| ID | Feature | Phase | Why it matters |
+| --- | --- | --- | --- |
+| TW-SELF-008 | Detection state saturation | P1 | A rule that drops tracked keys under load says so, since an attacker can flood it to hide (ADR 0012) |
+
 The detailed tables, one per domain, will be imported into `docs/catalogue/` as the work starts.

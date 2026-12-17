@@ -174,6 +174,8 @@ make it run for minutes.
 | Rule files in a tree, directory depth | 1024 files, `rules/` and one level of domains; at most 4096 entries read per folder |
 | Each value | the limit of its schema type |
 | A test file (`cargo xtask test-rules`) | 1 MiB and 10 000 events, lines counted before decoding |
+| Keys tracked by one windowed rule | 4096, oldest dropped, reported at most once an hour |
+| `collect` | 32 distinct values per field and key, each cut at 128 bytes |
 
 Lists are hash sets, so a rule's cost per event does not grow with the length of an `in` list.
 An error reads `rules/identity/TW-IDN-001.toml:14:9: TW-IDN-001: match #3 ("target.usr"): …`;
@@ -212,9 +214,9 @@ apart. Fixture IDs (900 to 999) are refused under `rules/`.
 
 ### Windows and sequences (TW-ENG-005)
 
-The next task implements them; their place in `tw.rule/1` is fixed now, as ADR 0011 fixed the
-authentication category before its code. Until then, `count` and `sequence` are refused with
-an error naming TW-ENG-005.
+Their place in `tw.rule/1` was fixed before their code, as ADR 0011 fixed the authentication
+category. Counting rules come first; until sequences land, `sequence` is refused with an error
+naming TW-ENG-005.
 
 ```toml
 # TW-IDN-001, sshd part: 5 failures from one source in 2 minutes
@@ -229,9 +231,10 @@ field = "target.outcome"
 equals = "failure"
 
 [count]
-by = ["target.source_ip"]     # checked like a match field
-at_least = 5
-within = "2m"                 # <n>s, <n>m or <n>h, at most 24h
+by = ["target.source_ip"]     # 1 to 4 fields, checked like a match field
+at_least = 5                  # 2 to 100
+within = "2m"                 # <n>s, <n>m or <n>h, from 1s to 24h
+collect = ["target.user"]     # optional, up to 4 fields: listed in the alert
 ```
 
 ```toml
@@ -253,19 +256,54 @@ same = ["target.user"]
 severity = "critical"
 ```
 
-- **IPv6 sources are grouped by /64** when an address is a `by` key (one host usually holds a
-  whole /64); IPv4 sources by address.
+How they are evaluated:
+
+- **State lives in `tw-engine`**, one state per rule. The engine never reads a clock: the
+  caller passes its own time with each event, so tests are deterministic and need no privilege.
+- **A key is the values of the `by` fields.** IPv6 sources are grouped by /64 (one host usually
+  holds a whole /64); IPv4 sources by address. A `by` field the event lacks is a key value of
+  its own, "absent": an absent value must never silence a detection.
 - **Time is the event's own**, which for authentication events is when journald received the
   record (`__REALTIME_TIMESTAMP`), never a time written in the message, and never the time it
   arrived at the engine.
-- **Events too far in the future or past are left out of windows**: by default more than
-  5 minutes ahead of `tw-core`'s clock or more than 1 hour old, bounds a later configuration
-  can change. They are still journaled, and counted in a counter that `tracewarden status`
-  shows (TW-ENG-015), so clock trouble or a replay is visible.
-- **State is bounded.** Each rule tracks a capped number of keys; past the cap the oldest key is
-  dropped and counted, so spraying from many addresses cannot exhaust memory. `collect` keeps
-  at most 32 distinct values per key, plus a count of the others, so trying many usernames
-  cannot grow an alert. TW-ENG-005 sets the key cap.
+- **Events too far in the future or past are left out of windows**: more than 5 minutes ahead
+  of `tw-core`'s clock or more than 1 hour old, bounds a later configuration can change. They
+  are still journaled, and counted in a counter that `tracewarden status` shows (TW-ENG-015),
+  so clock trouble or a replay is visible.
+- **The window.** A key keeps the times of its latest `at_least` events. The rule fires when
+  the newest and the oldest of them are at most `within` apart (both ends included). An event
+  that arrives late still counts if it falls within `within` of the key's newest event; an
+  older one is left out and counted (`late`). A key quiet for longer than `within` starts again
+  from zero.
+- **Firing again.** A key fires once when it reaches `at_least`. While its burst goes on, it
+  fires again at most once an hour, with the number of events since its last firing; a
+  brute force that lasts a day gives about 24 alerts, not thousands, and is never silent.
+- **State is bounded.** A rule tracks at most 4096 keys; past that, the key whose newest event
+  is oldest is dropped. `collect` keeps at most 32 distinct values per field and key, plus a
+  count of the others; each value is cut at 128 bytes (distinct values are told apart before
+  the cut), so long usernames cannot grow the state. A budget for all rules together is
+  [#30](https://github.com/AlexisPac0/Tracewarden/issues/30).
+- **A full state is reported, not only counted.** Dropping keys is an evasion path: an attacker
+  who guesses slowly from one address and sends failures from 4096 other /64s in between (easy
+  from one IPv6 /48) gets their own key dropped before it reaches `at_least`. So a rule that
+  drops keys says so, at most once an hour, with the number of keys dropped since it last
+  said so; `tw-core` turns this into an alert (TW-SELF-008: "detection state full for
+  TW-IDN-001: N keys dropped").
+- **Sequences have exactly two steps in P1**: a run of events, then a final one. That is what
+  TW-IDN-002 needs; more steps are refused until a rule needs them. Each field in a `raise`
+  block's `same` must also be in `collect`, and a `raise` severity must be higher than the
+  rule's. A success never erases the failures before it, whether it fired or not, or an
+  attacker with any valid account could log in between guesses to reset the trail; only the
+  window expires them. When `collect` overflowed and the final value is not among the 32 kept,
+  `raise` applies anyway: when in doubt, detect.
+
+Known limits:
+
+- **Low and slow.** One try every 2 minutes and 1 second never fills a 2-minute window, so
+  TW-IDN-001 alone misses it; a longer rule (for example 30 failures in 24 hours) can come
+  later.
+- **Sequences are judged in arrival order.** A failure that arrives after the success, even
+  with an earlier time, does not make it fire afterwards. journald hands records over in order.
 
 ## Consequences
 
@@ -279,6 +317,8 @@ severity = "critical"
 - Fixture IDs 900 to 999 are taken out of every domain of the catalogue.
 - Sensors must send canonical paths before path prefixes can be trusted (P2, issue #14).
 - The documentation that said YAML (rules/README.md, FEATURES.md) now says TOML.
+- Windowed rules hold state: up to 4096 keys each, about 300 bytes per key keyed by address and
+  up to about 5.5 KiB with long usernames collected. A budget across rules is #30.
 
 ## Alternatives considered
 
