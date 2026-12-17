@@ -428,3 +428,10 @@ fn the_clock_never_steps_back_within_a_test_file() {
     assert_eq!(report.failures, Vec::<String>::new());
     assert_eq!(report.summary(), "1 rule checked");
 }
+
+#[test]
+fn a_sequence_rule_is_checked_like_any_other() {
+    let report = check_tree(&fixture("sequence-passing"), TreeKind::Fixtures);
+    assert_eq!(report.failures, Vec::<String>::new());
+    assert_eq!(report.summary(), "1 rule checked");
+}
