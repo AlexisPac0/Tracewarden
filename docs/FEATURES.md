@@ -53,6 +53,8 @@ Entries the code needed before the detailed tables were imported.
 
 | ID | Feature | Phase | Why it matters |
 | --- | --- | --- | --- |
-| TW-SELF-008 | Detection state saturation | P1 | A rule that drops tracked keys under load says so, since an attacker can flood it to hide (ADR 0012) |
+| TW-SELF-008 | Detection state saturation | P1 | A rule that drops tracked keys, or an engine that drops events, under load says so, since an attacker can flood it to hide (ADR 0012, ADR 0013) |
+| TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
+| TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
 
 The detailed tables, one per domain, will be imported into `docs/catalogue/` as the work starts.
