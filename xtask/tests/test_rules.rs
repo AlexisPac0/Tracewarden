@@ -417,3 +417,14 @@ fn each_test_file_starts_from_an_empty_state() {
         &["positive-one-more.jsonl", "never fired on 1 event"],
     );
 }
+
+#[test]
+fn the_clock_never_steps_back_within_a_test_file() {
+    // The clock is the newest event time so far. An event dated six minutes before the one
+    // that came first still counts, as it would live: a clock set to each event's own time
+    // would seem to step back and reset the key. And the clock moves on: a burst nine minutes
+    // after the first event is not left out as ahead of it.
+    let report = check_tree(&fixture("count-late-event"), TreeKind::Fixtures);
+    assert_eq!(report.failures, Vec::<String>::new());
+    assert_eq!(report.summary(), "1 rule checked");
+}
