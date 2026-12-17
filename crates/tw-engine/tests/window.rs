@@ -527,3 +527,98 @@ proptest! {
         prop_assert_eq!(count(&shuffled), expected);
     }
 }
+
+#[test]
+fn a_clock_that_stepped_back_does_not_blind_a_known_key() {
+    // The clock was an hour ahead: two failures were dated T+1h. It steps back to T, and five
+    // failures at T within 2 minutes must fire, not be ignored as late.
+    let mut state = brute_force();
+    for n in 0..2 {
+        let event = failure(IP, HOUR + n * SECOND);
+        assert!(firings(state.observe(&event, at(HOUR))).is_empty());
+    }
+    let fired: Vec<usize> = (0..5)
+        .map(|n| firings(state.observe(&failure(IP, n * 30 * SECOND), at(0))).len())
+        .collect();
+    assert_eq!(fired, [0, 0, 0, 0, 1]);
+    let counters = state.counters();
+    assert_eq!((counters.clock_reset, counters.late), (1, 0));
+}
+
+#[test]
+fn a_reset_key_forgets_its_burst_and_collected_values() {
+    let mut state = brute_force();
+    for (n, user) in ["a", "b", "c", "d", "e"].iter().enumerate() {
+        let event = login(
+            Outcome::Failure,
+            user.as_bytes(),
+            IP,
+            HOUR + n as i128 * SECOND,
+        );
+        state.observe(&event, at(HOUR));
+    }
+    // Without the reset the key would still be in its burst and fire only an hour later.
+    let mut fired = Vec::new();
+    for (n, user) in ["v", "w", "x", "y", "z"].iter().enumerate() {
+        let event = login(Outcome::Failure, user.as_bytes(), IP, n as i128 * SECOND);
+        fired.extend(firings(state.observe(&event, at(0))));
+    }
+    assert_eq!(fired.len(), 1);
+    assert!(!fired[0].repeat);
+    let users: Vec<KeyValue> = fired[0].collected[0]
+        .values
+        .iter()
+        .map(|kept| kept.value.clone())
+        .collect();
+    let expected: Vec<KeyValue> = ["v", "w", "x", "y", "z"]
+        .iter()
+        .map(|user| KeyValue::Bytes(user.as_bytes().to_vec()))
+        .collect();
+    assert_eq!(users, expected);
+}
+
+#[test]
+fn a_key_is_reset_only_past_the_ahead_bound() {
+    // Newest exactly 5 minutes ahead of the clock is still trusted: the event is late.
+    let mut state = brute_force();
+    state.observe(&failure(IP, 5 * MINUTE), at(5 * MINUTE));
+    state.observe(&failure(IP, 0), at(0));
+    let counters = state.counters();
+    assert_eq!((counters.clock_reset, counters.late), (0, 1));
+    // One nanosecond more and the key is reset.
+    let mut state = brute_force();
+    state.observe(&failure(IP, 5 * MINUTE + 1), at(5 * MINUTE + 1));
+    state.observe(&failure(IP, 0), at(0));
+    let counters = state.counters();
+    assert_eq!((counters.clock_reset, counters.late), (1, 0));
+}
+
+#[test]
+fn keys_dated_ahead_of_the_clock_are_dropped_first() {
+    let mut state = capped(2);
+    state.observe(&failure(Some(&ip(1)), HOUR), at(HOUR));
+    // The clock steps back. Key 2 is now the oldest by time, but key 1 is dated ahead.
+    state.observe(&failure(Some(&ip(2)), 0), at(0));
+    state.observe(&failure(Some(&ip(3)), SECOND), at(0));
+    assert_eq!(state.counters().evicted, 1);
+    // Key 2 kept its failure: four more fire.
+    let fired: Vec<usize> = (2..6)
+        .map(|n| firings(state.observe(&failure(Some(&ip(2)), n * SECOND), at(0))).len())
+        .collect();
+    assert_eq!(fired, [0, 0, 0, 1]);
+}
+
+#[test]
+fn a_key_exactly_at_the_ahead_bound_is_dropped_by_age_as_usual() {
+    let mut state = capped(2);
+    state.observe(&failure(Some(&ip(1)), 5 * MINUTE), at(0));
+    state.observe(&failure(Some(&ip(2)), 0), at(0));
+    // Key 2 is the oldest and goes; key 1, still trusted, keeps its failure.
+    state.observe(&failure(Some(&ip(3)), SECOND), at(0));
+    let fired: Vec<usize> = (1..5)
+        .map(|n| {
+            firings(state.observe(&failure(Some(&ip(1)), 5 * MINUTE - n * SECOND), at(0))).len()
+        })
+        .collect();
+    assert_eq!(fired, [0, 0, 0, 1]);
+}

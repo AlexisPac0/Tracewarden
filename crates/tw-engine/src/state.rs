@@ -137,6 +137,9 @@ pub struct Counters {
     pub late: u64,
     /// Keys dropped to stay within the cap.
     pub evicted: u64,
+    /// Keys reset because their newest event was more than [`MAX_AHEAD`] ahead of the caller's
+    /// clock: the clock stepped back, and their times could no longer be trusted.
+    pub clock_reset: u64,
 }
 
 /// A key: the values of the `by` fields, shared by the key table and the eviction order.
@@ -154,6 +157,17 @@ struct KeyState {
     collected: Vec<Gathered>,
     /// Set once the key fired, until it goes quiet.
     burst: Option<Burst>,
+}
+
+impl KeyState {
+    /// Forgets the key's events, burst and collected values; it keeps its place in the table.
+    fn restart(&mut self) {
+        self.recent.clear();
+        self.burst = None;
+        self.collected
+            .iter_mut()
+            .for_each(|gathered| *gathered = Gathered::default());
+    }
 }
 
 /// A key that fired and is still active.
@@ -285,18 +299,23 @@ impl RuleState {
         let Some(state) = self.keys.get_mut(&key) else {
             return signals;
         };
+        if state.newest > now + nanos(MAX_AHEAD) {
+            // The key's newest event is dated past what the clock now allows: the clock stepped
+            // back. Its times cannot be trusted, and every new event would look late, so the key
+            // starts again from this event.
+            self.counters.clock_reset += 1;
+            self.order.remove(&(state.newest, state.seq));
+            state.newest = time;
+            self.order.insert((time, state.seq), Arc::clone(&key));
+            state.restart();
+        }
         if time < state.newest - within {
             self.counters.late += 1;
             return signals;
         }
         if time > state.newest + within {
             // Quiet for longer than the window: the burst is over.
-            state.recent.clear();
-            state.burst = None;
-            state
-                .collected
-                .iter_mut()
-                .for_each(|g| *g = Gathered::default());
+            state.restart();
         }
         if time > state.newest {
             self.order.remove(&(state.newest, state.seq));
@@ -371,10 +390,21 @@ impl RuleState {
         signals
     }
 
-    /// Drops the key whose newest event is oldest, and reports it unless the rule reported
-    /// less than [`REPORT_EVERY`] ago.
+    /// Drops a key, and reports it unless the rule reported less than [`REPORT_EVERY`] ago. The
+    /// key dropped is one dated more than [`MAX_AHEAD`] ahead of the clock if there is one (its
+    /// times are no longer trusted, and it would otherwise never be the oldest), else the key
+    /// whose newest event is oldest.
     fn evict(&mut self, now: i128, signals: &mut Vec<Signal>) {
-        let Some((_, key)) = self.order.pop_first() else {
+        let ahead = self
+            .order
+            .last_key_value()
+            .is_some_and(|((newest, _), _)| *newest > now + nanos(MAX_AHEAD));
+        let dropped = if ahead {
+            self.order.pop_last()
+        } else {
+            self.order.pop_first()
+        };
+        let Some((_, key)) = dropped else {
             return;
         };
         self.keys.remove(&key);
