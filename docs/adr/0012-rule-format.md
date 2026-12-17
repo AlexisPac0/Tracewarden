@@ -270,6 +270,13 @@ How they are evaluated:
   of `tw-core`'s clock or more than 1 hour old, bounds a later configuration can change. They
   are still journaled, and counted in a counter that `tracewarden status` shows (TW-ENG-015),
   so clock trouble or a replay is visible.
+- **A clock that steps back does not blind a key.** If the clock jumps ahead and then steps
+  back (chrony stepped 3542 seconds on a development machine; unauthenticated NTP can be pushed
+  by an attacker), a key's newest event stays dated in the future and every new event for it
+  would look late for up to an hour. So a key whose newest event is more than 5 minutes ahead
+  of `tw-core`'s clock starts again from the next event, counted (`clock_reset`), and such keys
+  are the first dropped when the state is full. A step back of less than 5 minutes is still
+  trusted, so a key can miss events for at most that long.
 - **The window.** A key keeps the times of its latest `at_least` events. The rule fires when
   the newest and the oldest of them are at most `within` apart (both ends included). An event
   that arrives late still counts if it falls within `within` of the key's newest event; an
