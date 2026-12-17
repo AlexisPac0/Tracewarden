@@ -48,7 +48,7 @@ in, and end up printed in an administrator's terminal.
 
   | What failed | What happens |
   | --- | --- |
-  | The rules folder, a folder in it, or a parent fails the checks, or the folder is missing | No rule is loaded: the tree cannot be trusted. |
+  | The rules folder, a folder in it, or a parent fails the checks or cannot be read, the folder is missing, or the tree holds more than 1024 rule files | No rule is loaded: the tree cannot be trusted. |
   | One file fails the checks, or the engine refuses it (bad TOML, duplicate ID, bad layout) | That file is skipped, the others are loaded. |
 
   Either way, a TW-SELF-009 alert ("Rules refused at load") lists what was refused and why, and
