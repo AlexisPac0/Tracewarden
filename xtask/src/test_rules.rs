@@ -4,7 +4,8 @@
 //! Each rule `rules/<domain>/<ID>.toml` has a folder `rules/<domain>/<ID>.tests` with at least
 //! one `positive-*.jsonl` file, on which the rule must fire at least once, and one
 //! `negative-*.jsonl` file, on which it must never fire. Test files hold one `tw.event/2` event
-//! per line, decoded strictly. Every problem is reported, each on its own line.
+//! per line, decoded strictly, fed in order to a fresh rule state per file, so a file can hold a
+//! burst for a count rule. Every problem is reported, each on its own line.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, FileType};
@@ -12,7 +13,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use tw_engine::{LoadedRule, Rule, TreeKind, load_tree};
+use tw_engine::{LoadedRule, Rule, RuleState, Signal, TreeKind, load_tree};
 use tw_schema::{Event, SCHEMA_VERSION};
 
 /// Largest test file, in bytes.
@@ -173,9 +174,17 @@ fn check_file(rule: &Rule, path: &Path, positive: bool, failures: &mut Vec<Strin
         }
     };
     let id = rule.id();
+    // A fresh state for each file, fed in file order, each event at its own time: windows see
+    // the events as written, and the bounds on event time never leave one out.
+    let mut state = RuleState::new(rule.clone());
     let fired: Vec<usize> = (1..)
         .zip(&events)
-        .filter(|(_, event)| rule.matches(event))
+        .filter(|(_, event)| {
+            let signals = state.observe(event, event.time);
+            signals
+                .iter()
+                .any(|signal| matches!(signal, Signal::Fired(_)))
+        })
         .map(|(line, _)| line)
         .collect();
     match (positive, fired.first()) {
