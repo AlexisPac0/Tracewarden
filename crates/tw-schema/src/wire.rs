@@ -86,7 +86,7 @@ impl<'de> Deserialize<'de> for DeclaredSchema {
 
 /// Quotes at most 32 characters of untrusted text for an error message, with control
 /// characters escaped, so an error can neither flood nor inject into a log or a terminal.
-fn preview(value: &str) -> String {
+pub(crate) fn preview(value: &str) -> String {
     const MAX_CHARS: usize = 32;
     let head: String = value.chars().take(MAX_CHARS).collect();
     let ellipsis = if head.len() < value.len() { "…" } else { "" };

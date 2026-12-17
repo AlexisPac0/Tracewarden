@@ -57,41 +57,9 @@ impl fmt::Display for RuleId {
     }
 }
 
-/// How serious a match is, from `info` to `critical`; ordered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Severity {
-    /// Worth recording, not worth a look on its own.
-    Info,
-    /// Worth a look when convenient.
-    Low,
-    /// Worth a look soon.
-    Medium,
-    /// Likely an attack in progress.
-    High,
-    /// An attack that probably succeeded.
-    Critical,
-}
-
-impl Severity {
-    /// The level, as written in a rule file.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Info => "info",
-            Self::Low => "low",
-            Self::Medium => "medium",
-            Self::High => "high",
-            Self::Critical => "critical",
-        }
-    }
-}
-
-impl fmt::Display for Severity {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
+/// How serious a match is, from `info` to `critical`; ordered. Shared with alerts, so it lives in
+/// `tw-schema`.
+pub use tw_schema::alert::Severity;
 
 /// A MITRE ATT&CK technique ID, such as `T1110` or the sub-technique `T1110.001`.
 ///
