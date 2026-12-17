@@ -86,3 +86,95 @@ fn a_poisoned_journal_never_reports_a_successful_sync() {
     assert_eq!(journal.unsynced, 1);
     assert!(matches!(journal.close(), Err(JournalError::Poisoned)));
 }
+
+#[test]
+fn a_record_whose_content_is_not_of_its_kind_is_refused_on_read() {
+    use crate::journal::{Entry, Verification};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("j");
+    let (mut journal, _) = Journal::open(&dir, JournalConfig::default()).unwrap();
+    let event = sample_event().to_json().unwrap();
+    let alert = sample_alert().to_json().unwrap();
+    journal
+        .append_record(RecordKind::Alert, alert.as_bytes())
+        .unwrap();
+    journal
+        .append_record(RecordKind::Alert, event.as_bytes())
+        .unwrap();
+    journal.close().unwrap();
+
+    // Hash and link are intact: `verify` checks the chain, not what records hold.
+    assert!(matches!(
+        crate::journal::verify(&dir).unwrap(),
+        Verification::Intact(_)
+    ));
+    let entries: Vec<_> = crate::journal::read(&dir).unwrap().collect();
+    assert!(matches!(entries[0], Ok(Entry::Alert { seq: 1, .. })));
+    assert!(matches!(
+        entries[1],
+        Err(JournalError::Decode { seq: 2, .. })
+    ));
+    assert_eq!(entries.len(), 2);
+
+    // And an alert stored as an event.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("j");
+    let (mut journal, _) = Journal::open(&dir, JournalConfig::default()).unwrap();
+    journal
+        .append_record(RecordKind::Event, alert.as_bytes())
+        .unwrap();
+    journal.close().unwrap();
+    let entries: Vec<_> = crate::journal::read(&dir).unwrap().collect();
+    assert!(matches!(
+        entries[0],
+        Err(JournalError::Decode { seq: 1, .. })
+    ));
+}
+
+fn sample_event() -> tw_schema::Event {
+    use tw_schema::{
+        Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source,
+        Target, Timestamp,
+    };
+    Event {
+        id: EventId::generate(),
+        time: Timestamp::now(),
+        host: Hostname::new("test-host").unwrap(),
+        source: Source::new("ebpf.exec").unwrap(),
+        action: Action::new("exec").unwrap(),
+        body: Body::Act {
+            actor: Process {
+                pid: 100,
+                ppid: Some(1),
+                uid: 1000,
+                exe: FilePath::new("/usr/bin/bash").unwrap(),
+            },
+            target: Target::Process(ProcessTarget {
+                exe: FilePath::new("/usr/bin/true").unwrap(),
+                argv: Argv::truncating(["true"]),
+            }),
+        },
+        container: None,
+        caused_by: None,
+    }
+}
+
+fn sample_alert() -> tw_schema::alert::Alert {
+    use tw_schema::alert::{Alert, AlertsNotWritten, Body, FeatureId, Severity};
+    use tw_schema::{EventId, Hostname, Timestamp};
+    Alert {
+        id: EventId::generate(),
+        time: Timestamp::now(),
+        host: Hostname::new("test-host").unwrap(),
+        feature: FeatureId::new("TW-SELF-010").unwrap(),
+        severity: Severity::High,
+        title: "Alerts not written".to_owned(),
+        rule: None,
+        suppressed: None,
+        body: Body::AlertsNotWritten(AlertsNotWritten {
+            lost: 1,
+            lost_total: 1,
+        }),
+    }
+}

@@ -138,12 +138,13 @@ fn record_kinds_have_stable_codes() {
         (RecordKind::Event, 1),
         (RecordKind::Prune, 2),
         (RecordKind::Restart, 3),
+        (RecordKind::Alert, 4),
     ] {
         assert_eq!(kind as u8, code);
         assert_eq!(RecordKind::from_byte(code), Some(kind));
     }
     assert_eq!(RecordKind::from_byte(0), None);
-    assert_eq!(RecordKind::from_byte(4), None);
+    assert_eq!(RecordKind::from_byte(5), None);
 }
 
 #[test]
