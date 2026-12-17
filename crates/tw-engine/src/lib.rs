@@ -9,12 +9,14 @@
 //! Correlation and the provenance graph arrive in P3.
 
 mod condition;
+mod count;
 mod error;
 mod field;
 mod meta;
 mod rule;
 mod tree;
 
+pub use count::{Count, MAX_AT_LEAST, MAX_KEY_FIELDS, MAX_WITHIN, MIN_AT_LEAST};
 pub use error::{Position, RuleError};
 pub use meta::{LearnTopic, RuleId, Severity, Technique};
 pub use rule::{MAX_CONDITIONS, MAX_LIST_ITEMS, MAX_RULE_FILE_BYTES, RULE_FORMAT, Rule};

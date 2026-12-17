@@ -13,6 +13,7 @@ use toml::Spanned;
 use tw_schema::{Category, Event};
 
 use crate::condition::{Condition, RawCondition, compile_all};
+use crate::count::{Count, RawCount};
 use crate::error::{Refusal, RuleError, escape_message, quote};
 use crate::field::SENSOR_SOURCE_PREFIX;
 use crate::meta::{LearnTopic, RuleId, Severity, Technique, check_description, check_title};
@@ -41,6 +42,7 @@ pub struct Rule {
     category: Category,
     matches: Vec<Condition>,
     excepts: Vec<Condition>,
+    count: Option<Count>,
 }
 
 /// Only the version, read before the rest of the file.
@@ -66,8 +68,8 @@ struct RawRule {
     matches: Vec<Spanned<RawCondition>>,
     #[serde(default, rename = "except")]
     excepts: Vec<Spanned<RawCondition>>,
-    // Reserved for windowed and sequence rules (TW-ENG-005), refused until then.
-    count: Option<Spanned<IgnoredAny>>,
+    count: Option<RawCount>,
+    // Reserved for sequence rules (TW-ENG-005), refused until they land.
     sequence: Option<Spanned<IgnoredAny>>,
 }
 
@@ -110,14 +112,11 @@ impl Rule {
     }
 
     fn from_raw(id: RuleId, raw: RawRule) -> Result<Self, Refusal> {
-        for (key, table) in [("count", &raw.count), ("sequence", &raw.sequence)] {
-            if let Some(table) = table {
-                let message = format!(
-                    "`{key}` needs windowed and sequence rules (TW-ENG-005), which this build \
-                     does not have yet"
-                );
-                return Err((start(table), message));
-            }
+        if let Some(table) = &raw.sequence {
+            let message = "`sequence` needs sequence rules (TW-ENG-005), which this build does \
+                           not have yet"
+                .to_owned();
+            return Err((start(table), message));
         }
         check_title(raw.title.get_ref()).map_err(|message| (start(&raw.title), message))?;
         let description = match raw.description {
@@ -132,6 +131,10 @@ impl Rule {
             LearnTopic::new(raw.learn.get_ref()).map_err(|message| (start(&raw.learn), message))?;
         let category = category(&raw.category)?;
         let (matches, excepts) = compile_all(category, &raw.matches, &raw.excepts)?;
+        let count = match &raw.count {
+            Some(count) => Some(Count::from_raw(category, count)?),
+            None => None,
+        };
         Ok(Self {
             id,
             title: raw.title.into_inner(),
@@ -142,6 +145,7 @@ impl Rule {
             category,
             matches,
             excepts,
+            count,
         })
     }
 
@@ -187,9 +191,17 @@ impl Rule {
         self.category
     }
 
+    /// The window of a count rule: it fires on several events of one key, not on each match.
+    /// `None` for a rule that fires on every event it matches.
+    #[must_use]
+    pub fn count(&self) -> Option<&Count> {
+        self.count.as_ref()
+    }
+
     /// Whether `event` matches: it has the rule's category, every `[[match]]` condition holds
     /// and no `[[except]]` condition excludes it. Events the sensor sends about itself (a `source`
-    /// starting with `tw-sensor.`, such as the heartbeat) never match.
+    /// starting with `tw-sensor.`, such as the heartbeat) never match. For a count rule, a
+    /// matching event is one it counts; whether it fires depends on the others.
     #[must_use]
     pub fn matches(&self, event: &Event) -> bool {
         event.category() == self.category

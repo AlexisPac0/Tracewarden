@@ -273,11 +273,9 @@ fn a_rule_reads_one_category_and_never_log_records() {
 }
 
 #[test]
-fn windows_and_sequences_are_refused_until_tw_eng_005() {
-    for table in ["count", "sequence"] {
-        let text = format!("{BASE}\n[{table}]\nwithin = \"2m\"\n");
-        assert_error(&text, &[&format!("`{table}`"), "TW-ENG-005"]);
-    }
+fn sequences_are_refused_until_tw_eng_005_lands_them() {
+    let text = format!("{BASE}\n[sequence]\nwithin = \"2m\"\n");
+    assert_error(&text, &["`sequence`", "TW-ENG-005"]);
 }
 
 #[test]
