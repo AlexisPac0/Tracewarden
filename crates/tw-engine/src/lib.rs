@@ -29,7 +29,10 @@ pub use state::{
     MAX_COLLECTED_BYTES, MAX_FIRING_EVENTS, MAX_KEYS, REPEAT_EVERY, REPORT_EVERY, RuleState,
     Signal, StateFull,
 };
-pub use tree::{LoadedRule, MAX_RULE_FILES, TreeKind, load_tree};
+pub use tree::{
+    LoadedRule, MAX_RULE_FILES, PlainSource, TreeKind, TreeLoad, TreeSource, load_tree,
+    load_tree_from,
+};
 
 /// Version of the event schema this engine understands.
 pub const SUPPORTED_SCHEMA: &str = tw_schema::SCHEMA_VERSION;
