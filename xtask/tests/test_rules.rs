@@ -386,3 +386,34 @@ fn a_sheet_or_catalogue_is_never_read_through_a_link() {
         fs::rename(elsewhere.path().join(target), &path).unwrap();
     }
 }
+
+#[test]
+fn a_count_rule_is_fed_each_file_in_order() {
+    let report = check_tree(&fixture("count-passing"), TreeKind::Fixtures);
+    assert_eq!(report.failures, Vec::<String>::new());
+    assert_eq!(report.summary(), "1 rule checked");
+}
+
+#[test]
+fn a_count_rule_must_fire_on_its_positive_files() {
+    fails(
+        "count-positive-never-fires",
+        &["positive-burst.jsonl", "never fired on 4 events"],
+    );
+}
+
+#[test]
+fn a_count_rule_must_never_fire_on_its_negative_files() {
+    fails(
+        "count-negative-fires",
+        &["negative-four.jsonl:6:", "fired on this event (1 of 6"],
+    );
+}
+
+#[test]
+fn each_test_file_starts_from_an_empty_state() {
+    fails(
+        "count-files-are-independent",
+        &["positive-one-more.jsonl", "never fired on 1 event"],
+    );
+}
