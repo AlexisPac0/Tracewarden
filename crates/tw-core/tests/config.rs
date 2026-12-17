@@ -30,6 +30,7 @@ fn a_missing_file_means_the_defaults() {
     );
     assert_eq!(config.api.socket, Path::new("/run/tracewarden/api.sock"));
     assert_eq!(config.api.group, "tracewarden");
+    assert_eq!(config.rules.dir, Path::new("/etc/tracewarden/rules"));
 }
 
 #[test]
@@ -48,6 +49,9 @@ fn every_key_is_read() {
         [api]
         socket = "/tmp/tw/api.sock"
         group = "wheel"
+
+        [rules]
+        dir = "/opt/tw/rules"
         "#,
     );
     let config = CoreConfig::load(&path).unwrap();
@@ -56,6 +60,7 @@ fn every_key_is_read() {
     assert_eq!(config.journal.dir, Path::new("/tmp/tw/journal"));
     assert_eq!(config.api.socket, Path::new("/tmp/tw/api.sock"));
     assert_eq!(config.api.group, "wheel");
+    assert_eq!(config.rules.dir, Path::new("/opt/tw/rules"));
 }
 
 #[test]
@@ -77,6 +82,7 @@ fn unknown_keys_and_sections_are_errors() {
         ("[sensors]\nallowed_uid = 1\n", "sensors"),
         ("top_level = true\n", "top_level"),
         ("[api]\ngroups = \"x\"\n", "groups"),
+        ("[rules]\ndirs = \"/x\"\n", "dirs"),
     ] {
         let path = write(tmp.path(), text);
         let error = CoreConfig::load(&path).unwrap_err();
@@ -98,6 +104,7 @@ fn wrong_types_and_relative_paths_are_errors() {
         "[api]\ngroup = \"\"\n",
         "[api]\ngroup = \"trace\\nwarden\"\n",
         "[api]\ngroup = 1000\n",
+        "[rules]\ndir = \"rules\"\n",
         "[api]\nsocket = \"/run/tracewarden/sensor.sock\"\n",
         "not toml at all",
     ] {
@@ -128,4 +135,5 @@ fn a_config_built_in_code_puts_the_api_next_to_the_sensor_socket() {
     );
     assert_eq!(config.api.socket, Path::new("/tmp/tw/run/api.sock"));
     assert_eq!(config.api.group, "tracewarden");
+    assert_eq!(config.rules, CoreConfig::default().rules);
 }

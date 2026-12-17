@@ -12,6 +12,7 @@ pub mod daemon;
 pub mod journal;
 pub mod listener;
 pub mod logging;
+pub mod rules;
 pub mod socket;
 mod status;
 pub mod storage;

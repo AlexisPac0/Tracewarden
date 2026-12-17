@@ -128,6 +128,15 @@ records or the sensor's own events. Limits (64 KiB per file, 32 conditions, 1024
 the reserved place for windows and sequences (TW-ENG-005) and the reasons:
 [ADR 0012](adr/0012-rule-format.md).
 
+`tw-core` reads the tree at `[rules] dir` (default `/etc/tracewarden/rules`) with its rules
+loader, once, at start; there is no hot reload. The loader trusts only what root alone can
+write: every folder from `/` down to the tree, and in it, is owned by root, not writable by
+group or others, and never a symbolic link; every file is opened without following links or
+blocking and checked on the open descriptor before it is read. A file that fails is skipped and
+the others load; a folder that fails means no rule loads. Loading never fails as a whole: the
+result lists what was refused and why, for the TW-SELF-009 alert. Each rule keeps the SHA-256
+of its file: [ADR 0013](adr/0013-rules-loading-and-alerts.md).
+
 ## Event bus
 
 Inside `tw-core`, decoded events go through an in-process bus to every subscriber (the engine,
@@ -198,8 +207,8 @@ TOML in `/etc/tracewarden/config.toml` plus a `conf.d/` directory, defaults that
 any change, and `tracewarden config check` to validate before a restart.
 
 Today `tw-core` reads one strict file (`--config PATH`, a missing file means the defaults, an
-unknown key is an error) with `[sensor] socket`, `allowed_uid`, `[journal] dir` and `[api] socket`,
-`group`. `tracewarden status` takes `--socket` and `--json`. `tw-sensor`
+unknown key is an error) with `[sensor] socket`, `allowed_uid`, `[journal] dir`, `[api] socket`,
+`group` and `[rules] dir`. `tracewarden status` takes `--socket` and `--json`. `tw-sensor`
 reads no file at all: it takes flags (`--socket`, `--heartbeat-secs`), so the root process
 parses nothing it does not need to. Both log to stderr, one line per entry, with control
 characters in logged values escaped.
