@@ -1,7 +1,8 @@
 //! Versioned event schema shared by every Tracewarden component.
 //!
 //! Every sensor normalises what it sees into one event format, `tw.event/<n>`, inspired by
-//! OCSF so events can be exported to other tools. See `docs/adr/0003-event-schema.md`.
+//! OCSF so events can be exported to other tools. See `docs/adr/0003-event-schema.md`. Alerts,
+//! what `tw-core` stores when a rule fires, have their own format, [`alert`] (ADR 0013).
 
 /// Identifier of the event schema version produced by this build.
 ///
@@ -18,6 +19,7 @@ pub const SCHEMA_VERSION: &str = "tw.event/2";
 /// before decoding it.
 pub const MAX_EVENT_JSON_BYTES: usize = 512 * 1024;
 
+pub mod alert;
 mod argv;
 mod auth;
 mod error;
