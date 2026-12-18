@@ -1,0 +1,435 @@
+//! The engine thread (ADR 0013): every event goes through every rule, firings become alerts in
+//! format `tw.alert/1`, and refused rule files, dropped keys and missed events each raise their
+//! TW-SELF alert. The engine reads the time from a clock the tests move by hand.
+
+// Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test fixtures, a panic fails the test"
+)]
+
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+use tw_core::EventBus;
+use tw_core::bus::Bus;
+use tw_core::engine::{self, EngineHandle, EngineSetup};
+use tw_core::rules::{RefusedFile, RulesLoad};
+use tw_engine::{LoadedRule, MAX_COLLECTED, MAX_KEYS, Rule};
+use tw_schema::alert::{Alert, Body, EventsDropped, Severity, Sha256, Value};
+use tw_schema::{
+    Action, AuthenticationTarget, Event, EventId, FilePath, Hostname, Keyword, Outcome, Process,
+    Remote, Source, Target, Timestamp, UserName,
+};
+
+const DIR: &str = "/etc/tracewarden/rules";
+
+/// A rule on failed logins, with `extra` appended (a `[count]` table, for example).
+fn loaded(id: &str, severity: &str, extra: &str) -> LoadedRule {
+    let text = format!(
+        "format = \"tw.rule/1\"\nid = \"{id}\"\ntitle = \"Failed logins\"\n\
+         severity = \"{severity}\"\nattack = [\"T1110\"]\nlearn = \"ssh-bruteforce\"\n\
+         category = \"authentication\"\n\n[[match]]\nfield = \"target.outcome\"\n\
+         equals = \"failure\"\n\n{extra}\n"
+    );
+    let file = PathBuf::from(format!("{DIR}/identity/{id}.toml"));
+    LoadedRule {
+        rule: Rule::from_toml(&file, text.as_bytes()).unwrap(),
+        file,
+        sha256: Sha256::from_bytes([7; 32]),
+    }
+}
+
+/// A clock that stands still until a test moves it; clones share it.
+#[derive(Clone)]
+struct FakeClock {
+    wall: Timestamp,
+    mono: Instant,
+    elapsed_nanos: Arc<AtomicU64>,
+}
+
+impl FakeClock {
+    fn new() -> Self {
+        Self {
+            wall: Timestamp::now(),
+            mono: Instant::now(),
+            elapsed_nanos: Arc::default(),
+        }
+    }
+
+    fn elapsed(&self) -> Duration {
+        Duration::from_nanos(self.elapsed_nanos.load(Ordering::SeqCst))
+    }
+
+    fn advance(&self, by: Duration) {
+        let by = u64::try_from(by.as_nanos()).unwrap();
+        self.elapsed_nanos.fetch_add(by, Ordering::SeqCst);
+    }
+}
+
+impl engine::Clock for FakeClock {
+    fn wall(&self) -> Timestamp {
+        let elapsed = i128::try_from(self.elapsed().as_nanos()).unwrap();
+        Timestamp::from_unix_nanos(self.wall.as_unix_nanos() + elapsed).unwrap()
+    }
+
+    fn monotonic(&self) -> Instant {
+        self.mono + self.elapsed()
+    }
+}
+
+fn failure(user: &[u8], ip: &str) -> Event {
+    failure_at(user, ip, Timestamp::now())
+}
+
+fn failure_at(user: &[u8], ip: &str, time: Timestamp) -> Event {
+    Event {
+        id: EventId::generate(),
+        time,
+        host: Hostname::new("srv-01").unwrap(),
+        source: Source::new("tw-core.auth").unwrap(),
+        action: Action::new("login").unwrap(),
+        body: tw_schema::Body::Act {
+            actor: Process {
+                pid: 812,
+                ppid: None,
+                uid: 0,
+                exe: FilePath::new("/usr/sbin/sshd").unwrap(),
+            },
+            target: Target::Authentication(AuthenticationTarget {
+                service: Keyword::new("sshd").unwrap(),
+                outcome: Outcome::Failure,
+                user: UserName::new(user).unwrap(),
+                method: None,
+                source: Some(Remote::new(ip.parse().unwrap(), Some(51234))),
+            }),
+        },
+        container: None,
+        caused_by: None,
+    }
+}
+
+/// An engine thread over `rules`, with a bus queue of `queue` events.
+struct Running {
+    bus: Bus<Event>,
+    engine: EngineHandle,
+    alerts: Receiver<Alert>,
+    clock: FakeClock,
+}
+
+fn setup(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>) -> EngineSetup {
+    EngineSetup {
+        rules: RulesLoad { rules, refused },
+        rules_dir: PathBuf::from(DIR),
+        host: Hostname::new("tw-host").unwrap(),
+    }
+}
+
+fn start(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>, queue: usize) -> Running {
+    let mut builder = EventBus::builder();
+    let events = builder.subscribe("engine", NonZeroUsize::new(queue).unwrap());
+    let bus = builder.build();
+    let (sender, alerts) = mpsc::sync_channel(8192);
+    let clock = FakeClock::new();
+    let setup = setup(rules, refused);
+    let engine =
+        engine::spawn_with_clock(events, bus.monitor(), setup, sender, clock.clone()).unwrap();
+    Running {
+        bus,
+        engine,
+        alerts,
+        clock,
+    }
+}
+
+impl Running {
+    /// Closes the bus, waits for the engine to stop, and returns every alert it raised.
+    fn finish(self) -> (Vec<Alert>, engine::EngineReport) {
+        drop(self.bus);
+        let report = self.engine.join().unwrap();
+        (self.alerts.try_iter().collect(), report)
+    }
+}
+
+fn next(alerts: &Receiver<Alert>) -> Alert {
+    alerts
+        .recv_timeout(Duration::from_secs(10))
+        .expect("no alert")
+}
+
+#[test]
+fn a_firing_becomes_a_detection_alert() {
+    let running = start(vec![loaded("TW-IDN-001", "low", "")], Vec::new(), 64);
+    let event = failure(b"root", "203.0.113.7");
+    running.bus.publish(event.clone());
+    let alert = next(&running.alerts);
+    assert_eq!(alert.feature.as_str(), "TW-IDN-001");
+    assert_eq!(alert.severity, Severity::Low);
+    assert_eq!(alert.title, "Failed logins");
+    assert_eq!(alert.host.as_ref(), "tw-host");
+    assert_eq!(alert.time, engine::Clock::wall(&running.clock));
+    let rule = alert.rule.as_ref().unwrap();
+    assert_eq!(rule.file.as_bytes(), b"identity/TW-IDN-001.toml");
+    assert_eq!(rule.sha256, Sha256::from_bytes([7; 32]));
+    assert_eq!(alert.suppressed, None);
+    let Body::Detection(detection) = &alert.body else {
+        panic!("not a detection: {alert:?}");
+    };
+    assert_eq!(
+        (detection.trigger, &detection.events[..]),
+        (event.id, &[event.id][..])
+    );
+    assert_eq!(detection.count, 1);
+    // It is a valid tw.alert/1 alert.
+    let json = alert.to_json().unwrap();
+    assert_eq!(Alert::from_json(json.as_bytes()).unwrap(), alert);
+    let (rest, report) = running.finish();
+    assert!(rest.is_empty());
+    assert_eq!((report.events, report.alerts), (1, 1));
+}
+
+#[test]
+fn a_windowed_rule_reports_its_key_and_collected_values() {
+    let count = "[count]\nby = [\"target.source_ip\"]\nat_least = 3\nwithin = \"2m\"\n\
+                 collect = [\"target.user\"]";
+    let running = start(vec![loaded("TW-IDN-001", "high", count)], Vec::new(), 64);
+    for user in [&b"root"[..], b"admin", b"\xff\x1b[2J"] {
+        running.bus.publish(failure(user, "203.0.113.7"));
+    }
+    let alert = next(&running.alerts);
+    let Body::Detection(detection) = &alert.body else {
+        panic!("not a detection");
+    };
+    assert_eq!(detection.key.len(), 1);
+    assert_eq!(detection.key[0].field, "target.source_ip");
+    assert_eq!(
+        detection.key[0].value,
+        Value::Ip("203.0.113.7".parse().unwrap())
+    );
+    let users: Vec<&Value> = detection.collected[0]
+        .values
+        .iter()
+        .map(|v| &v.value)
+        .collect();
+    let text = |bytes: &[u8]| Value::Text(tw_schema::RawText::new(bytes).unwrap());
+    assert_eq!(
+        users,
+        [&text(b"root"), &text(b"admin"), &text(b"\xff\x1b[2J")]
+    );
+    assert_eq!(detection.count, 3);
+    running.finish();
+}
+
+#[test]
+fn refused_rule_files_raise_tw_self_009_at_start() {
+    let refused: Vec<RefusedFile> = (0..40)
+        .map(|n| RefusedFile {
+            file: PathBuf::from(format!("{DIR}/identity/TW-IDN-{n:03}.toml")),
+            reason: format!("writable by group or others ({n})"),
+        })
+        .chain([RefusedFile {
+            file: PathBuf::from("/etc"),
+            reason: "x".repeat(5000),
+        }])
+        .collect();
+    let running = start(vec![loaded("TW-IDN-100", "low", "")], refused, 64);
+    let alert = next(&running.alerts);
+    assert_eq!(alert.feature.as_str(), "TW-SELF-009");
+    let Body::RulesRefused(body) = &alert.body else {
+        panic!("not rules_refused: {alert:?}");
+    };
+    assert_eq!((body.loaded, body.refused.len(), body.more), (1, 32, 9));
+    assert_eq!(body.refused[0].file.as_bytes(), b"identity/TW-IDN-000.toml");
+    assert_eq!(body.refused[0].reason, "writable by group or others (0)");
+    alert.to_json().unwrap();
+    running.finish();
+
+    // A path outside the tree, and the rules folder itself, are named in full; a long reason
+    // is cut.
+    let refused = vec![
+        RefusedFile {
+            file: PathBuf::from("/etc"),
+            reason: "é".repeat(3000),
+        },
+        RefusedFile {
+            file: PathBuf::from(DIR),
+            reason: "does not exist".to_owned(),
+        },
+        RefusedFile {
+            file: PathBuf::from(format!("{DIR}/x.toml")),
+            reason: String::new(),
+        },
+    ];
+    let running = start(Vec::new(), refused, 64);
+    let alert = next(&running.alerts);
+    let Body::RulesRefused(body) = &alert.body else {
+        panic!("not rules_refused");
+    };
+    assert_eq!(
+        (body.loaded, body.refused[0].file.as_bytes()),
+        (0, &b"/etc"[..])
+    );
+    assert!(body.refused[0].reason.len() <= 1024);
+    assert_eq!(body.refused[1].file.as_bytes(), DIR.as_bytes());
+    // A reason is never empty.
+    assert_eq!(body.refused[2].reason, "refused");
+    alert.to_json().unwrap();
+    running.finish();
+}
+
+#[test]
+fn no_alert_at_start_when_every_file_loaded() {
+    let running = start(vec![loaded("TW-IDN-001", "low", "")], Vec::new(), 64);
+    let (alerts, _) = running.finish();
+    assert!(alerts.is_empty(), "{alerts:?}");
+}
+
+#[test]
+fn a_rule_file_outside_the_rules_folder_keeps_its_full_name() {
+    let mut rule = loaded("TW-IDN-001", "low", "");
+    rule.file = Path::new("/elsewhere/TW-IDN-001.toml").to_path_buf();
+    let running = start(vec![rule], Vec::new(), 64);
+    running.bus.publish(failure(b"root", "203.0.113.7"));
+    let alert = next(&running.alerts);
+    assert_eq!(
+        alert.rule.unwrap().file.as_bytes(),
+        b"/elsewhere/TW-IDN-001.toml"
+    );
+    running.finish();
+}
+
+fn engine_drops(bus: &Bus<Event>) -> u64 {
+    let stats = bus.subscriber_stats();
+    stats.iter().find(|s| s.name == "engine").unwrap().dropped
+}
+
+#[test]
+fn events_the_engine_missed_raise_tw_self_008_at_most_once_an_hour() {
+    // A queue of 1, filled before the engine reads it: 9 of 10 events are dropped.
+    let mut builder = EventBus::builder();
+    let events = builder.subscribe("engine", NonZeroUsize::new(1).unwrap());
+    let bus = builder.build();
+    for _ in 0..10 {
+        bus.publish(failure(b"root", "203.0.113.7"));
+    }
+    let (sender, alerts) = mpsc::sync_channel(64);
+    let clock = FakeClock::new();
+    let setup = setup(Vec::new(), Vec::new());
+    let engine =
+        engine::spawn_with_clock(events, bus.monitor(), setup, sender, clock.clone()).unwrap();
+    let alert = next(&alerts);
+    assert_eq!(alert.feature.as_str(), "TW-SELF-008");
+    assert_eq!(
+        (alert.rule, alert.time),
+        (None, engine::Clock::wall(&clock))
+    );
+    let expected = EventsDropped {
+        dropped: 9,
+        dropped_total: 9,
+    };
+    assert_eq!(alert.body, Body::EventsDropped(expected));
+
+    // More drops: reported an hour after the first report, not before.
+    for _ in 0..1000 {
+        bus.publish(failure(b"root", "203.0.113.7"));
+    }
+    let total = engine_drops(&bus);
+    assert!(
+        total > 9,
+        "the engine kept up with 1000 events in a queue of 1"
+    );
+    clock.advance(Duration::from_secs(3599));
+    assert!(alerts.recv_timeout(Duration::from_millis(1500)).is_err());
+    clock.advance(Duration::from_secs(1));
+    let alert = next(&alerts);
+    let expected = EventsDropped {
+        dropped: total - 9,
+        dropped_total: total,
+    };
+    assert_eq!(alert.body, Body::EventsDropped(expected));
+    drop(bus);
+    assert_eq!(engine.join().unwrap().alerts, 2);
+}
+
+#[test]
+fn a_rule_that_drops_keys_raises_tw_self_008() {
+    let count = "[count]\nby = [\"target.source_ip\"]\nat_least = 5\nwithin = \"2m\"";
+    let running = start(
+        vec![loaded("TW-IDN-001", "high", count)],
+        Vec::new(),
+        2 * MAX_KEYS,
+    );
+    let now = engine::Clock::wall(&running.clock);
+    for n in 0..=MAX_KEYS {
+        let ip = format!("10.{}.{}.{}", n >> 16, (n >> 8) & 255, n & 255);
+        running.bus.publish(failure_at(b"root", &ip, now));
+    }
+    let alert = next(&running.alerts);
+    assert_eq!((alert.feature.as_str(), alert.time), ("TW-SELF-008", now));
+    let Body::StateFull(body) = &alert.body else {
+        panic!("not state_full: {alert:?}");
+    };
+    assert_eq!(body.rule.as_str(), "TW-IDN-001");
+    assert_eq!(body.rule_sha256, Sha256::from_bytes([7; 32]));
+    assert_eq!((body.dropped, body.evicted_total), (1, 1));
+
+    // An hour later, one more key: the report counts the keys dropped since the last one, and
+    // the total all of them.
+    running.clock.advance(Duration::from_secs(3600));
+    let now = engine::Clock::wall(&running.clock);
+    running.bus.publish(failure_at(b"root", "192.0.2.1", now));
+    let alert = next(&running.alerts);
+    let Body::StateFull(body) = &alert.body else {
+        panic!("not state_full: {alert:?}");
+    };
+    assert_eq!((body.dropped, body.evicted_total), (1, 2));
+    running.finish();
+}
+
+#[test]
+fn collected_values_past_the_cap_are_counted() {
+    let count = format!(
+        "[count]\nby = [\"target.source_ip\"]\nat_least = {}\nwithin = \"2m\"\n\
+         collect = [\"target.user\"]",
+        MAX_COLLECTED + 2
+    );
+    let running = start(vec![loaded("TW-IDN-001", "high", &count)], Vec::new(), 64);
+    for n in 0..MAX_COLLECTED + 2 {
+        running
+            .bus
+            .publish(failure(format!("user{n}").as_bytes(), "203.0.113.7"));
+    }
+    let alert = next(&running.alerts);
+    let Body::Detection(detection) = &alert.body else {
+        panic!("not a detection");
+    };
+    let collected = &detection.collected[0];
+    assert_eq!(
+        (collected.values.len(), collected.others),
+        (MAX_COLLECTED, 2)
+    );
+    running.finish();
+}
+
+#[test]
+fn alerts_storage_no_longer_takes_are_counted() {
+    let mut builder = EventBus::builder();
+    let events = builder.subscribe("engine", NonZeroUsize::new(4).unwrap());
+    let bus = builder.build();
+    let (sender, receiver) = mpsc::sync_channel(4);
+    drop(receiver);
+    let refused = vec![RefusedFile {
+        file: PathBuf::from(DIR),
+        reason: "does not exist".to_owned(),
+    }];
+    let setup = setup(Vec::new(), refused);
+    let engine = engine::spawn(events, bus.monitor(), setup, sender).unwrap();
+    drop(bus);
+    let report = engine.join().unwrap();
+    assert_eq!((report.alerts, report.not_handed_over), (1, 1));
+}

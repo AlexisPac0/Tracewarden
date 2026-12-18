@@ -43,9 +43,12 @@ impl RawText {
         Self::truncating_to(bytes, Self::MAX_LEN)
     }
 
-    /// Like [`Self::truncating`], with a lower limit of the field's own; `max` is capped at
-    /// [`Self::MAX_LEN`].
-    pub(crate) fn truncating_to(bytes: impl Into<Vec<u8>>, max: usize) -> (Self, Option<u64>) {
+    /// Keeps at most `max` bytes of `bytes` (`max` is capped at [`Self::MAX_LEN`]), and returns
+    /// the original length if anything was cut. Input that is valid UTF-8 as a whole is cut on a
+    /// character boundary, so what is kept stays text; any other input is cut at exactly `max`
+    /// bytes.
+    #[must_use]
+    pub fn truncating_to(bytes: impl Into<Vec<u8>>, max: usize) -> (Self, Option<u64>) {
         let (bytes, original) = cut(bytes.into(), max.min(Self::MAX_LEN));
         (Self(bytes), original)
     }

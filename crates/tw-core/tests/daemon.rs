@@ -27,6 +27,9 @@ struct Paths {
     _dir: tempfile::TempDir,
     socket: PathBuf,
     journal: PathBuf,
+    /// A rules folder that does not exist: every daemon raises one TW-SELF-009 alert, whatever
+    /// the machine holds in `/etc/tracewarden/rules`.
+    rules: PathBuf,
 }
 
 fn paths() -> Paths {
@@ -34,16 +37,19 @@ fn paths() -> Paths {
     Paths {
         socket: dir.path().join("run").join("sensor.sock"),
         journal: dir.path().join("journal"),
+        rules: dir.path().join("rules"),
         _dir: dir,
     }
 }
 
 fn config(paths: &Paths) -> CoreConfig {
-    CoreConfig::new(
+    let mut config = CoreConfig::new(
         paths.socket.clone(),
         nix::unistd::getuid().as_raw(),
         paths.journal.clone(),
-    )
+    );
+    config.rules.dir = paths.rules.clone();
+    config
 }
 
 fn sensor(socket: &Path) -> (Client, Beating) {
@@ -188,20 +194,22 @@ fn status_shows_the_sensor_the_counters_and_the_journal() {
     assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
     assert!(before <= status.started_at && status.started_at <= Timestamp::now());
     assert!(status.sensor.connections.is_empty());
-    assert_eq!(status.journal.head, None);
+    // Nothing yet, or the engine's alert about the missing rules folder.
+    let head = status.journal.head.as_ref().map(|head| head.seq);
+    assert!(matches!(head, None | Some(1)), "{head:?}");
     assert_eq!(status.journal.segments, 1);
     assert_eq!(status.journal.last_open, LastOpen::Clean);
 
     let (client, beating) = sensor(&paths.socket);
     wait_for(&daemon, |c| c.events >= 3);
     beating.stop();
-    // Every heartbeat sent is written: the journal head reaches the count sent.
+    // Every heartbeat sent is written, after the alert: the journal head reaches the count + 1.
     let deadline = Instant::now() + PATIENCE;
     let status = loop {
         let status = daemon.status();
         let sent = client.stats().sent;
         let head = status.journal.head.as_ref().map(|head| head.seq);
-        if status.listener.events == sent && head == Some(sent) {
+        if status.listener.events == sent && head == Some(sent + 1) {
             break status;
         }
         assert!(Instant::now() < deadline, "never settled: {status:?}");
@@ -214,11 +222,15 @@ fn status_shows_the_sensor_the_counters_and_the_journal() {
     assert!(status.sensor.connections[0].since >= status.started_at);
     assert_eq!(status.listener.accepted, 1);
     assert_eq!(status.bus.published, sent);
-    assert_eq!(status.bus.delivered, sent);
+    assert_eq!(status.bus.delivered, 2 * sent);
     assert_eq!(status.bus.dropped, 0);
-    assert_eq!(status.bus.subscribers.len(), 1);
-    assert_eq!(status.bus.subscribers[0].name, "storage");
-    assert_eq!(status.bus.subscribers[0].delivered, sent);
+    let subscribers: Vec<(&str, u64)> = status
+        .bus
+        .subscribers
+        .iter()
+        .map(|s| (s.name.as_str(), s.delivered))
+        .collect();
+    assert_eq!(subscribers, [("storage", sent), ("engine", sent)]);
     let head = status.journal.head.clone().unwrap();
     assert_eq!(head.hash.len(), 64);
     assert!(
@@ -369,4 +381,38 @@ fn without_its_group_tw_core_runs_without_the_api_and_says_why() {
     assert_eq!(storage.unwrap().written, sent);
 
     assert!(!marker.exists(), "the reason is removed on shutdown");
+}
+
+#[test]
+fn rules_the_daemon_cannot_load_are_reported_in_the_journal() {
+    let paths = paths();
+    let before = Timestamp::now();
+    let daemon = Daemon::start(&config(&paths)).unwrap();
+    let (_, storage) = daemon.shutdown();
+    let after = Timestamp::now();
+    let report = storage.unwrap();
+    assert_eq!((report.alerts_written, report.alerts_failed), (1, 0));
+    let alerts: Vec<tw_schema::alert::Alert> = journal::read(&paths.journal)
+        .unwrap()
+        .filter_map(|entry| match entry.unwrap() {
+            Entry::Alert { alert, .. } => Some(*alert),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].feature.as_str(), "TW-SELF-009");
+    assert!(before <= alerts[0].time && alerts[0].time <= after);
+    let tw_schema::alert::Body::RulesRefused(body) = &alerts[0].body else {
+        panic!("not rules_refused: {:?}", alerts[0]);
+    };
+    assert_eq!(body.loaded, 0);
+    // The first folder on the way that fails: `/tmp`, which anyone can write, or the missing
+    // rules folder itself, depending on where the machine keeps temporary folders.
+    let refused = Path::new(std::str::from_utf8(body.refused[0].file.as_bytes()).unwrap());
+    assert!(paths.rules.starts_with(refused), "{refused:?}");
+    let reason = &body.refused[0].reason;
+    assert!(
+        reason == "does not exist" || reason.contains("writable by group or others"),
+        "{reason}"
+    );
 }
