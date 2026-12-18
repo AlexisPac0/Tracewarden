@@ -89,7 +89,9 @@ impl Daemon {
                 return Err(error.into());
             }
         };
-        let storage = match storage::spawn(storage_events, journal) {
+        // No engine yet: its end of the alert channel is gone from the start.
+        let (_, alerts) = std::sync::mpsc::sync_channel(1);
+        let storage = match storage::spawn(storage_events, journal, alerts) {
             Ok(storage) => storage,
             Err(error) => {
                 listener.stop();
