@@ -1,15 +1,17 @@
-//! End to end: events published on the bus reach the journal, in order, through the storage
-//! subscriber thread.
+//! End to end: events published on the bus, and alerts from the engine, reach the journal, in
+//! order, through the storage subscriber thread.
 
 // Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
 use std::num::NonZeroUsize;
+use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use tw_core::EventBus;
 use tw_core::journal::{self, Entry, Journal, JournalConfig, Verification};
 use tw_core::storage;
+use tw_schema::alert::{Alert, EventsDropped, FeatureId, Severity};
 use tw_schema::{
     Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
     Timestamp,
@@ -39,6 +41,28 @@ fn event(n: usize) -> Event {
     }
 }
 
+/// An alert channel whose sender is already gone: a storage thread with no engine.
+fn no_alerts() -> Receiver<Alert> {
+    mpsc::sync_channel(1).1
+}
+
+fn alert(dropped: u64) -> Alert {
+    Alert {
+        id: EventId::generate(),
+        time: Timestamp::now(),
+        host: Hostname::new("test-host").unwrap(),
+        feature: FeatureId::new("TW-SELF-008").unwrap(),
+        severity: Severity::High,
+        title: "The engine missed events".to_owned(),
+        rule: None,
+        suppressed: None,
+        body: tw_schema::alert::Body::EventsDropped(EventsDropped {
+            dropped,
+            dropped_total: dropped,
+        }),
+    }
+}
+
 fn read_events(dir: &std::path::Path) -> Vec<(u64, Event)> {
     journal::read(dir)
         .unwrap()
@@ -62,7 +86,7 @@ fn events_published_on_the_bus_reach_the_journal_in_order() {
     let mut builder = EventBus::builder();
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(4096).unwrap());
     let bus = builder.build();
-    let storage = storage::spawn(subscriber, journal).unwrap();
+    let storage = storage::spawn(subscriber, journal, no_alerts()).unwrap();
 
     let events: Vec<Event> = (0..2000).map(event).collect();
     for e in &events {
@@ -102,7 +126,7 @@ fn a_quiet_bus_keeps_the_storage_thread_alive_until_it_closes() {
     let mut builder = EventBus::builder();
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
     let bus = builder.build();
-    let storage = storage::spawn(subscriber, journal).unwrap();
+    let storage = storage::spawn(subscriber, journal, no_alerts()).unwrap();
 
     bus.publish(event(0));
     // Several timeouts pass: the thread syncs and keeps waiting instead of stopping.
@@ -130,7 +154,7 @@ fn the_storage_thread_shows_the_journal_head_and_segments_while_it_runs() {
     let mut builder = EventBus::builder();
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(4096).unwrap());
     let bus = builder.build();
-    let storage = storage::spawn(subscriber, journal).unwrap();
+    let storage = storage::spawn(subscriber, journal, no_alerts()).unwrap();
     let state = storage.journal_state();
     assert_eq!(state.read().head, None);
     assert_eq!(state.read().segments, 1);
@@ -159,4 +183,103 @@ fn the_storage_thread_shows_the_journal_head_and_segments_while_it_runs() {
     assert_eq!(summary.segments, shown.segments);
     let (reopened, _report) = Journal::open(&dir, JournalConfig::default()).unwrap();
     assert_eq!(reopened.head(), shown.head);
+}
+
+#[test]
+fn alerts_reach_the_journal_and_storage_waits_for_the_last_one_after_the_bus_closes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("journal");
+    let (journal, _report) = Journal::open(&dir, JournalConfig::default()).unwrap();
+    let mut builder = EventBus::builder();
+    let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
+    let bus = builder.build();
+    let (alerts, received) = mpsc::sync_channel(4);
+    let storage = storage::spawn(subscriber, journal, received).unwrap();
+
+    bus.publish(event(0));
+    alerts.send(alert(1)).unwrap();
+    drop(bus);
+    // The engine may still hand over alerts after the bus closed: storage waits for them.
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(!storage.is_finished());
+    alerts.send(alert(2)).unwrap();
+    drop(alerts);
+
+    let report = storage.join().unwrap();
+    assert_eq!((report.written, report.failed), (1, 0));
+    assert_eq!((report.alerts_written, report.alerts_failed), (2, 0));
+    let dropped: Vec<u64> = journal::read(&dir)
+        .unwrap()
+        .filter_map(|entry| match entry.unwrap() {
+            Entry::Alert { alert, .. } => match alert.body {
+                tw_schema::alert::Body::EventsDropped(body) => Some(body.dropped),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(dropped, [1, 2]);
+    assert!(matches!(
+        journal::verify(&dir).unwrap(),
+        Verification::Intact(_)
+    ));
+}
+
+#[test]
+fn a_flood_of_alerts_never_holds_events_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("journal");
+    let (journal, _report) = Journal::open(&dir, JournalConfig::default()).unwrap();
+    let mut builder = EventBus::builder();
+    let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
+    let bus = builder.build();
+    bus.publish(event(0));
+    bus.publish(event(1));
+    drop(bus);
+    let flood = storage::ALERTS_PER_EVENT + 10;
+    let (alerts, received) = mpsc::sync_channel(flood);
+    for n in 0..flood {
+        alerts.send(alert(n as u64)).unwrap();
+    }
+    drop(alerts);
+    let storage = storage::spawn(subscriber, journal, received).unwrap();
+    storage.join().unwrap();
+
+    // A batch of alerts, then an event, then the rest of the alerts, then the next event.
+    let kinds: Vec<char> = journal::read(&dir)
+        .unwrap()
+        .filter_map(|entry| match entry.unwrap() {
+            Entry::Alert { .. } => Some('a'),
+            Entry::Event { .. } => Some('e'),
+            _ => None,
+        })
+        .collect();
+    let expected: Vec<char> = std::iter::repeat_n('a', storage::ALERTS_PER_EVENT)
+        .chain(['e'])
+        .chain(std::iter::repeat_n('a', 10))
+        .chain(['e'])
+        .collect();
+    assert_eq!(kinds, expected);
+}
+
+#[test]
+fn an_alert_the_journal_refuses_is_counted_and_storage_goes_on() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("journal");
+    let (journal, _report) = Journal::open(&dir, JournalConfig::default()).unwrap();
+    let mut builder = EventBus::builder();
+    let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
+    let bus = builder.build();
+    let (alerts, received) = mpsc::sync_channel(4);
+    let storage = storage::spawn(subscriber, journal, received).unwrap();
+
+    let mut refused = alert(1);
+    refused.title = String::new();
+    alerts.send(refused).unwrap();
+    alerts.send(alert(2)).unwrap();
+    drop(alerts);
+    drop(bus);
+    let report = storage.join().unwrap();
+    assert_eq!((report.alerts_written, report.alerts_failed), (1, 1));
+    assert_eq!(journal::read(&dir).unwrap().count(), 1);
 }
