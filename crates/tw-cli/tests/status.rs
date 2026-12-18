@@ -77,6 +77,8 @@ fn start_daemon(api_group: &str) -> Running {
         dir.path().join("journal"),
     );
     config.api.group = api_group.to_owned();
+    // A rules folder that does not exist: one TW-SELF-009 alert in the journal, on any machine.
+    config.rules.dir = dir.path().join("rules");
     let api_socket = config.api.socket.clone();
     let daemon = Daemon::start(&config).unwrap();
     Running {
@@ -107,10 +109,12 @@ fn status_prints_the_right_counters_after_a_few_heartbeats() {
         .unwrap();
     wait_until("five heartbeats", || client.stats().sent >= 5);
     beating.stop();
-    // Every heartbeat sent is published and written before we ask.
+    // Every heartbeat sent is published and written before we ask, after the alert about the
+    // missing rules folder.
     let sent = client.stats().sent;
+    let head = sent + 1;
     wait_until("the journal to catch up", || {
-        running.daemon.status().journal.head.map(|head| head.seq) == Some(sent)
+        running.daemon.status().journal.head.map(|head| head.seq) == Some(head)
     });
 
     let output = status_of(&running.api_socket, &["--json"]);
@@ -124,7 +128,7 @@ fn status_prints_the_right_counters_after_a_few_heartbeats() {
     assert_eq!(status.bus.published, sent);
     assert_eq!(status.bus.subscribers[0].delivered, sent);
     assert_eq!(status.bus.dropped, 0);
-    assert_eq!(status.journal.head.as_ref().unwrap().seq, sent);
+    assert_eq!(status.journal.head.as_ref().unwrap().seq, head);
     assert_eq!(status.journal.segments, 1);
 
     let output = status_of(&running.api_socket, &[]);
@@ -135,14 +139,18 @@ fn status_prints_the_right_counters_after_a_few_heartbeats() {
         "{text}"
     );
     assert!(
-        text.contains(&format!("{sent} published, {sent} delivered, 0 dropped")),
+        // Delivered to storage and to the engine.
+        text.contains(&format!(
+            "{sent} published, {} delivered, 0 dropped",
+            2 * sent
+        )),
         "{text}"
     );
     assert!(
         text.contains(&format!("1 accepted, 0 refused, {sent} events, 0 faults")),
         "{text}"
     );
-    assert!(text.contains(&format!("head #{sent} ")), "{text}");
+    assert!(text.contains(&format!("head #{head} ")), "{text}");
     assert!(text.contains("last open: clean"), "{text}");
 
     client.stop();

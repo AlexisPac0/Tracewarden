@@ -144,6 +144,15 @@ storage). Each subscriber has its own bounded queue; publishing never waits, and
 does not fit in a full queue is dropped for that subscriber only. Published, delivered and
 dropped counters are kept per subscriber and feed the "events dropped" self-protection alert.
 
+## Detection engine
+
+An engine thread (`tw_core::engine`) runs the rules loaded at start from the root-owned rules
+folder on every event of the bus, reading the clock once per event. What the rules report becomes
+alerts in format `tw.alert/1`: detections, and the TW-SELF alerts for refused rule files,
+dropped keys and events the engine missed. Each alert is one escaped warn line in the log, then
+goes over a bounded channel to the storage thread, which writes it to the journal. Design:
+[ADR 0013](adr/0013-rules-loading-and-alerts.md).
+
 ## Storage
 
 | Data | Storage | Default retention |
@@ -156,8 +165,9 @@ dropped counters are kept per subscriber and feed the "events dropped" self-prot
 ### Event journal
 
 A storage subscriber thread (`tw_core::storage`) owns the journal (`tw_core::journal`) and
-appends every event of the bus to it, in order. Each record holds the hash of the one before it,
-so editing, deleting or reordering an entry breaks the chain, and `verify` names the first break.
+appends every event of the bus and every alert of the engine to it, in order. Each record holds
+the hash of the one before it, so editing, deleting or reordering an entry breaks the chain, and
+`verify` names the first break.
 Between events the thread syncs to disk (every 1 000 records or 1 s) and prunes expired segments
 behind a prune marker that keeps the chain anchored. On start, a torn end left by a power cut is
 cut and reported as a crash; tampering with the newest segment moves the whole chain to

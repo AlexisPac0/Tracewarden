@@ -79,6 +79,11 @@ fn serve(config_path: &Path) -> Result<bool, Box<dyn std::error::Error>> {
             healthy = false;
             break;
         }
+        if daemon.engine_stopped() {
+            tracing::error!("the engine thread stopped; shutting down");
+            healthy = false;
+            break;
+        }
         std::thread::sleep(TICK);
     }
 
