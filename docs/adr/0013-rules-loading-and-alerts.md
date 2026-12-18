@@ -188,6 +188,10 @@ The journal is fail-closed: once a write cannot be undone, it refuses every late
   reported by a TW-SELF-010 alert ("Alerts not written") once the journal takes alerts again.
 - **A journal that refuses every write** stops the storage thread and `tw-core`, as today. The
   engine logs at error level every alert it can no longer hand over.
+- **Delivered in steps.** The engine and its alerts come first, without rate limits: until they
+  come in the next change, every firing is raised. The pending buffer, TW-SELF-010 and the test
+  that shutdown loses no alert come after; until then, a failed write that the journal could
+  undo is counted and logged at error level, and that alert is only in its log line.
 - **Shutdown** stops the listener, then the engine (which hands over its last alerts), then the
   storage thread (which writes them, syncs and stops).
 
