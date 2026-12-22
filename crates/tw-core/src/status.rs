@@ -4,18 +4,39 @@
 //! of sensor connections and on the journal state, and a bus monitor that never keeps the bus
 //! open. The figures are each exact but not all from one instant.
 
+use std::path::Path;
 use std::time::Instant;
 
+use serde::Serialize;
 use tw_api::{
-    BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus, SensorConnection,
-    SensorStatus, Status, SubscriberStatus,
+    AlertStatus, AlertsStatus, BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus,
+    RefusedRule, RuleStatus, RulesStatus, SensorConnection, SensorStatus, ShownValue, Status,
+    SubscriberStatus,
 };
-use tw_schema::{Event, Timestamp};
+use tw_schema::alert::{Alert, Body, HeldKey, Value};
+use tw_schema::{Event, RawText, Timestamp};
 
 use crate::bus::BusMonitor;
+use crate::engine::{RulesView, alerts};
 use crate::journal::OpenReport;
 use crate::listener::{ListenerCounts, ListenerView};
-use crate::storage::JournalStateView;
+use crate::rules::RulesLoad;
+use crate::storage::{AlertsView, JournalStateView};
+
+/// How much of an answer, in bytes of JSON, each list may take: an answer holds at most 64 KiB
+/// ([`tw_api::MAX_RESPONSE_BYTES`]), and what these leave is far more than the rest needs.
+const MAX_RULES_BYTES: usize = 20 * 1024;
+const MAX_REFUSED_BYTES: usize = 8 * 1024;
+const MAX_ALERTS_BYTES: usize = 28 * 1024;
+
+/// Most of a text value shown, in bytes.
+const MAX_VALUE_BYTES: usize = 64;
+
+/// Most values shown per alert.
+const MAX_VALUES: usize = 3;
+
+/// Longest note or reason shown, in bytes.
+const MAX_NOTE_BYTES: usize = 256;
 
 /// Everything status reads, cheap to clone and to hand to another thread.
 #[derive(Debug, Clone)]
@@ -26,6 +47,9 @@ pub(crate) struct StatusSource {
     pub(crate) listener: ListenerView,
     pub(crate) journal: JournalStateView,
     pub(crate) last_open: LastOpen,
+    pub(crate) rules: RulesView,
+    pub(crate) refused: Refused,
+    pub(crate) alerts: AlertsView,
 }
 
 impl StatusSource {
@@ -57,6 +81,31 @@ impl StatusSource {
                 segments: journal.segments as u64,
                 last_open: self.last_open,
             },
+            rules: self.rules_status(),
+            alerts: {
+                let alerts = self.alerts.read();
+                AlertsStatus {
+                    latest: fit(alerts.latest, MAX_ALERTS_BYTES),
+                    ..alerts
+                }
+            },
+        }
+    }
+
+    fn rules_status(&self) -> RulesStatus {
+        let mut rules = self.rules.read();
+        let loaded = rules.len();
+        // The most active first; the sort keeps the order loaded otherwise.
+        rules.sort_by_key(|rule: &RuleStatus| {
+            std::cmp::Reverse((rule.alerts, rule.held_back, rule.keys))
+        });
+        let rules = fit(rules, MAX_RULES_BYTES);
+        RulesStatus {
+            loaded: loaded as u64,
+            rules_more: (loaded - rules.len()) as u64,
+            rules,
+            refused: self.refused.shown.clone(),
+            refused_more: self.refused.more,
         }
     }
 
@@ -108,3 +157,120 @@ pub(crate) fn last_open(report: &OpenReport) -> LastOpen {
         (None, crashes) => LastOpen::CrashCut { crashes },
     }
 }
+
+/// The folders and files refused when the rules were loaded, as status shows them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Refused {
+    shown: Vec<RefusedRule>,
+    more: u64,
+}
+
+impl Refused {
+    /// Those of `load`, named under `rules_dir`.
+    pub(crate) fn of(load: &RulesLoad, rules_dir: &Path) -> Self {
+        let each = load.refused.iter().map(|refused| RefusedRule {
+            file: alerts::file_name(&refused.file, rules_dir),
+            reason: alerts::cut(&refused.reason, MAX_NOTE_BYTES),
+        });
+        let shown = fit(each, MAX_REFUSED_BYTES);
+        Self {
+            more: (load.refused.len() - shown.len()) as u64,
+            shown,
+        }
+    }
+}
+
+/// The first of `items` whose JSON takes at most `max` bytes together.
+fn fit<T: Serialize>(items: impl IntoIterator<Item = T>, max: usize) -> Vec<T> {
+    let mut left = max;
+    items
+        .into_iter()
+        .take_while(|item| {
+            // One more byte for the comma.
+            let len = serde_json::to_string(item).map_or(usize::MAX, |json| json.len() + 1);
+            let fits = len <= left;
+            left = left.saturating_sub(len);
+            fits
+        })
+        .collect()
+}
+
+/// `alert`, written as record `seq`, in short.
+pub(crate) fn alert_status(seq: u64, alert: &Alert) -> AlertStatus {
+    let mut status = AlertStatus {
+        seq,
+        time: alert.time,
+        feature: alert.feature.to_string(),
+        severity: alert.severity.to_string(),
+        title: alert.title.clone(),
+        key: Vec::new(),
+        count: None,
+        repeat: false,
+        values: Vec::new(),
+        values_more: 0,
+        note: String::new(),
+    };
+    match &alert.body {
+        Body::Detection(detection) => {
+            status.key = detection
+                .key
+                .iter()
+                .map(|part| shown(&part.field, &part.value, false))
+                .collect();
+            status.count = Some(detection.count);
+            status.repeat = detection.repeat;
+            let all = detection.collected.iter().flat_map(|collected| {
+                let field = &collected.field;
+                collected
+                    .values
+                    .iter()
+                    .map(move |kept| shown(field, &kept.value, kept.cut))
+            });
+            let kept = all.clone().count() as u64;
+            let others: u64 = detection
+                .collected
+                .iter()
+                .map(|collected| u64::from(collected.others))
+                .sum();
+            status.values = all.take(MAX_VALUES).collect();
+            status.values_more = kept - status.values.len() as u64 + others;
+        }
+        Body::Suppression(suppression) => {
+            status.count = Some(suppression.count);
+            // The first field of a key says most: the source, usually.
+            let first = |held: &HeldKey| {
+                let part = held.key.first()?;
+                Some(shown(&part.field, &part.value, part.cut))
+            };
+            status.values = suppression
+                .keys
+                .iter()
+                .filter_map(first)
+                .take(MAX_VALUES)
+                .collect();
+            status.values_more = (suppression.keys.len() - status.values.len()) as u64;
+            status.note = "alerts held back by the rate limits".to_owned();
+        }
+        _ => status.note = alerts::cut(&alerts::summary(alert), MAX_NOTE_BYTES),
+    }
+    status
+}
+
+/// A value of `field`, cut to what status shows; `cut` tells whether it already was.
+fn shown(field: &str, value: &Value, cut: bool) -> ShownValue {
+    let (value, cut) = match value {
+        Value::Text(text) => {
+            let (text, original) = RawText::truncating_to(text.as_bytes(), MAX_VALUE_BYTES);
+            (Value::Text(text), cut || original.is_some())
+        }
+        other => (other.clone(), cut),
+    };
+    ShownValue {
+        field: field.to_owned(),
+        value,
+        cut,
+    }
+}
+
+#[cfg(test)]
+mod tests;

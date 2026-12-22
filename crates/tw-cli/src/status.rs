@@ -16,8 +16,12 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tw_api::{ApiError, LastOpen, ListenerStatus, Request, Response, SensorConnection, Status};
-use tw_schema::escape::escaped;
+use tw_api::{
+    AlertStatus, AlertsStatus, ApiError, LastOpen, ListenerStatus, Request, Response, RuleStatus,
+    RulesStatus, SensorConnection, ShownValue, Status,
+};
+use tw_schema::alert::Value;
+use tw_schema::escape::{escaped, is_printable, quoted};
 
 /// How long to wait for `tw-core`, for each of sending the request and reading the answer.
 pub const TIMEOUT: Duration = Duration::from_secs(5);
@@ -194,11 +198,28 @@ fn disabled_reason(socket: &Path) -> Option<String> {
 /// The status as indented JSON, ending with a newline.
 #[must_use]
 pub fn render_json(status: &Status) -> String {
-    // serde_json escapes control characters in strings itself.
     match serde_json::to_string_pretty(status) {
-        Ok(json) => json + "\n",
+        Ok(json) => ascii_escapes(&json) + "\n",
         Err(error) => serde_json::json!({ "error": error.to_string() }).to_string() + "\n",
     }
+}
+
+/// `json` with every character that is not printable written `\uXXXX`, the same JSON to a
+/// parser. serde_json only escapes ASCII control characters: C1 codes and bidirectional
+/// controls would reach a terminal raw. Outside strings, JSON holds only ASCII.
+fn ascii_escapes(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    for c in json.chars() {
+        if c == '\n' || is_printable(c) {
+            out.push(c);
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                // Writing to a `String` cannot fail.
+                let _ = write!(out, "\\u{unit:04x}");
+            }
+        }
+    }
+    out
 }
 
 /// The status in a few aligned lines, ending with a newline.
@@ -248,7 +269,126 @@ fn write_text(out: &mut String, status: &Status) -> fmt::Result {
         )?,
         None => writeln!(out, "journal   empty, {segments}")?,
     }
-    writeln!(out, "          last open: {}", last_open(journal.last_open))
+    writeln!(out, "          last open: {}", last_open(journal.last_open))?;
+    write_rules(out, &status.rules)?;
+    write_alerts(out, &status.alerts)
+}
+
+fn write_rules(out: &mut String, rules: &RulesStatus) -> fmt::Result {
+    let refused = rules.refused.len() as u64 + rules.refused_more;
+    writeln!(out, "rules     {} loaded, {refused} refused", rules.loaded)?;
+    for refused in &rules.refused {
+        writeln!(
+            out,
+            "            refused {}: {}",
+            escaped(refused.file.as_bytes()),
+            escape(&refused.reason)
+        )?;
+    }
+    write_more(out, rules.refused_more, "refused")?;
+    for rule in &rules.rules {
+        writeln!(
+            out,
+            "            {} ({}): {}, {} held back, {} tracked",
+            escape(&rule.id),
+            escaped(&rule.sha256).at_most(12),
+            plural(rule.alerts, "alert", "alerts"),
+            rule.held_back,
+            plural(rule.keys, "key", "keys"),
+        )?;
+        if let Some(line) = left_out(rule) {
+            writeln!(out, "                {line}")?;
+        }
+    }
+    write_more(out, rules.rules_more, "loaded")
+}
+
+fn write_more(out: &mut String, more: u64, what: &str) -> fmt::Result {
+    if more > 0 {
+        writeln!(out, "            and {more} more {what}")?;
+    }
+    Ok(())
+}
+
+/// What a rule could not take into account; `None` if nothing.
+fn left_out(rule: &RuleStatus) -> Option<String> {
+    let parts: Vec<String> = [
+        (rule.ahead, "events ahead of the clock"),
+        (rule.too_old, "events too old"),
+        (rule.late, "events too late"),
+        (rule.evicted, "keys dropped for lack of room"),
+        (rule.clock_reset, "keys reset by a clock that stepped back"),
+    ]
+    .iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, what)| format!("{count} {what}"))
+    .collect();
+    (!parts.is_empty()).then(|| format!("missed: {}", parts.join(", ")))
+}
+
+fn write_alerts(out: &mut String, alerts: &AlertsStatus) -> fmt::Result {
+    writeln!(
+        out,
+        "alerts    {} written, {} pending, {} lost",
+        alerts.written, alerts.pending, alerts.lost
+    )?;
+    for alert in &alerts.latest {
+        writeln!(
+            out,
+            "            #{} {} {} {} {}",
+            alert.seq,
+            alert.time,
+            escape(&alert.severity),
+            escape(&alert.feature),
+            escape(&alert.title)
+        )?;
+        let line = alert_detail(alert);
+        if !line.is_empty() {
+            writeln!(out, "                {line}")?;
+        }
+    }
+    Ok(())
+}
+
+/// What an alert is about, in one line: `target.source_ip 203.0.113.7, 5 events, again;
+/// target.user "root", "admin" and 3 more`.
+fn alert_detail(alert: &AlertStatus) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let named = |part: &ShownValue| format!("{} {}", escape(&part.field), value(part));
+    parts.extend(alert.key.iter().map(named));
+    match (alert.count, alert.note.is_empty()) {
+        (Some(count), true) => parts.push(plural(count, "event", "events")),
+        (Some(count), false) => parts.push(format!("{count} {}", escape(&alert.note))),
+        (None, false) => parts.push(escape(&alert.note)),
+        (None, true) => {}
+    }
+    if alert.repeat {
+        parts.push("again".to_owned());
+    }
+    let mut line = parts.join(", ");
+    let mut field = None;
+    for shown in &alert.values {
+        // The field is named once for the values that follow each other.
+        let same = field.replace(&shown.field) == Some(&shown.field);
+        line.push_str(if same { ", " } else { "; " });
+        line.push_str(&if same { value(shown) } else { named(shown) });
+    }
+    if alert.values_more > 0 {
+        let _ = write!(line, " and {} more", alert.values_more);
+    }
+    line
+}
+
+/// A value, with text between quotes so it cannot pass for anything around it.
+fn value(shown: &ShownValue) -> String {
+    let cut = if shown.cut { "…" } else { "" };
+    match &shown.value {
+        Value::Absent => "absent".to_owned(),
+        Value::Text(text) => format!("{}{cut}", quoted(text.as_bytes())),
+        Value::Integer(number) => number.to_string(),
+        Value::Ip(ip) => ip.to_string(),
+        Value::Ipv6Network(network) => format!("{network}/64"),
+    }
 }
 
 fn uptime(secs: u64) -> String {

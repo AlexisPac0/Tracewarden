@@ -22,6 +22,7 @@ pub(crate) mod alerts;
 mod drops;
 mod limits;
 mod sample;
+mod view;
 
 use std::io;
 use std::path::PathBuf;
@@ -29,6 +30,7 @@ use std::sync::mpsc::SyncSender;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use tw_api::RuleStatus;
 use tw_engine::{RuleState, Signal};
 use tw_schema::alert::{Alert, EventsDropped, JournalRestarted};
 use tw_schema::{Event, Hostname, Timestamp};
@@ -38,8 +40,9 @@ use crate::rules::RulesLoad;
 use alerts::RuleInfo;
 use drops::DropReporter;
 use limits::{Held, Limits, Verdict};
+pub use view::RulesView;
 
-/// How often the engine checks its drop count and the alerts held back.
+/// How often the engine checks its drop count and the alerts held back, and shows its rules.
 const TICK: Duration = Duration::from_secs(1);
 
 /// What the engine works with.
@@ -100,9 +103,16 @@ pub struct EnginePanicked;
 #[derive(Debug)]
 pub struct EngineHandle {
     thread: JoinHandle<EngineReport>,
+    rules: RulesView,
 }
 
 impl EngineHandle {
+    /// A view of the rules and their counters, kept up to date by the thread.
+    #[must_use]
+    pub fn rules(&self) -> RulesView {
+        self.rules.clone()
+    }
+
     /// Whether the thread has stopped.
     #[must_use]
     pub fn is_finished(&self) -> bool {
@@ -144,10 +154,12 @@ pub fn spawn_with_clock(
     alerts: SyncSender<Alert>,
     clock: impl Clock,
 ) -> io::Result<EngineHandle> {
+    let rules = RulesView::default();
+    let shown = rules.clone();
     let thread = thread::Builder::new()
         .name("tw-engine".to_owned())
-        .spawn(move || run(&events, setup, alerts, &clock))?;
-    Ok(EngineHandle { thread })
+        .spawn(move || run(&events, setup, alerts, &clock, &shown))?;
+    Ok(EngineHandle { thread, rules })
 }
 
 fn run(
@@ -155,9 +167,11 @@ fn run(
     setup: EngineSetup,
     alerts: SyncSender<Alert>,
     clock: &dyn Clock,
+    shown: &RulesView,
 ) -> EngineReport {
     let mut next_check = clock.monotonic();
     let mut engine = Engine::new(setup, alerts, next_check, clock.wall());
+    shown.show(engine.status());
     loop {
         match events.recv_timeout(TICK) {
             Recv::Message(event) => engine.observe(&event, clock.monotonic(), clock.wall()),
@@ -170,6 +184,7 @@ fn run(
             engine.report_missed(missed, clock.wall());
             let held = engine.limits.due(now);
             engine.report_held(held, clock.wall());
+            shown.show(engine.status());
             next_check = now + TICK;
         }
     }
@@ -178,11 +193,21 @@ fn run(
     engine.report_missed(missed, clock.wall());
     let held = engine.limits.rest();
     engine.report_held(held, clock.wall());
+    shown.show(engine.status());
     engine.report
 }
 
+/// A rule at work.
+struct Running {
+    state: RuleState,
+    info: RuleInfo,
+    /// Alerts raised, suppression alerts included.
+    alerts: u64,
+    held_back: u64,
+}
+
 struct Engine {
-    rules: Vec<(RuleState, RuleInfo)>,
+    rules: Vec<Running>,
     host: Hostname,
     limits: Limits,
     drops: DropReporter,
@@ -198,12 +223,17 @@ impl Engine {
             host,
             tampered,
         } = setup;
-        let loaded: Vec<(RuleState, RuleInfo)> = rules
+        let loaded: Vec<Running> = rules
             .rules
             .into_iter()
             .filter_map(|loaded| {
                 let info = RuleInfo::of(&loaded, &rules_dir)?;
-                Some((RuleState::new(loaded.rule), info))
+                Some(Running {
+                    state: RuleState::new(loaded.rule),
+                    info,
+                    alerts: 0,
+                    held_back: 0,
+                })
             })
             .collect();
         tracing::info!(
@@ -240,16 +270,18 @@ impl Engine {
     fn observe(&mut self, event: &Event, now: Instant, wall: Timestamp) {
         self.report.events += 1;
         let mut raised = Vec::new();
-        for (rule, (state, info)) in self.rules.iter_mut().enumerate() {
-            for signal in state.observe(event, wall) {
+        for (position, rule) in self.rules.iter_mut().enumerate() {
+            for signal in rule.state.observe(event, wall) {
                 raised.push(match signal {
                     Signal::Fired(firing) => {
                         match self
                             .limits
-                            .admit(rule, firing.severity, &firing.key, now, wall)
+                            .admit(position, firing.severity, &firing.key, now, wall)
                         {
                             Verdict::Pass(suppressed) => {
-                                let alert = alerts::detection(&self.host, wall, info, &firing);
+                                let alert =
+                                    alerts::detection(&self.host, wall, &rule.info, &firing);
+                                rule.alerts += 1;
                                 Some(Alert {
                                     suppressed,
                                     ..alert
@@ -257,7 +289,8 @@ impl Engine {
                             }
                             Verdict::HeldBack => {
                                 // Its key must not count as reported for an hour.
-                                state.take_back();
+                                rule.state.take_back();
+                                rule.held_back += 1;
                                 self.report.held_back += 1;
                                 None
                             }
@@ -266,9 +299,9 @@ impl Engine {
                     Signal::StateFull(full) => alerts::state_full(
                         &self.host,
                         wall,
-                        info,
+                        &rule.info,
                         full.dropped,
-                        state.counters().evicted,
+                        rule.state.counters().evicted,
                     ),
                 });
             }
@@ -276,6 +309,26 @@ impl Engine {
         for alert in raised {
             self.raise(alert);
         }
+    }
+
+    /// What status shows of each rule.
+    fn status(&self) -> Vec<RuleStatus> {
+        let shown = |rule: &Running| {
+            let counters = rule.state.counters();
+            RuleStatus {
+                id: rule.info.feature.to_string(),
+                sha256: rule.info.file.sha256.to_string(),
+                alerts: rule.alerts,
+                held_back: rule.held_back,
+                keys: rule.state.keys() as u64,
+                ahead: counters.ahead,
+                too_old: counters.too_old,
+                late: counters.late,
+                evicted: counters.evicted,
+                clock_reset: counters.clock_reset,
+            }
+        };
+        self.rules.iter().map(shown).collect()
     }
 
     /// Reports the events the engine missed, if there is something to report.
@@ -289,11 +342,12 @@ impl Engine {
     /// Raises a suppression alert for each count of alerts held back.
     fn report_held(&mut self, held: Vec<Held>, wall: Timestamp) {
         for held in held {
-            let alert = self
-                .rules
-                .get(held.rule)
-                .map(|(_, info)| alerts::suppression(&self.host, wall, info, held));
-            self.raise(alert);
+            let Some(rule) = self.rules.get_mut(held.rule) else {
+                continue;
+            };
+            rule.alerts += 1;
+            let alert = alerts::suppression(&self.host, wall, &rule.info, held);
+            self.raise(Some(alert));
         }
     }
 

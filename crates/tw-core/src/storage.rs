@@ -21,12 +21,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use tw_api::AlertsStatus;
 use tw_schema::alert::Alert;
 use tw_schema::{Event, Hostname};
 
 use crate::bus::{Recv, Subscriber};
 use crate::journal::{Anchor, Journal, JournalError};
-use delivery::Delivery;
+use delivery::{Delivered, Delivery};
 
 /// Longest wait for an event before checking the fsync and retention timers.
 const MAX_TICK: Duration = Duration::from_secs(1);
@@ -101,14 +102,46 @@ impl JournalStateView {
     }
 }
 
+/// The alerts as the storage thread last left them, readable from any thread, for status.
+#[derive(Debug, Clone, Default)]
+pub struct AlertsView(Arc<Mutex<AlertsStatus>>);
+
+impl AlertsView {
+    /// The latest state.
+    #[must_use]
+    pub fn read(&self) -> AlertsStatus {
+        // Replaced as a whole, so valid even if a writer panicked while holding the lock.
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn showing(alerts: AlertsStatus) -> Self {
+        Self(Arc::new(Mutex::new(alerts)))
+    }
+
+    fn show(&self, alerts: AlertsStatus) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = alerts;
+    }
+}
+
 /// Handle on the running storage thread.
 #[derive(Debug)]
 pub struct StorageHandle {
     thread: JoinHandle<Result<StorageReport, StorageError>>,
     state: JournalStateView,
+    alerts: AlertsView,
 }
 
 impl StorageHandle {
+    /// A view of the alerts written, waiting and lost, kept up to date by the thread.
+    #[must_use]
+    pub fn alerts(&self) -> AlertsView {
+        self.alerts.clone()
+    }
+
     /// A view of the journal's head and segment count, kept up to date by the thread.
     #[must_use]
     pub fn journal_state(&self) -> JournalStateView {
@@ -144,11 +177,39 @@ pub fn spawn(
     host: Hostname,
 ) -> io::Result<StorageHandle> {
     let state = JournalStateView(Arc::new(Mutex::new(JournalState::of(&journal))));
-    let shown = state.clone();
+    let view = AlertsView::default();
+    let shown = Shown {
+        journal: state.clone(),
+        alerts: view.clone(),
+        counts: Delivered::default(),
+    };
     let thread = thread::Builder::new()
         .name("tw-storage".to_owned())
-        .spawn(move || run(&subscriber, &alerts, journal, host, &shown))?;
-    Ok(StorageHandle { thread, state })
+        .spawn(move || run(&subscriber, &alerts, journal, host, shown))?;
+    Ok(StorageHandle {
+        thread,
+        state,
+        alerts: view,
+    })
+}
+
+/// What the thread shows to others.
+struct Shown {
+    journal: JournalStateView,
+    alerts: AlertsView,
+    /// The alert counts last shown.
+    counts: Delivered,
+}
+
+impl Shown {
+    fn update(&mut self, journal: &Journal, delivery: &Delivery) {
+        self.journal.update(journal);
+        // The list of alerts is copied only when it changed.
+        if self.counts != delivery.counts() {
+            self.counts = delivery.counts();
+            self.alerts.show(delivery.status());
+        }
+    }
 }
 
 fn run(
@@ -156,10 +217,10 @@ fn run(
     alerts: &Receiver<Alert>,
     mut journal: Journal,
     host: Hostname,
-    state: &JournalStateView,
+    mut shown: Shown,
 ) -> Result<StorageReport, StorageError> {
     let mut delivery = Delivery::new(host);
-    let result = write_all(subscriber, alerts, &mut journal, &mut delivery, state);
+    let result = write_all(subscriber, alerts, &mut journal, &mut delivery, &mut shown);
     let Ok(mut report) = result else {
         // Nothing is written any more: say how many alerts are in the log only.
         delivery.abandon(alerts.try_iter().count(), "the storage thread stopped");
@@ -178,7 +239,7 @@ fn write_all(
     alerts: &Receiver<Alert>,
     journal: &mut Journal,
     delivery: &mut Delivery,
-    state: &JournalStateView,
+    shown: &mut Shown,
 ) -> Result<StorageReport, StorageError> {
     let tick = (journal.config().fsync.max_delay / 2).clamp(MIN_TICK, MAX_TICK);
     let mut report = StorageReport::default();
@@ -188,12 +249,12 @@ fn write_all(
             delivery.deliver(journal, &alert, Instant::now())?;
         }
         delivery.retry_if_due(journal, Instant::now())?;
-        state.update(journal);
+        shown.update(journal, delivery);
         match subscriber.recv_timeout(tick) {
             Recv::Message(event) => {
                 let written = journal.append(&event);
                 if counted(written, &mut report)? {
-                    state.update(journal);
+                    shown.update(journal, delivery);
                 }
             }
             Recv::Timeout => {}
@@ -205,7 +266,7 @@ fn write_all(
             return Err(error.into());
         }
         match journal.prune_if_due() {
-            Ok(Some(_)) => state.update(journal),
+            Ok(Some(_)) => shown.update(journal, delivery),
             Ok(None) => {}
             Err(error) => tracing::warn!(%error, "journal: pruning failed"),
         }
@@ -215,7 +276,7 @@ fn write_all(
         delivery.deliver(journal, &alert, Instant::now())?;
     }
     delivery.finish(journal, Instant::now())?;
-    state.update(journal);
+    shown.update(journal, delivery);
     Ok(report)
 }
 

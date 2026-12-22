@@ -216,6 +216,34 @@ fn a_loss_the_journal_cannot_take_either_is_reported_later_with_the_next_ones() 
 }
 
 #[test]
+fn status_shows_the_20_latest_alerts_written_newest_first() {
+    let (mut delivery, mut sink) = (delivery(), Sink::new(Mode::Works));
+    let start = Instant::now();
+    for n in 1..=25 {
+        delivery.deliver(&mut sink, &alert(n), start).unwrap();
+    }
+    sink.mode = Mode::Full;
+    delivery.deliver(&mut sink, &alert(26), start).unwrap();
+    let status = delivery.status();
+    assert_eq!((status.written, status.pending, status.lost), (25, 1, 0));
+    let seqs: Vec<u64> = status.latest.iter().map(|alert| alert.seq).collect();
+    assert_eq!(seqs, (6..=25).rev().collect::<Vec<u64>>());
+    assert!(status.latest[0].note.starts_with("missed 25 events"));
+    // One that waited is shown once written, and so is the report on those lost.
+    let mut bad = alert(27);
+    bad.title = String::new();
+    delivery.deliver(&mut sink, &bad, start).unwrap();
+    sink.mode = Mode::Works;
+    delivery
+        .retry_if_due(&mut sink, start + 5 * SECOND)
+        .unwrap();
+    let latest = delivery.status().latest;
+    assert_eq!((latest[0].seq, &latest[0].feature[..]), (27, "TW-SELF-010"));
+    assert!(latest[1].note.starts_with("missed 26 events"));
+    assert_eq!(latest.len(), 20);
+}
+
+#[test]
 fn stopping_tries_a_last_time_without_waiting() {
     let (mut delivery, mut sink) = (delivery(), Sink::new(Mode::Full));
     let now = Instant::now();

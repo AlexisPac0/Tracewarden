@@ -11,9 +11,9 @@ use std::io::{self, Cursor, Read};
 use std::path::Path;
 
 use tw_api::{
-    ApiError, BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus, MAX_REQUEST_BYTES,
-    MAX_RESPONSE_BYTES, PREAMBLE, Request, Response, SensorConnection, SensorStatus, Status,
-    SubscriberStatus,
+    AlertsStatus, ApiError, BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus,
+    MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, PREAMBLE, Request, Response, RulesStatus,
+    SensorConnection, SensorStatus, Status, SubscriberStatus,
 };
 use tw_schema::Timestamp;
 
@@ -51,6 +51,8 @@ fn status() -> Status {
             segments: 1,
             last_open: LastOpen::Clean,
         },
+        rules: RulesStatus::default(),
+        alerts: AlertsStatus::default(),
     }
 }
 
@@ -235,4 +237,13 @@ fn a_status_from_a_tw_core_without_the_shutdown_counter_is_still_read() {
         panic!("expected a status");
     };
     assert_eq!(read.listener.cut_at_shutdown, 0);
+}
+
+#[test]
+fn a_status_from_an_older_tw_core_has_no_rules_and_no_alerts() {
+    let mut json = serde_json::to_value(status()).unwrap();
+    json.as_object_mut().unwrap().remove("rules");
+    json.as_object_mut().unwrap().remove("alerts");
+    let read: Status = serde_json::from_value(json).unwrap();
+    assert_eq!(read, status());
 }
