@@ -3,6 +3,7 @@
 mod accounts;
 mod files;
 mod kernel;
+mod network;
 mod ssh;
 
 use tw_schema::alert::Severity;
@@ -11,10 +12,16 @@ use crate::{Finding, Machine, Outcome};
 
 /// Makes every check, in a fixed order.
 pub(crate) fn all(machine: &Machine) -> Vec<Finding> {
-    [kernel::check, ssh::check, accounts::check, files::check]
-        .iter()
-        .flat_map(|check| check(machine))
-        .collect()
+    [
+        kernel::check,
+        ssh::check,
+        accounts::check,
+        files::check,
+        network::check,
+    ]
+    .iter()
+    .flat_map(|check| check(machine))
+    .collect()
 }
 
 /// What a check says whatever it finds (see [`Finding`]).
