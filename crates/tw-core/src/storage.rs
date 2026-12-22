@@ -4,25 +4,29 @@
 //! It owns the [`Journal`], its [`Subscriber`] and the receiving end of the alert channel.
 //! Alerts waiting in the channel are written before the next event, at most
 //! [`ALERTS_PER_EVENT`] at a time, so an alert reaches the journal within one tick of being
-//! raised and a flood of alerts never holds events back. Between events it syncs and prunes when due, so a
-//! quiet period neither leaves records unsynced nor delays retention. Once the bus is closed and
-//! its queue drained, it waits for the engine's last alerts (the engine drops its end of the
-//! channel when it stops), then syncs a last time and stops.
+//! raised and a flood of alerts never holds events back. An alert the journal cannot take is kept
+//! and tried again (ADR 0013). Between events it syncs and prunes when due, so a quiet period
+//! neither leaves records unsynced nor delays retention. Once the bus is closed and its queue
+//! drained, it waits for the engine's last alerts (the engine drops its end of the channel when
+//! it stops), tries those still waiting a last time, syncs and stops.
 //!
 //! The journal's head and segment count are shown to other threads through a
 //! [`JournalStateView`], updated after every write and prune, for status (TW-UI-001).
+
+mod delivery;
 
 use std::io;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use tw_schema::Event;
 use tw_schema::alert::Alert;
+use tw_schema::{Event, Hostname};
 
 use crate::bus::{Recv, Subscriber};
 use crate::journal::{Anchor, Journal, JournalError};
+use delivery::Delivery;
 
 /// Longest wait for an event before checking the fsync and retention timers.
 const MAX_TICK: Duration = Duration::from_secs(1);
@@ -43,10 +47,10 @@ pub struct StorageReport {
     pub written: u64,
     /// Events that could not be written (each failure is logged).
     pub failed: u64,
-    /// Alerts written to the journal.
+    /// Alerts written to the journal, those about lost alerts included.
     pub alerts_written: u64,
-    /// Alerts that could not be written; each is still in its log line.
-    pub alerts_failed: u64,
+    /// Alerts lost: the journal did not take them in time. Each is still in its log line.
+    pub alerts_lost: u64,
 }
 
 /// Why the storage thread stopped with an error.
@@ -128,7 +132,7 @@ impl StorageHandle {
 }
 
 /// Starts the storage thread, which writes the events of `subscriber` and the alerts of
-/// `alerts` to `journal`.
+/// `alerts` to `journal`; its own alerts name `host`.
 ///
 /// # Errors
 ///
@@ -137,12 +141,13 @@ pub fn spawn(
     subscriber: Subscriber<Event>,
     journal: Journal,
     alerts: Receiver<Alert>,
+    host: Hostname,
 ) -> io::Result<StorageHandle> {
     let state = JournalStateView(Arc::new(Mutex::new(JournalState::of(&journal))));
     let shown = state.clone();
     let thread = thread::Builder::new()
         .name("tw-storage".to_owned())
-        .spawn(move || run(&subscriber, &alerts, journal, &shown))?;
+        .spawn(move || run(&subscriber, &alerts, journal, host, &shown))?;
     Ok(StorageHandle { thread, state })
 }
 
@@ -150,6 +155,29 @@ fn run(
     subscriber: &Subscriber<Event>,
     alerts: &Receiver<Alert>,
     mut journal: Journal,
+    host: Hostname,
+    state: &JournalStateView,
+) -> Result<StorageReport, StorageError> {
+    let mut delivery = Delivery::new(host);
+    let result = write_all(subscriber, alerts, &mut journal, &mut delivery, state);
+    let Ok(mut report) = result else {
+        // Nothing is written any more: say how many alerts are in the log only.
+        delivery.abandon(alerts.try_iter().count(), "the storage thread stopped");
+        return result;
+    };
+    journal.close()?;
+    let delivered = delivery.counts();
+    report.alerts_written = delivered.written;
+    report.alerts_lost = delivered.lost;
+    Ok(report)
+}
+
+/// Writes until the bus is closed and every alert was handed over.
+fn write_all(
+    subscriber: &Subscriber<Event>,
+    alerts: &Receiver<Alert>,
+    journal: &mut Journal,
+    delivery: &mut Delivery,
     state: &JournalStateView,
 ) -> Result<StorageReport, StorageError> {
     let tick = (journal.config().fsync.max_delay / 2).clamp(MIN_TICK, MAX_TICK);
@@ -157,13 +185,15 @@ fn run(
     loop {
         // A batch at most, then back to events.
         for alert in alerts.try_iter().take(ALERTS_PER_EVENT) {
-            write_alert(&mut journal, &alert, &mut report, state)?;
+            delivery.deliver(journal, &alert, Instant::now())?;
         }
+        delivery.retry_if_due(journal, Instant::now())?;
+        state.update(journal);
         match subscriber.recv_timeout(tick) {
             Recv::Message(event) => {
                 let written = journal.append(&event);
-                if counted(written, &mut report.written, &mut report.failed, "an event")? {
-                    state.update(&journal);
+                if counted(written, &mut report)? {
+                    state.update(journal);
                 }
             }
             Recv::Timeout => {}
@@ -175,62 +205,46 @@ fn run(
             return Err(error.into());
         }
         match journal.prune_if_due() {
-            Ok(Some(_)) => state.update(&journal),
+            Ok(Some(_)) => state.update(journal),
             Ok(None) => {}
             Err(error) => tracing::warn!(%error, "journal: pruning failed"),
         }
     }
     // The bus is closed, so the engine is finishing its queue: take its last alerts.
     for alert in alerts {
-        write_alert(&mut journal, &alert, &mut report, state)?;
+        delivery.deliver(journal, &alert, Instant::now())?;
     }
-    journal.close()?;
+    delivery.finish(journal, Instant::now())?;
+    state.update(journal);
     Ok(report)
 }
 
-fn write_alert(
-    journal: &mut Journal,
-    alert: &Alert,
-    report: &mut StorageReport,
-    state: &JournalStateView,
-) -> Result<(), StorageError> {
-    let written = journal.append_alert(alert);
-    let what = "an alert (it is in the log)";
-    if counted(
-        written,
-        &mut report.alerts_written,
-        &mut report.alerts_failed,
-        what,
-    )? {
-        state.update(journal);
-    }
-    Ok(())
-}
-
-/// Counts a write in `written` or `failed`; returns whether it was written.
+/// Counts the write of an event; returns whether it was written.
 ///
 /// # Errors
 ///
 /// Fails when the journal refuses every later write, which stops the thread.
 fn counted(
     result: Result<u64, JournalError>,
-    written: &mut u64,
-    failed: &mut u64,
-    what: &str,
+    report: &mut StorageReport,
 ) -> Result<bool, StorageError> {
     match result {
         Ok(_) => {
-            *written += 1;
+            report.written += 1;
             Ok(true)
         }
         // Every later write would fail too: stop and say so.
         Err(JournalError::Poisoned) => Err(JournalError::Poisoned.into()),
         Err(error) => {
-            *failed += 1;
+            report.failed += 1;
             // Logged on the 1st, 2nd, 4th, 8th... failure: visible, but a full disk does not
-            // flood the log with one line per record.
-            if failed.is_power_of_two() {
-                tracing::error!(%error, failed = *failed, "journal: {what} could not be written");
+            // flood the log with one line per event.
+            if report.failed.is_power_of_two() {
+                tracing::error!(
+                    %error,
+                    failed = report.failed,
+                    "journal: an event could not be written"
+                );
             }
             Ok(false)
         }

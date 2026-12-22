@@ -6,10 +6,10 @@ use std::path::Path;
 
 use tw_engine::{Firing, KeyValue, LoadedRule};
 use tw_schema::alert::{
-    Alert, Body, Collected, CollectedValue, Detection, EventsDropped, FeatureId, HeldField,
-    HeldKey, KeyField, MAX_COLLECTED_TEXT_BYTES, MAX_FILE_BYTES, MAX_HELD_TEXT_BYTES,
-    MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED, Refused, RuleRef, RulesRefused, Severity,
-    StateFull, Value,
+    Alert, AlertsNotWritten, Body, Collected, CollectedValue, Detection, EventsDropped, FeatureId,
+    HeldField, HeldKey, JournalRestarted, KeyField, MAX_COLLECTED_TEXT_BYTES, MAX_FILE_BYTES,
+    MAX_HELD_TEXT_BYTES, MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED, Refused, RuleRef,
+    RulesRefused, Severity, StateFull, Value,
 };
 use tw_schema::{EventId, Hostname, RawText, Timestamp};
 
@@ -244,6 +244,56 @@ pub(crate) fn rules_refused(
     ))
 }
 
+/// TW-SELF-010: alerts were lost before the journal could take them.
+pub(crate) fn alerts_not_written(
+    host: &Hostname,
+    time: Timestamp,
+    lost: AlertsNotWritten,
+) -> Option<Alert> {
+    Some(alert(
+        host,
+        time,
+        self_feature("TW-SELF-010")?,
+        Severity::High,
+        "Alerts could not be written to the journal and were lost",
+        Body::AlertsNotWritten(lost),
+    ))
+}
+
+/// TW-SELF-006: the journal was tampered with while `tw-core` was not running.
+pub(crate) fn journal_restarted(
+    host: &Hostname,
+    time: Timestamp,
+    restarted: JournalRestarted,
+) -> Option<Alert> {
+    let body = JournalRestarted {
+        quarantine: cut(&restarted.quarantine, MAX_REASON_BYTES),
+        reason: cut(&restarted.reason, MAX_REASON_BYTES),
+        ..restarted
+    };
+    Some(alert(
+        host,
+        time,
+        self_feature("TW-SELF-006")?,
+        Severity::Critical,
+        "The journal was tampered with: its chain was set aside and restarted",
+        Body::JournalRestarted(body),
+    ))
+}
+
+/// Logs `alert` as one line at warn level. Attacker text (usernames, file names) is in fields,
+/// which the logger escapes.
+pub(crate) fn log(alert: &Alert) {
+    tracing::warn!(
+        id = %alert.id,
+        feature = %alert.feature,
+        severity = %alert.severity,
+        title = %alert.title,
+        detail = %summary(alert),
+        "alert"
+    );
+}
+
 /// At most `max` bytes of `text`, cut on a character boundary; never empty.
 fn cut(text: &str, max: usize) -> String {
     let mut end = text.len().min(max);
@@ -251,13 +301,13 @@ fn cut(text: &str, max: usize) -> String {
         end -= 1;
     }
     match &text[..end] {
-        "" => "refused".to_owned(),
+        "" => "unknown".to_owned(),
         kept => kept.to_owned(),
     }
 }
 
 /// One line on what the alert holds, for the log, where it is escaped.
-pub(crate) fn summary(alert: &Alert) -> String {
+fn summary(alert: &Alert) -> String {
     let mut line = String::new();
     // Writing to a `String` cannot fail.
     let _ = match &alert.body {

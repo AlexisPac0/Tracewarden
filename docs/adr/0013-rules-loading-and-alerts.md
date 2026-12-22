@@ -63,7 +63,9 @@ in, and end up printed in an administrator's terminal.
   events for it alone. An attacker who floods events could get their own attack dropped, so
   when the engine's subscriber drops events, `tw-core` raises a TW-SELF-008 alert ("Detection
   state saturation"), at most once an hour, with the number of events dropped since the last
-  one. This is the same evasion path, and the same alert, as a rule dropping tracked keys
+  one, and a last time when the engine stops, even within the hour: one more alert cannot
+  flood, and without it an attacker who saturates the engine just before a restart leaves no
+  trace. This is the same evasion path, and the same alert, as a rule dropping tracked keys
   (ADR 0012).
 
 ### The alert format `tw.alert/1`
@@ -211,18 +213,19 @@ The journal is fail-closed: once a write cannot be undone, it refuses every late
   full, the oldest alerts are kept, since they show how an attack started, and the newest are
   counted as lost. Lost alerts are logged at error level, shown in `tracewarden status`, and
   reported by a TW-SELF-010 alert ("Alerts not written") once the journal takes alerts again.
+  Alerts are written in the order they were raised, so new ones wait behind those pending. An
+  alert that cannot be encoded is lost at once: no later attempt would do better.
 - **A journal that refuses every write** stops the storage thread and `tw-core`, as today. The
   engine logs at error level every alert it can no longer hand over.
-- **Delivered in steps.** The engine, its alerts and the rate limits come first. The pending
-  buffer, TW-SELF-010 and the test that shutdown loses no alert come after; until then, a failed write that the journal could
-  undo is counted and logged at error level, and that alert is only in its log line.
 - **Shutdown** stops the listener, then the engine (which hands over its last alerts), then the
-  storage thread (which writes them, syncs and stops).
+  storage thread (which writes them, tries those pending a last time, syncs and stops). Alerts
+  still pending then are lost: only the log can say so.
 
 ### Tampering found at open
 
 ADR 0008 moves a tampered newest segment to quarantine and restarts the chain. Once alerts
-exist, `tw-core` raises a TW-SELF-006 alert at start with what the restart record holds.
+exist, `tw-core` raises a TW-SELF-006 alert at start with what the restart record holds. Its
+severity is critical, where Tracewarden's other alerts about itself are high.
 
 ### Status
 

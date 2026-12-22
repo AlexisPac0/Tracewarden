@@ -46,6 +46,10 @@ fn no_alerts() -> Receiver<Alert> {
     mpsc::sync_channel(1).1
 }
 
+fn host() -> Hostname {
+    Hostname::new("test-host").unwrap()
+}
+
 fn alert(dropped: u64) -> Alert {
     Alert {
         id: EventId::generate(),
@@ -86,7 +90,7 @@ fn events_published_on_the_bus_reach_the_journal_in_order() {
     let mut builder = EventBus::builder();
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(4096).unwrap());
     let bus = builder.build();
-    let storage = storage::spawn(subscriber, journal, no_alerts()).unwrap();
+    let storage = storage::spawn(subscriber, journal, no_alerts(), host()).unwrap();
 
     let events: Vec<Event> = (0..2000).map(event).collect();
     for e in &events {
@@ -126,7 +130,7 @@ fn a_quiet_bus_keeps_the_storage_thread_alive_until_it_closes() {
     let mut builder = EventBus::builder();
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
     let bus = builder.build();
-    let storage = storage::spawn(subscriber, journal, no_alerts()).unwrap();
+    let storage = storage::spawn(subscriber, journal, no_alerts(), host()).unwrap();
 
     bus.publish(event(0));
     // Several timeouts pass: the thread syncs and keeps waiting instead of stopping.
@@ -154,7 +158,7 @@ fn the_storage_thread_shows_the_journal_head_and_segments_while_it_runs() {
     let mut builder = EventBus::builder();
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(4096).unwrap());
     let bus = builder.build();
-    let storage = storage::spawn(subscriber, journal, no_alerts()).unwrap();
+    let storage = storage::spawn(subscriber, journal, no_alerts(), host()).unwrap();
     let state = storage.journal_state();
     assert_eq!(state.read().head, None);
     assert_eq!(state.read().segments, 1);
@@ -194,7 +198,7 @@ fn alerts_reach_the_journal_and_storage_waits_for_the_last_one_after_the_bus_clo
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
     let bus = builder.build();
     let (alerts, received) = mpsc::sync_channel(4);
-    let storage = storage::spawn(subscriber, journal, received).unwrap();
+    let storage = storage::spawn(subscriber, journal, received, host()).unwrap();
 
     bus.publish(event(0));
     alerts.send(alert(1)).unwrap();
@@ -207,7 +211,7 @@ fn alerts_reach_the_journal_and_storage_waits_for_the_last_one_after_the_bus_clo
 
     let report = storage.join().unwrap();
     assert_eq!((report.written, report.failed), (1, 0));
-    assert_eq!((report.alerts_written, report.alerts_failed), (2, 0));
+    assert_eq!((report.alerts_written, report.alerts_lost), (2, 0));
     let dropped: Vec<u64> = journal::read(&dir)
         .unwrap()
         .filter_map(|entry| match entry.unwrap() {
@@ -242,7 +246,7 @@ fn a_flood_of_alerts_never_holds_events_back() {
         alerts.send(alert(n as u64)).unwrap();
     }
     drop(alerts);
-    let storage = storage::spawn(subscriber, journal, received).unwrap();
+    let storage = storage::spawn(subscriber, journal, received, host()).unwrap();
     storage.join().unwrap();
 
     // A batch of alerts, then an event, then the rest of the alerts, then the next event.
@@ -271,7 +275,7 @@ fn an_alert_the_journal_refuses_is_counted_and_storage_goes_on() {
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
     let bus = builder.build();
     let (alerts, received) = mpsc::sync_channel(4);
-    let storage = storage::spawn(subscriber, journal, received).unwrap();
+    let storage = storage::spawn(subscriber, journal, received, host()).unwrap();
 
     let mut refused = alert(1);
     refused.title = String::new();
@@ -280,6 +284,64 @@ fn an_alert_the_journal_refuses_is_counted_and_storage_goes_on() {
     drop(alerts);
     drop(bus);
     let report = storage.join().unwrap();
-    assert_eq!((report.alerts_written, report.alerts_failed), (1, 1));
-    assert_eq!(journal::read(&dir).unwrap().count(), 1);
+    // The alert that no journal could take is lost, and a TW-SELF-010 alert says so at once.
+    assert_eq!((report.alerts_written, report.alerts_lost), (2, 1));
+    let features: Vec<String> = journal::read(&dir)
+        .unwrap()
+        .map(|entry| match entry.unwrap() {
+            Entry::Alert { alert, .. } => alert.feature.to_string(),
+            other => panic!("unexpected entry {other:?}"),
+        })
+        .collect();
+    assert_eq!(features, ["TW-SELF-010", "TW-SELF-008"]);
+}
+
+/// Sends 40 alerts to a journal whose folder was moved away, so that no segment can be created
+/// once the current one is full; `back` puts it back before storage stops.
+fn alerts_without_a_folder(back: bool) -> (storage::StorageReport, usize) {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("journal");
+    let away = tmp.path().join("away");
+    let config = JournalConfig {
+        max_segment_bytes: 4096,
+        ..JournalConfig::default()
+    };
+    let (journal, _report) = Journal::open(&dir, config).unwrap();
+    let mut builder = EventBus::builder();
+    let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
+    let bus = builder.build();
+    // A channel without a queue: once an alert is sent, storage is done with those before.
+    let (alerts, received) = mpsc::sync_channel(0);
+    let storage = storage::spawn(subscriber, journal, received, host()).unwrap();
+    std::fs::rename(&dir, &away).unwrap();
+    drop(bus);
+    for n in 0..40 {
+        alerts.send(alert(n)).unwrap();
+    }
+    if back {
+        std::fs::rename(&away, &dir).unwrap();
+    }
+    drop(alerts);
+    let report = storage.join().unwrap();
+    let dir = if back { dir } else { away };
+    assert!(matches!(
+        journal::verify(&dir).unwrap(),
+        Verification::Intact(_)
+    ));
+    (report, journal::read(&dir).unwrap().count())
+}
+
+#[test]
+fn alerts_the_journal_refused_are_written_when_it_works_again() {
+    let (report, in_journal) = alerts_without_a_folder(true);
+    assert_eq!((report.alerts_written, report.alerts_lost), (40, 0));
+    assert_eq!(in_journal, 40);
+}
+
+#[test]
+fn alerts_the_journal_never_took_are_counted_as_lost() {
+    let (report, in_journal) = alerts_without_a_folder(false);
+    assert!(report.alerts_lost > 0, "{report:?}");
+    assert_eq!(report.alerts_written + report.alerts_lost, 40);
+    assert_eq!(in_journal as u64, report.alerts_written);
 }

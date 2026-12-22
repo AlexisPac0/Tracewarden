@@ -19,10 +19,12 @@ use std::time::{Duration, Instant};
 use tw_core::EventBus;
 use tw_core::bus::Bus;
 use tw_core::engine::{self, EngineHandle, EngineSetup};
+use tw_core::journal::{self, Entry, Journal, JournalConfig};
 use tw_core::rules::{RefusedFile, RulesLoad};
+use tw_core::storage;
 use tw_engine::{LoadedRule, MAX_COLLECTED, MAX_KEYS, Rule};
 use tw_schema::alert::{
-    Alert, Body, EventsDropped, Severity, Sha256, Suppressed, Suppression, Value,
+    Alert, Body, EventsDropped, JournalRestarted, Severity, Sha256, Suppressed, Suppression, Value,
 };
 use tw_schema::{
     Action, AuthenticationTarget, Event, EventId, FilePath, Hostname, Keyword, Outcome, Process,
@@ -143,6 +145,7 @@ fn setup(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>) -> EngineSetup {
         rules: RulesLoad { rules, refused },
         rules_dir: PathBuf::from(DIR),
         host: Hostname::new("tw-host").unwrap(),
+        tampered: None,
     }
 }
 
@@ -153,8 +156,7 @@ fn start(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>, queue: usize) -> Run
     let (sender, alerts) = mpsc::sync_channel(8192);
     let clock = FakeClock::new();
     let setup = setup(rules, refused);
-    let engine =
-        engine::spawn_with_clock(events, bus.monitor(), setup, sender, clock.clone()).unwrap();
+    let engine = engine::spawn_with_clock(events, setup, sender, clock.clone()).unwrap();
     Running {
         bus,
         engine,
@@ -318,7 +320,7 @@ fn refused_rule_files_raise_tw_self_009_at_start() {
     assert!(body.refused[0].reason.len() <= 1024);
     assert_eq!(body.refused[1].file.as_bytes(), DIR.as_bytes());
     // A reason is never empty.
-    assert_eq!(body.refused[2].reason, "refused");
+    assert_eq!(body.refused[2].reason, "unknown");
     alert.to_json().unwrap();
     running.finish();
 }
@@ -361,8 +363,7 @@ fn events_the_engine_missed_raise_tw_self_008_at_most_once_an_hour() {
     let (sender, alerts) = mpsc::sync_channel(64);
     let clock = FakeClock::new();
     let setup = setup(Vec::new(), Vec::new());
-    let engine =
-        engine::spawn_with_clock(events, bus.monitor(), setup, sender, clock.clone()).unwrap();
+    let engine = engine::spawn_with_clock(events, setup, sender, clock.clone()).unwrap();
     let alert = next(&alerts);
     assert_eq!(alert.feature.as_str(), "TW-SELF-008");
     assert_eq!(
@@ -469,7 +470,7 @@ fn alerts_storage_no_longer_takes_are_counted() {
         reason: "does not exist".to_owned(),
     }];
     let setup = setup(Vec::new(), refused);
-    let engine = engine::spawn(events, bus.monitor(), setup, sender).unwrap();
+    let engine = engine::spawn(events, setup, sender).unwrap();
     drop(bus);
     let report = engine.join().unwrap();
     assert_eq!((report.alerts, report.not_handed_over), (1, 1));
@@ -631,4 +632,108 @@ fn a_source_decoys_keep_holding_back_is_still_named() {
     }
     let (rest, _) = running.finish();
     assert_eq!(sources(&rest[0]), ["203.0.113.7"]);
+}
+
+#[test]
+fn events_missed_just_before_the_engine_stops_are_reported() {
+    let mut builder = EventBus::builder();
+    let events = builder.subscribe("engine", NonZeroUsize::new(1).unwrap());
+    let bus = builder.build();
+    let missed = |bus: &Bus<Event>, count: usize| {
+        for _ in 0..count {
+            bus.publish(failure(b"root", "203.0.113.7"));
+        }
+    };
+    missed(&bus, 10);
+    let (sender, alerts) = mpsc::sync_channel(64);
+    let clock = FakeClock::new();
+    let setup = setup(Vec::new(), Vec::new());
+    let engine = engine::spawn_with_clock(events, setup, sender, clock).unwrap();
+    // The first report; then more are missed, within the hour, and the engine stops.
+    next(&alerts);
+    missed(&bus, 1000);
+    let total = engine_drops(&bus);
+    drop(bus);
+    engine.join().unwrap();
+    let alert = next(&alerts);
+    let expected = EventsDropped {
+        dropped: total - 9,
+        dropped_total: total,
+    };
+    assert_eq!(alert.body, Body::EventsDropped(expected));
+    assert!(alerts.try_recv().is_err());
+}
+
+#[test]
+fn every_alert_the_engine_raised_is_in_the_journal_once_everything_stopped() {
+    // 30 rules raise 200 alerts on a flood, over a channel of one: storage lags the engine, and
+    // the bus closes while most of the work is still queued.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("journal");
+    let (journal, _report) = Journal::open(&dir, JournalConfig::default()).unwrap();
+    let rules: Vec<LoadedRule> = (1..=30)
+        .map(|n| loaded(&format!("TW-IDN-{n:03}"), "low", ""))
+        .collect();
+    let mut builder = EventBus::builder();
+    let events = builder.subscribe("engine", NonZeroUsize::new(4096).unwrap());
+    let stored = builder.subscribe("storage", NonZeroUsize::new(4096).unwrap());
+    let bus = builder.build();
+    let (sender, alerts) = mpsc::sync_channel(1);
+    let host = Hostname::new("tw-host").unwrap();
+    let storage = storage::spawn(stored, journal, alerts, host).unwrap();
+    let engine =
+        engine::spawn_with_clock(events, setup(rules, Vec::new()), sender, FakeClock::new())
+            .unwrap();
+    for _ in 0..500 {
+        bus.publish(failure(b"root", "203.0.113.7"));
+    }
+    drop(bus);
+    let raised = engine.join().unwrap();
+    let written = storage.join().unwrap();
+    assert_eq!((raised.events, written.written), (500, 500));
+    // The 30 suppression alerts raised when the engine stops are there too.
+    assert!(raised.alerts > 200, "{raised:?}");
+    assert_eq!(raised.not_handed_over, 0);
+    assert_eq!(
+        (written.alerts_written, written.alerts_lost),
+        (raised.alerts, 0)
+    );
+    let in_journal = journal::read(&dir)
+        .unwrap()
+        .filter(|entry| matches!(entry, Ok(Entry::Alert { .. })))
+        .count();
+    assert_eq!(in_journal as u64, raised.alerts);
+}
+
+#[test]
+fn a_journal_found_tampered_with_raises_tw_self_006_at_start() {
+    let restarted = JournalRestarted {
+        quarantine: "quarantine/2026-12-18T100000Z".to_owned(),
+        last_seq: Some(41),
+        last_hash: Some(Sha256::from_bytes([9; 32])),
+        reason: "é".repeat(2000),
+    };
+    let mut builder = EventBus::builder();
+    let events = builder.subscribe("engine", NonZeroUsize::new(4).unwrap());
+    let bus = builder.build();
+    let (sender, alerts) = mpsc::sync_channel(4);
+    let setup = EngineSetup {
+        tampered: Some(restarted.clone()),
+        ..setup(Vec::new(), Vec::new())
+    };
+    let engine = engine::spawn(events, setup, sender).unwrap();
+    drop(bus);
+    engine.join().unwrap();
+    let alert = next(&alerts);
+    assert_eq!(
+        (alert.feature.as_str(), alert.severity),
+        ("TW-SELF-006", Severity::Critical)
+    );
+    // Cut to the format's limit.
+    let expected = JournalRestarted {
+        reason: "é".repeat(512),
+        ..restarted
+    };
+    assert_eq!(alert.body, Body::JournalRestarted(expected));
+    alert.to_json().unwrap();
 }

@@ -100,6 +100,8 @@ fn serve(config_path: &Path) -> Result<bool, Box<dyn std::error::Error>> {
             tracing::info!(
                 written = report.written,
                 failed = report.failed,
+                alerts = report.alerts_written,
+                alerts_lost = report.alerts_lost,
                 "journal closed"
             );
         }

@@ -6,8 +6,9 @@
 //!   are counted in the rule's next alert, or in a `suppression` alert a minute later that
 //!   names a sample of their keys.
 //! - Refused rule files raise TW-SELF-009 at start; a rule that drops keys, and events the bus
-//!   dropped for the engine (checked every second, reported at most once an hour), raise
-//!   TW-SELF-008.
+//!   dropped for the engine (checked every second, reported at most once an hour, and when the
+//!   engine stops), raise TW-SELF-008. A journal found tampered with at start raises
+//!   TW-SELF-006.
 //! - Every alert raised is logged once at warn level, then handed to the storage thread over a
 //!   bounded channel; the engine waits when the channel is full.
 //!
@@ -17,7 +18,7 @@
 //! The thread reads the time from a [`Clock`]: the system's in production, one a test moves by
 //! hand to check what happens an hour later.
 
-mod alerts;
+pub(crate) mod alerts;
 mod drops;
 mod limits;
 mod sample;
@@ -29,10 +30,10 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use tw_engine::{RuleState, Signal};
-use tw_schema::alert::Alert;
+use tw_schema::alert::{Alert, EventsDropped, JournalRestarted};
 use tw_schema::{Event, Hostname, Timestamp};
 
-use crate::bus::{BusMonitor, Recv, Subscriber};
+use crate::bus::{Recv, Subscriber};
 use crate::rules::RulesLoad;
 use alerts::RuleInfo;
 use drops::DropReporter;
@@ -50,6 +51,8 @@ pub struct EngineSetup {
     pub rules_dir: PathBuf,
     /// The host alerts are raised on.
     pub host: Hostname,
+    /// The tampering found when the journal was opened, if any.
+    pub tampered: Option<JournalRestarted>,
 }
 
 /// What the engine did, returned when it stops.
@@ -116,19 +119,18 @@ impl EngineHandle {
     }
 }
 
-/// Starts the engine thread on the events of `events`, on the system's clocks; `bus` gives its
-/// drop count, and alerts go to `alerts`.
+/// Starts the engine thread on the events of `events`, on the system's clocks; alerts go to
+/// `alerts`.
 ///
 /// # Errors
 ///
 /// Fails if the thread cannot be created.
 pub fn spawn(
     events: Subscriber<Event>,
-    bus: BusMonitor<Event>,
     setup: EngineSetup,
     alerts: SyncSender<Alert>,
 ) -> io::Result<EngineHandle> {
-    spawn_with_clock(events, bus, setup, alerts, SystemClock)
+    spawn_with_clock(events, setup, alerts, SystemClock)
 }
 
 /// As [`spawn`], reading the time from `clock`.
@@ -138,20 +140,18 @@ pub fn spawn(
 /// Fails if the thread cannot be created.
 pub fn spawn_with_clock(
     events: Subscriber<Event>,
-    bus: BusMonitor<Event>,
     setup: EngineSetup,
     alerts: SyncSender<Alert>,
     clock: impl Clock,
 ) -> io::Result<EngineHandle> {
     let thread = thread::Builder::new()
         .name("tw-engine".to_owned())
-        .spawn(move || run(&events, &bus, setup, alerts, &clock))?;
+        .spawn(move || run(&events, setup, alerts, &clock))?;
     Ok(EngineHandle { thread })
 }
 
 fn run(
     events: &Subscriber<Event>,
-    bus: &BusMonitor<Event>,
     setup: EngineSetup,
     alerts: SyncSender<Alert>,
     clock: &dyn Clock,
@@ -166,12 +166,16 @@ fn run(
         }
         let now = clock.monotonic();
         if now >= next_check {
-            engine.check_drops(bus, now, clock.wall());
+            let missed = engine.drops.check(events.dropped(), now);
+            engine.report_missed(missed, clock.wall());
             let held = engine.limits.due(now);
             engine.report_held(held, clock.wall());
             next_check = now + TICK;
         }
     }
+    // The bus is closed: these counts are final.
+    let missed = engine.drops.rest(events.dropped());
+    engine.report_missed(missed, clock.wall());
     let held = engine.limits.rest();
     engine.report_held(held, clock.wall());
     engine.report
@@ -192,6 +196,7 @@ impl Engine {
             rules,
             rules_dir,
             host,
+            tampered,
         } = setup;
         let loaded: Vec<(RuleState, RuleInfo)> = rules
             .rules
@@ -214,6 +219,10 @@ impl Engine {
             alerts,
             report: EngineReport::default(),
         };
+        if let Some(restarted) = tampered {
+            let alert = alerts::journal_restarted(&engine.host, wall, restarted);
+            engine.raise(alert);
+        }
         if !rules.refused.is_empty() {
             let alert = alerts::rules_refused(
                 &engine.host,
@@ -269,14 +278,10 @@ impl Engine {
         }
     }
 
-    /// Reports the events the bus dropped for the engine, if it is time to.
-    fn check_drops(&mut self, bus: &BusMonitor<Event>, now: Instant, wall: Timestamp) {
-        let dropped = bus
-            .subscriber_stats()
-            .and_then(|all| all.into_iter().find(|s| s.name == "engine"))
-            .map(|stats| stats.dropped);
-        if let Some(report) = dropped.and_then(|total| self.drops.check(total, now)) {
-            let alert = alerts::events_dropped(&self.host, wall, report);
+    /// Reports the events the engine missed, if there is something to report.
+    fn report_missed(&mut self, missed: Option<EventsDropped>, wall: Timestamp) {
+        if let Some(missed) = missed {
+            let alert = alerts::events_dropped(&self.host, wall, missed);
             self.raise(alert);
         }
     }
@@ -298,15 +303,7 @@ impl Engine {
             return;
         };
         self.report.alerts += 1;
-        // Attacker text (usernames, file names) is in fields, which the logger escapes.
-        tracing::warn!(
-            id = %alert.id,
-            feature = %alert.feature,
-            severity = %alert.severity,
-            title = %alert.title,
-            detail = %alerts::summary(&alert),
-            "alert"
-        );
+        alerts::log(&alert);
         if self.alerts.send(alert).is_err() {
             self.report.not_handed_over += 1;
             if self.report.not_handed_over.is_power_of_two() {

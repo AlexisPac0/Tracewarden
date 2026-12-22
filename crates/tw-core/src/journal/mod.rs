@@ -28,7 +28,7 @@ pub use format::{
 pub use quarantine::Restart;
 pub use writer::{CrashRepair, FsyncPolicy, Journal, JournalConfig, OpenReport, Pruned, Tampering};
 
-use format::RecordKind;
+pub(crate) use format::RecordKind;
 use reader::{RawRecord, Walker};
 
 /// A record of the chain, identified by its sequence number and hash.
