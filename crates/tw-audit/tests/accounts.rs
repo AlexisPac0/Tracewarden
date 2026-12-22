@@ -67,8 +67,11 @@ fn machine() -> Files {
 
 fn failing(files: &Files) -> Vec<&'static str> {
     let findings = files.audit().findings;
-    let failed = findings.into_iter().filter(tw_audit::Finding::failed);
-    failed.map(|finding| finding.check).collect()
+    let ours = ["TW-IDN-003", ACCOUNTS, FILES];
+    let ours = findings.into_iter().filter(|f| ours.contains(&f.feature));
+    ours.filter(tw_audit::Finding::failed)
+        .map(|finding| finding.check)
+        .collect()
 }
 
 #[test]

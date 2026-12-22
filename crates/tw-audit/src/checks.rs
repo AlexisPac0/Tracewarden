@@ -4,6 +4,7 @@ mod accounts;
 mod files;
 mod kernel;
 mod network;
+mod protections;
 mod ssh;
 
 use tw_schema::alert::Severity;
@@ -18,6 +19,7 @@ pub(crate) fn all(machine: &Machine) -> Vec<Finding> {
         accounts::check,
         files::check,
         network::check,
+        protections::check,
     ]
     .iter()
     .flat_map(|check| check(machine))
