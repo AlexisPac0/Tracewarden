@@ -21,7 +21,9 @@ use tw_core::bus::Bus;
 use tw_core::engine::{self, EngineHandle, EngineSetup};
 use tw_core::rules::{RefusedFile, RulesLoad};
 use tw_engine::{LoadedRule, MAX_COLLECTED, MAX_KEYS, Rule};
-use tw_schema::alert::{Alert, Body, EventsDropped, Severity, Sha256, Value};
+use tw_schema::alert::{
+    Alert, Body, EventsDropped, Severity, Sha256, Suppressed, Suppression, Value,
+};
 use tw_schema::{
     Action, AuthenticationTarget, Event, EventId, FilePath, Hostname, Keyword, Outcome, Process,
     Remote, Source, Target, Timestamp, UserName,
@@ -31,11 +33,21 @@ const DIR: &str = "/etc/tracewarden/rules";
 
 /// A rule on failed logins, with `extra` appended (a `[count]` table, for example).
 fn loaded(id: &str, severity: &str, extra: &str) -> LoadedRule {
+    loaded_on("failure", id, severity, extra)
+}
+
+/// A rule on successful logins: its alert tells a test that the engine is done with every
+/// event published before.
+fn marker() -> LoadedRule {
+    loaded_on("success", "TW-IDN-200", "info", "")
+}
+
+fn loaded_on(outcome: &str, id: &str, severity: &str, extra: &str) -> LoadedRule {
     let text = format!(
         "format = \"tw.rule/1\"\nid = \"{id}\"\ntitle = \"Failed logins\"\n\
          severity = \"{severity}\"\nattack = [\"T1110\"]\nlearn = \"ssh-bruteforce\"\n\
          category = \"authentication\"\n\n[[match]]\nfield = \"target.outcome\"\n\
-         equals = \"failure\"\n\n{extra}\n"
+         equals = \"{outcome}\"\n\n{extra}\n"
     );
     let file = PathBuf::from(format!("{DIR}/identity/{id}.toml"));
     LoadedRule {
@@ -88,6 +100,10 @@ fn failure(user: &[u8], ip: &str) -> Event {
 }
 
 fn failure_at(user: &[u8], ip: &str, time: Timestamp) -> Event {
+    login(Outcome::Failure, user, ip, time)
+}
+
+fn login(outcome: Outcome, user: &[u8], ip: &str, time: Timestamp) -> Event {
     Event {
         id: EventId::generate(),
         time,
@@ -103,7 +119,7 @@ fn failure_at(user: &[u8], ip: &str, time: Timestamp) -> Event {
             },
             target: Target::Authentication(AuthenticationTarget {
                 service: Keyword::new("sshd").unwrap(),
-                outcome: Outcome::Failure,
+                outcome,
                 user: UserName::new(user).unwrap(),
                 method: None,
                 source: Some(Remote::new(ip.parse().unwrap(), Some(51234))),
@@ -148,6 +164,31 @@ fn start(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>, queue: usize) -> Run
 }
 
 impl Running {
+    /// Publishes `count` failed logins, waits until the engine is done with them, and returns
+    /// the alerts they raised, without the marker's.
+    fn fail(&self, count: usize) -> Vec<Alert> {
+        let now = engine::Clock::wall(&self.clock);
+        for _ in 0..count {
+            self.bus.publish(failure_at(b"root", "203.0.113.7", now));
+        }
+        self.settle()
+    }
+
+    /// Waits until the engine is done with every event so far; returns the alerts raised.
+    fn settle(&self) -> Vec<Alert> {
+        let now = engine::Clock::wall(&self.clock);
+        let done = login(Outcome::Success, b"root", "203.0.113.7", now);
+        self.bus.publish(done);
+        let mut raised = Vec::new();
+        loop {
+            let alert = next(&self.alerts);
+            if alert.feature.as_str() == "TW-IDN-200" {
+                return raised;
+            }
+            raised.push(alert);
+        }
+    }
+
     /// Closes the bus, waits for the engine to stop, and returns every alert it raised.
     fn finish(self) -> (Vec<Alert>, engine::EngineReport) {
         drop(self.bus);
@@ -432,4 +473,87 @@ fn alerts_storage_no_longer_takes_are_counted() {
     drop(bus);
     let report = engine.join().unwrap();
     assert_eq!((report.alerts, report.not_handed_over), (1, 1));
+}
+
+/// The suppression an alert reports.
+fn suppression(alert: &Alert) -> Suppression {
+    let Body::Suppression(body) = alert.body else {
+        panic!("not a suppression: {alert:?}");
+    };
+    body
+}
+
+#[test]
+fn a_flood_raises_20_alerts_and_its_count_when_the_engine_stops() {
+    let rules = vec![loaded("TW-IDN-001", "low", ""), marker()];
+    let running = start(rules, Vec::new(), 2048);
+    let start = engine::Clock::wall(&running.clock);
+    let raised = running.fail(1000);
+    assert_eq!(raised.len(), 20);
+    assert!(raised.iter().all(|alert| alert.suppressed.is_none()));
+
+    let (rest, report) = running.finish();
+    assert_eq!(rest.len(), 1, "{rest:?}");
+    let alert = &rest[0];
+    assert_eq!(
+        (alert.feature.as_str(), alert.severity, &alert.title[..]),
+        ("TW-IDN-001", Severity::Low, "Failed logins")
+    );
+    let rule = alert.rule.as_ref().unwrap();
+    assert_eq!(rule.file.as_bytes(), b"identity/TW-IDN-001.toml");
+    let expected = Suppression {
+        count: 980,
+        first: start,
+        last: start,
+    };
+    assert_eq!(suppression(alert), expected);
+    let json = alert.to_json().unwrap();
+    assert_eq!(Alert::from_json(json.as_bytes()).unwrap(), *alert);
+    // 20 alerts, the marker's and the suppression.
+    assert_eq!((report.alerts, report.held_back), (22, 980));
+}
+
+#[test]
+fn the_next_alert_of_the_rule_carries_the_count() {
+    let rules = vec![loaded("TW-IDN-001", "low", ""), marker()];
+    let running = start(rules, Vec::new(), 64);
+    let start = engine::Clock::wall(&running.clock);
+    assert_eq!(running.fail(25).len(), 20);
+    running.clock.advance(Duration::from_secs(3));
+    let raised = running.fail(1);
+    assert_eq!(raised.len(), 1);
+    let expected = Suppressed {
+        count: 5,
+        since: start,
+    };
+    assert_eq!(raised[0].suppressed, Some(expected));
+    raised[0].to_json().unwrap();
+    // Nothing is left to report.
+    let (rest, report) = running.finish();
+    assert!(rest.is_empty(), "{rest:?}");
+    assert_eq!(report.held_back, 5);
+}
+
+#[test]
+fn a_flood_that_stops_is_reported_a_minute_later() {
+    let rules = vec![loaded("TW-IDN-001", "high", ""), marker()];
+    let running = start(rules, Vec::new(), 64);
+    let start = engine::Clock::wall(&running.clock);
+    assert_eq!(running.fail(23).len(), 20);
+    running.clock.advance(Duration::from_secs(59));
+    // The first settles the check at 59 s, which may come after its own marker.
+    assert!(running.settle().is_empty());
+    assert!(running.settle().is_empty());
+    running.clock.advance(Duration::from_secs(1));
+    let alert = next(&running.alerts);
+    assert_eq!(alert.time, engine::Clock::wall(&running.clock));
+    assert_eq!(alert.severity, Severity::High);
+    let expected = Suppression {
+        count: 3,
+        first: start,
+        last: start,
+    };
+    assert_eq!(suppression(&alert), expected);
+    let (rest, _) = running.finish();
+    assert!(rest.is_empty(), "{rest:?}");
 }

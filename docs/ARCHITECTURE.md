@@ -149,7 +149,8 @@ dropped counters are kept per subscriber and feed the "events dropped" self-prot
 An engine thread (`tw_core::engine`) runs the rules loaded at start from the root-owned rules
 folder on every event of the bus, reading the clock once per event. What the rules report becomes
 alerts in format `tw.alert/1`: detections, and the TW-SELF alerts for refused rule files,
-dropped keys and events the engine missed. Each alert is one escaped warn line in the log, then
+dropped keys and events the engine missed. A rule raises at most 20 alerts a minute and all rules
+together 200; those held back are counted in a later alert. Each alert is one escaped warn line in the log, then
 goes over a bounded channel to the storage thread, which writes it to the journal. Design:
 [ADR 0013](adr/0013-rules-loading-and-alerts.md).
 

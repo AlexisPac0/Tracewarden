@@ -2,7 +2,8 @@
 //! becomes alerts (ADR 0013).
 //!
 //! - The thread reads `tw-core`'s clock once per event and passes that time to every rule.
-//! - A firing becomes a `detection` alert. Rate limits come in a later change (ADR 0013).
+//! - A firing becomes a `detection` alert, unless the rate limits hold it back; those held back
+//!   are counted in the rule's next alert, or in a `suppression` alert a minute later.
 //! - Refused rule files raise TW-SELF-009 at start; a rule that drops keys, and events the bus
 //!   dropped for the engine (checked every second, reported at most once an hour), raise
 //!   TW-SELF-008.
@@ -17,6 +18,7 @@
 
 mod alerts;
 mod drops;
+mod limits;
 
 use std::io;
 use std::path::PathBuf;
@@ -32,8 +34,9 @@ use crate::bus::{BusMonitor, Recv, Subscriber};
 use crate::rules::RulesLoad;
 use alerts::RuleInfo;
 use drops::DropReporter;
+use limits::{Held, Limits, Verdict};
 
-/// How often the engine checks its drop count.
+/// How often the engine checks its drop count and the alerts held back.
 const TICK: Duration = Duration::from_secs(1);
 
 /// What the engine works with.
@@ -57,13 +60,15 @@ pub struct EngineReport {
     pub alerts: u64,
     /// Alerts storage could no longer take, because it had stopped; each is in its log line.
     pub not_handed_over: u64,
+    /// Alerts of rules the rate limits held back: counted in a later alert, not raised.
+    pub held_back: u64,
 }
 
 /// Where the engine thread reads the time.
 pub trait Clock: Send + 'static {
     /// Wall-clock time: what the rules see as now, and when alerts are raised.
     fn wall(&self) -> Timestamp;
-    /// Monotonic time: paces the reports, whatever the wall clock does.
+    /// Monotonic time: paces the alerts and reports, whatever the wall clock does.
     fn monotonic(&self) -> Instant;
 }
 
@@ -149,33 +154,38 @@ fn run(
     alerts: SyncSender<Alert>,
     clock: &dyn Clock,
 ) -> EngineReport {
-    let mut engine = Engine::new(setup, alerts, clock.wall());
     let mut next_check = clock.monotonic();
+    let mut engine = Engine::new(setup, alerts, next_check, clock.wall());
     loop {
         match events.recv_timeout(TICK) {
-            Recv::Message(event) => engine.observe(&event, clock.wall()),
+            Recv::Message(event) => engine.observe(&event, clock.monotonic(), clock.wall()),
             Recv::Timeout => {}
             Recv::Closed => break,
         }
         let now = clock.monotonic();
         if now >= next_check {
             engine.check_drops(bus, now, clock.wall());
+            let held = engine.limits.due(now);
+            engine.report_held(&held, clock.wall());
             next_check = now + TICK;
         }
     }
+    let held = engine.limits.rest();
+    engine.report_held(&held, clock.wall());
     engine.report
 }
 
 struct Engine {
     rules: Vec<(RuleState, RuleInfo)>,
     host: Hostname,
+    limits: Limits,
     drops: DropReporter,
     alerts: SyncSender<Alert>,
     report: EngineReport,
 }
 
 impl Engine {
-    fn new(setup: EngineSetup, alerts: SyncSender<Alert>, now: Timestamp) -> Self {
+    fn new(setup: EngineSetup, alerts: SyncSender<Alert>, now: Instant, wall: Timestamp) -> Self {
         let EngineSetup {
             rules,
             rules_dir,
@@ -195,6 +205,7 @@ impl Engine {
             "detection rules loaded"
         );
         let mut engine = Self {
+            limits: Limits::new(loaded.len(), now),
             rules: loaded,
             host,
             drops: DropReporter::default(),
@@ -204,7 +215,7 @@ impl Engine {
         if !rules.refused.is_empty() {
             let alert = alerts::rules_refused(
                 &engine.host,
-                now,
+                wall,
                 engine.rules.len(),
                 &rules.refused,
                 &rules_dir,
@@ -214,19 +225,31 @@ impl Engine {
         engine
     }
 
-    /// Runs every rule on `event`; `now` is read once, for all of them.
-    fn observe(&mut self, event: &Event, now: Timestamp) {
+    /// Runs every rule on `event`; the clocks are read once, for all of them.
+    fn observe(&mut self, event: &Event, now: Instant, wall: Timestamp) {
         self.report.events += 1;
         let mut raised = Vec::new();
-        for (state, info) in &mut self.rules {
-            for signal in state.observe(event, now) {
+        for (rule, (state, info)) in self.rules.iter_mut().enumerate() {
+            for signal in state.observe(event, wall) {
                 raised.push(match signal {
                     Signal::Fired(firing) => {
-                        Some(alerts::detection(&self.host, now, info, &firing))
+                        match self.limits.admit(rule, firing.severity, now, wall) {
+                            Verdict::Pass(suppressed) => {
+                                let alert = alerts::detection(&self.host, wall, info, &firing);
+                                Some(Alert {
+                                    suppressed,
+                                    ..alert
+                                })
+                            }
+                            Verdict::HeldBack => {
+                                self.report.held_back += 1;
+                                None
+                            }
+                        }
                     }
                     Signal::StateFull(full) => alerts::state_full(
                         &self.host,
-                        now,
+                        wall,
                         info,
                         full.dropped,
                         state.counters().evicted,
@@ -247,6 +270,17 @@ impl Engine {
             .map(|stats| stats.dropped);
         if let Some(report) = dropped.and_then(|total| self.drops.check(total, now)) {
             let alert = alerts::events_dropped(&self.host, wall, report);
+            self.raise(alert);
+        }
+    }
+
+    /// Raises a suppression alert for each count of alerts held back.
+    fn report_held(&mut self, held: &[Held], wall: Timestamp) {
+        for held in held {
+            let alert = self
+                .rules
+                .get(held.rule)
+                .map(|(_, info)| alerts::suppression(&self.host, wall, info, held));
             self.raise(alert);
         }
     }
