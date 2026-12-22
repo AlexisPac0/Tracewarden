@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 use serde_json::json;
-use tw_schema::{Hostname, LogRecord, Timestamp};
+use tw_schema::{AUTH_PROGRAMS, Hostname, LogRecord, Timestamp};
 
 use super::*;
 
@@ -360,11 +360,28 @@ fn what_is_not_a_record_is_counted_and_other_events_are_left_alone() {
 
 #[test]
 fn every_trusted_path_is_absolute_and_where_only_root_writes() {
-    let paths: Vec<&str> = trusted_programs().collect();
+    let paths = AUTH_PROGRAMS;
     assert!(paths.contains(&SSHD) && paths.contains(&SUDO));
     for path in &paths {
         assert!(path.starts_with("/usr/"), "{path}");
         assert!(!path.starts_with("/usr/local/"), "{path}");
+    }
+    // Each one is read as the program it is.
+    for path in &paths {
+        let service = match path.rsplit('/').next().unwrap() {
+            pam @ ("sudo" | "su" | "login") => pam,
+            _ => "sshd",
+        };
+        let message = match service {
+            "sshd" => "Failed password for root from 203.0.113.7 port 1 ssh2".to_owned(),
+            pam => format!("pam_unix({pam}:auth): authentication failure; tty= rhost=  user=root"),
+        };
+        let events = parse(&record(path, 0, message.as_bytes()));
+        assert_eq!(events.len(), 1, "{path}");
+        let Some(tw_schema::Target::Authentication(target)) = events[0].target() else {
+            panic!("{path}: not an attempt");
+        };
+        assert_eq!(target.service.as_str(), service, "{path}");
     }
     // tw-core logs its own alerts: read back, they would raise new ones.
     assert!(!paths.iter().any(|path| path.contains("tw-core")));

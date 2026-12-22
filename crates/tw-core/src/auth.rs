@@ -26,7 +26,6 @@ use tw_schema::{
 
 use record::Record;
 use trust::Program;
-pub use trust::trusted_programs;
 
 /// The source of the events this module builds.
 pub const SOURCE: &str = "tw-core.auth";

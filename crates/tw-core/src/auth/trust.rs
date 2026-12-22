@@ -9,6 +9,8 @@
 //!   that guards the machine runs as root. So does `login`. `sudo` and `su` are setuid and log
 //!   under the uid of the user who runs them.
 
+use tw_schema::AUTH_PROGRAMS;
+
 use super::record::Record;
 
 /// A program believed about authentication, and how it reports it.
@@ -29,49 +31,25 @@ enum RunBy {
 
 const SU: &[&str] = &["su", "su-l"];
 const SUDO: &[&str] = &["sudo", "sudo-i"];
+const LOGIN: &[&str] = &["login"];
 
-/// Every program believed. Distributions put `sshd-session` and `sshd-auth`, which OpenSSH 9.8
-/// and 10 split from `sshd`, in different folders. A path missing here means attempts not seen,
-/// a path anyone can write would mean attempts made up.
-const PROGRAMS: &[(&str, Program, RunBy)] = &[
-    ("/usr/sbin/sshd", Program::Sshd, RunBy::Root),
-    // Where /usr/sbin is merged into /usr/bin: Arch Linux, Fedora 42 and later.
-    ("/usr/bin/sshd", Program::Sshd, RunBy::Root),
-    // Fedora, RHEL.
-    (
-        "/usr/libexec/openssh/sshd-session",
-        Program::Sshd,
-        RunBy::Root,
-    ),
-    ("/usr/libexec/openssh/sshd-auth", Program::Sshd, RunBy::Root),
-    // Debian, Ubuntu.
-    ("/usr/lib/openssh/sshd-session", Program::Sshd, RunBy::Root),
-    ("/usr/lib/openssh/sshd-auth", Program::Sshd, RunBy::Root),
-    // Arch Linux.
-    ("/usr/lib/ssh/sshd-session", Program::Sshd, RunBy::Root),
-    ("/usr/lib/ssh/sshd-auth", Program::Sshd, RunBy::Root),
-    // OpenSSH's own default.
-    ("/usr/libexec/sshd-session", Program::Sshd, RunBy::Root),
-    ("/usr/libexec/sshd-auth", Program::Sshd, RunBy::Root),
-    ("/usr/bin/sudo", Program::Pam(SUDO), RunBy::Anyone),
-    ("/usr/bin/su", Program::Pam(SU), RunBy::Anyone),
-    ("/usr/bin/login", Program::Pam(&["login"]), RunBy::Root),
-];
-
-/// The paths of every program believed: what the sensor asks journald for.
-pub fn trusted_programs() -> impl Iterator<Item = &'static str> {
-    PROGRAMS.iter().map(|(path, _, _)| *path)
+/// How the program at `path`, one of [`AUTH_PROGRAMS`], reports attempts, and who may run it.
+fn reports(path: &str) -> (Program, RunBy) {
+    match path.rsplit('/').next() {
+        Some("sudo") => (Program::Pam(SUDO), RunBy::Anyone),
+        Some("su") => (Program::Pam(SU), RunBy::Anyone),
+        Some("login") => (Program::Pam(LOGIN), RunBy::Root),
+        // `sshd`, and the parts split from it.
+        _ => (Program::Sshd, RunBy::Root),
+    }
 }
 
 /// The program that wrote `record`, if it is believed.
 pub(super) fn program(record: &Record) -> Option<Program> {
-    if record.transport != b"syslog" {
+    let exe = record.exe.as_str();
+    if record.transport != b"syslog" || !AUTH_PROGRAMS.contains(&exe) {
         return None;
     }
-    PROGRAMS
-        .iter()
-        .find(|(path, _, run_by)| {
-            *path == record.exe.as_str() && (*run_by == RunBy::Anyone || record.uid == 0)
-        })
-        .map(|(_, program, _)| *program)
+    let (program, run_by) = reports(exe);
+    (run_by == RunBy::Anyone || record.uid == 0).then_some(program)
 }

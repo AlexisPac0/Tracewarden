@@ -34,7 +34,7 @@ mod timestamp;
 mod wire;
 
 pub use argv::{Argv, ArgvTruncation};
-pub use auth::{AuthenticationTarget, Outcome, Remote, UserName};
+pub use auth::{AUTH_PROGRAMS, AuthenticationTarget, Outcome, Remote, UserName};
 pub use error::{JsonError, ValidationError};
 pub use event::{Body, Category, Container, Event, FileTarget, Process, ProcessTarget, Target};
 pub use id::EventId;

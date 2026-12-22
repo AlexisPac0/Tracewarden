@@ -8,6 +8,33 @@ use std::net::IpAddr;
 use crate::raw::is_cut_of;
 use crate::{Keyword, RawText, ValidationError};
 
+/// The programs believed when they report an authentication attempt (ADR 0014): `tw-sensor` asks
+/// journald for their records only, and `tw-core` checks each record again.
+///
+/// Distributions put `sshd-session` and `sshd-auth`, which OpenSSH 9.8 and 10 split from `sshd`,
+/// in different folders. A path missing here means attempts not seen; a path anyone can write
+/// would mean attempts made up.
+pub const AUTH_PROGRAMS: [&str; 13] = [
+    "/usr/sbin/sshd",
+    // Where /usr/sbin is merged into /usr/bin: Arch Linux, Fedora 42 and later.
+    "/usr/bin/sshd",
+    // Fedora, RHEL.
+    "/usr/libexec/openssh/sshd-session",
+    "/usr/libexec/openssh/sshd-auth",
+    // Debian, Ubuntu.
+    "/usr/lib/openssh/sshd-session",
+    "/usr/lib/openssh/sshd-auth",
+    // Arch Linux.
+    "/usr/lib/ssh/sshd-session",
+    "/usr/lib/ssh/sshd-auth",
+    // OpenSSH's own default.
+    "/usr/libexec/sshd-session",
+    "/usr/libexec/sshd-auth",
+    "/usr/bin/sudo",
+    "/usr/bin/su",
+    "/usr/bin/login",
+];
+
 /// Target of an `authentication` event: who tried to authenticate, to what, from where, and
 /// whether it worked. The actor is the program that checked the credentials, such as `sshd`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
