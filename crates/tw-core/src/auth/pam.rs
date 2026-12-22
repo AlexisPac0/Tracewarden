@@ -3,11 +3,12 @@
 //!
 //! ```text
 //! pam_unix(sudo:auth): authentication failure; logname=al uid=1000 euid=0 tty=/dev/pts/1 ruser=al rhost=  user=al
-//! pam_unix(sudo:auth): 2 more authentication failures; logname=al uid=1000 …  user=al
+//! pam_unix(login:auth): 2 more authentication failures; logname=LOGIN uid=0 …  user=al
 //! ```
 //!
 //! The first failure is reported at once, the others together when the program gives up: three
-//! wrong passwords make two messages, and three attempts. `user` is missing when the account does
+//! wrong passwords make two messages, and three attempts. `sudo` silences the second message, so a
+//! run of it is one attempt here. `user` is missing when the account does
 //! not exist, since someone may have typed a password there: the attempt is kept with an empty
 //! name.
 //!
