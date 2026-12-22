@@ -48,14 +48,11 @@ impl Heartbeat {
     ///
     /// Only if a constant of this module no longer satisfies the schema, which the tests catch.
     pub fn for_this_process() -> Result<Self, ValidationError> {
-        let host = nix::unistd::gethostname()
-            .ok()
-            .and_then(|name| Hostname::new(name.to_string_lossy()).ok());
         let exe = std::env::current_exe()
             .ok()
             .and_then(|path| FilePath::new(path.to_string_lossy()).ok());
         Ok(Self {
-            host: host.map_or_else(|| Hostname::new("unknown"), Ok)?,
+            host: crate::host::this_host()?,
             source: Source::new(SOURCE)?,
             action: Action::new(ACTION)?,
             actor: Process {

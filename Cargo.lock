@@ -906,6 +906,8 @@ name = "tw-sensor"
 version = "0.0.0"
 dependencies = [
  "nix",
+ "serde",
+ "serde_json",
  "signal-hook",
  "tempfile",
  "thiserror",
