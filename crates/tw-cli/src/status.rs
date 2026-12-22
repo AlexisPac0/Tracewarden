@@ -198,7 +198,12 @@ fn disabled_reason(socket: &Path) -> Option<String> {
 /// The status as indented JSON, ending with a newline.
 #[must_use]
 pub fn render_json(status: &Status) -> String {
-    match serde_json::to_string_pretty(status) {
+    to_json(status)
+}
+
+/// Anything as indented JSON that is safe to print, ending with a newline.
+pub(crate) fn to_json(value: &impl serde::Serialize) -> String {
+    match serde_json::to_string_pretty(value) {
         Ok(json) => ascii_escapes(&json) + "\n",
         Err(error) => serde_json::json!({ "error": error.to_string() }).to_string() + "\n",
     }

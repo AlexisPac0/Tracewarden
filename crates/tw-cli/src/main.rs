@@ -11,9 +11,10 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::{Parser, Subcommand};
+use tw_audit::Machine;
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{learn, notify, status};
+use tw_cli::{audit, learn, notify, status};
 use tw_schema::alert::Severity;
 
 /// See every access, trace every attack.
@@ -48,8 +49,16 @@ enum Command {
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
     },
-    /// Run an on-demand audit and print a security score out of 100.
-    Audit,
+    /// Check this machine and print a security score out of 100, with what to fix. Only reads
+    /// files; run it as root to check everything.
+    Audit {
+        /// Print the report as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Also list what passed and what does not apply here.
+        #[arg(long)]
+        all: bool,
+    },
     /// Hunt for signs of a past compromise: persistence, rootkits, modified binaries.
     Hunt,
     /// Explain an attack: what happened, how it works, how to defend. Lists the sheets if no
@@ -67,7 +76,7 @@ impl Command {
     const fn phase(&self) -> &'static str {
         match self {
             Self::Status { .. } => "P0",
-            Self::Audit | Self::Learn { .. } | Self::Watch { .. } => "P1",
+            Self::Audit { .. } | Self::Learn { .. } | Self::Watch { .. } => "P1",
             Self::Hunt => "P2",
             Self::Lab => "P3",
         }
@@ -88,6 +97,14 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    if let Command::Audit { json, all } = &cli.command {
+        let report = tw_audit::audit(&Machine::this());
+        return print(&if *json {
+            audit::render_json(&report)
+        } else {
+            audit::render_text(&report, *all)
+        });
     }
     if let Command::Watch {
         notify,
