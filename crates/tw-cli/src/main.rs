@@ -14,7 +14,7 @@ use clap::{Parser, Subcommand};
 use tw_audit::Machine;
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{audit, learn, notify, status};
+use tw_cli::{audit, learn, notify, ports, status};
 use tw_schema::alert::Severity;
 
 /// See every access, trace every attack.
@@ -59,6 +59,13 @@ enum Command {
         #[arg(long)]
         all: bool,
     },
+    /// List the open ports of this machine and the programs behind them. Run it as root to see
+    /// every program.
+    Ports {
+        /// Print the list as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Hunt for signs of a past compromise: persistence, rootkits, modified binaries.
     Hunt,
     /// Explain an attack: what happened, how it works, how to defend. Lists the sheets if no
@@ -76,7 +83,9 @@ impl Command {
     const fn phase(&self) -> &'static str {
         match self {
             Self::Status { .. } => "P0",
-            Self::Audit { .. } | Self::Learn { .. } | Self::Watch { .. } => "P1",
+            Self::Audit { .. } | Self::Ports { .. } | Self::Learn { .. } | Self::Watch { .. } => {
+                "P1"
+            }
             Self::Hunt => "P2",
             Self::Lab => "P3",
         }
@@ -105,6 +114,19 @@ fn main() -> ExitCode {
         } else {
             audit::render_text(&report, *all)
         });
+    }
+    if let Command::Ports { json } = &cli.command {
+        return match tw_audit::open_ports(&Machine::this()) {
+            Ok(found) => print(&if *json {
+                ports::render_json(&found)
+            } else {
+                ports::render_text(&found, nix::unistd::geteuid().is_root())
+            }),
+            Err(error) => {
+                eprintln!("tracewarden: {error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if let Command::Watch {
         notify,

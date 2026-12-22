@@ -5,5 +5,6 @@
 pub mod audit;
 pub mod learn;
 pub mod notify;
+pub mod ports;
 pub mod status;
 pub mod watch;
