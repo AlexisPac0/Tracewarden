@@ -24,4 +24,6 @@ How to reproduce it safely against a lab target.
 Links.
 ```
 
-The first sheets arrive with the first detections in phase P1.
+The sheets are part of the program: a new one is added to `SHEETS` in
+`crates/tw-cli/src/learn.rs`, which a test checks. `tracewarden learn` alone lists them, and an
+alert's ID works as a topic: `tracewarden learn TW-IDN-002`.

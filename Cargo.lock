@@ -839,6 +839,7 @@ dependencies = [
  "tempfile",
  "tw-api",
  "tw-core",
+ "tw-engine",
  "tw-schema",
  "tw-sensor",
 ]
