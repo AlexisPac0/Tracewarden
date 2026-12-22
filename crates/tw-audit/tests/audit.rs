@@ -109,7 +109,8 @@ fn what_is_to_fix_comes_first_and_the_most_serious_first() {
         .write("/proc/sys/kernel/yama/ptrace_scope", "0")
         .write("/proc/sys/fs/protected_symlinks", "1");
     let report = files.audit();
-    let checks: Vec<&str> = report.findings.iter().map(|f| f.check).collect();
+    let kernel = report.findings.iter().filter(|f| f.feature == KERNEL);
+    let checks: Vec<&str> = kernel.map(|f| f.check).collect();
     assert_eq!(
         checks[..4],
         [
@@ -119,15 +120,26 @@ fn what_is_to_fix_comes_first_and_the_most_serious_first() {
             "fs.protected_symlinks"
         ]
     );
-    // 3 of 6 + 3 + 1 + 3.
-    assert_eq!(report.score.unwrap().value, 23);
+    let severities = report.findings.iter().take_while(|f| f.failed());
+    let severities: Vec<Severity> = severities.map(|f| f.severity).collect();
+    assert_eq!(
+        severities,
+        [Severity::High, Severity::Medium, Severity::Low]
+    );
 }
 
 #[test]
-fn an_empty_machine_has_no_score() {
+fn what_is_missing_never_passes() {
     let report = Files::new().audit();
-    assert_eq!(report.score, None);
-    assert!(!report.findings.is_empty());
+    let passed = report
+        .findings
+        .iter()
+        .filter(|f| f.outcome == Outcome::Passed);
+    // The folder of the machine itself.
+    assert_eq!(
+        passed.map(|f| f.check).collect::<Vec<_>>(),
+        ["program_folders"]
+    );
 }
 
 #[test]
@@ -149,7 +161,8 @@ fn the_report_reads_as_flat_json() {
     let files = Files::new();
     files.write("/proc/sys/kernel/randomize_va_space", "0");
     let json = serde_json::to_value(files.audit()).unwrap();
-    assert_eq!(json["score"]["value"], 0);
+    assert_eq!(json["score"]["value"], 60);
+    assert_eq!(json["score"]["partial"], true);
     let first = &json["findings"][0];
     assert_eq!(first["feature"], KERNEL);
     assert_eq!(first["severity"], "high");

@@ -30,6 +30,13 @@ impl Files {
         self
     }
 
+    /// Sets the mode of the file or folder at `path`.
+    pub fn mode(&self, path: &str, mode: u32) -> &Self {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(self.path(path), fs::Permissions::from_mode(mode)).unwrap();
+        self
+    }
+
     pub fn audit(&self) -> Report {
         tw_audit::audit(&Machine::at(self.dir.path()))
     }

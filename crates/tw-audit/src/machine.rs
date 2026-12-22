@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, Read as _};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use nix::fcntl::OFlag;
@@ -17,6 +17,7 @@ const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 #[derive(Debug, Clone)]
 pub struct Machine {
     root: PathBuf,
+    root_uid: u32,
 }
 
 /// Why a check could not read what it needs. It becomes [`Outcome::Unknown`].
@@ -70,7 +71,20 @@ impl Machine {
     pub fn at(root: &Path) -> Self {
         Self {
             root: root.to_path_buf(),
+            root_uid: fs::metadata(root).map_or(0, |meta| meta.uid()),
         }
+    }
+
+    /// The uid of root on the machine: who owns `/`. In a test, whoever runs it.
+    pub(crate) fn root_uid(&self) -> u32 {
+        self.root_uid
+    }
+
+    /// The same machine, whose root is another user than whoever runs the test.
+    #[cfg(test)]
+    pub(crate) fn with_another_root(mut self) -> Self {
+        self.root_uid = self.root_uid.wrapping_add(1);
+        self
     }
 
     /// `path`, an absolute path on the machine, as a path here.
