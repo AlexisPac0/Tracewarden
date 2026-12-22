@@ -6,11 +6,13 @@
 //! Exit codes: 0 on success, 1 when the command fails, 2 for a usage error.
 
 use std::io::{self, IsTerminal as _, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use tw_cli::watch::{self, News, Watcher};
 use tw_cli::{learn, status};
+use tw_schema::alert::Severity;
 
 /// See every access, trace every attack.
 #[derive(Debug, Parser)]
@@ -27,6 +29,15 @@ enum Command {
         /// Print the status as JSON.
         #[arg(long)]
         json: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
+    /// Show each alert as it is raised, until stopped with Ctrl-C.
+    Watch {
+        /// Only alerts at least this serious.
+        #[arg(long, value_name = "SEVERITY", default_value = "info", value_parser = severity)]
+        min_severity: Severity,
         /// The socket of tw-core's local API.
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
@@ -50,7 +61,7 @@ impl Command {
     const fn phase(&self) -> &'static str {
         match self {
             Self::Status { .. } => "P0",
-            Self::Audit | Self::Learn { .. } => "P1",
+            Self::Audit | Self::Learn { .. } | Self::Watch { .. } => "P1",
             Self::Hunt => "P2",
             Self::Lab => "P3",
         }
@@ -71,6 +82,13 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    if let Command::Watch {
+        min_severity,
+        socket,
+    } = &cli.command
+    {
+        return watch(socket, *min_severity);
     }
     if let Command::Status { json, socket } = &cli.command {
         return match status::fetch(socket) {
@@ -97,17 +115,61 @@ fn main() -> ExitCode {
     ExitCode::FAILURE
 }
 
+fn severity(name: &str) -> Result<Severity, String> {
+    [
+        Severity::Info,
+        Severity::Low,
+        Severity::Medium,
+        Severity::High,
+        Severity::Critical,
+    ]
+    .into_iter()
+    .find(|severity| severity.as_str() == name)
+    .ok_or_else(|| "one of info, low, medium, high, critical".to_owned())
+}
+
+/// Shows what is new until the reader leaves; fails at once if `tw-core` does not answer at all.
+fn watch(socket: &Path, least: Severity) -> ExitCode {
+    let mut watcher = Watcher::default();
+    let mut answer = status::fetch(socket);
+    if let Err(error) = &answer {
+        eprintln!("tracewarden: {error}");
+        return ExitCode::FAILURE;
+    }
+    loop {
+        for news in watcher.look(&answer) {
+            if matches!(&news, News::Alert(alert) if !watch::is_at_least(alert, least)) {
+                continue;
+            }
+            if let Err(error) = write(&watch::render(&news)) {
+                return failed_write(&error);
+            }
+        }
+        std::thread::sleep(watch::INTERVAL);
+        answer = status::fetch(socket);
+    }
+}
+
 /// Prints `text`. A reader that leaves early, such as `less` or `head`, is not an error.
 fn print(text: &str) -> ExitCode {
-    let mut out = io::stdout().lock();
-    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+    match write(text) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("tracewarden: cannot write: {error}");
-            ExitCode::FAILURE
-        }
+        Err(error) => failed_write(&error),
     }
+}
+
+fn write(text: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    out.write_all(text.as_bytes())?;
+    out.flush()
+}
+
+fn failed_write(error: &io::Error) -> ExitCode {
+    if error.kind() == io::ErrorKind::BrokenPipe {
+        return ExitCode::SUCCESS;
+    }
+    eprintln!("tracewarden: cannot write: {error}");
+    ExitCode::FAILURE
 }
 
 #[cfg(test)]
