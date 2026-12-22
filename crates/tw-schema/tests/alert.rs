@@ -10,11 +10,11 @@ use proptest::prelude::*;
 use serde_json::{Value as Json, json};
 use tw_schema::alert::{
     ALERT_SCHEMA, Alert, AlertsNotWritten, Body, Collected, CollectedValue, Detection,
-    EventsDropped, FeatureId, JournalRestarted, KeyField, MAX_ALERT_JSON_BYTES,
+    EventsDropped, FeatureId, HeldField, HeldKey, JournalRestarted, KeyField, MAX_ALERT_JSON_BYTES,
     MAX_COLLECTED_FIELDS, MAX_COLLECTED_TEXT_BYTES, MAX_COLLECTED_VALUES, MAX_EVENTS,
-    MAX_FILE_BYTES, MAX_KEY_FIELDS, MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED,
-    MAX_TITLE_BYTES, Refused, RuleRef, RulesRefused, SELF_FEATURES, Severity, Sha256, StateFull,
-    Suppressed, Suppression, Value,
+    MAX_FILE_BYTES, MAX_HELD_KEYS, MAX_HELD_TEXT_BYTES, MAX_KEY_FIELDS, MAX_KEY_TEXT_BYTES,
+    MAX_REASON_BYTES, MAX_REFUSED, MAX_TITLE_BYTES, Refused, RuleRef, RulesRefused, SELF_FEATURES,
+    Severity, Sha256, StateFull, Suppressed, Suppression, Value,
 };
 use tw_schema::{EventId, Hostname, RawText, Timestamp};
 
@@ -116,6 +116,27 @@ fn text_limits(field: &str, max: usize, build: impl Fn(usize) -> Alert) {
     }
 }
 
+fn held_key(count: u64) -> HeldKey {
+    HeldKey {
+        key: vec![HeldField {
+            field: "target.user".to_owned(),
+            value: Value::Text(RawText::new(&b"\xffroot"[..]).unwrap()),
+            cut: false,
+        }],
+        count,
+    }
+}
+
+fn suppressing(count: u64, keys: Vec<HeldKey>) -> Alert {
+    let suppression = Suppression {
+        count,
+        first: at(0),
+        last: at(59),
+        keys,
+    };
+    alert("TW-IDN-001", true, Body::Suppression(suppression))
+}
+
 fn every_body() -> Vec<Alert> {
     let mut suppressed = brute_force();
     suppressed.suppressed = Some(Suppressed {
@@ -132,6 +153,7 @@ fn every_body() -> Vec<Alert> {
                 count: 4512,
                 first: at(0),
                 last: at(59),
+                keys: vec![held_key(12), held_key(4500)],
             }),
         ),
         alert(
@@ -295,7 +317,12 @@ fn decoding_is_strict() {
     refused(&no_body, &["exactly one body"]);
     let two = with(
         &["suppression"],
-        json!({"count": 1, "first": "2026-12-18T10:00:00Z", "last": "2026-12-18T10:00:00Z"}),
+        json!({
+            "count": 1,
+            "first": "2026-12-18T10:00:00Z",
+            "last": "2026-12-18T10:00:00Z",
+            "keys": []
+        }),
     );
     refused(&two, &["exactly one body"]);
     let mut host_bits = good.clone();
@@ -485,6 +512,53 @@ fn every_limit_is_checked_when_encoding_and_decoding() {
 }
 
 #[test]
+fn a_suppression_names_at_most_32_keys_and_no_more_alerts_than_it_counts() {
+    // A rule without a window has no key to name.
+    suppressing(9, Vec::new()).to_json().unwrap();
+    suppressing(32, vec![held_key(1); MAX_HELD_KEYS])
+        .to_json()
+        .unwrap();
+    let keys = "suppression.keys";
+    invalid(&suppressing(99, vec![held_key(1); MAX_HELD_KEYS + 1]), keys);
+    suppressing(5, vec![held_key(2), held_key(3)])
+        .to_json()
+        .unwrap();
+    invalid(&suppressing(4, vec![held_key(2), held_key(3)]), "at most");
+    invalid(
+        &suppressing(u64::MAX - 1, vec![held_key(u64::MAX), held_key(3)]),
+        "at most",
+    );
+    invalid(&suppressing(4, vec![held_key(0)]), "was held back");
+    let edited = |edit: &dyn Fn(&mut HeldKey)| {
+        let mut held = held_key(1);
+        edit(&mut held);
+        suppressing(1, vec![held])
+    };
+    invalid(&edited(&|held| held.key.clear()), keys);
+    edited(&|held| held.key = vec![held.key[0].clone(); MAX_KEY_FIELDS])
+        .to_json()
+        .unwrap();
+    invalid(
+        &edited(&|held| held.key = vec![held.key[0].clone(); MAX_KEY_FIELDS + 1]),
+        keys,
+    );
+    invalid(&edited(&|held| held.key[0].field = "A".to_owned()), "field");
+    edited(&|held| held.key[0].value = text(&"u".repeat(MAX_HELD_TEXT_BYTES)))
+        .to_json()
+        .unwrap();
+    invalid(
+        &edited(&|held| held.key[0].value = text(&"u".repeat(MAX_HELD_TEXT_BYTES + 1))),
+        keys,
+    );
+    // Checked on decoding too, and `keys` is required.
+    let mut value = json_of(&suppressing(1, vec![held_key(1)]));
+    value["suppression"]["count"] = json!(0);
+    refused(&value, &["at most"]);
+    value["suppression"].as_object_mut().unwrap().remove("keys");
+    refused(&value, &["missing field `keys`"]);
+}
+
+#[test]
 fn text_that_is_not_utf8_is_kept_exactly() {
     let mut alert = brute_force();
     let name = vec![0xff, 0x1b, b'[', b'2', b'J'];
@@ -570,6 +644,27 @@ fn the_largest_alerts_fit_in_the_bound() {
         );
         assert_eq!(Alert::from_json(json.as_bytes()).unwrap(), alert);
     }
+}
+
+#[test]
+fn the_largest_suppression_fits_in_the_bound() {
+    let held = HeldKey {
+        key: vec![
+            HeldField {
+                field: worst_field(),
+                value: Value::Text(worst(MAX_HELD_TEXT_BYTES)),
+                cut: false,
+            };
+            MAX_KEY_FIELDS
+        ],
+        count: u64::MAX / 32,
+    };
+    let mut largest = suppressing(u64::MAX, vec![held; MAX_HELD_KEYS]);
+    largest.title = "\u{1}".repeat(MAX_TITLE_BYTES);
+    let json = largest.to_json().unwrap();
+    assert!(json.len() > 100 * 1024, "{} bytes", json.len());
+    assert!(json.len() <= MAX_ALERT_JSON_BYTES, "{} bytes", json.len());
+    assert_eq!(Alert::from_json(json.as_bytes()).unwrap(), largest);
 }
 
 #[test]

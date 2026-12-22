@@ -6,14 +6,18 @@ use std::path::Path;
 
 use tw_engine::{Firing, KeyValue, LoadedRule};
 use tw_schema::alert::{
-    Alert, Body, Collected, CollectedValue, Detection, EventsDropped, FeatureId, KeyField,
-    MAX_COLLECTED_TEXT_BYTES, MAX_FILE_BYTES, MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED,
-    Refused, RuleRef, RulesRefused, Severity, StateFull, Value,
+    Alert, Body, Collected, CollectedValue, Detection, EventsDropped, FeatureId, HeldField,
+    HeldKey, KeyField, MAX_COLLECTED_TEXT_BYTES, MAX_FILE_BYTES, MAX_HELD_TEXT_BYTES,
+    MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED, Refused, RuleRef, RulesRefused, Severity,
+    StateFull, Value,
 };
 use tw_schema::{EventId, Hostname, RawText, Timestamp};
 
 use super::limits::Held;
 use crate::rules::RefusedFile;
+
+/// How much of a log line the keys of a suppression may take before the rest is only counted.
+const MAX_LOGGED_KEYS_BYTES: usize = 4096;
 
 /// What an alert of a rule says about the rule.
 #[derive(Debug, Clone)]
@@ -137,9 +141,22 @@ pub(crate) fn detection(
     alert
 }
 
+/// A key whose alerts are held back, as a suppression names it; held back once so far.
+pub(crate) fn held_key(key: &[(&'static str, KeyValue)]) -> HeldKey {
+    let field = |(field, v): &(&'static str, KeyValue)| HeldField {
+        field: (*field).to_owned(),
+        value: value(v, MAX_HELD_TEXT_BYTES),
+        cut: matches!(v, KeyValue::Bytes(bytes) if bytes.len() > MAX_HELD_TEXT_BYTES),
+    };
+    HeldKey {
+        key: key.iter().map(field).collect(),
+        count: 1,
+    }
+}
+
 /// A `suppression` alert: the rate limits held back alerts of `rule`, and none carried their
 /// count since.
-pub(crate) fn suppression(host: &Hostname, time: Timestamp, rule: &RuleInfo, held: &Held) -> Alert {
+pub(crate) fn suppression(host: &Hostname, time: Timestamp, rule: &RuleInfo, held: Held) -> Alert {
     let mut alert = alert(
         host,
         time,
@@ -255,7 +272,12 @@ pub(crate) fn summary(alert: &Alert) -> String {
                 false => write!(line, "key {}, count {}", key.join(" "), detection.count),
             }
         }
-        Body::Suppression(body) => write!(line, "{} alerts held back", body.count),
+        Body::Suppression(body) => write!(
+            line,
+            "{} alerts held back{}",
+            body.count,
+            held_keys(&body.keys)
+        ),
         Body::StateFull(body) => {
             write!(line, "{} dropped {} keys", body.rule, body.dropped)
         }
@@ -276,6 +298,24 @@ pub(crate) fn summary(alert: &Alert) -> String {
     line
 }
 
+/// The keys a suppression names, for the log: as many as fit in [`MAX_LOGGED_KEYS_BYTES`], then
+/// how many more the alert names.
+fn held_keys(keys: &[HeldKey]) -> String {
+    let mut line = String::new();
+    for (n, held) in keys.iter().enumerate() {
+        if line.len() >= MAX_LOGGED_KEYS_BYTES {
+            let _ = write!(line, ", {} more in the alert", keys.len() - n);
+            break;
+        }
+        line.push_str(if n == 0 { ", among them" } else { "," });
+        for part in &held.key {
+            let _ = write!(line, " {}={}", part.field, shown(&part.value));
+        }
+        let _ = write!(line, " ({})", held.count);
+    }
+    line
+}
+
 fn shown(value: &Value) -> String {
     match value {
         Value::Absent => "absent".to_owned(),
@@ -287,5 +327,67 @@ fn shown(value: &Value) -> String {
         Value::Integer(n) => n.to_string(),
         Value::Ip(ip) => ip.to_string(),
         Value::Ipv6Network(network) => format!("{network}/64"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn held(user: &[u8], count: u64) -> HeldKey {
+        let key = [
+            ("target.user", KeyValue::Bytes(user.to_vec())),
+            ("target.source_port", KeyValue::Absent),
+        ];
+        HeldKey {
+            count,
+            ..held_key(&key)
+        }
+    }
+
+    #[test]
+    fn a_held_key_is_cut_past_128_bytes_and_says_so() {
+        let exact = held_key(&[("target.user", KeyValue::Bytes(vec![b'u'; 128]))]);
+        assert_eq!((exact.count, exact.key[0].cut), (1, false));
+        let long = held_key(&[("target.user", KeyValue::Bytes(vec![b'u'; 129]))]);
+        assert!(long.key[0].cut);
+        let kept = RawText::new(vec![b'u'; 128]).ok().map(Value::Text);
+        assert_eq!(Some(&long.key[0].value), kept.as_ref());
+    }
+
+    #[test]
+    fn the_log_names_the_keys_held_back_quoted() {
+        assert_eq!(held_keys(&[]), "");
+        let body = tw_schema::alert::Suppression {
+            count: 7,
+            first: Timestamp::now(),
+            last: Timestamp::now(),
+            keys: vec![held(b"root", 3)],
+        };
+        let alert = alert(
+            &Hostname::new("srv-01").unwrap(),
+            Timestamp::now(),
+            FeatureId::new("TW-IDN-001").unwrap(),
+            Severity::High,
+            "t",
+            Body::Suppression(body),
+        );
+        let expected = "7 alerts held back, among them target.user=\"root\" \
+                        target.source_port=absent (3)";
+        assert_eq!(summary(&alert), expected);
+        assert_eq!(
+            held_keys(&[held(b"root", 3), held(b"a\" (9)", 1)]),
+            ", among them target.user=\"root\" target.source_port=absent (3), \
+             target.user=\"a\\\" (9)\" target.source_port=absent (1)"
+        );
+    }
+
+    #[test]
+    fn the_log_line_stays_bounded_and_says_how_many_keys_it_leaves_out() {
+        let keys = vec![held(&[b'"'; 128], 1); 32];
+        let line = held_keys(&keys);
+        // Each key takes 311 bytes: 14 of them pass 4096.
+        assert!(line.len() < 4096 + 400, "{}", line.len());
+        assert!(line.ends_with(", 18 more in the alert"), "{line}");
     }
 }

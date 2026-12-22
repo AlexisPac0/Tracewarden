@@ -477,10 +477,10 @@ fn alerts_storage_no_longer_takes_are_counted() {
 
 /// The suppression an alert reports.
 fn suppression(alert: &Alert) -> Suppression {
-    let Body::Suppression(body) = alert.body else {
+    let Body::Suppression(body) = &alert.body else {
         panic!("not a suppression: {alert:?}");
     };
-    body
+    body.clone()
 }
 
 #[test]
@@ -505,6 +505,7 @@ fn a_flood_raises_20_alerts_and_its_count_when_the_engine_stops() {
         count: 980,
         first: start,
         last: start,
+        keys: Vec::new(),
     };
     assert_eq!(suppression(alert), expected);
     let json = alert.to_json().unwrap();
@@ -552,8 +553,82 @@ fn a_flood_that_stops_is_reported_a_minute_later() {
         count: 3,
         first: start,
         last: start,
+        keys: Vec::new(),
     };
     assert_eq!(suppression(&alert), expected);
     let (rest, _) = running.finish();
     assert!(rest.is_empty(), "{rest:?}");
+}
+
+/// Failed logins from `ip` that make a rule on 2 failures fire.
+fn attack(running: &Running, ip: &str) {
+    let now = engine::Clock::wall(&running.clock);
+    for _ in 0..2 {
+        running.bus.publish(failure_at(b"root", ip, now));
+    }
+}
+
+fn sources(alert: &Alert) -> Vec<String> {
+    let shown = |value: &Value| match value {
+        Value::Ip(ip) => ip.to_string(),
+        other => panic!("not an address: {other:?}"),
+    };
+    match &alert.body {
+        Body::Detection(body) => body.key.iter().map(|part| shown(&part.value)).collect(),
+        Body::Suppression(body) => body.keys.iter().map(|k| shown(&k.key[0].value)).collect(),
+        other => panic!("no key: {other:?}"),
+    }
+}
+
+const TWO_FAILURES: &str = "[count]\nby = [\"target.source_ip\"]\nat_least = 2\nwithin = \"2m\"";
+
+#[test]
+fn a_source_held_back_behind_decoys_is_named_and_fires_as_soon_as_it_can() {
+    let rules = vec![loaded("TW-IDN-001", "high", TWO_FAILURES), marker()];
+    let running = start(rules, Vec::new(), 256);
+    // 20 decoys take every token of the rule, then the real attack.
+    for n in 0..20 {
+        attack(&running, &format!("10.0.0.{n}"));
+    }
+    attack(&running, "203.0.113.7");
+    let raised = running.settle();
+    assert_eq!(raised.len(), 20);
+    assert!(!raised.iter().any(|alert| sources(alert) == ["203.0.113.7"]));
+
+    // A token is back: the next failure of the real source raises its alert, though it fired
+    // less than an hour ago.
+    running.clock.advance(Duration::from_secs(3));
+    let raised = running.fail(1);
+    assert_eq!(raised.len(), 1);
+    assert_eq!(sources(&raised[0]), ["203.0.113.7"]);
+    // The count is not carried by it: it has a name to report.
+    assert_eq!(raised[0].suppressed, None);
+    // Raised, it now waits an hour.
+    running.clock.advance(Duration::from_secs(3));
+    assert!(running.fail(1).is_empty());
+
+    let (rest, _) = running.finish();
+    assert_eq!(rest.len(), 1, "{rest:?}");
+    assert_eq!(suppression(&rest[0]).count, 1);
+    assert_eq!(sources(&rest[0]), ["203.0.113.7"]);
+    rest[0].to_json().unwrap();
+}
+
+#[test]
+fn a_source_decoys_keep_holding_back_is_still_named() {
+    let rules = vec![loaded("TW-IDN-001", "high", TWO_FAILURES), marker()];
+    let running = start(rules, Vec::new(), 256);
+    for n in 0..20 {
+        attack(&running, &format!("10.0.0.{n}"));
+    }
+    attack(&running, "203.0.113.7");
+    assert_eq!(running.settle().len(), 20);
+    // Each token that comes back goes to a new decoy.
+    for n in 0..5 {
+        running.clock.advance(Duration::from_secs(3));
+        attack(&running, &format!("10.0.1.{n}"));
+        assert_eq!(running.settle().len(), 1);
+    }
+    let (rest, _) = running.finish();
+    assert_eq!(sources(&rest[0]), ["203.0.113.7"]);
 }
