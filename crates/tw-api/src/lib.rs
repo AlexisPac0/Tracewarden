@@ -148,6 +148,10 @@ pub struct Status {
     pub bus: BusStatus,
     /// The sensor socket's listener.
     pub listener: ListenerStatus,
+    /// What was read of the log records about logins. Absent from older `tw-core` versions, read
+    /// as zeros.
+    #[serde(default)]
+    pub logins: LoginsStatus,
     /// The event journal.
     pub journal: JournalStatus,
     /// The detection rules. Absent from older `tw-core` versions, read as none.
@@ -328,6 +332,19 @@ pub struct ListenerStatus {
     /// from older `tw-core` versions, read as 0.
     #[serde(default)]
     pub cut_at_shutdown: u64,
+}
+
+/// What `tw-core` read of the log records the sensor sent, since it started.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoginsStatus {
+    /// Login attempts found, failed or not: one record may report several.
+    pub attempts: u64,
+    /// Records of the programs that check logins, about something else.
+    pub ignored: u64,
+    /// Records refused because of who wrote them: anyone can log any text.
+    pub untrusted: u64,
+    /// Records that are not what journald writes.
+    pub malformed: u64,
 }
 
 /// The journal.

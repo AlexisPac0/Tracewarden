@@ -8,8 +8,8 @@
 
 use tw_api::{
     AlertStatus, AlertsStatus, BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus,
-    RefusedRule, RuleStatus, RulesStatus, SensorConnection, SensorStatus, ShownValue, Status,
-    SubscriberStatus,
+    LoginsStatus, RefusedRule, RuleStatus, RulesStatus, SensorConnection, SensorStatus, ShownValue,
+    Status, SubscriberStatus,
 };
 use tw_cli::status::{render_json, render_text};
 use tw_schema::alert::Value;
@@ -47,6 +47,12 @@ fn status() -> Status {
             closed_clean: 2,
             oversized: 1,
             ..ListenerStatus::default()
+        },
+        logins: LoginsStatus {
+            attempts: 5,
+            ignored: 40,
+            untrusted: 2,
+            malformed: 1,
         },
         journal: JournalStatus {
             head: Some(JournalHead {
@@ -132,6 +138,7 @@ sensor    connected: pid 4242 since 2025-12-06T05:46:41Z
 bus       120 published, 118 delivered, 2 dropped
             storage: 118 delivered, 2 dropped
 listener  3 accepted, 1 refused (1 peer), 120 events, 1 fault (1 oversized)
+logins    5 attempts read, 40 other records ignored, 3 refused (2 untrusted, 1 malformed)
 journal   head #118 {}, 2 segments
           last open: 1 crash cut
 rules     2 loaded, 1 refused
@@ -154,6 +161,7 @@ fn a_fresh_daemon_reads_plainly() {
     status.sensor.connections.clear();
     status.bus = BusStatus::default();
     status.listener = ListenerStatus::default();
+    status.logins = LoginsStatus::default();
     status.journal = JournalStatus {
         head: None,
         segments: 1,
@@ -168,6 +176,10 @@ fn a_fresh_daemon_reads_plainly() {
         "{text}"
     );
     assert!(text.contains("up 42s,"), "{text}");
+    assert!(
+        text.contains("logins    0 attempts read, 0 other records ignored, 0 refused\n"),
+        "{text}"
+    );
     assert!(text.contains("sensor    not connected\n"), "{text}");
     assert!(
         text.contains("0 accepted, 0 refused, 0 events, 0 faults\n"),

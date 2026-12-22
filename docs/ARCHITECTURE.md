@@ -114,10 +114,10 @@ If the API cannot start, for example because the group does not exist, `tw-core`
 it: it logs the reason at error level and writes it to `api.sock.disabled`, where
 `tracewarden status` finds it. Detection and the journal never depend on the status page.
 
-`tracewarden status` prints the version and uptime, the sensor connections, the bus and listener
-counters, the journal head, segment count and last open, the rules with their counters and those
-refused, and the latest alerts; `--json` prints the same as JSON. Attacker-chosen text in it, such
-as usernames, is always escaped.
+`tracewarden status` prints the version and uptime, the sensor connections, the bus, listener and
+login counters, the journal head, segment count and last open, the rules with their counters and
+those refused, and the latest alerts; `--json` prints the same as JSON. Attacker-chosen text in it,
+such as usernames, is always escaped.
 It exits with 1 and a message saying what to fix when there is no answer. Design and limits:
 [ADR 0010](adr/0010-local-status-api.md).
 

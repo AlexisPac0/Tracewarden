@@ -12,7 +12,7 @@ use std::path::Path;
 
 use tw_api::{
     AlertsStatus, ApiError, BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus,
-    MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, PREAMBLE, Request, Response, RulesStatus,
+    LoginsStatus, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, PREAMBLE, Request, Response, RulesStatus,
     SensorConnection, SensorStatus, Status, SubscriberStatus,
 };
 use tw_schema::Timestamp;
@@ -43,6 +43,7 @@ fn status() -> Status {
             events: 10,
             ..ListenerStatus::default()
         },
+        logins: LoginsStatus::default(),
         journal: JournalStatus {
             head: Some(JournalHead {
                 seq: 11,
@@ -240,10 +241,11 @@ fn a_status_from_a_tw_core_without_the_shutdown_counter_is_still_read() {
 }
 
 #[test]
-fn a_status_from_an_older_tw_core_has_no_rules_and_no_alerts() {
+fn a_status_from_an_older_tw_core_has_no_rules_no_alerts_and_no_logins() {
     let mut json = serde_json::to_value(status()).unwrap();
     json.as_object_mut().unwrap().remove("rules");
     json.as_object_mut().unwrap().remove("alerts");
+    json.as_object_mut().unwrap().remove("logins");
     let read: Status = serde_json::from_value(json).unwrap();
     assert_eq!(read, status());
 }
