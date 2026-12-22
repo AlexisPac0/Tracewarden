@@ -37,7 +37,8 @@ Notifications need `notify-send`: `libnotify` on Fedora, `libnotify-bin` on Debi
 `tracewarden learn ssh-bruteforce` and `tracewarden learn local-password-guessing` say how to set off
 each alert on your own machine. The shortest: `sudo -k; sudo true` with three wrong passwords, three times.
 
-`sudo tracewarden audit` needs no service: it checks how well the machine is set up.
+Two commands need no service: `sudo tracewarden audit` checks how well the machine is set up, and
+`sudo tracewarden ports` lists the open ports with their programs.
 
 ## Where things are
 

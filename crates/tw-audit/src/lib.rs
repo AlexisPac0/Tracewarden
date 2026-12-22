@@ -10,12 +10,14 @@
 
 mod checks;
 mod machine;
+mod ports;
 mod score;
 
 use serde::Serialize;
 use tw_schema::alert::Severity;
 
 pub use machine::Machine;
+pub use ports::{OpenPort, Program, Protocol, open_ports};
 pub use score::Score;
 
 /// What a check found.

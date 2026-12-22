@@ -24,6 +24,12 @@ pub struct Machine {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unreadable(String);
 
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 impl From<Unreadable> for Outcome {
     fn from(Unreadable(reason): Unreadable) -> Self {
         Self::Unknown { reason }
@@ -116,6 +122,12 @@ impl Machine {
     /// What `path` is, without following a link; `None` if there is nothing.
     pub(crate) fn inspect(&self, path: &str) -> Result<Option<Metadata>, Unreadable> {
         found(path, fs::symlink_metadata(self.path(path)))
+    }
+
+    /// Where the link at `path` leads, as it is written; `None` if it is not one, or cannot be read.
+    pub(crate) fn link(&self, path: &str) -> Option<String> {
+        let target = fs::read_link(self.path(path)).ok()?;
+        Some(target.to_string_lossy().into_owned())
     }
 
     /// The names in the folder at `path`, sorted; `None` if there is no such folder.

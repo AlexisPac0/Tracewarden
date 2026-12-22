@@ -29,7 +29,7 @@ fn line(address: &str, st: &str) -> String {
     let ip: String = words.collect();
     let nobody = "0".repeat(ip.len());
     format!(
-        "   0: {ip}:{:04X} {nobody}:0000 {st} 00000000:00000000 00:00000000 00000000     0\n",
+        "   0: {ip}:{:04X} {nobody}:0000 {st} 00000000:00000000 00:00000000 00000000     0        0 1\n",
         address.port()
     )
 }
