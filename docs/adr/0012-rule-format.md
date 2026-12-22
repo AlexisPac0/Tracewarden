@@ -282,8 +282,9 @@ How they are evaluated:
   older one is left out and counted (`late`). A key quiet for longer than `within` starts again
   from zero.
 - **Firing again.** A key fires once when it reaches `at_least`. While its burst goes on, it
-  fires again at most once an hour, with the number of events since its last firing; a
-  brute force that lasts a day gives about 24 alerts, not thousands, and is never silent.
+  fires again at most once an hour (unless rate limiting held its alert back, ADR 0013), with
+  the number of events since its last firing; a brute force that lasts a day gives about 24
+  alerts, not thousands, and is never silent.
 - **State is bounded.** A rule tracks at most 4096 keys; past that, the key whose newest event
   is oldest is dropped. `collect` keeps at most 32 distinct values per field and key, plus a
   count of the others; each value is cut at 128 bytes (distinct values are told apart before

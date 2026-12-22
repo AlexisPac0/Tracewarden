@@ -462,3 +462,20 @@ proptest! {
         prop_assert_eq!(fired[0].count, 3);
     }
 }
+
+#[test]
+fn a_sequence_taken_back_fires_again_at_the_next_success() {
+    let mut state = success_after_failures();
+    fail(&mut state, &["alice", "bob", "carol"], 0);
+    let high = [(Severity::High, false)];
+    assert_eq!(succeed(&mut state, "mallory", 10 * SECOND), high);
+    state.take_back();
+    assert_eq!(succeed(&mut state, "mallory", 11 * SECOND), high);
+    // A more severe repeat taken back leaves the burst as severe as what was raised.
+    let critical = [(Severity::Critical, true)];
+    assert_eq!(succeed(&mut state, "bob", 12 * SECOND), critical);
+    state.take_back();
+    assert!(succeed(&mut state, "mallory", 13 * SECOND).is_empty());
+    assert_eq!(succeed(&mut state, "bob", 14 * SECOND), critical);
+    assert!(succeed(&mut state, "bob", 15 * SECOND).is_empty());
+}

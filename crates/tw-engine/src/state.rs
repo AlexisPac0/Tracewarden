@@ -176,6 +176,7 @@ impl KeyState {
 }
 
 /// A key that fired and is still active.
+#[derive(Clone, Copy)]
 struct Burst {
     /// Time of the event that last made it fire, in nanoseconds.
     last_fire: i128,
@@ -210,6 +211,8 @@ pub struct RuleState {
     unreported: u64,
     last_report: Option<i128>,
     hasher: RandomState,
+    /// The key the last event made fire, and its burst before that.
+    fired: Option<(Key, Option<Burst>)>,
 }
 
 impl RuleState {
@@ -238,6 +241,7 @@ impl RuleState {
             unreported: 0,
             last_report: None,
             hasher: RandomState::new(),
+            fired: None,
         }
     }
 
@@ -263,6 +267,7 @@ impl RuleState {
     /// firing, a report of dropped keys, both or nothing. For a sequence rule, an event that
     /// matches both steps counts as a first-step event.
     pub fn observe(&mut self, event: &Event, now: Timestamp) -> Vec<Signal> {
+        self.fired = None;
         if !self.rule.matches(event) {
             return Vec::new();
         }
@@ -373,6 +378,7 @@ impl RuleState {
                     if last.as_unix_nanos() - first.as_unix_nanos() <= within {
                         let firing = fire(u64::from(count.at_least), *first, false, state);
                         signals.push(Signal::Fired(firing));
+                        self.fired = Some((Arc::clone(&key), None));
                         state.burst = Some(Burst {
                             last_fire: time,
                             since: 0,
@@ -387,6 +393,7 @@ impl RuleState {
                 let first = *burst.since_first.get_or_insert(event.time);
                 if time - burst.last_fire >= nanos(REPEAT_EVERY) {
                     let since = burst.since;
+                    self.fired = Some((Arc::clone(&key), Some(*burst)));
                     *burst = Burst {
                         last_fire: time,
                         since: 0,
@@ -398,6 +405,17 @@ impl RuleState {
             }
         }
         signals
+    }
+
+    /// Takes back the firing the last [`observe`](Self::observe) returned, if any, because its
+    /// alert was not raised: the key counts as not having fired, so its next event that meets
+    /// the rule fires instead of waiting for [`REPEAT_EVERY`].
+    pub fn take_back(&mut self) {
+        if let Some((key, burst)) = self.fired.take() {
+            if let Some(state) = self.keys.get_mut(&key) {
+                state.burst = burst;
+            }
+        }
     }
 
     /// Takes a final-step event of `sequence` for `key`: it fires when it and the key's latest
@@ -458,6 +476,7 @@ impl RuleState {
         };
         match &mut state.burst {
             None => {
+                self.fired = Some((Arc::clone(key), None));
                 state.burst = Some(next);
                 Some(base)
             }
@@ -471,6 +490,7 @@ impl RuleState {
                     repeat: true,
                     ..base
                 };
+                self.fired = Some((Arc::clone(key), Some(*burst)));
                 *burst = next;
                 Some(firing)
             }

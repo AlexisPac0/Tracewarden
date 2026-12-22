@@ -622,3 +622,48 @@ fn a_key_exactly_at_the_ahead_bound_is_dropped_by_age_as_usual() {
         .collect();
     assert_eq!(fired, [0, 0, 0, 1]);
 }
+
+#[test]
+fn a_firing_taken_back_fires_again_at_the_next_event() {
+    let mut state = brute_force();
+    assert_eq!(fires(&mut state, IP, &[0, 1, 2, 3, 4]), [0, 0, 0, 0, 1]);
+    state.take_back();
+    let fired = feed(&mut state, &failure(IP, 5 * SECOND));
+    assert_eq!(fired.len(), 1);
+    // As the first time: the alert of the burst was never raised.
+    assert_eq!((fired[0].count, fired[0].repeat), (5, false));
+    // Not taken back: the key waits an hour, as usual.
+    assert_eq!(fires(&mut state, IP, &[6, 7]), [0, 0]);
+}
+
+#[test]
+fn a_repeat_taken_back_keeps_counting_since_the_last_firing() {
+    let mut state = brute_force();
+    fires(&mut state, IP, &[0, 1, 2, 3, 4]);
+    let minutes: Vec<i128> = (1..60).map(|n| 4 + n * 60).collect();
+    assert_eq!(fires(&mut state, IP, &minutes).iter().sum::<usize>(), 0);
+    let fired = feed(&mut state, &failure(IP, 4 * SECOND + HOUR));
+    assert_eq!((fired[0].count, fired[0].repeat), (60, true));
+    state.take_back();
+    let fired = feed(&mut state, &failure(IP, 5 * SECOND + HOUR));
+    assert_eq!((fired[0].count, fired[0].repeat), (61, true));
+    assert_eq!(fired[0].first, at(64 * SECOND));
+}
+
+#[test]
+fn only_the_firing_of_the_last_event_can_be_taken_back() {
+    let mut state = brute_force();
+    fires(&mut state, IP, &[0, 1, 2, 3, 4]);
+    // Another event came since, even one the rule does not match: nothing to take back.
+    let other = login(Outcome::Success, b"root", IP, 5 * SECOND);
+    assert!(feed(&mut state, &other).is_empty());
+    state.take_back();
+    assert_eq!(fires(&mut state, IP, &[6]), [0]);
+    // Nor twice, nor when nothing fired.
+    let mut state = brute_force();
+    state.take_back();
+    fires(&mut state, IP, &[0, 1, 2, 3, 4]);
+    state.take_back();
+    state.take_back();
+    assert_eq!(fires(&mut state, IP, &[5]), [1]);
+}
