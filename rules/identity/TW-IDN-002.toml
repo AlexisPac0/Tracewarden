@@ -1,0 +1,34 @@
+# A password that works after many that did not, from the same address: probably guessed.
+format = "tw.rule/1"
+id = "TW-IDN-002"
+title = "SSH login after many failures from the same address"
+severity = "high"
+attack = ["T1110.001", "T1078"]         # Password Guessing, Valid Accounts
+learn = "ssh-bruteforce"
+category = "authentication"
+
+[[match]]
+field = "target.service"
+equals = "sshd"
+
+# For both steps: a login with a key after wrong passwords is not a guessed password.
+[[except]]
+field = "target.method"
+equals = "publickey"
+
+[sequence]
+by = ["target.source_ip"]
+within = "10m"
+collect = ["target.user"]
+
+[[sequence.step]]
+at_least = 5                            # fewer is someone who mistypes, and critical must mean it
+match = [{ field = "target.outcome", equals = "failure" }]
+
+[[sequence.step]]
+match = [{ field = "target.outcome", equals = "success" }]
+
+# The account that opened is one of those tried.
+[[sequence.raise]]
+same = ["target.user"]
+severity = "critical"

@@ -53,6 +53,10 @@ Entries the code needed before the detailed tables were imported.
 
 | ID | Feature | Phase | Why it matters |
 | --- | --- | --- | --- |
+| TW-IDN-001 | SSH brute force | P1 | Many wrong passwords from one address, on one account or many |
+| TW-IDN-002 | Success after failures | P1 | A password that works after many that did not: critical when the account is one of those tried |
+| TW-IDN-012 | Local password guessing | P1 | Failures of `sudo`, `su` and console logins: someone already inside wants more rights |
+| TW-IDN-013 | Login to an account under attack | P1 | Success after failures on the same account from any address, for an attacker who changes address |
 | TW-SELF-008 | Detection state saturation | P1 | A rule that drops tracked keys, or an engine that drops events, under load says so, since an attacker can flood it to hide (ADR 0012, ADR 0013) |
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |

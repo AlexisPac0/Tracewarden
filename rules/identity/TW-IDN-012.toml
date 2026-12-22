@@ -1,0 +1,24 @@
+# Someone already on the machine guesses a password to become someone else.
+format = "tw.rule/1"
+id = "TW-IDN-012"
+title = "Many failed sudo, su or console logins"
+severity = "medium"
+attack = ["T1110.001"]                  # Password Guessing
+learn = "local-password-guessing"
+category = "authentication"
+
+[[match]]
+field = "target.service"
+in = ["sudo", "sudo-i", "su", "su-l", "login"]
+
+[[match]]
+field = "target.outcome"
+equals = "failure"
+
+# By who runs the command, not by the account tried: trying many accounts is still one person.
+# `login` runs as root, so the attempts on every console count together.
+[count]
+by = ["actor.uid"]
+at_least = 3                            # sudo reports a whole run, up to 3 tries, only once
+within = "5m"
+collect = ["target.user", "target.service"]
