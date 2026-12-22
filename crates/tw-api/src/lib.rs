@@ -51,7 +51,8 @@ pub const DEFAULT_SOCKET: &str = "/run/tracewarden/api.sock";
 pub const MAX_DISABLED_REASON_BYTES: usize = 1024;
 
 /// Where `tw-core` writes why its API is disabled, next to the socket `socket`: a short text
-/// of at most [`MAX_DISABLED_REASON_BYTES`], present only while the API is disabled.
+/// of at most [`MAX_DISABLED_REASON_BYTES`], present only while the API is disabled. `tw-core`
+/// holds an exclusive `flock` on it while it runs: a file without one was left by a crash.
 #[must_use]
 pub fn disabled_marker(socket: &Path) -> PathBuf {
     let mut name = socket.as_os_str().to_owned();

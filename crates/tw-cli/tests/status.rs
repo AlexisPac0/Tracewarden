@@ -189,7 +189,14 @@ fn status_says_why_the_api_is_disabled() {
     let output = status_of(&running.api_socket, &[]);
     assert_fails_with(&output, "local API is disabled");
     assert_fails_with(&output, "tw-test-no-such-group");
+
+    // The file of a tw-core that crashed: the same text, and nobody holds it.
+    let marker = tw_api::disabled_marker(&running.api_socket);
+    let reason = std::fs::read(&marker).unwrap();
     let _ = running.daemon.shutdown();
+    std::fs::write(&marker, reason).unwrap();
+    let output = status_of(&running.api_socket, &[]);
+    assert_fails_with(&output, "tw-core is not running");
 }
 
 #[test]

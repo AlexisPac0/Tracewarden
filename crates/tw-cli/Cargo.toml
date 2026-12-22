@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+nix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tw-api.workspace = true
@@ -22,7 +23,6 @@ tw-audit.workspace = true
 tw-schema.workspace = true
 
 [dev-dependencies]
-nix.workspace = true
 tempfile.workspace = true
 tw-core.workspace = true
 tw-engine.workspace = true

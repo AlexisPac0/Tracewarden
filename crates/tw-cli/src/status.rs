@@ -16,6 +16,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use nix::fcntl::{Flock, FlockArg};
 use tw_api::{
     AlertStatus, AlertsStatus, ApiError, LastOpen, ListenerStatus, LoginsStatus, Request, Response,
     RuleStatus, RulesStatus, SensorConnection, ShownValue, Status,
@@ -180,9 +181,15 @@ fn connect_error(socket: &Path, error: io::Error) -> StatusError {
     }
 }
 
-/// The reason `tw-core` recorded next to the socket, escaped; `None` if there is none.
+/// The reason `tw-core` recorded next to the socket, escaped; `None` if there is none, or if the
+/// `tw-core` that wrote it is gone.
 fn disabled_reason(socket: &Path) -> Option<String> {
     let file = File::open(tw_api::disabled_marker(socket)).ok()?;
+    let file = match Flock::lock(file, FlockArg::LockSharedNonblock) {
+        // Nobody holds it: a crash left the file behind.
+        Ok(_) => return None,
+        Err((file, _)) => file,
+    };
     let mut bytes = Vec::new();
     file.take(tw_api::MAX_DISABLED_REASON_BYTES as u64)
         .read_to_end(&mut bytes)
@@ -386,7 +393,8 @@ pub(crate) fn alert_detail(alert: &AlertStatus) -> String {
         line.push_str(&if same { value(shown) } else { named(shown) });
     }
     if alert.values_more > 0 {
-        let _ = write!(line, " and {} more", alert.values_more);
+        let more = plural(alert.values_more, "more value", "more values");
+        let _ = write!(line, "; {more}");
     }
     line
 }
