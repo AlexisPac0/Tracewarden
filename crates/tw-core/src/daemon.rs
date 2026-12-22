@@ -16,7 +16,7 @@
 //! drains its queue, raises its last alerts and stops; the storage thread drains its queue and
 //! the engine's last alerts, syncs the journal a last time, and stops.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
 use std::os::unix::fs::OpenOptionsExt;
@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Instant;
 
+use nix::fcntl::{Flock, FlockArg};
 use tw_schema::alert::{JournalRestarted, Sha256};
 use tw_schema::{Hostname, Timestamp, ValidationError};
 
@@ -85,7 +86,7 @@ pub struct Daemon {
     /// `None` when the API could not start.
     api: Option<ApiServer>,
     /// The reason file this daemon wrote, removed at shutdown.
-    disabled_marker: Option<PathBuf>,
+    disabled_marker: Option<Marker>,
 }
 
 impl Daemon {
@@ -174,8 +175,7 @@ impl Daemon {
                         socket = %config.api.socket.display(),
                         "local API disabled: tw-core runs without it"
                     );
-                    let written = write_marker(&marker, &error.to_string());
-                    (None, written.then_some(marker))
+                    (None, write_marker(marker, &error.to_string()))
                 }
             };
         Ok(Self {
@@ -222,7 +222,7 @@ impl Daemon {
             api.stop();
         }
         if let Some(marker) = &self.disabled_marker {
-            remove_marker(marker);
+            remove_marker(&marker.path);
         }
         // Joins every connection thread: once this returns, nothing holds the bus.
         let counts = self.listener.stop();
@@ -267,9 +267,9 @@ fn hostname() -> Result<Hostname, ValidationError> {
 }
 
 /// Records why the API is disabled at `marker`, for `tracewarden status`. Only in a directory
-/// that is ours and private: elsewhere a planted link could redirect the write. Returns whether
-/// the file was written.
-fn write_marker(marker: &Path, reason: &str) -> bool {
+/// that is ours and private: elsewhere a planted link could redirect the write. `None` if it could
+/// not be written.
+fn write_marker(marker: PathBuf, reason: &str) -> Option<Marker> {
     let safe = marker
         .parent()
         .is_some_and(|dir| check_directory(dir).is_ok());
@@ -278,25 +278,42 @@ fn write_marker(marker: &Path, reason: &str) -> bool {
             path = %marker.display(),
             "cannot record why the local API is disabled: its directory is missing or not private"
         );
-        return false;
+        return None;
     }
     let mut end = reason.len().min(tw_api::MAX_DISABLED_REASON_BYTES);
     while !reason.is_char_boundary(end) {
         end -= 1;
     }
     // A leftover file is replaced; `create_new` never follows a link planted in its place.
-    remove_marker(marker);
+    remove_marker(&marker);
     let written = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o644)
-        .open(marker)
-        .and_then(|mut file| file.write_all(&reason.as_bytes()[..end]));
-    if let Err(error) = written {
-        tracing::warn!(path = %marker.display(), %error, "cannot record why the local API is disabled");
-        return false;
+        .open(&marker)
+        .and_then(|mut file| {
+            file.write_all(&reason.as_bytes()[..end])?;
+            Flock::lock(file, FlockArg::LockExclusiveNonblock)
+                .map_err(|(_, error)| io::Error::from(error))
+        });
+    match written {
+        Ok(lock) => Some(Marker {
+            path: marker,
+            _lock: lock,
+        }),
+        Err(error) => {
+            tracing::warn!(path = %marker.display(), %error, "cannot record why the local API is disabled");
+            None
+        }
     }
-    true
+}
+
+/// The reason file, locked while this process lives. The kernel lets go of the lock whatever ends
+/// the process, so a reader can tell a file that a crash left behind.
+#[derive(Debug)]
+struct Marker {
+    path: PathBuf,
+    _lock: Flock<File>,
 }
 
 /// Removes the reason file, if any.

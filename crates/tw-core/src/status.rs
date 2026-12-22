@@ -33,7 +33,7 @@ const MAX_ALERTS_BYTES: usize = 28 * 1024;
 /// Most of a text value shown, in bytes.
 const MAX_VALUE_BYTES: usize = 64;
 
-/// Most values shown per alert.
+/// Most values shown of each field a detection collected, and most keys of a suppression.
 const MAX_VALUES: usize = 3;
 
 /// Longest note or reason shown, in bytes.
@@ -230,21 +230,14 @@ pub(crate) fn alert_status(seq: u64, alert: &Alert) -> AlertStatus {
                 .collect();
             status.count = Some(detection.count);
             status.repeat = detection.repeat;
-            let all = detection.collected.iter().flat_map(|collected| {
-                let field = &collected.field;
-                collected
-                    .values
-                    .iter()
-                    .map(move |kept| shown(field, &kept.value, kept.cut))
-            });
-            let kept = all.clone().count() as u64;
-            let others: u64 = detection
-                .collected
-                .iter()
-                .map(|collected| u64::from(collected.others))
-                .sum();
-            status.values = all.take(MAX_VALUES).collect();
-            status.values_more = kept - status.values.len() as u64 + others;
+            for collected in &detection.collected {
+                // Of each field, so that many usernames do not hide which service was tried.
+                let values = collected.values.iter().take(MAX_VALUES);
+                let values = values.map(|kept| shown(&collected.field, &kept.value, kept.cut));
+                status.values.extend(values);
+                let left_out = collected.values.len().saturating_sub(MAX_VALUES);
+                status.values_more += left_out as u64 + u64::from(collected.others);
+            }
         }
         Body::Suppression(suppression) => {
             status.count = Some(suppression.count);

@@ -147,7 +147,7 @@ rules     2 loaded, 1 refused
             and 1 more loaded
 alerts    4 written, 0 pending, 0 lost
             #117 2025-12-06T05:48:20Z high TW-IDN-001 Failed logins
-                target.source_ip 203.0.113.7, 5 events; target.user \"root\", \"admin\" and 3 more
+                target.source_ip 203.0.113.7, 5 events; target.user \"root\", \"admin\"; 3 more values
 ",
         "ab".repeat(32)
     );
@@ -363,7 +363,7 @@ fn a_value_that_was_cut_says_so() {
     }];
     let shown = shown(alert);
     assert!(
-        shown.contains("target.user \"aaaa\"… and 3 more"),
+        shown.contains("target.user \"aaaa\"…; 3 more values"),
         "{shown}"
     );
 }

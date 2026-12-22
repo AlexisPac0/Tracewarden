@@ -91,6 +91,26 @@ fn a_detection_is_shown_with_its_key_and_three_values() {
     // Two more kept, and seven the rule had not kept.
     assert_eq!(status.values_more, 9);
     assert_eq!(status.note, "");
+    // Three of each field.
+    let mut two = detection(&[b"a", b"b", b"c", b"d"], 0);
+    if let Body::Detection(body) = &mut two.body {
+        let mut service = body.collected[0].clone();
+        service.field = "target.service".to_owned();
+        service.values.truncate(1);
+        body.collected.push(service);
+    }
+    let status = alert_status(1, &two);
+    let fields: Vec<&str> = status.values.iter().map(|v| &v.field[..]).collect();
+    assert_eq!(
+        fields,
+        [
+            "target.user",
+            "target.user",
+            "target.user",
+            "target.service"
+        ]
+    );
+    assert_eq!(status.values_more, 1);
     // A value the rule already cut stays marked, however short.
     let mut already = detection(&[b"x"], 0);
     if let Body::Detection(body) = &mut already.body {
