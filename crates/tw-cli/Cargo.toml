@@ -23,6 +23,7 @@ tw-schema.workspace = true
 nix.workspace = true
 tempfile.workspace = true
 tw-core.workspace = true
+tw-engine.workspace = true
 tw-sensor.workspace = true
 
 [lints]
