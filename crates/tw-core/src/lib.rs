@@ -5,6 +5,7 @@
 //! The binary only wires these pieces together. See `docs/ARCHITECTURE.md`.
 
 pub mod api;
+pub mod auth;
 pub mod bus;
 pub mod cli;
 pub mod config;

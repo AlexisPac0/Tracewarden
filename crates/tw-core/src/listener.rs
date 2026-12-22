@@ -4,7 +4,9 @@
 //! checked with `SO_PEERCRED` right after `accept`, before a thread is spawned or a byte read:
 //! only the allowed uid gets in. Every byte after that is hostile input: a connection is closed
 //! at its first malformed preamble or frame, and each kind of fault has its own counter and a
-//! warning. Decoded events go to the bus, which never blocks.
+//! warning. Decoded events go to the bus, which never blocks. A log event is followed by the
+//! authentication events it reports, if any ([`crate::auth`]), built here so that nothing else
+//! can come between them or fill a queue of its own.
 //!
 //! The socket is prepared, set to 0660, served and removed by [`crate::socket`], whose rules
 //! for the directory and for a stale socket apply here.
@@ -28,6 +30,7 @@ use tw_schema::Timestamp;
 use tw_schema::framing::{self, FrameError};
 
 use crate::EventBus;
+use crate::auth::{AuthCounts, Parser};
 use crate::socket::{Server, ServerEvent, Service, Socket, SocketError};
 
 /// Most sensor connections served at once; more are refused and counted.
@@ -198,6 +201,7 @@ pub struct Listener {
 pub(crate) struct ListenerView {
     counters: Arc<Counters>,
     connected: Arc<Mutex<Connected>>,
+    parser: Parser,
 }
 
 impl ListenerView {
@@ -226,12 +230,14 @@ impl Listener {
         let socket = Socket::bind(path, None)?;
         let counters = Arc::new(Counters::default());
         let connected = Arc::new(Mutex::new(Connected::default()));
+        let parser = Parser::default();
         let service = Arc::new(Sensors {
             allowed_uid,
             bus,
             counters: Arc::clone(&counters),
             connected: Arc::clone(&connected),
             drain_until: OnceLock::new(),
+            parser: parser.clone(),
         });
         let server =
             Server::start(socket, service, MAX_CONNECTIONS, "tw-sensor").map_err(|source| {
@@ -247,6 +253,7 @@ impl Listener {
             view: ListenerView {
                 counters,
                 connected,
+                parser,
             },
         })
     }
@@ -255,6 +262,12 @@ impl Listener {
     #[must_use]
     pub fn counts(&self) -> ListenerCounts {
         self.view.counts()
+    }
+
+    /// What was read of the log records received, so far.
+    #[must_use]
+    pub fn auth_counts(&self) -> AuthCounts {
+        self.view.parser.counts()
     }
 
     /// The open sensor connections, oldest first. A connection is listed by its own thread,
@@ -288,6 +301,7 @@ struct Sensors {
     connected: Arc<Mutex<Connected>>,
     /// Set at stop: connections read what is left until then.
     drain_until: OnceLock<Instant>,
+    parser: Parser,
 }
 
 impl Service for Sensors {
@@ -334,7 +348,13 @@ impl Service for Sensors {
     fn serve(&self, stream: UnixStream, peer: UnixCredentials) {
         let pid = u32::try_from(peer.pid()).unwrap_or(0);
         let _listed = Listed::new(&self.connected, pid);
-        serve(&stream, &self.bus, &self.counters, &self.drain_until);
+        serve(
+            &stream,
+            &self.bus,
+            &self.parser,
+            &self.counters,
+            &self.drain_until,
+        );
     }
 
     fn stopping(&self) {
@@ -366,10 +386,11 @@ impl From<std::io::Error> for Closed {
 fn serve(
     stream: &UnixStream,
     bus: &EventBus,
+    parser: &Parser,
     counters: &Counters,
     drain_until: &OnceLock<Instant>,
 ) {
-    match read_events(stream, bus, counters, drain_until) {
+    match read_events(stream, bus, parser, counters, drain_until) {
         Ok(()) => {
             bump(&counters.closed_clean);
             tracing::info!("the sensor connection ended");
@@ -393,6 +414,7 @@ fn serve(
 fn read_events(
     stream: &UnixStream,
     bus: &EventBus,
+    parser: &Parser,
     counters: &Counters,
     drain_until: &OnceLock<Instant>,
 ) -> Result<(), Closed> {
@@ -401,7 +423,7 @@ fn read_events(
     framing::read_preamble(&mut reader)?;
     // A quiet sensor is normal: once it has identified itself, wait as long as it needs.
     stream.set_read_timeout(None)?;
-    read_frames(&mut reader, bus, counters, drain_until)
+    read_frames(&mut reader, bus, parser, counters, drain_until)
 }
 
 /// Publishes every frame until the end of the stream, or until the drain deadline once set.
@@ -411,6 +433,7 @@ fn read_events(
 fn read_frames(
     reader: &mut impl std::io::Read,
     bus: &EventBus,
+    parser: &Parser,
     counters: &Counters,
     drain_until: &OnceLock<Instant>,
 ) -> Result<(), Closed> {
@@ -424,8 +447,13 @@ fn read_frames(
         let Some(event) = framing::read_frame(reader)? else {
             return Ok(());
         };
+        let parsed = parser.parse(&event);
+        // The log event first: the others point back at it.
         bus.publish(event);
         bump(&counters.events);
+        for event in parsed {
+            bus.publish(event);
+        }
     }
 }
 
@@ -440,12 +468,13 @@ mod tests {
 
     use tw_schema::framing;
     use tw_schema::{
-        Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source,
-        Target, Timestamp,
+        Action, Argv, Body, Event, EventId, FilePath, Hostname, LogRecord, Process, ProcessTarget,
+        Source, Target, Timestamp,
     };
 
     use super::{Closed, Counters, read_frames};
     use crate::EventBus;
+    use crate::auth::Parser;
 
     fn frames(count: usize) -> Cursor<Vec<u8>> {
         let event = Event {
@@ -482,7 +511,13 @@ mod tests {
     #[test]
     fn without_a_stop_every_frame_is_read() {
         let counters = Counters::default();
-        let result = read_frames(&mut frames(3), &bus(), &counters, &OnceLock::new());
+        let result = read_frames(
+            &mut frames(3),
+            &bus(),
+            &Parser::default(),
+            &counters,
+            &OnceLock::new(),
+        );
         assert!(result.is_ok());
         assert_eq!(counters.snapshot().events, 3);
     }
@@ -492,7 +527,13 @@ mod tests {
         let counters = Counters::default();
         let deadline = OnceLock::new();
         deadline.set(Instant::now()).unwrap();
-        let result = read_frames(&mut frames(3), &bus(), &counters, &deadline);
+        let result = read_frames(
+            &mut frames(3),
+            &bus(),
+            &Parser::default(),
+            &counters,
+            &deadline,
+        );
         assert!(matches!(result, Err(Closed::DrainDeadline)));
         assert_eq!(counters.snapshot().events, 0);
     }
@@ -504,8 +545,44 @@ mod tests {
         deadline
             .set(Instant::now() + Duration::from_secs(60))
             .unwrap();
-        let result = read_frames(&mut frames(3), &bus(), &counters, &deadline);
+        let result = read_frames(
+            &mut frames(3),
+            &bus(),
+            &Parser::default(),
+            &counters,
+            &deadline,
+        );
         assert!(result.is_ok());
         assert_eq!(counters.snapshot().events, 3);
+    }
+    #[test]
+    fn a_log_event_is_followed_by_the_attempts_it_reports() {
+        let record = r#"{"MESSAGE":"pam_unix(sudo:auth): 2 more authentication failures; tty= rhost=  user=al",
+            "_EXE":"/usr/bin/sudo","_PID":"7","_UID":"1000","_TRANSPORT":"syslog",
+            "__REALTIME_TIMESTAMP":"1797000000123456"}"#;
+        let log = Event {
+            id: EventId::generate(),
+            time: Timestamp::now(),
+            host: Hostname::new("test-host").unwrap(),
+            source: Source::new("tw-sensor.journald").unwrap(),
+            action: Action::new("record").unwrap(),
+            body: Body::Log(LogRecord::truncating(record)),
+            container: None,
+            caused_by: None,
+        };
+        let mut builder = EventBus::builder();
+        let events = builder.subscribe("test", NonZeroUsize::new(16).unwrap());
+        let bus = builder.build();
+        let (parser, counters) = (Parser::default(), Counters::default());
+        let mut reader = Cursor::new(framing::encode_frame(&log).unwrap());
+        assert!(read_frames(&mut reader, &bus, &parser, &counters, &OnceLock::new()).is_ok());
+        assert_eq!(*events.try_recv().unwrap(), log);
+        for _ in 0..2 {
+            assert_eq!(events.try_recv().unwrap().caused_by, Some(log.id));
+        }
+        assert!(events.try_recv().is_none());
+        // Only what the sensor sent counts as received.
+        assert_eq!(counters.snapshot().events, 1);
+        assert_eq!(parser.counts().events, 2);
     }
 }
