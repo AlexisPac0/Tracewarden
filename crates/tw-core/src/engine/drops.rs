@@ -1,5 +1,5 @@
 //! The pacing of reports on events the engine missed (ADR 0013): at once, then at most once an
-//! hour, each with the count since the last report.
+//! hour, each with the count since the last report, and a last time when the engine stops.
 //!
 //! Times are monotonic instants passed in by the caller, so a wall clock that steps never
 //! hastens or delays a report.
@@ -23,7 +23,18 @@ impl DropReporter {
     /// A report, if the engine missed events since the last one and the last is an hour old;
     /// `total` is the engine's drop count since start.
     pub(crate) fn check(&mut self, total: u64, now: Instant) -> Option<EventsDropped> {
-        if total <= self.reported || self.last.is_some_and(|last| now < last + DROPS_EVERY) {
+        if self.last.is_some_and(|last| now < last + DROPS_EVERY) {
+            return None;
+        }
+        let report = self.rest(total)?;
+        self.last = Some(now);
+        Some(report)
+    }
+
+    /// A report of what was not reported yet, however recent the last one: for when the engine
+    /// stops, or an attacker who floods it just before a restart leaves no trace.
+    pub(crate) fn rest(&mut self, total: u64) -> Option<EventsDropped> {
+        if total <= self.reported {
             return None;
         }
         let report = EventsDropped {
@@ -31,7 +42,6 @@ impl DropReporter {
             dropped_total: total,
         };
         self.reported = total;
-        self.last = Some(now);
         Some(report)
     }
 }
@@ -63,5 +73,16 @@ mod tests {
         now += 10 * 3600 * SECOND;
         assert_eq!(drops.check(50, now), None);
         assert_eq!(drops.check(51, now), report(1, 51));
+    }
+
+    #[test]
+    fn the_last_report_does_not_wait_for_the_hour() {
+        let mut drops = DropReporter::default();
+        let now = Instant::now();
+        assert_eq!(drops.rest(0), None);
+        assert_eq!(drops.check(9, now), report(9, 9));
+        assert_eq!(drops.check(12, now), None);
+        assert_eq!(drops.rest(12), report(3, 12));
+        assert_eq!(drops.rest(12), None);
     }
 }

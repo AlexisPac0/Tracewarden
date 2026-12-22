@@ -66,8 +66,9 @@ fn each_alert_is_one_escaped_warn_line() {
         },
         rules_dir: PathBuf::from("/etc/tracewarden/rules"),
         host: Hostname::new("tw-host").unwrap(),
+        tampered: None,
     };
-    let engine = engine::spawn(events, bus.monitor(), setup, sender).unwrap();
+    let engine = engine::spawn(events, setup, sender).unwrap();
 
     // A username that tries to end the line, forge an entry, clear the screen and fake the
     // count.

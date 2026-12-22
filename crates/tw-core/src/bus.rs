@@ -43,13 +43,18 @@ impl<T> BusBuilder<T> {
     /// `name` identifies the subscriber in [`Bus::subscriber_stats`].
     pub fn subscribe(&mut self, name: &'static str, capacity: NonZeroUsize) -> Subscriber<T> {
         let (sender, receiver) = mpsc::sync_channel(capacity.get());
+        let dropped = Arc::new(AtomicU64::new(0));
         self.slots.push(Slot {
             name,
             sender,
             delivered: AtomicU64::new(0),
-            dropped: AtomicU64::new(0),
+            dropped: Arc::clone(&dropped),
         });
-        Subscriber { name, receiver }
+        Subscriber {
+            name,
+            receiver,
+            dropped,
+        }
     }
 
     /// Finishes the setup; no subscriber can be added afterwards.
@@ -91,7 +96,8 @@ struct Slot<T> {
     name: &'static str,
     sender: SyncSender<Arc<T>>,
     delivered: AtomicU64,
-    dropped: AtomicU64,
+    /// Shared with the subscriber, which reads it even after the bus is gone.
+    dropped: Arc<AtomicU64>,
 }
 
 // Written by hand: `#[derive(Clone)]` would require `T: Clone`, but only the `Arc` is cloned.
@@ -217,6 +223,7 @@ impl<T> BusMonitor<T> {
 pub struct Subscriber<T> {
     name: &'static str,
     receiver: Receiver<Arc<T>>,
+    dropped: Arc<AtomicU64>,
 }
 
 impl<T> Subscriber<T> {
@@ -224,6 +231,13 @@ impl<T> Subscriber<T> {
     #[must_use]
     pub fn name(&self) -> &'static str {
         self.name
+    }
+
+    /// Events this subscriber missed because its queue was full. Final once the end of the
+    /// stream was seen: nothing can publish any more.
+    #[must_use]
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
     }
 
     /// Waits for the next event. Returns `None` once the queue is empty and every [`Bus`]

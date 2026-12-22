@@ -303,6 +303,30 @@ fn status_reports_a_quarantine_at_the_last_open() {
         LastOpen::Quarantined { crashes: 0 }
     );
     let _ = daemon.shutdown();
+    // And in the new chain, as a TW-SELF-006 alert that says the same as its restart record.
+    let mut restart = None;
+    let mut alerted = Vec::new();
+    for entry in journal::read(&paths.journal).unwrap() {
+        match entry.unwrap() {
+            Entry::Restart { restart: found, .. } => restart = Some(found),
+            Entry::Alert { alert, .. } => {
+                if let tw_schema::alert::Body::JournalRestarted(body) = alert.body {
+                    alerted.push(body);
+                }
+            }
+            _ => {}
+        }
+    }
+    let restart = restart.unwrap();
+    assert_eq!(alerted.len(), 1);
+    assert!(alerted[0].quarantine.starts_with("quarantine/"));
+    assert_eq!(alerted[0].quarantine, restart.quarantine);
+    assert_eq!(alerted[0].last_seq, restart.last_valid.map(|a| a.seq));
+    assert_eq!(
+        alerted[0].last_hash.map(|hash| hash.to_string()),
+        restart.last_valid.map(|a| a.hash.to_string())
+    );
+    assert_eq!(alerted[0].reason, restart.reason);
 }
 
 /// The name of our primary group, which we can give the API socket without root.
@@ -391,7 +415,7 @@ fn rules_the_daemon_cannot_load_are_reported_in_the_journal() {
     let (_, storage) = daemon.shutdown();
     let after = Timestamp::now();
     let report = storage.unwrap();
-    assert_eq!((report.alerts_written, report.alerts_failed), (1, 0));
+    assert_eq!((report.alerts_written, report.alerts_lost), (1, 0));
     let alerts: Vec<tw_schema::alert::Alert> = journal::read(&paths.journal)
         .unwrap()
         .filter_map(|entry| match entry.unwrap() {

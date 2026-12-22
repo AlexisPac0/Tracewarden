@@ -24,13 +24,14 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Instant;
 
+use tw_schema::alert::{JournalRestarted, Sha256};
 use tw_schema::{Hostname, Timestamp, ValidationError};
 
 use crate::EventBus;
 use crate::api::ApiServer;
 use crate::config::CoreConfig;
 use crate::engine::{self, EngineHandle, EngineSetup};
-use crate::journal::{Journal, JournalConfig, JournalError};
+use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
 use crate::rules;
 use crate::socket::check_directory;
@@ -117,7 +118,7 @@ impl Daemon {
             }
         };
         let (alerts, alerts_in) = mpsc::sync_channel(ALERT_QUEUE);
-        let storage = match storage::spawn(storage_events, journal, alerts_in) {
+        let storage = match storage::spawn(storage_events, journal, alerts_in, host.clone()) {
             Ok(storage) => storage,
             Err(error) => {
                 listener.stop();
@@ -128,8 +129,12 @@ impl Daemon {
             rules,
             rules_dir: config.rules.dir.clone(),
             host,
+            tampered: report
+                .tampered
+                .as_ref()
+                .map(|tampering| restarted(tampering, &config.journal.dir)),
         };
-        let engine = match engine::spawn(engine_events, bus_monitor.clone(), setup, alerts) {
+        let engine = match engine::spawn(engine_events, setup, alerts) {
             Ok(engine) => engine,
             Err(error) => {
                 // The alert sender went with the failed thread: storage can finish.
@@ -228,6 +233,23 @@ impl Daemon {
             Err(error) => tracing::error!(%error, "engine stopped"),
         }
         (counts, self.storage.join())
+    }
+}
+
+/// What the TW-SELF-006 alert says of `tampering`, found in the journal at `dir`. The restart
+/// record at the head of the new chain says the same.
+fn restarted(tampering: &Tampering, dir: &Path) -> JournalRestarted {
+    let quarantine = tampering
+        .quarantine
+        .strip_prefix(dir)
+        .unwrap_or(&tampering.quarantine);
+    JournalRestarted {
+        quarantine: quarantine.to_string_lossy().into_owned(),
+        last_seq: tampering.last_valid.map(|anchor| anchor.seq),
+        last_hash: tampering
+            .last_valid
+            .map(|anchor| Sha256::from_bytes(*anchor.hash.as_bytes())),
+        reason: tampering.found.to_string(),
     }
 }
 
