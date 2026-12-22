@@ -118,7 +118,8 @@ it: it logs the reason at error level and writes it to `api.sock.disabled`, wher
 login counters, the journal head, segment count and last open, the rules with their counters and
 those refused, and the latest alerts; `--json` prints the same as JSON. Attacker-chosen text in it,
 such as usernames, is always escaped.
-It exits with 1 and a message saying what to fix when there is no answer. Design and limits:
+It exits with 1 and a message saying what to fix when there is no answer. `tracewarden watch` asks the
+same thing every 2 s and prints the alerts that are new, and says so when `tw-core` stops answering. Design and limits:
 [ADR 0010](adr/0010-local-status-api.md).
 
 ## Rules

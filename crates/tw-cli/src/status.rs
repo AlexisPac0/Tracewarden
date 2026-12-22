@@ -334,26 +334,32 @@ fn write_alerts(out: &mut String, alerts: &AlertsStatus) -> fmt::Result {
         alerts.written, alerts.pending, alerts.lost
     )?;
     for alert in &alerts.latest {
-        writeln!(
-            out,
-            "            #{} {} {} {} {}",
-            alert.seq,
-            alert.time,
-            escape(&alert.severity),
-            escape(&alert.feature),
-            escape(&alert.title)
-        )?;
-        let line = alert_detail(alert);
-        if !line.is_empty() {
-            writeln!(out, "                {line}")?;
-        }
+        out.push_str(&alert_lines(alert, "            "));
     }
     Ok(())
 }
 
+/// An alert in one line, or two if it has details, each after `indent`.
+pub(crate) fn alert_lines(alert: &AlertStatus, indent: &str) -> String {
+    let mut out = format!(
+        "{indent}#{} {} {} {} {}\n",
+        alert.seq,
+        alert.time,
+        escape(&alert.severity),
+        escape(&alert.feature),
+        escape(&alert.title)
+    );
+    let detail = alert_detail(alert);
+    if !detail.is_empty() {
+        // Writing to a `String` cannot fail.
+        let _ = writeln!(out, "{indent}    {detail}");
+    }
+    out
+}
+
 /// What an alert is about, in one line: `target.source_ip 203.0.113.7, 5 events, again;
 /// target.user "root", "admin" and 3 more`.
-fn alert_detail(alert: &AlertStatus) -> String {
+pub(crate) fn alert_detail(alert: &AlertStatus) -> String {
     let mut parts: Vec<String> = Vec::new();
     let named = |part: &ShownValue| format!("{} {}", escape(&part.field), value(part));
     parts.extend(alert.key.iter().map(named));
@@ -487,7 +493,7 @@ fn last_open(last: LastOpen) -> String {
     }
 }
 
-fn plural(count: u64, one: &str, many: &str) -> String {
+pub(crate) fn plural(count: u64, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
