@@ -92,6 +92,9 @@ Everything else is ignored and counted. In particular:
 - `pam_unix(sshd:auth)`: `sshd` reports the same attempts itself; reading both would count each
   twice.
 - `Partial` (a right password, then a second factor to come): neither a success nor a failure.
+- `sudo`'s own summary (`3 incorrect password attempts`). `sudo` keeps `pam_unix` silent after the
+  first wrong password of a run, so **a run of `sudo` counts as one failure**, whether one or three
+  passwords were wrong. TW-IDN-012 takes that into account.
 - Sessions opened by `sudo`, `su` or `login`: `sudo` opens one without asking for a password.
 
 ### Finding the source when the attacker writes part of the line
@@ -112,7 +115,8 @@ above; an expression would hide it.
 ## Consequences
 
 - Attempts are seen within a second or so of being logged, and those made while Tracewarden was
-  stopped are read when it starts.
+  stopped are read when it starts. All of them are kept, but rules only count events less than an
+  hour old (ADR 0012): after a longer stop, the older attempts raise no alert.
 - **Not seen:** attempts of programs outside the list (graphical logins, FTP, a `sshd` in
   `/usr/local`), machines without journald, `sudo` on systems that do not use `pam_unix`, and
   `sshd` with `LogLevel` below `INFO`. `sshd` itself does not log the first failures with a key
