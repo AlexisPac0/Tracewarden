@@ -81,9 +81,16 @@ Times come from `__REALTIME_TIMESTAMP`, journald's own clock, never from the mes
 | Program | Message | Gives |
 | --- | --- | --- |
 | `sshd` | `Failed <method> for [invalid user ]<user> from <ip> port <port> ssh2` | a failure |
+| `sshd` | `error: PAM: <reason> for [illegal user ]<user> from <host>` | a failure, unless told twice |
 | `sshd` | `Accepted <method> for <user> from …` | a success |
 | `sudo`, `su`, `login` | `pam_unix(<service>:auth): authentication failure; … rhost=… user=…` | a failure |
 | `sudo`, `su`, `login` | `pam_unix(<service>:auth): <n> more authentication failures; …` | `n` failures, at most 16 |
+
+**A password asked by PAM** (`keyboard-interactive`) is told of in two ways. For an account that exists,
+`sshd` only writes `Failed …` from the third failure of a connection on: an attacker who tries twice
+and reconnects would never be seen. It writes the `error: PAM:` line each time, except when a PAM
+module had something to say. Both are read, and a `Failed` line that follows a PAM line of the same
+process is the same attempt. With `UseDNS yes`, that line names the host: the attempt has no source.
 
 Everything else is ignored and counted. In particular:
 

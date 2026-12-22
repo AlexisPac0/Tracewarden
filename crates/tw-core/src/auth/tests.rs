@@ -359,6 +359,80 @@ fn what_is_not_a_record_is_counted_and_other_events_are_left_alone() {
 }
 
 #[test]
+fn a_password_refused_by_pam_is_read_whatever_the_account() {
+    let pam = |rest: &str| sshd(&format!("error: PAM: {rest}"));
+    let failure = |user, source| read(Failure, user, "keyboard-interactive/pam", source);
+    let ip = Some("203.0.113.7");
+    assert_eq!(
+        pam("Authentication failure for alice from 203.0.113.7"),
+        failure("alice", ip)
+    );
+    assert_eq!(
+        pam(
+            "User not known to the underlying authentication module for illegal user admin from \
+             2001:db8::7"
+        ),
+        failure("admin", Some("2001:db8::7"))
+    );
+    // Chosen by the attacker, up to the real address.
+    assert_eq!(
+        pam("Authentication failure for illegal user x for y from 6.6.6.6 from 203.0.113.7"),
+        failure("x for y from 6.6.6.6", ip)
+    );
+    // With `UseDNS yes`, a name.
+    assert_eq!(
+        pam("Authentication failure for alice from evil.example"),
+        failure("alice", None)
+    );
+    for other in [
+        "Authentication failure",
+        "x for y",
+        "x from 203.0.113.7",
+        "",
+    ] {
+        assert_eq!(pam(other), [], "{other}");
+    }
+    assert_eq!(
+        sshd("PAM: Authentication failure for a from 203.0.113.7"),
+        []
+    );
+}
+
+#[test]
+fn an_attempt_told_twice_counts_once() {
+    let parser = Parser::default();
+    let count = |pid: u32, message: &str| {
+        let mut record = record(SSHD, 0, message.as_bytes());
+        record["_PID"] = json!(pid.to_string());
+        parser.parse(&log(record.to_string().into_bytes())).len()
+    };
+    let pam = "error: PAM: Authentication failure for alice from 203.0.113.7";
+    let failed = "Failed keyboard-interactive/pam for alice from 203.0.113.7 port 51234 ssh2";
+    assert_eq!((count(1, pam), count(1, failed)), (1, 0));
+    // Told once: when a PAM module had something to say, only the second line comes.
+    assert_eq!(count(1, failed), 1);
+    // Two connections at once, and one where only the first line comes.
+    assert_eq!((count(1, pam), count(2, pam), count(3, pam)), (1, 1, 1));
+    assert_eq!((count(2, failed), count(1, failed)), (0, 0));
+    assert_eq!((count(2, failed), count(1, failed)), (1, 1));
+    // Another method is another attempt, and so is a success.
+    let password = failed.replace("keyboard-interactive/pam", "password");
+    assert_eq!(
+        (
+            count(3, &password),
+            count(3, &failed.replace("Failed", "Accepted"))
+        ),
+        (1, 1)
+    );
+    assert_eq!(count(3, failed), 0, "still the one PAM told of");
+    // Bounded: the oldest is forgotten, and may then count twice.
+    for pid in 0..=256 {
+        assert_eq!(count(1000 + pid, pam), 1);
+    }
+    assert_eq!((count(1000, failed), count(1001, failed)), (1, 0));
+}
+
+#[test]
 fn every_trusted_path_is_absolute_and_where_only_root_writes() {
     let paths = AUTH_PROGRAMS;
     assert!(paths.contains(&SSHD) && paths.contains(&SUDO));
@@ -394,6 +468,20 @@ proptest! {
         let _ = parser.parse(&log(bytes.clone()));
         let _ = parser.parse(&log(record(SSHD, 0, &bytes).to_string().into_bytes()));
         let _ = parser.parse(&log(record(SUDO, 0, &bytes).to_string().into_bytes()));
+        let pam = [b"error: PAM: ", &bytes[..]].concat();
+        let _ = parser.parse(&log(record(SSHD, 0, &pam).to_string().into_bytes()));
+    }
+
+    /// Whatever the username, a password refused by PAM has its real source and its whole name.
+    #[test]
+    fn no_username_changes_the_source_of_a_password_asked_by_pam(
+        name in "( from |6\\.6\\.6\\.6| for |illegal user |: |[a-z]| ){0,12}",
+    ) {
+        let message = format!(
+            "error: PAM: Authentication failure for illegal user {name} from 203.0.113.7"
+        );
+        let expected = read(Failure, &name, "keyboard-interactive/pam", Some("203.0.113.7"));
+        prop_assert_eq!(sshd(&message), expected);
     }
 
     /// Whatever the username, a failed password has its real source and its whole name.
