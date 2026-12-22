@@ -10,12 +10,13 @@ use std::time::Instant;
 use serde::Serialize;
 use tw_api::{
     AlertStatus, AlertsStatus, BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus,
-    RefusedRule, RuleStatus, RulesStatus, SensorConnection, SensorStatus, ShownValue, Status,
-    SubscriberStatus,
+    LoginsStatus, RefusedRule, RuleStatus, RulesStatus, SensorConnection, SensorStatus, ShownValue,
+    Status, SubscriberStatus,
 };
 use tw_schema::alert::{Alert, Body, HeldKey, Value};
 use tw_schema::{Event, RawText, Timestamp};
 
+use crate::auth::AuthCounts;
 use crate::bus::BusMonitor;
 use crate::engine::{RulesView, alerts};
 use crate::journal::OpenReport;
@@ -73,6 +74,7 @@ impl StatusSource {
             },
             bus: self.bus_status(),
             listener: listener_status(self.listener.counts()),
+            logins: logins_status(self.listener.auth_counts()),
             journal: JournalStatus {
                 head: journal.head.map(|anchor| JournalHead {
                     seq: anchor.seq,
@@ -145,6 +147,15 @@ fn listener_status(counts: ListenerCounts) -> ListenerStatus {
         invalid: counts.invalid,
         io_errors: counts.io_errors,
         cut_at_shutdown: counts.cut_at_shutdown,
+    }
+}
+
+fn logins_status(counts: AuthCounts) -> LoginsStatus {
+    LoginsStatus {
+        attempts: counts.events,
+        ignored: counts.ignored,
+        untrusted: counts.untrusted,
+        malformed: counts.malformed,
     }
 }
 

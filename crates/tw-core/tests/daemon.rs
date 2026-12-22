@@ -16,7 +16,9 @@ use tw_core::config::CoreConfig;
 use tw_core::daemon::Daemon;
 use tw_core::journal::{self, Entry, Verification};
 use tw_core::listener::ListenerCounts;
-use tw_schema::{Event, Target, Timestamp};
+use tw_schema::{
+    Action, Body, Event, EventId, Hostname, LogRecord, Outcome, Source, Target, Timestamp,
+};
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::heartbeat::{Beating, Heartbeat, SOURCE};
 
@@ -445,5 +447,76 @@ fn rules_the_daemon_cannot_load_are_reported_in_the_journal() {
     assert!(
         reason == "does not exist" || reason.contains("writable by group or others"),
         "{reason}"
+    );
+}
+
+/// A log event as the sensor's journald source sends it.
+fn log_event(transport: &str, message: &str) -> Event {
+    let record = serde_json::json!({
+        "MESSAGE": message, "_EXE": "/usr/sbin/sshd", "_PID": "812", "_UID": "0",
+        "_TRANSPORT": transport, "__REALTIME_TIMESTAMP": "1797000000123456", "__CURSOR": "s=1",
+    });
+    Event {
+        id: EventId::generate(),
+        time: Timestamp::now(),
+        host: Hostname::new("srv-01").unwrap(),
+        source: Source::new("tw-sensor.journald").unwrap(),
+        action: Action::new("record").unwrap(),
+        body: Body::Log(LogRecord::truncating(record.to_string())),
+        container: None,
+        caused_by: None,
+    }
+}
+
+#[test]
+fn a_login_record_reaches_the_journal_with_the_attempt_it_reports() {
+    let paths = paths();
+    let daemon = Daemon::start(&config(&paths)).unwrap();
+    let client = Client::start(ClientConfig::new(paths.socket.clone())).unwrap();
+    let failed = "Failed password for root from 203.0.113.7 port 51234 ssh2";
+    let sent = [
+        log_event("syslog", failed),
+        // The same text, from someone who only wrote to a log.
+        log_event("stdout", failed),
+        log_event("syslog", "Server listening on 0.0.0.0 port 22."),
+    ];
+    for event in &sent {
+        assert!(client.sender().send(event));
+    }
+    // An event is counted before it is parsed: wait for the last one to be read.
+    let deadline = Instant::now() + PATIENCE;
+    while daemon.status().logins.ignored == 0 {
+        assert!(Instant::now() < deadline, "never read");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let logins = daemon.status().logins;
+    assert_eq!(
+        (logins.attempts, logins.ignored),
+        (1, 1),
+        "one attempt, one record about something else"
+    );
+    assert_eq!((logins.untrusted, logins.malformed), (1, 0));
+    client.stop();
+    daemon.shutdown().1.unwrap();
+
+    let events: Vec<Event> = journal::read(&paths.journal)
+        .unwrap()
+        .filter_map(|entry| match entry.unwrap() {
+            Entry::Event { event, .. } => Some(*event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(events.len(), 4);
+    assert_eq!([&events[0], &events[2], &events[3]], sent.each_ref());
+    let attempt = &events[1];
+    assert_eq!(attempt.caused_by, Some(sent[0].id));
+    let Some(Target::Authentication(target)) = attempt.target() else {
+        panic!("not an attempt: {attempt:?}");
+    };
+    assert_eq!(target.outcome, Outcome::Failure);
+    assert_eq!(target.user.name().as_bytes(), b"root");
+    assert_eq!(
+        target.source.map(|source| source.ip()),
+        Some("203.0.113.7".parse().unwrap())
     );
 }

@@ -209,6 +209,10 @@ impl ListenerView {
         self.counters.snapshot()
     }
 
+    pub(crate) fn auth_counts(&self) -> AuthCounts {
+        self.parser.counts()
+    }
+
     pub(crate) fn sensors(&self) -> Vec<ConnectedSensor> {
         let list = self
             .connected
@@ -267,7 +271,7 @@ impl Listener {
     /// What was read of the log records received, so far.
     #[must_use]
     pub fn auth_counts(&self) -> AuthCounts {
-        self.view.parser.counts()
+        self.view.auth_counts()
     }
 
     /// The open sensor connections, oldest first. A connection is listed by its own thread,

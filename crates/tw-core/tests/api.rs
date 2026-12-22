@@ -42,6 +42,7 @@ fn status() -> Status {
             ..BusStatus::default()
         },
         listener: ListenerStatus::default(),
+        logins: tw_api::LoginsStatus::default(),
         journal: JournalStatus {
             head: None,
             segments: 1,

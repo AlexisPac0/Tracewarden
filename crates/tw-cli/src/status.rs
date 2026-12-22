@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tw_api::{
-    AlertStatus, AlertsStatus, ApiError, LastOpen, ListenerStatus, Request, Response, RuleStatus,
-    RulesStatus, SensorConnection, ShownValue, Status,
+    AlertStatus, AlertsStatus, ApiError, LastOpen, ListenerStatus, LoginsStatus, Request, Response,
+    RuleStatus, RulesStatus, SensorConnection, ShownValue, Status,
 };
 use tw_schema::alert::Value;
 use tw_schema::escape::{escaped, is_printable, quoted};
@@ -257,6 +257,7 @@ fn write_text(out: &mut String, status: &Status) -> fmt::Result {
         )?;
     }
     writeln!(out, "listener  {}", listener(&status.listener))?;
+    writeln!(out, "logins    {}", logins(&status.logins))?;
 
     let journal = &status.journal;
     let segments = plural(journal.segments, "segment", "segments");
@@ -443,6 +444,19 @@ fn listener(counts: &ListenerStatus) -> String {
         counts.events,
         plural(fault_total, "fault", "faults"),
         detail(&faults),
+    )
+}
+
+fn logins(counts: &LoginsStatus) -> String {
+    format!(
+        "{} read, {} ignored, {} refused{}",
+        plural(counts.attempts, "attempt", "attempts"),
+        plural(counts.ignored, "other record", "other records"),
+        counts.untrusted + counts.malformed,
+        detail(&[
+            (counts.untrusted, "untrusted"),
+            (counts.malformed, "malformed")
+        ]),
     )
 }
 
