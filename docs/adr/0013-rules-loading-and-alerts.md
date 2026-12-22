@@ -156,10 +156,20 @@ key, so an attacker can make any rule raise alerts at the rate they send events.
 - **An alert more severe than the last one of its rule let through is never held back**, by
   either limit, so a flood of low alerts cannot hide a critical one (the rule ADR 0012 applies
   to sequences).
-- **Held-back alerts are counted**, per rule and in total. The next alert of the rule carries
-  the count in `suppressed`. If a minute ends with alerts held back and none let through since,
-  a `suppression` alert says so, so a flood that stops is still reported. `tracewarden status`
-  shows the totals.
+- **Nor is a rule's first alert, or its first after a minute with none let through.** Otherwise
+  a flood on ten other rules fills the overall limit, and a new detection is only a count a
+  minute later. Alerts held back do not extend that minute, or an attacker could keep a rule
+  quiet by making it fire all the time. This adds at most one alert a minute per rule.
+- **Critical alerts are exempt from the overall limit**, not from their rule's. High ones are
+  not exempt: failed logins from many addresses raise as many high alerts as an attacker wants,
+  and the overall limit would no longer limit them.
+- **Held-back alerts are counted against their own rule**, whichever limit held them back, so
+  every count names a rule. The next alert of the rule carries the count in `suppressed`,
+  unless one held back was more severe than it: a low alert must not carry away the count of a
+  high one. A count that nothing carried is reported by a `suppression` alert, at the severity
+  of the most severe alert held back, a minute after the first of them or when the engine
+  stops, so a flood that stops is still reported. `tracewarden status` shows the totals.
+- **The limits run on monotonic time**, so a wall clock that steps never opens or closes one.
 - TW-SELF alerts are not limited: each is already paced, at most once an hour.
 
 ### Journal record kind 4
@@ -188,9 +198,8 @@ The journal is fail-closed: once a write cannot be undone, it refuses every late
   reported by a TW-SELF-010 alert ("Alerts not written") once the journal takes alerts again.
 - **A journal that refuses every write** stops the storage thread and `tw-core`, as today. The
   engine logs at error level every alert it can no longer hand over.
-- **Delivered in steps.** The engine and its alerts come first, without rate limits: until they
-  come in the next change, every firing is raised. The pending buffer, TW-SELF-010 and the test
-  that shutdown loses no alert come after; until then, a failed write that the journal could
+- **Delivered in steps.** The engine, its alerts and the rate limits come first. The pending
+  buffer, TW-SELF-010 and the test that shutdown loses no alert come after; until then, a failed write that the journal could
   undo is counted and logged at error level, and that alert is only in its log line.
 - **Shutdown** stops the listener, then the engine (which hands over its last alerts), then the
   storage thread (which writes them, syncs and stops).

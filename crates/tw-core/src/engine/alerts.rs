@@ -12,6 +12,7 @@ use tw_schema::alert::{
 };
 use tw_schema::{EventId, Hostname, RawText, Timestamp};
 
+use super::limits::Held;
 use crate::rules::RefusedFile;
 
 /// What an alert of a rule says about the rule.
@@ -131,6 +132,21 @@ pub(crate) fn detection(
         firing.severity,
         &rule.title,
         body,
+    );
+    alert.rule = Some(rule.file.clone());
+    alert
+}
+
+/// A `suppression` alert: the rate limits held back alerts of `rule`, and none carried their
+/// count since.
+pub(crate) fn suppression(host: &Hostname, time: Timestamp, rule: &RuleInfo, held: &Held) -> Alert {
+    let mut alert = alert(
+        host,
+        time,
+        rule.feature.clone(),
+        held.severity,
+        &rule.title,
+        Body::Suppression(held.body),
     );
     alert.rule = Some(rule.file.clone());
     alert

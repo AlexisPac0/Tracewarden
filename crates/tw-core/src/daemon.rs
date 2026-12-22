@@ -221,6 +221,7 @@ impl Daemon {
             Ok(report) => tracing::info!(
                 events = report.events,
                 alerts = report.alerts,
+                held_back = report.held_back,
                 not_handed_over = report.not_handed_over,
                 "engine stopped"
             ),
