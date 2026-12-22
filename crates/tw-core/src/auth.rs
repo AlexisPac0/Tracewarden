@@ -16,8 +16,9 @@ mod record;
 mod sshd;
 mod trust;
 
-use std::sync::Arc;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tw_schema::{
     Action, AuthenticationTarget, Body, Event, EventId, Keyword, Outcome, Process, Remote, Source,
@@ -56,11 +57,23 @@ struct Attempt {
     times: u32,
 }
 
-/// Turns log events into authentication events. Clones share their counters.
+impl Attempt {
+    fn is_by(&self, method: &str) -> bool {
+        self.method.as_ref().is_some_and(|m| m.as_str() == method)
+    }
+}
+
+/// Turns log events into authentication events. Clones share their state.
 #[derive(Debug, Clone, Default)]
 pub struct Parser {
     counters: Arc<Counters>,
+    /// The `sshd` processes that reported a failure of PAM, and may report it a second time.
+    told_by_pam: Arc<Mutex<VecDeque<u32>>>,
 }
+
+/// Most processes remembered in [`Parser::told_by_pam`]: the second report comes at once, so only
+/// as many as there are attempts at the same instant. Past that, one attempt may count twice.
+const MAX_TOLD_BY_PAM: usize = 256;
 
 #[derive(Debug, Default)]
 struct Counters {
@@ -91,7 +104,7 @@ impl Parser {
         let Body::Log(log) = &event.body else {
             return Vec::new();
         };
-        let (counter, count, events) = match read(log.record().as_bytes(), event) {
+        let (counter, count, events) = match self.read(log.record().as_bytes(), event) {
             Ok(events) => (&self.counters.events, events.len() as u64, events),
             Err(stopped) => {
                 let counter = match stopped {
@@ -105,6 +118,45 @@ impl Parser {
         counter.fetch_add(count, Ordering::Relaxed);
         events
     }
+
+    fn read(&self, record: &[u8], log: &Event) -> Result<Vec<Event>, Stopped> {
+        let record = Record::from_json(record).ok_or(Stopped::Malformed)?;
+        let program = trust::program(&record).ok_or(Stopped::Untrusted)?;
+        let attempt = match program {
+            Program::Sshd => self.sshd(&record),
+            Program::Pam(services) => pam::attempt(&record.message, services),
+        }
+        .ok_or(Stopped::Ignored)?;
+        build(record, attempt, log)
+    }
+
+    /// `sshd` tells of a password refused by PAM in one way or another, or in both, depending on
+    /// the account and on how many failed before: each attempt must count, and only once.
+    fn sshd(&self, record: &Record) -> Option<Attempt> {
+        // The list is valid at any time, even if a thread panicked while it held it.
+        let told = || {
+            self.told_by_pam
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+        };
+        if let Some(attempt) = sshd::refused_by_pam(&record.message) {
+            let mut told = told();
+            if told.len() >= MAX_TOLD_BY_PAM {
+                told.pop_front();
+            }
+            told.push_back(record.pid);
+            return Some(attempt);
+        }
+        let attempt = sshd::attempt(&record.message)?;
+        if attempt.outcome == Outcome::Failure && attempt.is_by(sshd::PAM_METHOD) {
+            let mut told = told();
+            if let Some(at) = told.iter().position(|pid| *pid == record.pid) {
+                told.remove(at);
+                return None;
+            }
+        }
+        Some(attempt)
+    }
 }
 
 /// Why a record gave no event.
@@ -115,14 +167,8 @@ enum Stopped {
     Malformed,
 }
 
-fn read(record: &[u8], log: &Event) -> Result<Vec<Event>, Stopped> {
-    let record = Record::from_json(record).ok_or(Stopped::Malformed)?;
-    let program = trust::program(&record).ok_or(Stopped::Untrusted)?;
-    let attempt = match program {
-        Program::Sshd => sshd::attempt(&record.message),
-        Program::Pam(services) => pam::attempt(&record.message, services),
-    }
-    .ok_or(Stopped::Ignored)?;
+/// The events of `attempt`, which `record` reports and `log` holds.
+fn build(record: Record, attempt: Attempt, log: &Event) -> Result<Vec<Event>, Stopped> {
     let body = Body::Act {
         actor: Process {
             pid: record.pid,
@@ -143,7 +189,7 @@ fn read(record: &[u8], log: &Event) -> Result<Vec<Event>, Stopped> {
     let (Ok(source), Ok(action)) = (Source::new(SOURCE), Action::new("login")) else {
         return Err(Stopped::Malformed);
     };
-    let build = |_| Event {
+    let event = |_| Event {
         id: EventId::generate(),
         time: record.time,
         host: log.host.clone(),
@@ -153,7 +199,7 @@ fn read(record: &[u8], log: &Event) -> Result<Vec<Event>, Stopped> {
         container: None,
         caused_by: Some(log.id),
     };
-    Ok((0..attempt.times).map(build).collect())
+    Ok((0..attempt.times).map(event).collect())
 }
 
 #[cfg(test)]
