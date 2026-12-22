@@ -1,0 +1,57 @@
+[Unit]
+Description=Tracewarden: detection, journal and local API
+Documentation=https://github.com/AlexisPac0/Tracewarden
+Wants=tw-sensor.service
+# Keep trying: a security agent that gave up is silent.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/tracewarden/tw-core
+User=tracewarden
+Group=tracewarden
+Restart=on-failure
+RestartSec=2
+
+# /run/tracewarden for the sockets: root's sensor and the members of the group get in.
+RuntimeDirectory=tracewarden
+RuntimeDirectoryMode=0750
+# /var/lib/tracewarden for the journal.
+StateDirectory=tracewarden
+StateDirectoryMode=0700
+ConfigurationDirectory=tracewarden
+UMask=0077
+
+# It parses what attackers write: nothing else must be in reach.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# It gives the API socket to its group, which needs no capability.
+SystemCallFilter=@chown
+MemoryMax=300M
+# Not PrivateUsers=yes: the uids of root and of the members of the group would all read as
+# `nobody`, and everyone would be refused.
+
+[Install]
+WantedBy=multi-user.target

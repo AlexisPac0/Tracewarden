@@ -53,6 +53,11 @@ Only two small processes run with privileges; all parsing and analysis run witho
 | PW Windows | Audit first, then real time through ETW, no kernel driver | – |
 | P5 Research | Hypervisor introspection, graph neural networks, hardware attacks | – |
 
+## Install
+
+From source for now: [docs/INSTALL.md](docs/INSTALL.md). `tracewarden audit` works without installing
+anything: `cargo run --release -p tw-cli -- audit`.
+
 ## Building from source
 
 Requirements: Linux, [rustup](https://rustup.rs) (the toolchain is pinned in `rust-toolchain.toml`).
