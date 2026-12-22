@@ -5,17 +5,19 @@
 //! `tw-core` not running, its API disabled (with the reason `tw-core` recorded), access denied
 //! by the socket's mode or refused by `tw-core`, or no answer in time.
 //!
-//! Text that comes from `tw-core` or from the reason file is never printed raw: control
-//! characters are escaped, so a hostile string cannot move the cursor or forge a line.
+//! Text that comes from `tw-core` or from the reason file is never printed raw: it is escaped
+//! with [`tw_schema::escape`], so a hostile string cannot move the cursor or forge a line.
 
 use std::fmt::{self, Write as _};
 use std::fs::File;
 use std::io::{self, Read};
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tw_api::{ApiError, LastOpen, ListenerStatus, Request, Response, SensorConnection, Status};
+use tw_schema::escape::escaped;
 
 /// How long to wait for `tw-core`, for each of sending the request and reading the answer.
 pub const TIMEOUT: Duration = Duration::from_secs(5);
@@ -181,8 +183,7 @@ fn disabled_reason(socket: &Path) -> Option<String> {
     file.take(tw_api::MAX_DISABLED_REASON_BYTES as u64)
         .read_to_end(&mut bytes)
         .ok()?;
-    let text = String::from_utf8_lossy(&bytes);
-    let reason = escape(text.trim());
+    let reason = escaped(bytes.trim_ascii()).to_string();
     Some(if reason.is_empty() {
         "no reason recorded".to_owned()
     } else {
@@ -337,18 +338,10 @@ fn plural(count: u64, one: &str, many: &str) -> String {
 }
 
 fn path(path: &Path) -> String {
-    escape(&path.to_string_lossy())
+    escaped(path.as_os_str().as_bytes()).to_string()
 }
 
-/// `text` with every control character escaped, such as `\u{1b}` or `\n`.
+/// `text`, safe to print.
 fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        if c.is_control() {
-            out.extend(c.escape_debug());
-        } else {
-            out.push(c);
-        }
-    }
-    out
+    escaped(text).to_string()
 }

@@ -2,10 +2,8 @@
 //!
 //! Built on `tracing-subscriber`'s fmt layer, without ANSI colours. Logged fields often hold
 //! attacker-controlled text: a path, an argument, a reason quoted from a refused frame. The field
-//! formatter therefore escapes every control character, Unicode line separator and
-//! bidirectional control as `\u{..}`, in the message and in every field, whatever the field's
-//! formatting (`%`, `?` or an error), and doubles every backslash so input cannot imitate those
-//! escapes. One entry is always one line, a newline in a value cannot forge another entry, and
+//! formatter therefore escapes them with [`tw_schema::escape`], in the message and in every
+//! field, whatever the field's formatting (`%`, `?` or an error). One entry is always one line, a newline in a value cannot forge another entry, and
 //! raw escape codes never reach a terminal. Escaped characters stay visible, so a reader sees
 //! that someone tried.
 //!
@@ -20,6 +18,7 @@ use tracing::subscriber::SetGlobalDefaultError;
 use tracing_subscriber::field::MakeExt;
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::fmt::format::{Writer, debug_fn};
+use tw_schema::escape;
 
 /// Installs the log subscriber, writing to stderr, as the process-wide default.
 ///
@@ -94,28 +93,10 @@ impl<W: fmt::Write> fmt::Write for Escaping<'_, W> {
     fn write_str(&mut self, text: &str) -> fmt::Result {
         for c in text.chars() {
             match c {
-                '\\' => self.out.write_str("\\\\")?,
                 '"' if self.quoted => self.out.write_str("\\\"")?,
-                c if is_dangerous(c) => write!(self.out, "\\u{{{:x}}}", u32::from(c))?,
-                c => self.out.write_char(c)?,
+                c => escape::write_char(self.out, c)?,
             }
         }
         Ok(())
     }
-}
-
-/// Control characters (newlines, terminal escapes, C1 codes), Unicode line and paragraph
-/// separators, and bidirectional controls, which can reorder what a reader sees. The same set
-/// as `tw_schema::JsonError` escapes.
-fn is_dangerous(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{2028}'
-                | '\u{2029}'
-                | '\u{200e}'
-                | '\u{200f}'
-                | '\u{202a}'..='\u{202e}'
-                | '\u{2066}'..='\u{2069}'
-        )
 }

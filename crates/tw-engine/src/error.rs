@@ -1,7 +1,10 @@
 //! Errors in a rule file: which file, where in it, and why.
 
 use std::fmt;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
+
+use tw_schema::escape::{escaped, quoted};
 
 /// Longest value quoted in an error, in characters, before it is cut with an ellipsis.
 const MAX_QUOTED_CHARS: usize = 64;
@@ -63,7 +66,7 @@ impl RuleError {
 
 impl fmt::Display for RuleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let file = escape_text(&self.file.to_string_lossy(), usize::MAX);
+        let file = escaped(self.file.as_os_str().as_bytes());
         match self.position {
             Some(Position { line, column }) => write!(f, "{file}:{line}:{column}: "),
             None => write!(f, "{file}: "),
@@ -90,43 +93,19 @@ fn position(text: &str, offset: usize) -> Position {
 
 /// `value` in double quotes, escaped and cut, for an error message.
 pub(crate) fn quote(value: &str) -> String {
-    format!("\"{}\"", escape_text(value, MAX_QUOTED_CHARS))
+    quoted(value).at_most(MAX_QUOTED_CHARS).to_string()
 }
 
 /// A message from the TOML parser, which may quote the file, escaped and cut.
 pub(crate) fn escape_message(message: &str) -> String {
-    escape_text(message.trim_end(), MAX_MESSAGE_CHARS)
-}
-
-/// At most `max_chars` characters of `text`, with every character Rust would escape in a debug
-/// string (controls, line separators, bidirectional and other invisible characters, the
-/// backslash) written as an escape, so the text can neither forge a log line nor drive a
-/// terminal. Quotes are kept as they are.
-fn escape_text(text: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    for (index, c) in text.chars().enumerate() {
-        if index == max_chars {
-            out.push('…');
-            break;
-        }
-        if matches!(c, '"' | '\'') {
-            out.push(c);
-        } else {
-            out.extend(c.escape_debug());
-        }
-    }
-    out
-}
-
-/// A display check shared by titles and descriptions: no control character, line separator,
-/// bidirectional control or other character that would be escaped when shown.
-pub(crate) fn is_plain(c: char) -> bool {
-    matches!(c, '"' | '\'' | '\\') || c.escape_debug().len() == 1
+    escaped(message.trim_end())
+        .at_most(MAX_MESSAGE_CHARS)
+        .to_string()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{escape_text, is_plain, position};
+    use super::{escape_message, position, quote};
 
     #[test]
     fn positions_count_lines_and_characters() {
@@ -136,21 +115,12 @@ mod tests {
         assert_eq!((position(text, at).line, position(text, at).column), (2, 4));
         assert_eq!(position(text, 10_000).line, 3);
     }
-
     #[test]
-    fn escaping_covers_controls_and_bidi_and_cuts() {
-        assert_eq!(
-            escape_text("a\u{1b}[\u{202e}\\\"é", 100),
-            "a\\u{1b}[\\u{202e}\\\\\"é"
-        );
-        assert_eq!(escape_text("abcdef", 3), "abc…");
-        for c in [
-            '\n', '\t', '\u{1b}', '\u{2028}', '\u{202e}', '\u{2066}', '\u{feff}',
-        ] {
-            assert!(!is_plain(c), "{c:?}");
-        }
-        for c in ['a', 'é', ' ', '"', '\'', '\\', '→'] {
-            assert!(is_plain(c), "{c:?}");
-        }
+    fn quoted_values_and_parser_messages_are_escaped_and_cut() {
+        assert_eq!(quote("a\u{1b}\"b"), r#""a\u{1b}\"b""#);
+        assert_eq!(quote(&"x".repeat(65)), format!("\"{}…\"", "x".repeat(64)));
+        assert_eq!(escape_message("a\u{202e}b \n"), r"a\u{202e}b");
+        let cut = escape_message(&"x".repeat(301));
+        assert_eq!(cut, format!("{}…", "x".repeat(300)));
     }
 }

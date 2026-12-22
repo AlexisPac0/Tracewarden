@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use tw_engine::{LoadedRule, Rule, RuleState, Signal, TreeKind, load_tree};
+use tw_schema::escape::escaped;
 use tw_schema::{Event, SCHEMA_VERSION};
 
 /// Largest test file, in bytes.
@@ -244,7 +245,7 @@ fn read_events(path: &Path) -> Result<Vec<Event>, String> {
             let error = error.to_string();
             format!(
                 "{at}: not a valid {SCHEMA_VERSION} event: {}",
-                error.escape_debug()
+                escaped(&error)
             )
         };
         let version: Version = serde_json::from_slice(line).map_err(|e| not_event(&e))?;

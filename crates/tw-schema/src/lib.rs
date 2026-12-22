@@ -23,6 +23,7 @@ pub mod alert;
 mod argv;
 mod auth;
 mod error;
+pub mod escape;
 mod event;
 pub mod framing;
 mod id;
