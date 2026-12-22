@@ -12,14 +12,19 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use tw_api::{AlertStatus, AlertsStatus};
 use tw_schema::alert::{Alert, AlertsNotWritten};
 use tw_schema::{Hostname, Timestamp};
 
 use crate::engine::alerts;
 use crate::journal::{Journal, JournalError, RecordKind};
+use crate::status;
 
 /// Most JSON kept waiting for the journal.
 const MAX_PENDING_BYTES: usize = 8 * 1024 * 1024;
+
+/// How many of the latest alerts written status shows.
+const LATEST: usize = 20;
 
 /// How long between two attempts.
 const RETRY_EVERY: Duration = Duration::from_secs(5);
@@ -54,9 +59,13 @@ pub(super) struct Delivery {
     /// When the journal may be tried again; `None` if it took the last alert.
     retry_at: Option<Instant>,
     written: u64,
+    /// Sequence number of the last alert written.
+    last_seq: u64,
     lost: u64,
     /// The part of `lost` that TW-SELF-010 alerts reported.
     reported: u64,
+    /// The latest written, newest first.
+    latest: VecDeque<AlertStatus>,
 }
 
 impl Delivery {
@@ -67,8 +76,10 @@ impl Delivery {
             pending_bytes: 0,
             retry_at: None,
             written: 0,
+            last_seq: 0,
             lost: 0,
             reported: 0,
+            latest: VecDeque::new(),
         }
     }
 
@@ -77,6 +88,16 @@ impl Delivery {
             written: self.written,
             pending: self.pending.len(),
             lost: self.lost,
+        }
+    }
+
+    /// What status shows of the alerts.
+    pub(super) fn status(&self) -> AlertsStatus {
+        AlertsStatus {
+            written: self.written,
+            pending: self.pending.len() as u64,
+            lost: self.lost,
+            latest: self.latest.iter().cloned().collect(),
         }
     }
 
@@ -157,6 +178,10 @@ impl Delivery {
             }
             if let Some(json) = self.pending.pop_front() {
                 self.pending_bytes -= json.len();
+                // What waited is kept encoded, to count its size exactly.
+                if let Ok(alert) = Alert::from_json(json.as_bytes()) {
+                    self.show(&alert);
+                }
             }
         }
         self.report_lost(sink, now)
@@ -177,6 +202,7 @@ impl Delivery {
         };
         if self.wrote(sink.append_alert_json(&json), now)? {
             self.reported = self.lost;
+            self.show(&alert);
             alerts::log(&alert);
         }
         Ok(())
@@ -190,8 +216,9 @@ impl Delivery {
     ) -> Result<bool, JournalError> {
         match result {
             Err(JournalError::Poisoned) => Err(JournalError::Poisoned),
-            Ok(_) => {
+            Ok(seq) => {
                 self.written += 1;
+                self.last_seq = seq;
                 if self.retry_at.take().is_some() {
                     tracing::info!("journal: alerts are written again");
                 }
@@ -208,6 +235,13 @@ impl Delivery {
                 Ok(false)
             }
         }
+    }
+
+    /// Keeps the alert just written for status.
+    fn show(&mut self, alert: &Alert) {
+        self.latest.truncate(LATEST - 1);
+        self.latest
+            .push_front(status::alert_status(self.last_seq, alert));
     }
 
     fn lose(&mut self, count: u64, why: &str) {

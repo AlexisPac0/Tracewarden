@@ -216,6 +216,13 @@ fn status_shows_the_sensor_the_counters_and_the_journal() {
         std::thread::sleep(Duration::from_millis(5));
     };
 
+    // The missing rules folder: in the rules, and as an alert.
+    assert_eq!((status.rules.loaded, status.rules.refused.len()), (0, 1));
+    assert_eq!((status.alerts.written, status.alerts.lost), (1, 0));
+    assert_eq!(status.alerts.latest[0].feature, "TW-SELF-009");
+    // Written before the first event or just after it.
+    assert!(status.alerts.latest[0].seq <= 2);
+
     let sent = client.stats().sent;
     assert_eq!(status.sensor.connections.len(), 1);
     assert_eq!(status.sensor.connections[0].pid, std::process::id());

@@ -35,7 +35,7 @@ use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
 use crate::rules;
 use crate::socket::check_directory;
-use crate::status::{self, StatusSource};
+use crate::status::{self, Refused, StatusSource};
 use crate::storage::{self, StorageError, StorageHandle, StorageReport};
 
 /// Events the storage thread can lag behind the bus before new ones are dropped and counted.
@@ -125,6 +125,7 @@ impl Daemon {
                 return Err(DaemonError::Storage(error));
             }
         };
+        let refused = Refused::of(&rules, &config.rules.dir);
         let setup = EngineSetup {
             rules,
             rules_dir: config.rules.dir.clone(),
@@ -153,6 +154,9 @@ impl Daemon {
             listener: listener.view(),
             journal: storage.journal_state(),
             last_open: status::last_open(&report),
+            rules: engine.rules(),
+            refused,
+            alerts: storage.alerts(),
         };
         let source = status.clone();
         let marker = tw_api::disabled_marker(&config.api.socket);

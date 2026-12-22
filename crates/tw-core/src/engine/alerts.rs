@@ -44,7 +44,7 @@ impl RuleInfo {
 
 /// `file` under `rules_dir` when it is there, else in full (the folder itself too: an alert
 /// never names an empty file), cut to the alert's limit.
-fn file_name(file: &Path, rules_dir: &Path) -> RawText {
+pub(crate) fn file_name(file: &Path, rules_dir: &Path) -> RawText {
     let shown = file
         .strip_prefix(rules_dir)
         .ok()
@@ -295,7 +295,7 @@ pub(crate) fn log(alert: &Alert) {
 }
 
 /// At most `max` bytes of `text`, cut on a character boundary; never empty.
-fn cut(text: &str, max: usize) -> String {
+pub(crate) fn cut(text: &str, max: usize) -> String {
     let mut end = text.len().min(max);
     while !text.is_char_boundary(end) {
         end -= 1;
@@ -307,7 +307,7 @@ fn cut(text: &str, max: usize) -> String {
 }
 
 /// One line on what the alert holds, for the log, where it is escaped.
-fn summary(alert: &Alert) -> String {
+pub(crate) fn summary(alert: &Alert) -> String {
     let mut line = String::new();
     // Writing to a `String` cannot fail.
     let _ = match &alert.body {
@@ -338,7 +338,7 @@ fn summary(alert: &Alert) -> String {
         ),
         Body::RulesRefused(body) => write!(
             line,
-            "{} rules loaded, {} files refused",
+            "rules loaded: {}, files refused: {}",
             body.loaded,
             body.refused.len() as u64 + u64::from(body.more)
         ),

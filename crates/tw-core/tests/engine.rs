@@ -737,3 +737,47 @@ fn a_journal_found_tampered_with_raises_tw_self_006_at_start() {
     assert_eq!(alert.body, Body::JournalRestarted(expected));
     alert.to_json().unwrap();
 }
+
+#[test]
+fn the_engine_shows_what_happened_to_each_rule() {
+    let rules = vec![
+        loaded("TW-IDN-001", "low", ""),
+        loaded("TW-IDN-002", "high", TWO_FAILURES),
+        marker(),
+    ];
+    let running = start(rules, Vec::new(), 64);
+    let view = running.engine.rules();
+    let now = engine::Clock::wall(&running.clock);
+    let shifted = |seconds: i128| {
+        Timestamp::from_unix_nanos(now.as_unix_nanos() + seconds * 1_000_000_000).unwrap()
+    };
+    for time in [
+        now,
+        now,
+        shifted(301),
+        shifted(302),
+        shifted(-3601),
+        shifted(-3602),
+        shifted(-3603),
+        shifted(-121),
+    ] {
+        running
+            .bus
+            .publish(failure_at(b"root", "203.0.113.7", time));
+    }
+    running.fail(17);
+    running.finish();
+    let shown = view.read();
+    let ids: Vec<&str> = shown.iter().map(|rule| rule.id.as_str()).collect();
+    assert_eq!(ids, ["TW-IDN-001", "TW-IDN-002", "TW-IDN-200"]);
+    // Every one of the 25 failures fires the first rule: 20 alerts, and one for the 5 held back.
+    assert_eq!(
+        (shown[0].alerts, shown[0].held_back, shown[0].keys),
+        (21, 5, 0)
+    );
+    assert_eq!(shown[0].sha256, "07".repeat(32));
+    let second = &shown[1];
+    assert_eq!((second.alerts, second.held_back, second.keys), (1, 0, 1));
+    assert_eq!((second.ahead, second.too_old, second.late), (2, 3, 1));
+    assert_eq!((second.evicted, second.clock_reset), (0, 0));
+}

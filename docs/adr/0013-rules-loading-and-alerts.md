@@ -234,18 +234,22 @@ severity is critical, where Tracewarden's other alerts about itself are high.
 - the rules loaded and the files refused, with their reasons;
 - for each rule: its ID and a short SHA-256, the keys it tracks, its counters (`ahead`,
   `too_old`, `late`, `evicted` as the total since start, not the last report, and
-  `clock_reset`), the alerts it raised and the alerts held back;
-- the latest 20 alerts written to the journal, each with its sequence number, and the alerts
-  pending or lost.
+  `clock_reset`), the alerts it raised and the alerts held back, at most a second old;
+- the latest 20 alerts written to the journal since `tw-core` started, each with its sequence
+  number, and the alerts pending or lost.
 
-Responses keep their 64 KiB limit: each alert listed is cut to about 1 KiB, and at most 100
-rules are listed, the most active first, with how many more there are.
+Responses keep their 64 KiB limit. Each alert is shown in short: its key, at most 3 other values
+and a note, a text value cut at 64 bytes. Each list then has its share of the response (rules
+20 KiB, the most active first; refused files 8 KiB; alerts 28 KiB) and shows as many items as fit
+in it, with how many more there are. A fixed count per list would not hold the limit: a username
+of control characters takes six times its size in JSON.
 
 Every value an attacker can choose (usernames above all, file names, hostnames) is printed with
-`tw-schema`'s escaping: control characters, line separators and bidirectional controls become
-`\u{..}`, backslashes are doubled so input cannot imitate an escape, and bytes that are not
+`tw-schema`'s escaping: control characters, line separators, bidirectional controls and other
+invisible characters become `\u{..}`, backslashes are doubled so input cannot imitate an escape, and bytes that are not
 UTF-8 become `\x..`. A username cannot move the cursor, clear the screen, write the clipboard
-(OSC 52), hide a link (OSC 8) or reorder a line.
+(OSC 52), hide a link (OSC 8) or reorder a line. `--json` writes the same characters as `\uXXXX`,
+since JSON lets C1 codes and bidirectional controls through raw.
 
 ### A note for the journald source (PR 6, ADR 0014)
 

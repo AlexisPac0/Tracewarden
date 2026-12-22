@@ -31,8 +31,9 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tw_schema::alert::Value;
 use tw_schema::framing::{self, FrameError};
-use tw_schema::{JsonError, Timestamp};
+use tw_schema::{JsonError, RawText, Timestamp};
 
 /// First bytes of every connection: `TWLOCAL` and the protocol version, 1.
 pub const PREAMBLE: [u8; 8] = *b"TWLOCAL\x01";
@@ -149,6 +150,113 @@ pub struct Status {
     pub listener: ListenerStatus,
     /// The event journal.
     pub journal: JournalStatus,
+    /// The detection rules. Absent from older `tw-core` versions, read as none.
+    #[serde(default)]
+    pub rules: RulesStatus,
+    /// The alerts. Absent from older `tw-core` versions, read as none.
+    #[serde(default)]
+    pub alerts: AlertsStatus,
+}
+
+/// The detection rules, loaded once when `tw-core` started (ADR 0013).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RulesStatus {
+    /// How many are loaded.
+    pub loaded: u64,
+    /// The rules, those that raised most alerts first: as many as fit in the answer.
+    pub rules: Vec<RuleStatus>,
+    /// How many more are loaded.
+    pub rules_more: u64,
+    /// Folders and files refused: as many as fit in the answer.
+    pub refused: Vec<RefusedRule>,
+    /// How many more were refused.
+    pub refused_more: u64,
+}
+
+/// One rule, and what happened to it since `tw-core` started. At most a second old.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleStatus {
+    /// Its catalogue ID.
+    pub id: String,
+    /// SHA-256 of its file, in lowercase hexadecimal.
+    pub sha256: String,
+    /// Alerts raised.
+    pub alerts: u64,
+    /// Alerts the rate limits held back.
+    pub held_back: u64,
+    /// Keys (sources, users...) it tracks now.
+    pub keys: u64,
+    /// Events left out: dated too far ahead of `tw-core`'s clock.
+    pub ahead: u64,
+    /// Events left out: more than an hour old.
+    pub too_old: u64,
+    /// Events left out: too late for their key's window.
+    pub late: u64,
+    /// Keys dropped for lack of room, in total.
+    pub evicted: u64,
+    /// Keys reset because the clock stepped back.
+    pub clock_reset: u64,
+}
+
+/// A folder or file of the rules tree that was refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefusedRule {
+    /// The folder or file, under the rules folder; in full if it is outside.
+    pub file: RawText,
+    /// Why.
+    pub reason: String,
+}
+
+/// The alerts since `tw-core` started.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlertsStatus {
+    /// Written to the journal.
+    pub written: u64,
+    /// Waiting for the journal, which could not take them.
+    pub pending: u64,
+    /// Lost: only in `tw-core`'s log.
+    pub lost: u64,
+    /// The latest written, newest first: at most 20, as many as fit in the answer.
+    pub latest: Vec<AlertStatus>,
+}
+
+/// An alert in short; the journal holds all of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlertStatus {
+    /// Sequence number of its journal record.
+    pub seq: u64,
+    /// When it was raised.
+    pub time: Timestamp,
+    /// Catalogue ID: the rule's, or a TW-SELF one.
+    pub feature: String,
+    /// `info` to `critical`.
+    pub severity: String,
+    /// What it is about.
+    pub title: String,
+    /// The key a rule fired for, field by field.
+    pub key: Vec<ShownValue>,
+    /// Events counted by a detection, or alerts held back; `None` for another alert.
+    pub count: Option<u64>,
+    /// Whether the key had fired before in the same burst.
+    pub repeat: bool,
+    /// Some of the values a detection collected, or of the keys held back.
+    pub values: Vec<ShownValue>,
+    /// How many more there were.
+    pub values_more: u64,
+    /// What an alert that is not a detection says, in one line; may be empty.
+    pub note: String,
+}
+
+/// A value of an alert, cut for display. Usernames among them are chosen by attackers: escape
+/// them before printing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShownValue {
+    /// The field, as named in the rule.
+    pub field: String,
+    /// The value.
+    pub value: Value,
+    /// Whether it was longer and cut.
+    pub cut: bool,
 }
 
 /// The sensor's connections; none means no sensor is connected.

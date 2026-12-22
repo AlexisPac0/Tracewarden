@@ -150,6 +150,20 @@ fn status_prints_the_right_counters_after_a_few_heartbeats() {
         text.contains(&format!("1 accepted, 0 refused, {sent} events, 0 faults")),
         "{text}"
     );
+    // The missing rules folder, in the rules and as an alert.
+    assert!(
+        text.contains("rules     0 loaded, 1 refused\n            refused /"),
+        "{text}"
+    );
+    assert!(
+        text.contains("alerts    1 written, 0 pending, 0 lost\n            #"),
+        "{text}"
+    );
+    assert!(text.contains(" high TW-SELF-009 "), "{text}");
+    assert!(
+        text.ends_with("rules loaded: 0, files refused: 1\n"),
+        "{text}"
+    );
     assert!(text.contains(&format!("head #{head} ")), "{text}");
     assert!(text.contains("last open: clean"), "{text}");
 
