@@ -84,7 +84,8 @@ and serves at most 4 connections, one thread each. It checks a frame's length ag
 `MAX_EVENT_JSON_BYTES` before allocating anything, and closes a connection at its first bad
 preamble or frame, with a counter per fault. `tw-sensor` (`tw_sensor::client`) queues events in
 a buffer bounded in events and in bytes, drops and counts them when it is full, and reconnects
-with a backoff from 100 ms to 5 s. At shutdown `tw-core` stops listening first, then reads what
+with a backoff from 100 ms to 5 s. A source that can read its events again waits for room
+instead, and learns which of them left the buffer. At shutdown `tw-core` stops listening first, then reads what
 each sensor already wrote, within 1 s; the sensor resends the one frame a closed connection
 interrupted, so a clean restart of `tw-core` loses no event. A crash still can, until
 acknowledgements come. Until real sensors land, its only source is a heartbeat
