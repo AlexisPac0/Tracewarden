@@ -1,9 +1,10 @@
 //! `tw-sensor`: the privileged Tracewarden collector (see the library documentation).
 //!
-//! For now its only source is a heartbeat (ADR 0009). It connects to `tw-core`, keeps
-//! reconnecting, reports dropped events at most every 10 seconds, and stops on SIGTERM or
-//! SIGINT. Logs go to stderr without colours; they carry only the sensor's own values (paths
-//! from its flags, counters, system errors), never text received from elsewhere.
+//! Its sources are the system journal, for logins (ADR 0014), and a heartbeat (ADR 0009). It
+//! connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
+//! and stops on SIGTERM or SIGINT. Logs go to stderr without colours; they carry only the
+//! sensor's own values (paths from its flags, counters, system errors), never text received from
+//! elsewhere. `journalctl` writes its own errors to the same stderr.
 
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -13,6 +14,7 @@ use signal_hook::iterator::Signals;
 use tw_sensor::cli::{self, Options, Run, USAGE};
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::heartbeat::Heartbeat;
+use tw_sensor::journald::{Journald, JournaldConfig, Store};
 
 /// How often the main thread checks for signals and dropped events.
 const TICK: Duration = Duration::from_millis(200);
@@ -57,13 +59,19 @@ fn run(options: Options) -> ExitCode {
 fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Registered first, so a signal arriving during start-up is not lost.
     let mut signals = Signals::new([SIGTERM, SIGINT])?;
+    // Refused before anything starts: a sensor that watches less than asked must not look fine.
+    let store = options.state_dir.as_deref().map(Store::open).transpose()?;
     let client = Client::start(ClientConfig::new(options.socket))?;
     let heartbeat = Heartbeat::for_this_process()?.spawn(client.sender(), options.heartbeat)?;
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
         heartbeat_secs = options.heartbeat.as_secs(),
+        journald = store.is_some(),
         "tw-sensor started"
     );
+    let journald = store
+        .map(|store| Journald::start(JournaldConfig::default(), store, client.sender()))
+        .transpose()?;
 
     let mut reported_drops = 0;
     let mut last_report = Instant::now();
@@ -86,6 +94,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     heartbeat.stop();
+    if let Some(journald) = journald {
+        journald.stop();
+    }
     let stats = client.stop();
     tracing::info!(
         sent = stats.sent,

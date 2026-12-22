@@ -1,0 +1,23 @@
+#!/bin/sh
+# Stands in for journalctl in tests/journald.rs, which links to it from a directory of its own.
+#
+# Every call adds its arguments to `calls`, one per line, then an empty line.
+# With --follow: writes follow.1 on the first run, follow.2 on the second... then exits if there
+# is an ends.N, or waits. Without: writes `probe`, or fails if it is missing.
+dir=${0%/*}
+{ printf '%s\n' "$@"; echo; } >>"$dir/calls"
+/usr/bin/env >"$dir/env"
+case " $* " in
+*" --follow "*)
+    run=1
+    [ -f "$dir/run" ] && run=$(($(/bin/cat "$dir/run") + 1))
+    echo "$run" >"$dir/run"
+    [ -f "$dir/follow.$run" ] && /bin/cat "$dir/follow.$run"
+    [ -f "$dir/ends.$run" ] && exit 3
+    echo $$ >"$dir/pid"
+    exec /bin/sleep 1000
+    ;;
+*)
+    exec /bin/cat "$dir/probe"
+    ;;
+esac
