@@ -502,6 +502,6 @@ fn path(path: &Path) -> String {
 }
 
 /// `text`, safe to print.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     escaped(text).to_string()
 }

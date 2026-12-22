@@ -8,10 +8,12 @@
 use std::io::{self, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 use clap::{Parser, Subcommand};
+use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{learn, status};
+use tw_cli::{learn, notify, status};
 use tw_schema::alert::Severity;
 
 /// See every access, trace every attack.
@@ -35,6 +37,10 @@ enum Command {
     },
     /// Show each alert as it is raised, until stopped with Ctrl-C.
     Watch {
+        /// Also show each one as a desktop notification. Keeps waiting if tw-core does not run
+        /// yet.
+        #[arg(long)]
+        notify: bool,
         /// Only alerts at least this serious.
         #[arg(long, value_name = "SEVERITY", default_value = "info", value_parser = severity)]
         min_severity: Severity,
@@ -84,11 +90,12 @@ fn main() -> ExitCode {
         };
     }
     if let Command::Watch {
+        notify,
         min_severity,
         socket,
     } = &cli.command
     {
-        return watch(socket, *min_severity);
+        return watch(socket, *min_severity, *notify);
     }
     if let Command::Status { json, socket } = &cli.command {
         return match status::fetch(socket) {
@@ -128,21 +135,44 @@ fn severity(name: &str) -> Result<Severity, String> {
     .ok_or_else(|| "one of info, low, medium, high, critical".to_owned())
 }
 
-/// Shows what is new until the reader leaves; fails at once if `tw-core` does not answer at all.
-fn watch(socket: &Path, least: Severity) -> ExitCode {
+/// Shows what is new until the reader leaves. Fails at once if `tw-core` does not answer at all,
+/// unless it notifies: it then starts with the session, maybe before `tw-core`.
+fn watch(socket: &Path, least: Severity, notify: bool) -> ExitCode {
+    let mut notifier = match notify
+        .then(|| Notifier::new(PathBuf::from(notify::PROGRAM)))
+        .transpose()
+    {
+        Ok(notifier) => notifier,
+        Err(error) => {
+            eprintln!("tracewarden: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let mut watcher = Watcher::default();
     let mut answer = status::fetch(socket);
-    if let Err(error) = &answer {
+    if let (Err(error), None) = (&answer, &notifier) {
         eprintln!("tracewarden: {error}");
         return ExitCode::FAILURE;
     }
+    let mut can_notify = true;
     loop {
-        for news in watcher.look(&answer) {
-            if matches!(&news, News::Alert(alert) if !watch::is_at_least(alert, least)) {
-                continue;
-            }
-            if let Err(error) = write(&watch::render(&news)) {
+        let mut news = watcher.look(&answer);
+        news.retain(
+            |news| !matches!(news, News::Alert(alert) if !watch::is_at_least(alert, least)),
+        );
+        for item in &news {
+            if let Err(error) = write(&watch::render(item)) {
                 return failed_write(&error);
+            }
+        }
+        if let Some(notifier) = &mut notifier {
+            let shown = notifier.show(&news, Instant::now());
+            // Once per failure, not once per alert.
+            if let (Err(error), true) = (&shown, can_notify) {
+                eprintln!("tracewarden: {error}");
+            }
+            if !news.is_empty() {
+                can_notify = shown.is_ok();
             }
         }
         std::thread::sleep(watch::INTERVAL);
