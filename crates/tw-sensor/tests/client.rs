@@ -21,7 +21,7 @@ use tw_schema::{
     Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
     Timestamp,
 };
-use tw_sensor::client::{Client, ClientConfig, ClientStats, EventSender};
+use tw_sensor::client::{Client, ClientConfig, ClientStats, EventSender, Offer, Settled};
 
 const PATIENCE: Duration = Duration::from_secs(5);
 
@@ -204,6 +204,51 @@ fn the_queue_is_bounded_in_bytes_too() {
     let stats = client.stats();
     assert_eq!((stats.enqueued, stats.dropped), (2, 8), "{stats:?}");
     assert_accounted(&stop_promptly(client), 10);
+}
+
+#[test]
+fn an_offer_waits_instead_of_being_dropped_and_its_source_knows_what_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = socket_path(&dir);
+    let frame_len = framing::encode_frame(&event(1)).unwrap().len();
+    for bounded_in_bytes in [false, true] {
+        let mut config = config(&path);
+        if bounded_in_bytes {
+            config.queue_bytes = NonZeroUsize::new(2 * frame_len + frame_len / 2).unwrap();
+        } else {
+            config.queue_events = NonZeroUsize::new(2).unwrap();
+        }
+        let client = Client::start(config).unwrap();
+        let sender = client.sender();
+        let settled = Settled::default();
+        for n in 0..2 {
+            assert_eq!(sender.offer(&event(n), &settled), Offer::Queued);
+        }
+        for _ in 0..3 {
+            assert_eq!(sender.offer(&event(2), &settled), Offer::Full);
+        }
+        let stats = client.stats();
+        assert_eq!((stats.enqueued, stats.dropped), (2, 0), "{stats:?}");
+        assert_eq!(settled.count(), 0);
+
+        // tw-core is back: the queue empties, and there is room again.
+        let listener = UnixListener::bind(&path).unwrap();
+        let mut conn = accept(&listener);
+        wait_for(&client, |s| s.sent == 2);
+        assert_eq!(settled.count(), 2);
+        assert_eq!(sender.offer(&event(2), &settled), Offer::Queued);
+        // Another source's events are not counted.
+        assert!(sender.send(&event(3)));
+        for n in 0..4 {
+            assert_eq!(next_event(&mut conn).target(), event(n).target());
+        }
+        wait_for(&client, |s| s.sent == 4);
+        assert_eq!(settled.count(), 3);
+
+        assert_accounted(&stop_promptly(client), 4);
+        assert_eq!(sender.offer(&event(4), &settled), Offer::Refused);
+        fs::remove_file(&path).unwrap();
+    }
 }
 
 #[test]

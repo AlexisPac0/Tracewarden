@@ -15,6 +15,10 @@
 //!   cannot block the queue. While idle, the writer checks every 100 ms whether `tw-core`
 //!   closed the connection, so a restart is usually noticed before any event is at stake.
 //!
+//! A source that can read its events again, such as journald, uses [`EventSender::offer`]
+//! instead: when the queue is full nothing is dropped, the source waits and offers the event
+//! again, and [`Settled`] tells it which events left the queue.
+//!
 //! Resending never duplicates an event: `tw-core` publishes only whole frames, and a write that
 //! failed did not hand it the whole frame.
 
@@ -24,7 +28,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -151,10 +155,50 @@ impl Shared {
     }
 }
 
+/// Counts the events of one source that left the queue: written to `tw-core`, or lost. They
+/// leave in the order they were offered, so the count tells which ones.
+#[derive(Debug, Clone, Default)]
+pub struct Settled(Arc<AtomicU64>);
+
+impl Settled {
+    /// How many events left the queue so far.
+    #[must_use]
+    pub fn count(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// What became of an event given to [`EventSender::offer`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offer {
+    /// It is in the queue, and [`Settled`] will count it.
+    Queued,
+    /// The queue is full: offer it again later.
+    Full,
+    /// It will never be accepted: the client stopped, or the event cannot be encoded.
+    Refused,
+}
+
+/// A frame waiting to be written.
+#[derive(Debug)]
+struct Queued {
+    frame: Vec<u8>,
+    /// Told when the frame leaves the queue, if its source asked.
+    settled: Option<Settled>,
+}
+
+impl Queued {
+    fn settle(&self) {
+        if let Some(Settled(count)) = &self.settled {
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
 /// Hands events to the client without ever waiting. Cheap to clone, one per source.
 #[derive(Debug, Clone)]
 pub struct EventSender {
-    queue: SyncSender<Vec<u8>>,
+    queue: SyncSender<Queued>,
     shared: Arc<Shared>,
     max_bytes: usize,
 }
@@ -163,30 +207,46 @@ impl EventSender {
     /// Queues `event` for `tw-core`; returns `false` if it was dropped (and counted) because the
     /// queue is full or the client stopped.
     pub fn send(&self, event: &Event) -> bool {
+        let queued = self.queue(event, None) == Offer::Queued;
+        if !queued {
+            bump(&self.shared.dropped);
+        }
+        queued
+    }
+
+    /// Queues `event` for `tw-core`, and has `settled` count it once it leaves the queue. An
+    /// event that is not queued is not counted as dropped: the source still has it.
+    pub fn offer(&self, event: &Event, settled: &Settled) -> Offer {
+        self.queue(event, Some(settled.clone()))
+    }
+
+    fn queue(&self, event: &Event, settled: Option<Settled>) -> Offer {
         let frame = match framing::encode_frame(event) {
             Ok(frame) => frame,
             Err(error) => {
-                // Cannot happen for a valid event; counted rather than lost silently.
-                bump(&self.shared.dropped);
-                tracing::warn!(%error, "dropped an event that cannot be encoded");
-                return false;
+                // Cannot happen for a valid event; reported rather than lost silently.
+                tracing::warn!(%error, "refused an event that cannot be encoded");
+                return Offer::Refused;
             }
         };
         let len = frame.len();
         // Reserve the bytes first, so concurrent senders cannot overshoot the budget together.
         let before = self.shared.queued_bytes.fetch_add(len, Ordering::SeqCst);
-        if before.saturating_add(len) > self.max_bytes {
+        let offer = if before.saturating_add(len) > self.max_bytes {
+            Offer::Full
+        } else {
+            match self.queue.try_send(Queued { frame, settled }) {
+                Ok(()) => Offer::Queued,
+                Err(TrySendError::Full(_)) => Offer::Full,
+                Err(TrySendError::Disconnected(_)) => Offer::Refused,
+            }
+        };
+        if offer == Offer::Queued {
+            bump(&self.shared.enqueued);
+        } else {
             self.shared.queued_bytes.fetch_sub(len, Ordering::SeqCst);
-            bump(&self.shared.dropped);
-            return false;
         }
-        if self.queue.try_send(frame).is_err() {
-            self.shared.queued_bytes.fetch_sub(len, Ordering::SeqCst);
-            bump(&self.shared.dropped);
-            return false;
-        }
-        bump(&self.shared.enqueued);
-        true
+        offer
     }
 }
 
@@ -276,7 +336,7 @@ enum Outcome {
 
 struct Writer {
     config: ClientConfig,
-    frames: Receiver<Vec<u8>>,
+    frames: Receiver<Queued>,
     shared: Arc<Shared>,
     /// The frame a broken connection interrupted, written first on the next one.
     interrupted: Option<Interrupted>,
@@ -284,7 +344,7 @@ struct Writer {
 
 /// A frame whose write a broken connection interrupted.
 struct Interrupted {
-    frame: Vec<u8>,
+    queued: Queued,
     /// How many times it was resent already.
     resends: u8,
 }
@@ -340,13 +400,13 @@ impl Writer {
     /// Writes queued frames until the connection breaks or the client stops.
     fn pump(&mut self, stream: &UnixStream) -> Outcome {
         // First the frame the last connection interrupted, so the order is kept.
-        if let Some(Interrupted { frame, resends }) = self.interrupted.take() {
+        if let Some(Interrupted { queued, resends }) = self.interrupted.take() {
             let mut writer = stream;
             if !deliver(
                 &self.shared,
                 &mut self.interrupted,
                 &mut writer,
-                frame,
+                queued,
                 resends,
             ) {
                 return Outcome::Broken;
@@ -357,12 +417,12 @@ impl Writer {
                 return Outcome::Stopped;
             }
             match self.frames.recv_timeout(IDLE_CHECK) {
-                Ok(frame) => {
+                Ok(queued) => {
                     self.shared
                         .queued_bytes
-                        .fetch_sub(frame.len(), Ordering::SeqCst);
+                        .fetch_sub(queued.frame.len(), Ordering::SeqCst);
                     let mut writer = stream;
-                    if !deliver(&self.shared, &mut self.interrupted, &mut writer, frame, 0) {
+                    if !deliver(&self.shared, &mut self.interrupted, &mut writer, queued, 0) {
                         return Outcome::Broken;
                     }
                 }
@@ -390,30 +450,33 @@ impl Writer {
     }
 }
 
-/// Writes `frame`, which was resent `resends` times already, and returns whether it was written.
+/// Writes `queued`, which was resent `resends` times already, and returns whether it was written.
 /// On failure it is kept in `interrupted` for the next connection, or counted as lost once it
 /// was resent [`MAX_RESENDS`] times.
 fn deliver(
     shared: &Shared,
     interrupted: &mut Option<Interrupted>,
     writer: &mut impl Write,
-    frame: Vec<u8>,
+    queued: Queued,
     resends: u8,
 ) -> bool {
-    match writer.write_all(&frame) {
+    match writer.write_all(&queued.frame) {
         Ok(()) => {
             bump(&shared.sent);
+            queued.settle();
             true
         }
         Err(error) if resends >= MAX_RESENDS => {
             bump(&shared.lost);
+            // Settled too: a frame tw-core keeps refusing must not hold its source back.
+            queued.settle();
             tracing::warn!(%error, "a frame was lost: its resend failed too");
             false
         }
         Err(error) => {
             tracing::debug!(%error, "a frame was interrupted; it is resent on the next connection");
             *interrupted = Some(Interrupted {
-                frame,
+                queued,
                 resends: resends + 1,
             });
             false
@@ -436,7 +499,7 @@ fn peer_closed(stream: &UnixStream) -> bool {
 mod tests {
     use std::io::{self, Write};
 
-    use super::{Interrupted, Shared, deliver};
+    use super::{Interrupted, Queued, Settled, Shared, deliver};
 
     /// A connection that always breaks.
     struct Broken;
@@ -450,32 +513,37 @@ mod tests {
         }
     }
 
+    fn queued(frame: &[u8]) -> (Queued, Settled) {
+        let settled = Settled::default();
+        let queued = Queued {
+            frame: frame.to_vec(),
+            settled: Some(settled.clone()),
+        };
+        (queued, settled)
+    }
+
     #[test]
     fn an_interrupted_frame_is_kept_then_lost_if_its_resend_fails_too() {
         let shared = Shared::default();
         let mut interrupted = None;
-        assert!(!deliver(
-            &shared,
-            &mut interrupted,
-            &mut Broken,
-            vec![1, 2],
-            0
-        ));
-        let Some(Interrupted { frame, resends }) = interrupted.take() else {
+        let (frame, settled) = queued(&[1, 2]);
+        assert!(!deliver(&shared, &mut interrupted, &mut Broken, frame, 0));
+        let Some(Interrupted { queued, resends }) = interrupted.take() else {
             panic!("the frame must be kept for the next connection");
         };
-        assert_eq!((frame.as_slice(), resends), (&[1_u8, 2][..], 1));
-        assert_eq!(shared.stats().lost, 0);
+        assert_eq!((queued.frame.as_slice(), resends), (&[1_u8, 2][..], 1));
+        assert_eq!((shared.stats().lost, settled.count()), (0, 0));
 
         assert!(!deliver(
             &shared,
             &mut interrupted,
             &mut Broken,
-            frame,
+            queued,
             resends
         ));
         assert!(interrupted.is_none(), "resent once only");
         assert_eq!((shared.stats().lost, shared.stats().sent), (1, 0));
+        assert_eq!(settled.count(), 1, "its source does not wait for it");
     }
 
     #[test]
@@ -483,9 +551,11 @@ mod tests {
         let shared = Shared::default();
         let mut interrupted = None;
         let mut written = Vec::new();
-        assert!(deliver(&shared, &mut interrupted, &mut written, vec![7], 1));
+        let (frame, settled) = queued(&[7]);
+        assert!(deliver(&shared, &mut interrupted, &mut written, frame, 1));
         assert_eq!(written, [7]);
         assert_eq!((shared.stats().sent, shared.stats().lost), (1, 0));
+        assert_eq!(settled.count(), 1);
         assert!(interrupted.is_none());
     }
 }
