@@ -5,7 +5,9 @@
 
 use std::fmt;
 
-use crate::error::{is_plain, quote};
+use tw_schema::escape::is_printable;
+
+use crate::error::quote;
 
 /// A catalogue ID such as `TW-IDN-001`: `TW`, a domain of 2 to 5 capital letters, and 3 digits.
 ///
@@ -134,7 +136,7 @@ pub(crate) const MAX_DESCRIPTION_BYTES: usize = 4096;
 
 /// Checks a title: one line of 1 to [`MAX_TITLE_BYTES`] bytes, every character plain.
 pub(crate) fn check_title(title: &str) -> Result<(), String> {
-    if title.is_empty() || title.len() > MAX_TITLE_BYTES || !title.chars().all(is_plain) {
+    if title.is_empty() || title.len() > MAX_TITLE_BYTES || !title.chars().all(is_printable) {
         return Err(format!(
             "`title` is one line of 1 to {MAX_TITLE_BYTES} bytes without control or invisible \
              characters, found {}",
@@ -147,7 +149,7 @@ pub(crate) fn check_title(title: &str) -> Result<(), String> {
 /// Checks a description: at most [`MAX_DESCRIPTION_BYTES`] bytes, plain characters and newlines.
 pub(crate) fn check_description(description: &str) -> Result<(), String> {
     if description.len() > MAX_DESCRIPTION_BYTES
-        || !description.chars().all(|c| c == '\n' || is_plain(c))
+        || !description.chars().all(|c| c == '\n' || is_printable(c))
     {
         return Err(format!(
             "`description` is at most {MAX_DESCRIPTION_BYTES} bytes, with newlines but no other \

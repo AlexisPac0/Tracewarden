@@ -3,6 +3,7 @@
 use std::fmt;
 
 use crate::Category;
+use crate::escape::escaped;
 
 /// A value was refused because it breaks a rule of the schema.
 ///
@@ -106,9 +107,8 @@ pub enum ValidationError {
 /// Encoding or decoding an event as JSON failed.
 ///
 /// The message describes the first problem found, with its line and column. serde_json quotes
-/// input in some messages (an unknown key, an unexpected string), so the message is capped,
-/// every control character, line separator and bidirectional control in it is escaped, and
-/// every backslash doubled: it is safe to log and to show in a terminal.
+/// input in some messages (an unknown key, an unexpected string), so the message is capped and
+/// [`escaped`]: it is safe to log and to show in a terminal.
 #[derive(Debug)]
 pub struct JsonError(pub(crate) serde_json::Error);
 
@@ -117,7 +117,8 @@ const MAX_MESSAGE_CHARS: usize = 300;
 
 impl fmt::Display for JsonError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_escaped(f, &self.0.to_string(), MAX_MESSAGE_CHARS)
+        let message = self.0.to_string();
+        write!(f, "{}", escaped(&message).at_most(MAX_MESSAGE_CHARS))
     }
 }
 
@@ -132,32 +133,17 @@ impl From<serde_json::Error> for JsonError {
     }
 }
 
-/// Writes `text`, at most `max_chars` characters of it, with every character that could forge
-/// a log line or drive a terminal written as `\u{..}`, and every backslash doubled so the input
-/// cannot imitate those escapes.
-pub(crate) fn write_escaped(f: &mut impl fmt::Write, text: &str, max_chars: usize) -> fmt::Result {
-    for (index, c) in text.chars().enumerate() {
-        if index == max_chars {
-            return f.write_str("…");
-        }
-        if c == '\\' {
-            f.write_str(r"\\")?;
-        } else if is_dangerous(c) {
-            write!(f, "\\u{{{:x}}}", u32::from(c))?;
-        } else {
-            f.write_char(c)?;
-        }
-    }
-    Ok(())
-}
+#[cfg(test)]
+mod tests {
+    use serde::de::Error as _;
 
-/// Control characters (newlines, terminal escapes), Unicode line and paragraph separators, and
-/// bidirectional controls, which can reorder what a reader sees.
-fn is_dangerous(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{2028}' | '\u{2029}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}'
-                | '\u{2066}'..='\u{2069}'
-        )
+    use super::JsonError;
+
+    #[test]
+    fn json_messages_are_escaped_and_cut_at_300_characters() {
+        let shown = |message: String| JsonError(serde_json::Error::custom(message)).to_string();
+        assert_eq!(shown("a\u{1b}b".to_owned()), r"a\u{1b}b");
+        assert_eq!(shown("x".repeat(300)), "x".repeat(300));
+        assert_eq!(shown("x".repeat(301)), format!("{}…", "x".repeat(300)));
+    }
 }
