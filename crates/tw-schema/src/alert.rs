@@ -56,6 +56,12 @@ pub const MAX_EVENTS: usize = 32;
 /// Most refused files listed.
 pub const MAX_REFUSED: usize = 32;
 
+/// Most keys a suppression names.
+pub const MAX_HELD_KEYS: usize = 32;
+
+/// Longest text value in a key a suppression names, in bytes.
+pub const MAX_HELD_TEXT_BYTES: usize = 128;
+
 /// Longest reason or quarantine folder name, in bytes.
 pub const MAX_REASON_BYTES: usize = 1024;
 
@@ -361,7 +367,7 @@ pub enum Value {
 }
 
 /// Alerts of a rule held back by rate limiting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Suppression {
     /// How many.
@@ -370,6 +376,31 @@ pub struct Suppression {
     pub first: Timestamp,
     /// When the last was held back.
     pub last: Timestamp,
+    /// A random sample of the keys held back, at most [`MAX_HELD_KEYS`]; empty for a rule
+    /// without a window. The alerts these do not count were for other keys.
+    pub keys: Vec<HeldKey>,
+}
+
+/// A key whose alerts were held back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeldKey {
+    /// The key, field by field.
+    pub key: Vec<HeldField>,
+    /// How many of its alerts were held back.
+    pub count: u64,
+}
+
+/// One field of a key whose alerts were held back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeldField {
+    /// The field, as named in the rule.
+    pub field: String,
+    /// The value, at most [`MAX_HELD_TEXT_BYTES`] of it.
+    pub value: Value,
+    /// Whether it was longer and cut.
+    pub cut: bool,
 }
 
 /// A rule dropped tracked keys.
@@ -502,10 +533,8 @@ impl Alert {
             Body::Detection(detection) => detection.check(),
             Body::RulesRefused(refused) => refused.check(),
             Body::JournalRestarted(restart) => restart.check(),
-            Body::Suppression(_)
-            | Body::StateFull(_)
-            | Body::EventsDropped(_)
-            | Body::AlertsNotWritten(_) => Ok(()),
+            Body::Suppression(suppression) => suppression.check(),
+            Body::StateFull(_) | Body::EventsDropped(_) | Body::AlertsNotWritten(_) => Ok(()),
         }
     }
 }
@@ -535,6 +564,31 @@ impl Detection {
             for kept in &collected.values {
                 value("detection.collected", &kept.value, MAX_COLLECTED_TEXT_BYTES)?;
             }
+        }
+        Ok(())
+    }
+}
+
+impl Suppression {
+    fn check(&self) -> Result<(), ValidationError> {
+        count("suppression.keys", self.keys.len(), 0, MAX_HELD_KEYS)?;
+        let mut named: u64 = 0;
+        for held in &self.keys {
+            count("suppression.keys", held.key.len(), 1, MAX_KEY_FIELDS)?;
+            for part in &held.key {
+                field_name(&part.field)?;
+                value("suppression.keys", &part.value, MAX_HELD_TEXT_BYTES)?;
+            }
+            if held.count == 0 {
+                return Err(invalid("suppression.keys", "a key named was held back"));
+            }
+            named = named.saturating_add(held.count);
+        }
+        if named > self.count {
+            return Err(invalid(
+                "suppression.keys",
+                "the keys named count at most `count` alerts",
+            ));
         }
         Ok(())
     }

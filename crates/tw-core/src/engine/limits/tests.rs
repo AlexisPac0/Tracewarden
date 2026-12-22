@@ -1,6 +1,11 @@
+use tw_schema::alert::Value;
+
 use super::*;
 
 const SECOND: Duration = Duration::from_secs(1);
+
+/// One field of a key.
+type Part = (&'static str, KeyValue);
 
 /// Limits on `rules` rules, with a clock moved by hand: `at` seconds since the start.
 struct Bench {
@@ -24,9 +29,13 @@ impl Bench {
     }
 
     fn admit(&mut self, rule: usize, severity: Severity) -> Verdict {
+        self.admit_key(rule, severity, &[])
+    }
+
+    fn admit_key(&mut self, rule: usize, severity: Severity, key: &[Part]) -> Verdict {
         let wall = self.wall();
         self.limits
-            .admit(rule, severity, self.start + self.now, wall)
+            .admit(rule, severity, key, self.start + self.now, wall)
     }
 
     fn passes(&mut self, rule: usize, severity: Severity) -> bool {
@@ -230,6 +239,7 @@ fn a_less_severe_alert_does_not_carry_away_a_more_severe_count() {
             count: 3,
             first: wall(Duration::ZERO),
             last: wall(Duration::ZERO),
+            keys: Vec::new(),
         },
     };
     assert_eq!(bench.due(), [expected]);
@@ -253,6 +263,7 @@ fn a_count_nothing_carried_is_due_a_minute_after_its_first_alert() {
             count: 2,
             first: wall(SECOND),
             last: wall(2 * SECOND),
+            keys: Vec::new(),
         },
     };
     assert_eq!(bench.due(), [expected]);
@@ -272,4 +283,39 @@ fn every_count_left_is_taken_at_the_end() {
         .collect();
     assert_eq!(left, [(0, 1), (2, 3)]);
     assert_eq!(bench.limits.rest(), []);
+}
+
+#[test]
+fn a_count_with_keys_to_name_is_never_carried_away() {
+    // Otherwise each decoy that takes a token would hide the names behind a number.
+    let mut bench = Bench::new(1);
+    let key = |n: u64| [("actor.uid", KeyValue::Integer(n))];
+    for n in 0..20 {
+        assert_eq!(
+            bench.admit_key(0, Severity::High, &key(n)),
+            Verdict::Pass(None)
+        );
+    }
+    for n in [100, 101, 100] {
+        assert_eq!(
+            bench.admit_key(0, Severity::High, &key(n)),
+            Verdict::HeldBack
+        );
+    }
+    bench.now = 3 * SECOND;
+    assert_eq!(
+        bench.admit_key(0, Severity::High, &key(20)),
+        Verdict::Pass(None)
+    );
+    bench.now = 60 * SECOND;
+    let due = bench.due();
+    assert_eq!((due.len(), due[0].body.count), (1, 3));
+    let mut named: Vec<(Value, u64)> = due[0]
+        .body
+        .keys
+        .iter()
+        .map(|held| (held.key[0].value.clone(), held.count))
+        .collect();
+    named.sort_by_key(|(_, count)| *count);
+    assert_eq!(named, [(Value::Integer(101), 1), (Value::Integer(100), 2)]);
 }

@@ -111,7 +111,7 @@ when it is read back. It lives in `tw-schema`, next to events, since both are st
   | Body | `feature` | Holds |
   | --- | --- | --- |
   | `detection` | a rule | the key, field by field; first and last event time; count; repeat; the event IDs, oldest first; the trigger; the collected values |
-  | `suppression` | a rule | how many alerts of the rule rate limiting held back, and the time of the first and last |
+  | `suppression` | a rule | how many alerts of the rule rate limiting held back, the time of the first and last, and a sample of the keys held back, each with its count |
   | `state_full` | TW-SELF-008 | the rule, its SHA-256, keys dropped since its last report, keys dropped in total |
   | `events_dropped` | TW-SELF-008 | events the engine missed since the last report, and in total |
   | `rules_refused` | TW-SELF-009 | rules loaded; refused files, each with its reason; how many more were refused |
@@ -138,6 +138,7 @@ when it is read back. It lives in `tw-schema`, next to events, since both are st
   | Key fields | at most 4; a text value at most 4096 bytes (the longest event field) |
   | Collected fields | at most 4, each with at most 32 values of at most 128 bytes |
   | Event IDs | 1 to 32 |
+  | Keys in a suppression | at most 32, each of 1 to 4 fields, a text value at most 128 bytes; together they count at most `count` alerts |
   | Refused files | at most 32; a reason at most 1024 bytes |
   | A field name | 1 to 64 bytes of `a-z`, `0-9`, `_` and `.` |
 
@@ -169,6 +170,20 @@ key, so an attacker can make any rule raise alerts at the rate they send events.
   high one. A count that nothing carried is reported by a `suppression` alert, at the severity
   of the most severe alert held back, a minute after the first of them or when the engine
   stops, so a flood that stops is still reported. `tracewarden status` shows the totals.
+- **A source held back is not hidden.** An attacker can spend a rule's tokens on decoys so that
+  the alert on their real address is the one held back. Two things keep it visible:
+  - *Its key does not count as having fired.* The engine takes the firing back, so the key's
+    next event that meets the rule fires again, instead of an hour later (ADR 0012), and is
+    raised as soon as a token is free.
+  - *The suppression alert names keys*, because decoys that never stop take every token back.
+    It names all of them up to 32, and past that a random sample: each distinct key gets a hash
+    under a secret drawn for that report, and the 32 smallest are kept. An attacker can
+    neither choose nor predict which keys are named, and holding a decoy back a thousand times
+    does not make it more likely to be named than an address held back once. Only more distinct
+    keys lower the odds. The alerts the named keys do not count were for other keys.
+  - So a count with keys to name is never carried by the next alert, where a decoy would
+    replace the names with a number: `suppressed` is for rules without a window. Under a flood,
+    a windowed rule raises its 20 alerts a minute and one suppression alert.
 - **The limits run on monotonic time**, so a wall clock that steps never opens or closes one.
 - TW-SELF alerts are not limited: each is already paced, at most once an hour.
 
@@ -243,7 +258,11 @@ it that way: `tw-core` must never read its own alerts back as events, which woul
   raise an alert and show in status, and neither stops `tw-core`.
 - Changing rules needs a restart until hot reload is decided in its own ADR.
 - An attacker can still make alerts be held back, but never silently: the count is in the next
-  alert, in a summary alert and in status, and a more severe alert always gets through.
+  alert, in a summary alert and in status, and a more severe alert always gets through. With
+  decoys on more than 32 keys a minute, their own address may not be named; every event behind a
+  held-back alert is still in the journal, and a suppression alert is itself the sign of a flood.
+- A sequence held back fires again only at the next final event, which may never come (one
+  successful login is enough). Its key is then only in the suppression alert.
 - Journals with alerts cannot be read by older builds; documented above.
 - `tw-engine` gains `sha2`, already used by `tw-core` and allowed by `cargo deny`.
 - New catalogue entries: TW-SELF-009 and TW-SELF-010; TW-SELF-008 now also covers engine drops.
@@ -262,5 +281,8 @@ it that way: `tw-core` must never read its own alerts back as events, which woul
   detection. Keeping alerts in memory and saying so loudly keeps detecting.
 - **A separate alert log next to the journal**: a second file format, a second chain to verify
   and to anchor. One journal with a new record kind keeps one chain.
+- **Reservoir sampling of the alerts held back**, to name keys: an attacker who repeats a few
+  decoys fills the reservoir with them. Sampling distinct keys takes repetition out of their
+  hands.
 - **Hot reload (inotify or `SIGHUP`)**: needs an answer for rule state across a reload and for a
   half-written rule; not needed in P1.

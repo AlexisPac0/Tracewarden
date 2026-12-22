@@ -6,16 +6,20 @@
 //! - An alert more severe than the last one its rule let through always passes, and so does a
 //!   rule's first alert after a minute with none let through. A critical alert is exempt from
 //!   the overall limit, never from its rule's.
-//! - An alert held back is counted against its own rule. The rule's next alert carries the
-//!   count, unless one held back was more severe than it; a count nothing carried is reported a
-//!   minute after its first alert, or when the engine stops.
+//! - An alert held back is counted against its own rule. For a rule without a window, the next
+//!   alert carries the count, unless one held back was more severe than it. Any other count is
+//!   reported a minute after its first alert, or when the engine stops, with a sample of the
+//!   keys held back: a next alert that carried it would hide them.
 //!
 //! Limits run on monotonic time, so a wall clock that steps never opens or closes one.
 
 use std::time::{Duration, Instant};
 
+use tw_engine::KeyValue;
 use tw_schema::Timestamp;
 use tw_schema::alert::{Severity, Suppressed, Suppression};
+
+use super::sample::KeySample;
 
 /// Alerts one rule may raise in a minute, and in one burst.
 const PER_RULE: u32 = 20;
@@ -34,14 +38,14 @@ pub(crate) enum Verdict {
     HeldBack,
 }
 
-/// The alerts of one rule held back and not yet reported.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The report of the alerts of one rule held back.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Held {
     /// The rule, by its position.
     pub(crate) rule: usize,
     /// The severity of the most severe of them.
     pub(crate) severity: Severity,
-    /// How many, and when.
+    /// How many, when, and for which keys.
     pub(crate) body: Suppression,
 }
 
@@ -57,8 +61,20 @@ struct RuleLimit {
     bucket: Bucket,
     /// When the rule's last alert passed, and its severity.
     last: Option<(Instant, Severity)>,
-    /// Alerts held back since they were last reported, and when the first was.
-    held: Option<(Instant, Held)>,
+    /// Alerts held back since they were last reported.
+    held: Option<Holding>,
+}
+
+/// The alerts of one rule held back and not yet reported.
+#[derive(Debug)]
+struct Holding {
+    /// When the first was held back.
+    since: Instant,
+    severity: Severity,
+    count: u64,
+    first: Timestamp,
+    last: Timestamp,
+    keys: KeySample,
 }
 
 impl Limits {
@@ -75,12 +91,13 @@ impl Limits {
         }
     }
 
-    /// Decides on an alert of `severity` from the rule at position `rule`; `wall` dates it if
-    /// it is held back.
+    /// Decides on an alert of `severity` for `key`, from the rule at position `rule`; `wall`
+    /// dates it if it is held back.
     pub(crate) fn admit(
         &mut self,
         rule: usize,
         severity: Severity,
+        key: &[(&'static str, KeyValue)],
         now: Instant,
         wall: Timestamp,
     ) -> Verdict {
@@ -96,17 +113,20 @@ impl Limits {
             .is_none_or(|(at, last)| now >= at + MINUTE || severity > last);
         let overall = severity == Severity::Critical || self.overall.has_token();
         if !stands_out && !(limit.bucket.has_token() && overall) {
-            limit.hold(rule, severity, now, wall);
+            limit.hold(severity, now, wall).add(key);
             return Verdict::HeldBack;
         }
         limit.bucket.take();
         self.overall.take();
         limit.last = Some((now, severity));
-        // A count more severe than this alert waits for its own report, at its own severity.
-        let carried = limit.held.take_if(|(_, held)| held.severity <= severity);
-        Verdict::Pass(carried.map(|(_, held)| Suppressed {
-            count: held.body.count,
-            since: held.body.first,
+        // A count more severe than this alert waits for its own report, at its own severity; so
+        // does one with keys to name.
+        let carried = limit
+            .held
+            .take_if(|held| held.severity <= severity && held.keys.is_empty());
+        Verdict::Pass(carried.map(|held| Suppressed {
+            count: held.count,
+            since: held.first,
         }))
     }
 
@@ -123,29 +143,39 @@ impl Limits {
     fn take_held(&mut self, ready: impl Fn(Instant) -> bool) -> Vec<Held> {
         self.rules
             .iter_mut()
-            .filter_map(|limit| limit.held.take_if(|(since, _)| ready(*since)))
-            .map(|(_, held)| held)
+            .enumerate()
+            .filter_map(|(rule, limit)| {
+                let held = limit.held.take_if(|held| ready(held.since))?;
+                Some(Held {
+                    rule,
+                    severity: held.severity,
+                    body: Suppression {
+                        count: held.count,
+                        first: held.first,
+                        last: held.last,
+                        keys: held.keys.into_keys(),
+                    },
+                })
+            })
             .collect()
     }
 }
 
 impl RuleLimit {
-    fn hold(&mut self, rule: usize, severity: Severity, now: Instant, wall: Timestamp) {
-        let (_, held) = self.held.get_or_insert((
-            now,
-            Held {
-                rule,
-                severity,
-                body: Suppression {
-                    count: 0,
-                    first: wall,
-                    last: wall,
-                },
-            },
-        ));
-        held.body.count += 1;
-        held.body.last = wall;
+    /// Counts an alert held back; returns the sample its key goes to.
+    fn hold(&mut self, severity: Severity, now: Instant, wall: Timestamp) -> &mut KeySample {
+        let held = self.held.get_or_insert_with(|| Holding {
+            since: now,
+            severity,
+            count: 0,
+            first: wall,
+            last: wall,
+            keys: KeySample::default(),
+        });
+        held.count += 1;
+        held.last = wall;
         held.severity = held.severity.max(severity);
+        &mut held.keys
     }
 }
 

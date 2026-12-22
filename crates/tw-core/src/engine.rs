@@ -3,7 +3,8 @@
 //!
 //! - The thread reads `tw-core`'s clock once per event and passes that time to every rule.
 //! - A firing becomes a `detection` alert, unless the rate limits hold it back; those held back
-//!   are counted in the rule's next alert, or in a `suppression` alert a minute later.
+//!   are counted in the rule's next alert, or in a `suppression` alert a minute later that
+//!   names a sample of their keys.
 //! - Refused rule files raise TW-SELF-009 at start; a rule that drops keys, and events the bus
 //!   dropped for the engine (checked every second, reported at most once an hour), raise
 //!   TW-SELF-008.
@@ -19,6 +20,7 @@
 mod alerts;
 mod drops;
 mod limits;
+mod sample;
 
 use std::io;
 use std::path::PathBuf;
@@ -166,12 +168,12 @@ fn run(
         if now >= next_check {
             engine.check_drops(bus, now, clock.wall());
             let held = engine.limits.due(now);
-            engine.report_held(&held, clock.wall());
+            engine.report_held(held, clock.wall());
             next_check = now + TICK;
         }
     }
     let held = engine.limits.rest();
-    engine.report_held(&held, clock.wall());
+    engine.report_held(held, clock.wall());
     engine.report
 }
 
@@ -233,7 +235,10 @@ impl Engine {
             for signal in state.observe(event, wall) {
                 raised.push(match signal {
                     Signal::Fired(firing) => {
-                        match self.limits.admit(rule, firing.severity, now, wall) {
+                        match self
+                            .limits
+                            .admit(rule, firing.severity, &firing.key, now, wall)
+                        {
                             Verdict::Pass(suppressed) => {
                                 let alert = alerts::detection(&self.host, wall, info, &firing);
                                 Some(Alert {
@@ -242,6 +247,8 @@ impl Engine {
                                 })
                             }
                             Verdict::HeldBack => {
+                                // Its key must not count as reported for an hour.
+                                state.take_back();
                                 self.report.held_back += 1;
                                 None
                             }
@@ -275,7 +282,7 @@ impl Engine {
     }
 
     /// Raises a suppression alert for each count of alerts held back.
-    fn report_held(&mut self, held: &[Held], wall: Timestamp) {
+    fn report_held(&mut self, held: Vec<Held>, wall: Timestamp) {
         for held in held {
             let alert = self
                 .rules
