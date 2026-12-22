@@ -3,5 +3,6 @@
 //! The binary in `main.rs` only parses arguments and calls into here.
 
 pub mod learn;
+pub mod notify;
 pub mod status;
 pub mod watch;

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stands in for notify-send in tests/notify.rs, which links to it from a directory of its own: adds
+# its arguments to `calls`, each followed by a `|` and a new line, then an empty line. Fails if
+# there is a file named `fail`, never ends if there is one named `hang`.
+dir=${0%/*}
+{ printf '%s|\n' "$@"; echo; } >>"$dir/calls"
+[ -f "$dir/hang" ] && exec /bin/sleep 1000
+[ ! -f "$dir/fail" ]
