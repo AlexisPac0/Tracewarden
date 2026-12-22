@@ -1,0 +1,28 @@
+# TW-IDN-002 for an attacker who changes address between tries: the same account, any address.
+format = "tw.rule/1"
+id = "TW-IDN-013"
+title = "SSH login to an account under attack"
+severity = "medium"                     # on an account always under attack, its owner fires it too
+attack = ["T1110.001", "T1078"]         # Password Guessing, Valid Accounts
+learn = "ssh-bruteforce"
+category = "authentication"
+
+[[match]]
+field = "target.service"
+equals = "sshd"
+
+[[except]]
+field = "target.method"
+equals = "publickey"
+
+[sequence]
+by = ["target.user"]
+within = "10m"
+collect = ["target.source_ip"]
+
+[[sequence.step]]
+at_least = 5
+match = [{ field = "target.outcome", equals = "failure" }]
+
+[[sequence.step]]
+match = [{ field = "target.outcome", equals = "success" }]

@@ -1,0 +1,28 @@
+# Brute force over SSH: many wrong passwords from one address, whatever the accounts tried.
+format = "tw.rule/1"
+id = "TW-IDN-001"
+title = "Many failed SSH logins from one address"
+severity = "medium"
+attack = ["T1110.001", "T1110.003"]     # Password Guessing, Password Spraying
+learn = "ssh-bruteforce"
+category = "authentication"
+
+[[match]]
+field = "target.service"
+equals = "sshd"
+
+[[match]]
+field = "target.outcome"
+equals = "failure"
+
+# A client offers every key it has before the right one, so honest users fail with keys too, and
+# nobody guesses a key.
+[[except]]
+field = "target.method"
+equals = "publickey"
+
+[count]
+by = ["target.source_ip"]
+at_least = 5                            # one connection allows 3 to 6 tries
+within = "2m"
+collect = ["target.user"]
