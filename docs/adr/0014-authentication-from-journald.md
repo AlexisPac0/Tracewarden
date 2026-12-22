@@ -24,13 +24,34 @@ It lands in two changes: the parser first, then the journald source in `tw-senso
 - `tw-sensor` runs `/usr/bin/journalctl`, by its full path and with an empty environment:
   `--follow --output=json`, restricted to `_TRANSPORT=syslog` and to the `_EXE` of the programs
   below. journald does the filtering, so nothing else on the machine reaches Tracewarden, and
-  **`tw-core` never reads its own alerts back**, which would loop (ADR 0013).
+  **`tw-core` never reads its own alerts back**, which would loop (ADR 0013). Not `--system`: with
+  a journal on disk, journald keeps what a user's `sudo` logs in that user's file.
 - **One record is one line.** `tw-sensor` reads lines of a bounded length and frames each as a log
   event. It decodes a single field, `__CURSOR`, into a typed struct, to know where to resume.
-- **The cursor** is kept in `/var/lib/tracewarden/sensor` (0700, root), written to a temporary
-  file and renamed. After a restart, reading resumes after it, so what happened meanwhile is still
-  seen.
-- If `journalctl` stops, it is started again after a delay, from the cursor.
+- **Nothing is dropped.** Other sources drop events when the queue to `tw-core` is full. This one
+  waits: the journal keeps the records better than memory would. It takes at most a quarter of
+  the queue, so a flood of attempts leaves room for the others.
+- **The cursor** of the last record written to `tw-core` is kept in
+  `/var/lib/tracewarden-sensor` (0700, root), written to a temporary file and renamed. After a
+  restart, reading resumes there, so what happened meanwhile is still seen. After a crash, the
+  last second may be read twice. The first run starts at the end of the journal, and writes that
+  place down at once.
+- **Not in `/var/lib/tracewarden`**, which belongs to the unprivileged `tw-core`: it could swap a
+  directory for a link, and have root write anywhere. For the same reason `tw-sensor` refuses to
+  start if anyone else can change its directory or one above it.
+- If `journalctl` stops, it is started again from the cursor, after 1 s to 30 s.
+
+Three behaviours of `journalctl` had to be worked around, found in its source or with a real
+journald:
+
+- **`--after-cursor` can skip an attempt.** As systemd 249 to 255 were released, it skips
+  the first record found even when that is not the one at the cursor, which happens with a filter.
+  256 fixed it, and some distributions fixed theirs. `--cursor` includes the record at the cursor, and `tw-sensor` ignores it.
+- **A cursor past the end silences it.** journald places a cursor it does not know by its time. If
+  the journal was lost and the clock stepped back, as on a small board without a battery that
+  reboots, `--follow` shows nothing until the clock catches up. So `tw-sensor` first asks for one
+  record from the cursor on. If there is none, it reads the journal from its start.
+- **`-- Boot … --` lines** come between JSON records, unless `--quiet` is given.
 
 ### JSON is decoded into typed structs, never into `Value`
 
@@ -100,6 +121,9 @@ above; an expression would hide it.
   mount their own program over `/usr/bin/sudo`, and journald reports that path. They can raise
   false alerts, not hide true ones, and the uid in the event is theirs. The same goes for root in
   a container that can write to the host's journal.
+- A program that exits right after it logs can be gone before journald reads its `_EXE`: that record
+  is not believed, nor even forwarded. The programs read here wait after a failure, or stay for
+  the session.
 - Raw records are in Tracewarden's journal, so a password typed as a username is too, as it
   already is in journald's.
 

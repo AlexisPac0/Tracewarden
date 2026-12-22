@@ -85,12 +85,15 @@ and serves at most 4 connections, one thread each. It checks a frame's length ag
 preamble or frame, with a counter per fault. `tw-sensor` (`tw_sensor::client`) queues events in
 a buffer bounded in events and in bytes, drops and counts them when it is full, and reconnects
 with a backoff from 100 ms to 5 s. A source that can read its events again waits for room
-instead, and learns which of them left the buffer. At shutdown `tw-core` stops listening first, then reads what
-each sensor already wrote, within 1 s; the sensor resends the one frame a closed connection
-interrupted, so a clean restart of `tw-core` loses no event. A crash still can, until
-acknowledgements come. Until real sensors land, its only source is a heartbeat
-(`tw-sensor.heartbeat`), which rules must ignore. Design and limits:
-[ADR 0009](adr/0009-sensor-socket.md).
+instead, and learns which of them left the buffer. At shutdown `tw-core` stops listening first,
+then reads what each sensor already wrote, within 1 s; the sensor resends the one frame a closed
+connection interrupted, so a clean restart of `tw-core` loses no event. A crash still can, until
+acknowledgements come. Design and limits: [ADR 0009](adr/0009-sensor-socket.md).
+
+`tw-sensor` has two sources today: the system journal (`tw_sensor::journald`), for the records of
+the programs that check logins, and a heartbeat (`tw-sensor.heartbeat`), which rules must ignore.
+The first runs `journalctl` as a child process and remembers how far it read in
+`/var/lib/tracewarden-sensor` ([ADR 0014](adr/0014-authentication-from-journald.md)).
 
 ## Local API
 
@@ -227,6 +230,6 @@ any change, and `tracewarden config check` to validate before a restart.
 Today `tw-core` reads one strict file (`--config PATH`, a missing file means the defaults, an
 unknown key is an error) with `[sensor] socket`, `allowed_uid`, `[journal] dir`, `[api] socket`,
 `group` and `[rules] dir`. `tracewarden status` takes `--socket` and `--json`. `tw-sensor`
-reads no file at all: it takes flags (`--socket`, `--heartbeat-secs`), so the root process
-parses nothing it does not need to. Both log to stderr, one line per entry, with control
+reads no configuration file: it takes flags (`--socket`, `--state-dir`, `--no-journald`,
+`--heartbeat-secs`), so the root process parses nothing it does not need to. Both log to stderr, one line per entry, with control
 characters in logged values escaped.
