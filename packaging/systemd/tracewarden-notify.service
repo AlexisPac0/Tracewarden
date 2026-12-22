@@ -1,0 +1,14 @@
+# A unit of the user's session: systemctl --user enable --now tracewarden-notify
+[Unit]
+Description=Tracewarden: desktop notifications
+Documentation=https://github.com/AlexisPac0/Tracewarden
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/tracewarden watch --notify --min-severity medium
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=graphical-session.target

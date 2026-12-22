@@ -1,0 +1,2 @@
+# The user tw-core runs as. Members of its group may ask it for its status.
+u tracewarden - "Tracewarden" /var/lib/tracewarden -

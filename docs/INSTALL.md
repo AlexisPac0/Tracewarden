@@ -1,0 +1,74 @@
+# Install
+
+Tracewarden is young: try it on a machine you can afford to break. It only watches and warns, it blocks
+nothing.
+
+It needs Linux with systemd and journald (Fedora, Debian, Ubuntu, Arch...). Packages will come; for now
+it is built from source, with [rustup](https://rustup.rs).
+
+## Install or update
+
+```sh
+cargo build --release
+sudo packaging/install.sh
+```
+
+This starts two services, now and with the machine:
+
+| Service | Runs as | Does |
+| --- | --- | --- |
+| `tw-core` | `tracewarden`, without any right | detects, keeps the journal, answers `tracewarden` |
+| `tw-sensor` | root, without any capability | reads the logins in journald |
+
+Then, for your own user:
+
+```sh
+sudo usermod -aG tracewarden "$USER"                    # log out and in again
+tracewarden status
+systemctl --user enable --now tracewarden-notify         # desktop notifications
+```
+
+Notifications need `notify-send`: `libnotify` on Fedora, `libnotify-bin` on Debian and Ubuntu.
+
+**Membership of the group is a right**: its members see the alerts, with the names and addresses in them.
+
+## Try it
+
+`tracewarden learn ssh-bruteforce` and `tracewarden learn local-password-guessing` say how to set off
+each alert on your own machine. The shortest: `sudo -k; sudo true` with three wrong passwords, three times.
+
+`sudo tracewarden audit` needs no service: it checks how well the machine is set up.
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `/etc/tracewarden/rules/` | the detection rules; `tw-core` refuses those that others than root can write |
+| `/etc/tracewarden/rules.old/` | rules you had changed, before an update replaced them |
+| `/etc/tracewarden/config.toml` | the configuration, if you need one: the defaults work without it |
+| `/var/lib/tracewarden/journal/` | the journal, where changes show |
+| `/var/lib/tracewarden-sensor/` | how far the sensor read |
+
+After a change to the rules or the configuration: `sudo systemctl restart tw-core`.
+
+## If something is wrong
+
+```sh
+tracewarden status
+systemctl status tw-core tw-sensor
+journalctl -u tw-core -u tw-sensor -n 50
+```
+
+## Remove
+
+```sh
+sudo packaging/install.sh --remove
+```
+
+The configuration, the rules, the journal and the user `tracewarden` are kept, so nothing is lost by
+mistake. To remove them too:
+
+```sh
+sudo rm -r /etc/tracewarden /var/lib/tracewarden /var/lib/tracewarden-sensor
+sudo userdel tracewarden
+```

@@ -1,0 +1,49 @@
+[Unit]
+Description=Tracewarden: privileged sensor
+Documentation=https://github.com/AlexisPac0/Tracewarden
+After=tw-core.service systemd-journald.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/tracewarden/tw-sensor
+# root, because journald's files are root's. The group opens /run/tracewarden: without
+# capabilities, root obeys file modes like anyone.
+User=root
+Group=root
+SupplementaryGroups=tracewarden
+Restart=always
+RestartSec=2
+
+# Where it remembers how far it read. Not in tw-core's directory (ADR 0014).
+StateDirectory=tracewarden-sensor
+StateDirectoryMode=0700
+UMask=0077
+
+# Root in name only: it reads journald and writes to one socket. eBPF, in P2, will need
+# CAP_BPF and CAP_PERFMON.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target
