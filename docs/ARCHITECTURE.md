@@ -141,6 +141,9 @@ of its file: [ADR 0013](adr/0013-rules-loading-and-alerts.md).
 
 ## Event bus
 
+A log event that reports an attempt to log in is followed by the authentication events read from
+it (`tw_core::auth`, [ADR 0014](adr/0014-authentication-from-journald.md)).
+
 Inside `tw-core`, decoded events go through an in-process bus to every subscriber (the engine,
 storage). Each subscriber has its own bounded queue; publishing never waits, and an event that
 does not fit in a full queue is dropped for that subscriber only. Published, delivered and
