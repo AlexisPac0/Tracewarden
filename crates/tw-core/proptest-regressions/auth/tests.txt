@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5dd3f57896e0615a624d7afd593d0c903c39aba434cdf7e4139ef7e1c4631d03 # shrinks to name = "", ip = 0.0.0.0, port = 0
+cc 7622eea416cb77bddf20224ddc16af5737b2b411aef97bdb749ff13994c949c0 # shrinks to name = " from 6.6.6.6 port 11 ssh2", id = ""
