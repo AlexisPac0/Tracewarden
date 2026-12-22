@@ -30,6 +30,10 @@ impl From<Unreadable> for Outcome {
 }
 
 impl Unreadable {
+    pub(crate) fn because(reason: String) -> Self {
+        Self(reason)
+    }
+
     fn new(path: &str, error: &io::Error) -> Self {
         Self(match error.kind() {
             io::ErrorKind::PermissionDenied => format!("only root can read {path}"),
@@ -96,13 +100,11 @@ impl Machine {
     }
 
     /// What `path` is, without following a link; `None` if there is nothing.
-    #[expect(dead_code, reason = "for the checks of file permissions, next")]
     pub(crate) fn inspect(&self, path: &str) -> Result<Option<Metadata>, Unreadable> {
         found(path, fs::symlink_metadata(self.path(path)))
     }
 
     /// The names in the folder at `path`, sorted; `None` if there is no such folder.
-    #[expect(dead_code, reason = "for the checks of the SSH configuration, next")]
     pub(crate) fn list(&self, path: &str) -> Result<Option<Vec<OsString>>, Unreadable> {
         let Some(entries) = found(path, fs::read_dir(self.path(path)))? else {
             return Ok(None);
