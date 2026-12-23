@@ -21,5 +21,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0014](0014-authentication-from-journald.md) | Reading authentication attempts from journald | Accepted |
 | [0015](0015-notifications-from-the-user-session.md) | Desktop notifications from the user's session | Accepted |
 | [0016](0016-audit-and-score.md) | The audit and its score | Accepted |
+| [0017](0017-watching-files.md) | Watching the files that matter | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

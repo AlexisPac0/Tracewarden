@@ -59,6 +59,10 @@ points at it. Text that may not be valid UTF-8, such as a log record or a userna
 byte for byte (`RawText`), written as an array of byte values when it is not UTF-8; a username
 is cut at 1 KiB, explicitly.
 
+A `file_change` event ([ADR 0017](adr/0017-watching-files.md)) says that a watched file is not as it was,
+with what it was and what it is, but not what it holds. It has no actor either: a sensor that compares
+does not see who did it.
+
 Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/0007-event-schema-implementation-and-bus.md)):
 
 - decoding is strict: unknown fields, duplicate keys and any schema other than `tw.event/1` and
@@ -68,8 +72,8 @@ Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/00
 - sensors truncate argv explicitly: the event then carries `argv_truncated`,
   `argv_original_count` and `argv_original_bytes`, so padding a command line is visible rather
   than a way to hide it;
-- the category follows from the target, so the two cannot disagree; only a `log` event has no
-  actor, and the types make any other combination impossible.
+- the category follows from the target, so the two cannot disagree; only `log` and `file_change`
+  events have no actor, and the types make any other combination impossible.
 
 ## Sensor socket
 

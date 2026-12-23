@@ -31,7 +31,8 @@ must have `actor.ppid`. Journals written before stay readable, and an older read
 version 2 event fails with a message naming the version, not with a confusing error about a
 field.
 
-Version 2 stays open during P1: P1 tasks may still add to it without a new version. It is frozen
+Version 2 stays open during P1: P1 tasks may still add to it without a new version, as
+[ADR 0017](0017-watching-files.md) adds `file_change`, the second category without an actor. It is frozen
 at the first release; any change after that is `tw.event/3`.
 
 ### The actor is absent only for log events, by type
