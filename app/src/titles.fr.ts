@@ -1,8 +1,13 @@
 /** The titles of the alerts in French, by feature. A test checks that each rule has one. */
 export const titles: Record<string, string> = {
+  "TW-EXE-002": "Un programme est devenu root sans en avoir le droit",
+  "TW-EXE-003": "Un programme qui traite des fichiers ou des visites a lancé un shell",
+  "TW-EXE-004": "Quelqu’un d’ailleurs a un shell sur cette machine",
+  "TW-EXE-005": "Un programme a été lancé depuis un dossier temporaire",
   "TW-EXE-008": "Une bibliothèque est chargée dans tous les programmes",
   "TW-EXE-009": "Ce qui démarre tout seul a changé",
   "TW-EXE-010": "Un programme tourne avec plus de droits que celui qui le lance",
+  "TW-EXE-011": "Un programme tourne en mémoire, sans fichier",
   "TW-EXE-018": "Un moyen de devenir root a été laissé sur cette machine",
   "TW-FIL-001": "Un réglage du système a changé",
   "TW-FIL-004": "Un programme a lu les mots de passe ou les cookies d’un navigateur",

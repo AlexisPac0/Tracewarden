@@ -1,0 +1,19 @@
+# Anyone can write there, and it is emptied by itself: a good place to drop something, a poor one to keep a program. Some tools do it all
+# the same, such as AppImage and `cargo test`: see [programs] allow in /etc/tracewarden/config.toml.
+format = "tw.rule/1"
+id = "TW-EXE-005"
+title = "A program was started from a temporary folder"
+severity = "medium"
+attack = ["T1204.002"]                  # User Execution: Malicious File
+learn = "suspicious-programs"
+category = "process"
+about = ["target.exe", "actor.exe"]
+
+[[match]]
+field = "target.exe"
+under = ["/tmp", "/var/tmp", "/dev/shm", "/run/user"]
+
+# These build a program there, run it once and remove it.
+[[except]]
+field = "actor.exe"
+in = ["/usr/lib/golang/bin/go", "/usr/lib/go/bin/go", "/usr/local/go/bin/go", "/usr/bin/rustdoc"]

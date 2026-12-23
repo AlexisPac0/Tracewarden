@@ -1,0 +1,60 @@
+# These answer strangers, or open their files. None needs a shell for it, except to run a script of the system, as LibreOffice does to
+# open a link.
+format = "tw.rule/1"
+id = "TW-EXE-003"
+title = "A program that handles files or visits from others started a shell"
+severity = "high"
+attack = ["T1059.004", "T1190", "T1203"] # Unix Shell; Exploit Public-Facing Application; Exploitation for Client Execution
+learn = "suspicious-programs"
+category = "process"
+about = ["actor.exe", "target.exe"]
+
+[[match]]
+field = "target.exe"
+in = [
+    "/usr/bin/bash",
+    "/usr/bin/dash",
+    "/usr/bin/sh",
+    "/usr/bin/zsh",
+    "/usr/bin/fish",
+    "/usr/bin/ksh",
+    "/usr/bin/ksh93",
+    "/usr/bin/mksh",
+    "/usr/bin/tcsh",
+    "/usr/bin/busybox",
+]
+
+[[match]]
+field = "actor.exe"
+in = [
+    "/usr/lib64/libreoffice/program/soffice.bin",
+    "/usr/lib/libreoffice/program/soffice.bin",
+    "/opt/libreoffice/program/soffice.bin",
+    "/usr/bin/evince",
+    "/usr/bin/papers",
+    "/usr/bin/okular",
+    "/usr/bin/eog",
+    "/usr/bin/loupe",
+    "/usr/bin/gwenview",
+    "/usr/bin/nginx",
+    "/usr/sbin/nginx",
+    "/usr/bin/httpd",
+    "/usr/sbin/httpd",
+    "/usr/sbin/apache2",
+    "/usr/bin/php-fpm",
+    "/usr/sbin/php-fpm",
+    "/usr/bin/caddy",
+    "/usr/bin/postgres",
+    "/usr/bin/mariadbd",
+    "/usr/sbin/mariadbd",
+    "/usr/libexec/mysqld",
+    "/usr/sbin/mysqld",
+    "/usr/bin/redis-server",
+    "/usr/bin/valkey-server",
+    "/usr/bin/memcached",
+]
+
+# Only root writes there.
+[[except]]
+field = "target.script"
+under = ["/usr"]

@@ -203,6 +203,7 @@ impl Topic {
             Body::Act { target, .. } => match target {
                 Target::Authentication(_) => Some(Self::Logins),
                 Target::Port(_) => Some(Self::Network),
+                Target::Process(_) => Some(Self::Programs),
                 Target::File(file) => match file.secret {
                     Some(Secret::Camera | Secret::Microphone) => Some(Self::Devices),
                     _ => Some(Self::Programs),

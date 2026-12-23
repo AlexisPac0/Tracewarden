@@ -1,0 +1,14 @@
+# Nothing gave it the right: it did not go through `sudo`, `su` or `pkexec`, and what it ran before was not root. A flaw of the
+# kernel, or of a service, gives root this way, and this sees it whatever the flaw is.
+format = "tw.rule/1"
+id = "TW-EXE-002"
+title = "A program became root without the right to"
+severity = "critical"
+attack = ["T1068"]                      # Exploitation for Privilege Escalation
+learn = "suspicious-programs"
+category = "process"
+about = ["target.exe", "actor.exe", "actor.uid"]
+
+[[match]]
+field = "target.gained_root"
+present = true

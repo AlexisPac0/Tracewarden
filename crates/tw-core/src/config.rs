@@ -36,6 +36,9 @@
 //!
 //! [capture]
 //! allow = ["/home/alice/apps/obs"]
+//!
+//! [programs]
+//! allow = ["/home/alice/Applications"]
 //! ```
 
 use std::io;
@@ -93,6 +96,8 @@ pub struct CoreConfig {
     pub secrets: AllowSection,
     /// Who may open the webcam and the microphone (ADR 0023).
     pub capture: AllowSection,
+    /// Who may start what is suspicious otherwise (ADR 0027).
+    pub programs: AllowSection,
 }
 
 /// `[sensor]`: the socket between `tw-sensor` and `tw-core`.
@@ -178,7 +183,11 @@ impl CoreConfig {
     /// What the owner allows, for the engine.
     #[must_use]
     pub fn allowed(&self) -> Allowed {
-        Allowed::new(self.secrets.clone(), self.capture.clone())
+        Allowed::new(
+            self.secrets.clone(),
+            self.capture.clone(),
+            self.programs.clone(),
+        )
     }
 
     /// Loads the configuration from `path`; a missing file gives the defaults.
@@ -238,6 +247,7 @@ impl CoreConfig {
             devices,
             secrets: AllowSection::default(),
             capture: AllowSection::default(),
+            programs: AllowSection::default(),
         }
     }
 

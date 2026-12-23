@@ -1,0 +1,32 @@
+# What is typed comes from the other machine, and what the shell answers goes there. SSH does not do this: it puts a terminal between.
+format = "tw.rule/1"
+id = "TW-EXE-004"
+title = "Someone elsewhere has a shell on this machine"
+severity = "critical"
+attack = ["T1059.004"]                  # Unix Shell
+learn = "suspicious-programs"
+category = "process"
+about = ["target.remote_ip", "target.exe", "actor.exe"]
+
+[[match]]
+field = "target.exe"
+in = [
+    "/usr/bin/bash",
+    "/usr/bin/dash",
+    "/usr/bin/sh",
+    "/usr/bin/zsh",
+    "/usr/bin/fish",
+    "/usr/bin/ksh",
+    "/usr/bin/ksh93",
+    "/usr/bin/mksh",
+    "/usr/bin/tcsh",
+    "/usr/bin/busybox",
+]
+
+[[match]]
+field = "target.remote_ip"
+present = true
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["127.0.0.0/8", "::1/128"]

@@ -104,6 +104,9 @@ const en = {
     "target.sign": "Looks like",
     "target.service": "Through",
     "target.secret": "What it holds",
+    "target.exe": "Program",
+    "target.remote_ip": "The other machine",
+    "actor.uid": "User number",
   } as Record<string, string>,
   values: {
     create: "created",
@@ -111,6 +114,7 @@ const en = {
     delete: "deleted",
     attributes: "owner or rights changed",
   } as Record<string, string>,
+  startedBy: "Started by",
   count: "How many",
   note: "Detail",
 
@@ -254,6 +258,9 @@ const fr: Text = {
     "target.sign": "Ressemble à",
     "target.service": "Par",
     "target.secret": "Ce qu’il contient",
+    "target.exe": "Programme",
+    "target.remote_ip": "L’autre machine",
+    "actor.uid": "Numéro d’utilisateur",
   },
   values: {
     create: "créé",
@@ -261,6 +268,7 @@ const fr: Text = {
     delete: "supprimé",
     attributes: "droits ou propriétaire changés",
   },
+  startedBy: "Lancé par",
   count: "Combien",
   note: "Détail",
 
