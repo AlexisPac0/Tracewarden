@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC0000000000000000094ZB","time":"2026-12-01T08:00:00Z","host":"pc","source":"tw-core.usb","category":"device","action":"changed","target":{"port":"1-2","vendor_id":"0951","product_id":"1666","vendor":"Kingston","product":"DataTraveler 3.0","is":{"keyboard":true,"pointer":true},"new":true},"container":null,"caused_by":null}

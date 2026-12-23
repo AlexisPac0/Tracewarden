@@ -1,0 +1,21 @@
+# Once for each device: it is known from then on. A hub alone does nothing.
+format = "tw.rule/1"
+id = "TW-PHY-001"
+title = "A new device was plugged in"
+severity = "low"
+attack = ["T1200", "T1091"]             # Hardware Additions, Replication Through Removable Media
+learn = "usb-devices"
+category = "device"
+about = ["target.vendor", "target.product", "target.vendor_id", "target.product_id"]
+
+[[match]]
+field = "target.new"
+present = true
+
+[[except]]                              # TW-PHY-013 and TW-PHY-014 say more
+field = "target.is.keyboard"
+present = true
+
+[[except]]
+field = "target.is.hub"
+present = true

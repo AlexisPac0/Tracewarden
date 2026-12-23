@@ -65,6 +65,9 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-008 | Library loaded into every program | P1 | `/etc/ld.so.preload`, used by rootkits and by almost nobody else |
 | TW-EXE-009 | What starts by itself changed | P1 | Cron, systemd, udev, shell profiles: how an intruder comes back after a restart |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
+| TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020) |
+| TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
+| TW-PHY-014 | USB stick that can also type | P1 | Attack tools do both, and very few honest devices |
 | TW-SVC-001 | Web attacks | P1 | Requests in the logs of nginx and Apache that look like attacks, several from one address (ADR 0018) |
 | TW-SVC-002 | Probing of a site | P1 | Many pages that do not exist asked for by one address |
 | TW-SVC-009 | Secret file served | P1 | `/.env` or a dump was given: its passwords are known |

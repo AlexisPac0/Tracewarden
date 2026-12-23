@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC0000000000000000094Z7","time":"2026-12-01T08:00:00Z","host":"pc","source":"tw-core.usb","category":"device","action":"plugged","target":{"port":"1-2","vendor_id":"05e3","product_id":"0610","vendor":"GenesysLogic","product":"USB2.1 Hub","is":{"hub":true},"new":true},"container":null,"caused_by":null}
