@@ -18,8 +18,8 @@ use std::time::Duration;
 
 use nix::fcntl::{Flock, FlockArg};
 use tw_api::{
-    AlertStatus, AlertsStatus, ApiError, LastOpen, ListenerStatus, LoginsStatus, Request, Response,
-    RuleStatus, RulesStatus, SensorConnection, ShownValue, Status, WebStatus,
+    AlertStatus, AlertsStatus, ApiError, History, LastOpen, ListenerStatus, LoginsStatus, Request,
+    Response, RuleStatus, RulesStatus, SensorConnection, ShownValue, Status, WebStatus,
 };
 use tw_schema::alert::Value;
 use tw_schema::escape::{escaped, is_printable, quoted};
@@ -129,6 +129,30 @@ impl std::error::Error for StatusError {}
 ///
 /// See [`StatusError`].
 pub fn fetch(socket: &Path) -> Result<Status, StatusError> {
+    match ask(socket, &Request::Status)? {
+        Response::Status(status) => Ok(*status),
+        _ => Err(unknown_answer()),
+    }
+}
+
+/// Asks `tw-core` at `socket` for the alerts and the activity of the last days.
+///
+/// # Errors
+///
+/// See [`StatusError`].
+pub fn fetch_history(socket: &Path) -> Result<History, StatusError> {
+    match ask(socket, &Request::History)? {
+        Response::History(history) => Ok(history),
+        _ => Err(unknown_answer()),
+    }
+}
+
+fn unknown_answer() -> StatusError {
+    StatusError::Answered("an answer of an unknown kind".to_owned())
+}
+
+/// Sends `request` and reads the answer, unless it is an error.
+fn ask(socket: &Path, request: &Request) -> Result<Response, StatusError> {
     let io_error = |source| StatusError::Io {
         socket: socket.to_path_buf(),
         source,
@@ -139,14 +163,11 @@ pub fn fetch(socket: &Path) -> Result<Status, StatusError> {
     };
     stream.set_read_timeout(Some(TIMEOUT)).map_err(io_error)?;
     stream.set_write_timeout(Some(TIMEOUT)).map_err(io_error)?;
-    let exchange = tw_api::write_request(&mut stream, &Request::Status)
+    let exchange = tw_api::write_request(&mut stream, request)
         .and_then(|()| tw_api::read_response(&mut stream));
     match exchange {
-        Ok(Response::Status(status)) => Ok(*status),
         Ok(Response::Error(message)) => Err(StatusError::Answered(message)),
-        Ok(_) => Err(StatusError::Answered(
-            "an answer of an unknown kind".to_owned(),
-        )),
+        Ok(answer) => Ok(answer),
         Err(ApiError::NoAnswer) => Err(StatusError::Refused),
         Err(ApiError::Io(error)) => Err(match error.kind() {
             // Closed by tw-core before it read our request.
