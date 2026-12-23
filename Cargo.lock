@@ -871,6 +871,7 @@ dependencies = [
  "tw-audit",
  "tw-core",
  "tw-engine",
+ "tw-program",
  "tw-schema",
  "tw-sensor",
 ]

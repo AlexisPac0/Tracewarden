@@ -40,8 +40,11 @@ Only the user can ask their own PipeWire. So this part is in `tracewarden`, whic
 demand, and the desktop notifications all the time.
 
 - It asks `pw-dump`, a tool of PipeWire, rather than speak its protocol.
-- PipeWire knows the process of each program from the kernel. Behind the PulseAudio interface, only what the program says of itself is
-  known, and it can lie.
+- PipeWire knows the process of each program from the kernel. Behind its PulseAudio side and the portal, only what the program says
+  of itself is known, and it can lie: a program that gives the number of the browser passes for it. What it says is still checked: a
+  process that does not run that program is `unknown`.
+- What counts is the link from a webcam or a microphone, not what the program that receives says it is. To record what the
+  speakers play is not to listen.
 - **The same rule decides**, with the same exceptions: TW-PHY-006 is read by `tracewarden` too.
 
 Such an alert is a notification and is **not in the journal**: `tw-core` takes events from root only. A program of the user could
