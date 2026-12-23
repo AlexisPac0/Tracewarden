@@ -1,7 +1,7 @@
 //! `tw-sensor`: the privileged Tracewarden collector (see the library documentation).
 //!
-//! Its sources are the system journal, for logins (ADR 0014), and a heartbeat (ADR 0009). It
-//! connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
+//! Its sources are the system journal, for logins (ADR 0014), the files that matter (ADR 0017) and
+//! a heartbeat (ADR 0009). It connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
 //! and stops on SIGTERM or SIGINT. Logs go to stderr without colours; they carry only the
 //! sensor's own values (paths from its flags, counters, system errors), never text received from
 //! elsewhere. `journalctl` writes its own errors to the same stderr.
@@ -13,6 +13,7 @@ use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use tw_sensor::cli::{self, Options, Run, USAGE};
 use tw_sensor::client::{Client, ClientConfig};
+use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::journald::{Journald, JournaldConfig};
 use tw_sensor::store::Store;
@@ -61,26 +62,41 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Registered first, so a signal arriving during start-up is not lost.
     let mut signals = Signals::new([SIGTERM, SIGINT])?;
     // Refused before anything starts: a sensor that watches less than asked must not look fine.
-    let store = options.state_dir.as_deref().map(Store::open).transpose()?;
+    let store = (options.journald || options.files)
+        .then(|| Store::open(&options.state_dir))
+        .transpose()?;
     let client = Client::start(ClientConfig::new(options.socket))?;
     let heartbeat = Heartbeat::for_this_process()?.spawn(client.sender(), options.heartbeat)?;
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
         heartbeat_secs = options.heartbeat.as_secs(),
-        journald = store.is_some(),
+        journald = options.journald,
+        files = options.files,
         "tw-sensor started"
     );
+    let files = store
+        .clone()
+        .filter(|_| options.files)
+        .map(|store| Files::start(FilesConfig::default(), store, client.sender()))
+        .transpose()?;
     let journald = store
+        .filter(|_| options.journald)
         .map(|store| Journald::start(JournaldConfig::default(), store, client.sender()))
         .transpose()?;
 
     let mut reported_drops = 0;
     let mut last_report = Instant::now();
+    let mut stall_reported = false;
     loop {
         if let Some(signal) = signals.pending().next() {
             tracing::info!(signal, "stopping");
             break;
         }
+        let stalled = files.as_ref().is_some_and(Files::is_stalled);
+        if stalled && !stall_reported {
+            tracing::error!("files are not watched any more: one of them does not answer");
+        }
+        stall_reported = stalled;
         let dropped = client.stats().dropped;
         if dropped > reported_drops && last_report.elapsed() >= DROP_REPORT_INTERVAL {
             tracing::warn!(
@@ -97,6 +113,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     heartbeat.stop();
     if let Some(journald) = journald {
         journald.stop();
+    }
+    if let Some(files) = files {
+        files.stop();
     }
     let stats = client.stop();
     tracing::info!(

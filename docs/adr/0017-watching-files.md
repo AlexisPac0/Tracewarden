@@ -27,9 +27,24 @@ seen when it starts**. The first run records what is there and says nothing.
 - A few hundred `stat` calls cost nothing. A file is read again only when its size, times, inode, owner
   or mode moved. The change time (`ctime`) cannot be set by a program, short of moving the clock.
 - A file changed and put back between two looks has the same content and another change time. It is
-  told as a `rewrite`, kept in the journal.
+  told as a `rewrite`, kept in the journal. Folders have none: their times move with what is in them.
 - Being told by the kernel (`inotify`) would be faster, but it forgets what happened while nobody
   listened, loses events in a flood, and still does not say who. eBPF will (P2).
+
+### Not seeing is not absence
+
+A folder that cannot be read, a home that is not mounted and the home of an account that left say
+nothing of their files: these are not told as deleted, and are compared again when they are back. What
+could not be looked at from the start is recorded in silence the first time it can be.
+
+### Homes are hostile ground
+
+`tw-sensor` runs as root, and users own what is in their homes. There, `openat2` opens each path: it
+follows no link, and leaves neither the home nor its file system. So a `~/.ssh` that is a link is told,
+but what it leads to is not watched, and the log of `tw-sensor` says so.
+
+Reading `/etc/shadow` and closed homes takes `CAP_DAC_READ_SEARCH`: the right to read any file, and not
+to write one. It is the only one the service has.
 
 ### Nobody is named
 
@@ -72,8 +87,9 @@ about = ["target.path", "action"]
 - Updates of the system change some of these files too. The rules say so, and choose severities for it.
 - The hash of a file is in the journal. For a file with little in it, a hash can be guessed: only files on
   a fixed list are hashed.
-- A path that is not UTF-8 is shown with replacement characters until
-  [#14](https://github.com/AlexisPac0/Tracewarden/issues/14).
+- In a name that is not UTF-8, the odd bytes are written `\xff`
+  ([#14](https://github.com/AlexisPac0/Tracewarden/issues/14)).
+- The keys of someone whose `~/.ssh` is a link, as some keep it with their settings, are not watched.
 
 ## Alternatives considered
 
