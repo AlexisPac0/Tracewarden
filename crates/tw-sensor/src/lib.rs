@@ -6,11 +6,12 @@
 //!
 //! Status: the connection to `tw-core` ([`client`]) and the journald, files, secrets, webcam,
 //! ports, privileges and web sources ([`journald`], [`files`], [`secrets`], [`capture`], [`ports`], [`privileged`],
-//! [`web`]) are in place. eBPF probes land in phase P2.
+//! [`web`]) are in place, and so is what tells which programs start ([`exec`]).
 
 pub mod capture;
 pub mod cli;
 pub mod client;
+pub mod exec;
 pub mod files;
 pub mod heartbeat;
 mod host;

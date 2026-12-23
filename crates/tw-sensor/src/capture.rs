@@ -77,7 +77,7 @@ pub struct Lines {
 
 impl Lines {
     /// Opens the lines. To be done first, so that the right can be given up
-    /// ([`crate::rights::give_up_admin`]).
+    /// ([`crate::rights::give_up_those_of_the_start`]).
     ///
     /// # Errors
     ///

@@ -1,7 +1,7 @@
 //! `tw-sensor`: the privileged Tracewarden collector (see the library documentation).
 //!
 //! Its sources are the system journal, for logins (ADR 0014), the files that matter (ADR 0017), who
-//! opens secrets (ADR 0022), who opens the webcams (ADR 0023), who waits on a port
+//! opens secrets (ADR 0022), who opens the webcams (ADR 0023), which programs start (ADR 0027), who waits on a port
 //! (ADR 0024), programs with more rights (ADR 0025), the access logs of web servers (ADR 0018) and a heartbeat (ADR 0009).
 //! It connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
 //! and stops on SIGTERM or SIGINT. Logs go to stderr without colours; they carry only the
@@ -16,6 +16,7 @@ use signal_hook::iterator::Signals;
 use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::{self, Options, Run, USAGE};
 use tw_sensor::client::{Client, ClientConfig};
+use tw_sensor::exec::{Exec, Probes};
 use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::journald::{Journald, JournaldConfig};
@@ -71,8 +72,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Before any thread starts: the calls that take nearly all of root, then the end of that right.
     let gate = options.secrets.then(Gate::open);
     let lines = options.capture.then(Lines::open);
-    rights::give_up_admin()
-        .map_err(|error| format!("cannot give up the rights of an administrator: {error}"))?;
+    let probes = options.exec.then(Probes::load);
+    rights::give_up_those_of_the_start()
+        .map_err(|error| format!("cannot give up the rights of the start: {error}"))?;
     let gate = match gate.transpose() {
         Ok(gate) => gate,
         Err(error) => {
@@ -84,6 +86,13 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         Ok(lines) => lines,
         Err(error) => {
             tracing::error!(%error, "who opens the webcams and the microphones is NOT WATCHED");
+            None
+        }
+    };
+    let probes = match probes.transpose() {
+        Ok(probes) => probes,
+        Err(error) => {
+            tracing::error!(%error, "which programs start is NOT WATCHED");
             None
         }
     };
@@ -104,6 +113,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         files = options.files,
         secrets = gate.is_some(),
         capture = lines.is_some(),
+        exec = probes.is_some(),
         ports = options.ports,
         privileged = options.privileged,
         web = options.web,
@@ -138,6 +148,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .transpose()?;
     let capture = lines
         .map(|lines| Capture::start(CaptureConfig::default(), lines, client.sender()))
+        .transpose()?;
+    let exec = probes
+        .map(|probes| Exec::start(probes, client.sender()))
         .transpose()?;
     let journald = store
         .filter(|_| options.journald)
@@ -193,6 +206,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(capture) = capture {
         capture.stop();
+    }
+    if let Some(exec) = exec {
+        exec.stop();
     }
     if let Some(secrets) = secrets {
         secrets.stop();

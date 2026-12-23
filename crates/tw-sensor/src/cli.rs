@@ -18,7 +18,7 @@ pub const MAX_HEARTBEAT_SECS: u64 = 3600;
 /// Help text.
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
-                 [--no-secrets] [--no-capture] [--no-ports] [--no-privileged]
+                 [--no-secrets] [--no-capture] [--no-exec] [--no-ports] [--no-privileged]
                  [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
@@ -31,6 +31,7 @@ Options:
   --no-files           do not watch the files that matter
   --no-secrets         do not watch who opens passwords and private keys
   --no-capture         do not watch who opens the webcams and the microphones
+  --no-exec            do not watch which programs start
   --no-ports           do not watch which programs wait on a port
   --no-privileged      do not look for new programs with more rights (setuid)
   --no-web             do not read the access logs of web servers
@@ -68,6 +69,8 @@ pub struct Options {
     pub secrets: bool,
     /// Whether to watch who opens the webcams and the microphones.
     pub capture: bool,
+    /// Whether to watch which programs start (default: yes).
+    pub exec: bool,
     /// Whether to watch which programs wait on a port.
     pub ports: bool,
     /// Whether to look for new programs with more rights than whoever starts them.
@@ -89,6 +92,7 @@ impl Default for Options {
             files: true,
             secrets: true,
             capture: true,
+            exec: true,
             ports: true,
             privileged: true,
             web: true,
@@ -126,6 +130,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Run, UsageError
             Some("--no-files") => options.files = false,
             Some("--no-secrets") => options.secrets = false,
             Some("--no-capture") => options.capture = false,
+            Some("--no-exec") => options.exec = false,
             Some("--no-ports") => options.ports = false,
             Some("--no-privileged") => options.privileged = false,
             Some("--no-web") => options.web = false,
