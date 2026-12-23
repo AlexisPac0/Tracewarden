@@ -23,5 +23,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0016](0016-audit-and-score.md) | The audit and its score | Accepted |
 | [0017](0017-watching-files.md) | Watching the files that matter | Accepted |
 | [0018](0018-reading-web-server-logs.md) | Reading the access logs of web servers | Accepted |
+| [0019](0019-bans-simulated-first.md) | Bans, simulated first | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

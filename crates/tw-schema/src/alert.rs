@@ -29,11 +29,17 @@ pub const MAX_TITLE_BYTES: usize = 120;
 /// Longest rule file or refused file name, in bytes.
 pub const MAX_FILE_BYTES: usize = 256;
 
-/// The catalogue IDs of Tracewarden's own alerts, which a rule's alert may not use.
+/// The catalogue IDs of what Tracewarden reports by itself, which a rule's alert may not use.
 ///
-/// A new self alert with its own TW-SELF ID must be added here (ADR 0013); a test checks that
+/// A new body with its own ID must be added here (ADR 0013); a test checks that
 /// this list holds exactly the IDs of [`Body::self_feature`].
-pub const SELF_FEATURES: [&str; 4] = ["TW-SELF-006", "TW-SELF-008", "TW-SELF-009", "TW-SELF-010"];
+pub const SELF_FEATURES: [&str; 5] = [
+    "TW-RSP-001",
+    "TW-SELF-006",
+    "TW-SELF-008",
+    "TW-SELF-009",
+    "TW-SELF-010",
+];
 
 /// Most fields in a key.
 pub const MAX_KEY_FIELDS: usize = 4;
@@ -280,6 +286,8 @@ pub enum Body {
     AlertsNotWritten(AlertsNotWritten),
     /// TW-SELF-006: tampering was found when the journal was opened, and its chain restarted.
     JournalRestarted(JournalRestarted),
+    /// TW-RSP-001: an address was banned, or would have been.
+    Ban(Ban),
 }
 
 impl Body {
@@ -292,6 +300,7 @@ impl Body {
             Self::RulesRefused(_) => Some("TW-SELF-009"),
             Self::AlertsNotWritten(_) => Some("TW-SELF-010"),
             Self::JournalRestarted(_) => Some("TW-SELF-006"),
+            Self::Ban(_) => Some("TW-RSP-001"),
         }
     }
 }
@@ -474,6 +483,22 @@ pub struct JournalRestarted {
     pub reason: String,
 }
 
+/// An address was banned, or would have been (ADR 0019).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ban {
+    /// Who: a [`Value::Ip`] for IPv4, the whole /64 as a [`Value::Ipv6Network`] for IPv6.
+    pub address: Value,
+    /// The rule that fired for it.
+    pub by: FeatureId,
+    /// When the ban ends.
+    pub until: Timestamp,
+    /// Which ban of this address it is, from 1: each is longer than the one before.
+    pub times: u32,
+    /// Whether nothing was blocked: this is what would have been done.
+    pub simulated: bool,
+}
+
 impl Alert {
     /// Encodes the alert as one line of JSON, with `schema` first.
     ///
@@ -510,6 +535,7 @@ impl Alert {
                     Body::EventsDropped(_) => "an events_dropped body is for TW-SELF-008",
                     Body::RulesRefused(_) => "a rules_refused body is for TW-SELF-009",
                     Body::AlertsNotWritten(_) => "an alerts_not_written body is for TW-SELF-010",
+                    Body::Ban(_) => "a ban body is for TW-RSP-001",
                     _ => "a journal_restarted body is for TW-SELF-006",
                 },
             });
@@ -527,7 +553,8 @@ impl Alert {
         if expected.is_none() && SELF_FEATURES.contains(&self.feature.as_str()) {
             return Err(invalid(
                 "feature",
-                "TW-SELF-006, 008, 009 and 010 are for Tracewarden's own alerts, not a rule's",
+                "TW-SELF-006, 008, 009, 010 and TW-RSP-001 are for Tracewarden's own alerts, \
+                 not a rule's",
             ));
         }
         match &self.body {
@@ -535,6 +562,7 @@ impl Alert {
             Body::RulesRefused(refused) => refused.check(),
             Body::JournalRestarted(restart) => restart.check(),
             Body::Suppression(suppression) => suppression.check(),
+            Body::Ban(ban) => ban.check(),
             Body::StateFull(_) | Body::EventsDropped(_) | Body::AlertsNotWritten(_) => Ok(()),
         }
     }
@@ -640,6 +668,29 @@ impl JournalRestarted {
     }
 }
 
+impl Ban {
+    fn check(&self) -> Result<(), ValidationError> {
+        // One address, one spelling: a ban of one IPv6 address would be left by taking the next.
+        if !matches!(
+            self.address,
+            Value::Ip(IpAddr::V4(_)) | Value::Ipv6Network(_)
+        ) {
+            return Err(invalid(
+                "ban.address",
+                "an IPv4 address or an IPv6 /64 network",
+            ));
+        }
+        value("ban.address", &self.address, 0)?;
+        if self.times == 0 {
+            return Err(invalid("ban.times", "the first ban is number 1"));
+        }
+        if SELF_FEATURES.contains(&self.by.as_str()) {
+            return Err(invalid("ban.by", "a rule bans, not a report"));
+        }
+        Ok(())
+    }
+}
+
 fn invalid(field: &'static str, reason: &'static str) -> ValidationError {
     ValidationError::InvalidValue { field, reason }
 }
@@ -728,6 +779,8 @@ struct WireAlert {
     alerts_not_written: Option<AlertsNotWritten>,
     #[serde(default)]
     journal_restarted: Option<JournalRestarted>,
+    #[serde(default)]
+    ban: Option<Ban>,
 }
 
 /// Why a decoded alert was refused; it quotes input only through [`preview`], short and escaped.
@@ -758,6 +811,7 @@ impl TryFrom<WireAlert> for Alert {
             wire.rules_refused.map(Body::RulesRefused),
             wire.alerts_not_written.map(Body::AlertsNotWritten),
             wire.journal_restarted.map(Body::JournalRestarted),
+            wire.ban.map(Body::Ban),
         ];
         let mut bodies = bodies.into_iter().flatten();
         let (Some(body), None) = (bodies.next(), bodies.next()) else {

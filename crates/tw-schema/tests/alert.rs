@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv6Addr};
 use proptest::prelude::*;
 use serde_json::{Value as Json, json};
 use tw_schema::alert::{
-    ALERT_SCHEMA, Alert, AlertsNotWritten, Body, Collected, CollectedValue, Detection,
+    ALERT_SCHEMA, Alert, AlertsNotWritten, Ban, Body, Collected, CollectedValue, Detection,
     EventsDropped, FeatureId, HeldField, HeldKey, JournalRestarted, KeyField, MAX_ALERT_JSON_BYTES,
     MAX_COLLECTED_FIELDS, MAX_COLLECTED_TEXT_BYTES, MAX_COLLECTED_VALUES, MAX_EVENTS,
     MAX_FILE_BYTES, MAX_HELD_KEYS, MAX_HELD_TEXT_BYTES, MAX_KEY_FIELDS, MAX_KEY_TEXT_BYTES,
@@ -204,7 +204,50 @@ fn every_body() -> Vec<Alert> {
                 reason: "record 42 was modified".to_owned(),
             }),
         ),
+        ban(Value::Ipv6Network("2001:db8:0:1::".parse().unwrap())),
     ]
+}
+
+fn ban(address: Value) -> Alert {
+    let ban = Ban {
+        address,
+        by: FeatureId::new("TW-IDN-001").unwrap(),
+        until: at(604),
+        times: 1,
+        simulated: true,
+    };
+    alert("TW-RSP-001", false, Body::Ban(ban))
+}
+
+#[test]
+fn a_ban_says_who_why_and_until_when() {
+    let alert = ban(Value::Ip("203.0.113.7".parse().unwrap()));
+    let value = json_of(&alert);
+    assert_eq!(
+        value["ban"],
+        json!({
+            "address": { "ip": "203.0.113.7" }, "by": "TW-IDN-001", "until": at(604),
+            "times": 1, "simulated": true,
+        })
+    );
+    // One IPv6 address is not enough, nor is a network with an address in it.
+    let address = |address: Value| ban(address);
+    invalid(&address(Value::Ip("2001:db8::7".parse().unwrap())), "/64");
+    invalid(
+        &address(Value::Ipv6Network("2001:db8::7".parse().unwrap())),
+        "host bits zero",
+    );
+    invalid(&address(Value::Absent), "ban.address");
+    for (key, bad, expected) in [
+        ("times", json!(0), "ban.times"),
+        ("by", json!("TW-SELF-008"), "ban.by"),
+        ("by", json!("TW-RSP-001"), "ban.by"),
+        ("rule", json!("x"), "rule"),
+    ] {
+        let mut value = value.clone();
+        value["ban"][key] = bad;
+        refused(&value, &[expected]);
+    }
 }
 
 #[test]
@@ -347,11 +390,12 @@ fn the_reserved_ids_are_exactly_those_of_the_self_alert_bodies() {
             Body::RulesRefused(_) => 4,
             Body::AlertsNotWritten(_) => 5,
             Body::JournalRestarted(_) => 6,
+            Body::Ban(_) => 7,
         })
         .collect();
     kinds.sort_unstable();
     kinds.dedup();
-    assert_eq!(kinds, (0..7).collect::<Vec<_>>());
+    assert_eq!(kinds, (0..8).collect::<Vec<_>>());
     let mut used: Vec<&str> = every_body()
         .iter()
         .filter_map(|alert| alert.body.self_feature())
