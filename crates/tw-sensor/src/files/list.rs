@@ -37,6 +37,8 @@ const FILES: &[&str] = &[
 const FOLDERS: &[(&str, u32)] = &[
     ("/etc/sudoers.d", 1),
     ("/etc/pam.d", 1),
+    // On Fedora, the common files of PAM and nsswitch.conf are links to these.
+    ("/etc/authselect", 1),
     ("/etc/ssh/sshd_config.d", 1),
     ("/etc/ld.so.conf.d", 1),
     ("/etc/profile.d", 1),
