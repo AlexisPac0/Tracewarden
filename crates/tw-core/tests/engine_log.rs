@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tw_core::EventBus;
+use tw_core::bans::{Bans, BansConfig};
 use tw_core::engine::{self, EngineSetup};
 use tw_core::rules::RulesLoad;
 use tw_engine::{LoadedRule, Rule};
@@ -67,6 +68,7 @@ fn each_alert_is_one_escaped_warn_line() {
         rules_dir: PathBuf::from("/etc/tracewarden/rules"),
         host: Hostname::new("tw-host").unwrap(),
         tampered: None,
+        bans: Bans::without_memory(&BansConfig::default()),
     };
     let engine = engine::spawn(events, setup, sender).unwrap();
 

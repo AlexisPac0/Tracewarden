@@ -54,6 +54,7 @@ fn status() -> Status {
             untrusted: 2,
             malformed: 1,
         },
+        bans: tw_api::BansStatus::default(),
         web: tw_api::WebStatus {
             requests: 900,
             kept: 30,

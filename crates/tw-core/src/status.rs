@@ -9,14 +9,15 @@ use std::time::Instant;
 
 use serde::Serialize;
 use tw_api::{
-    AlertStatus, AlertsStatus, BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus,
-    LoginsStatus, RefusedRule, RuleStatus, RulesStatus, SensorConnection, SensorStatus, ShownValue,
-    Status, SubscriberStatus, WebStatus,
+    AlertStatus, AlertsStatus, BansStatus, BusStatus, JournalHead, JournalStatus, LastOpen,
+    ListenerStatus, LoginsStatus, RefusedRule, RuleStatus, RulesStatus, SensorConnection,
+    SensorStatus, ShownValue, Status, SubscriberStatus, WebStatus,
 };
 use tw_schema::alert::{Alert, Body, HeldKey, Value};
 use tw_schema::{Event, RawText, Timestamp};
 
 use crate::auth::AuthCounts;
+use crate::bans::BansView;
 use crate::bus::BusMonitor;
 use crate::engine::{RulesView, alerts};
 use crate::journal::OpenReport;
@@ -27,9 +28,11 @@ use crate::web::WebCounts;
 
 /// How much of an answer, in bytes of JSON, each list may take: an answer holds at most 64 KiB
 /// ([`tw_api::MAX_RESPONSE_BYTES`]), and what these leave is far more than the rest needs.
-const MAX_RULES_BYTES: usize = 20 * 1024;
-const MAX_REFUSED_BYTES: usize = 8 * 1024;
-const MAX_ALERTS_BYTES: usize = 28 * 1024;
+const MAX_RULES_BYTES: usize = 18 * 1024;
+const MAX_REFUSED_BYTES: usize = 6 * 1024;
+const MAX_ALERTS_BYTES: usize = 26 * 1024;
+const MAX_BANS_BYTES: usize = 4 * 1024;
+const MAX_SPARED_BYTES: usize = 2 * 1024;
 
 /// Most of a text value shown, in bytes.
 const MAX_VALUE_BYTES: usize = 64;
@@ -52,6 +55,8 @@ pub(crate) struct StatusSource {
     pub(crate) rules: RulesView,
     pub(crate) refused: Refused,
     pub(crate) alerts: AlertsView,
+    /// Whom the engine bans.
+    pub(crate) bans: BansView,
 }
 
 impl StatusSource {
@@ -91,6 +96,14 @@ impl StatusSource {
                 AlertsStatus {
                     latest: fit(alerts.latest, MAX_ALERTS_BYTES),
                     ..alerts
+                }
+            },
+            bans: {
+                let bans = self.bans.read();
+                BansStatus {
+                    latest: fit(bans.latest, MAX_BANS_BYTES),
+                    latest_spared: fit(bans.latest_spared, MAX_SPARED_BYTES),
+                    ..bans
                 }
             },
         }

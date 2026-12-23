@@ -18,12 +18,22 @@
 //!
 //! [rules]
 //! dir = "/etc/tracewarden/rules"
+//!
+//! [bans]
+//! mode = "simulate"
+//! allow = ["203.0.113.10", "198.51.100.0/24"]
+//! ban_private = false
+//! first = "10m"
+//! longest = "7d"
+//! file = "/var/lib/tracewarden/bans.json"
 //! ```
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+
+use crate::bans::BansConfig;
 
 /// Default path of the configuration file.
 pub const DEFAULT_CONFIG_PATH: &str = "/etc/tracewarden/config.toml";
@@ -63,6 +73,8 @@ pub struct CoreConfig {
     pub api: ApiSection,
     /// The detection rules (ADR 0013).
     pub rules: RulesSection,
+    /// Whom to ban (ADR 0019).
+    pub bans: BansConfig,
 }
 
 /// `[sensor]`: the socket between `tw-sensor` and `tw-core`.
@@ -180,6 +192,10 @@ impl CoreConfig {
             socket: socket.with_file_name("api.sock"),
             ..ApiSection::default()
         };
+        let bans = BansConfig {
+            file: journal_dir.with_file_name("bans.json"),
+            ..BansConfig::default()
+        };
         Self {
             sensor: SensorSection {
                 socket,
@@ -188,6 +204,7 @@ impl CoreConfig {
             journal: JournalSection { dir: journal_dir },
             api,
             rules: RulesSection::default(),
+            bans,
         }
     }
 

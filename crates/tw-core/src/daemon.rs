@@ -30,6 +30,7 @@ use tw_schema::{Hostname, Timestamp, ValidationError};
 
 use crate::EventBus;
 use crate::api::ApiServer;
+use crate::bans::Bans;
 use crate::config::CoreConfig;
 use crate::engine::{self, EngineHandle, EngineSetup};
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
@@ -135,6 +136,7 @@ impl Daemon {
                 .tampered
                 .as_ref()
                 .map(|tampering| restarted(tampering, &config.journal.dir)),
+            bans: Bans::open(&config.bans),
         };
         let engine = match engine::spawn(engine_events, setup, alerts) {
             Ok(engine) => engine,
@@ -158,6 +160,7 @@ impl Daemon {
             rules: engine.rules(),
             refused,
             alerts: storage.alerts(),
+            bans: engine.bans(),
         };
         let source = status.clone();
         let marker = tw_api::disabled_marker(&config.api.socket);

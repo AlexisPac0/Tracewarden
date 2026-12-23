@@ -9,6 +9,7 @@
 //! [`RuleState`] runs a rule over events in arrival order, with windows for count rules.
 //! Correlation and the provenance graph arrive in P3.
 
+mod cidr;
 mod condition;
 mod count;
 mod error;
@@ -19,6 +20,7 @@ mod sequence;
 mod state;
 mod tree;
 
+pub use cidr::Cidr;
 pub use count::{Count, MAX_AT_LEAST, MAX_KEY_FIELDS, MAX_WITHIN, MIN_AT_LEAST};
 pub use error::{Position, RuleError};
 pub use meta::{LearnTopic, RuleId, Severity, Technique};

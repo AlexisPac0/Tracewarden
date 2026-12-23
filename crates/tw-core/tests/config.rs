@@ -5,7 +5,9 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use tw_core::bans::Mode;
 use tw_core::config::{ConfigError, CoreConfig};
 
 fn write(dir: &Path, text: &str) -> PathBuf {
@@ -136,4 +138,51 @@ fn a_config_built_in_code_puts_the_api_next_to_the_sensor_socket() {
     assert_eq!(config.api.socket, Path::new("/tmp/tw/run/api.sock"));
     assert_eq!(config.api.group, "tracewarden");
     assert_eq!(config.rules, CoreConfig::default().rules);
+}
+
+#[test]
+fn the_bans_are_simulated_unless_told_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let load = |text: &str| {
+        let path = dir.path().join("bans.toml");
+        std::fs::write(&path, text).unwrap();
+        CoreConfig::load(&path)
+    };
+    let default = load("").unwrap().bans;
+    assert_eq!(default.mode, Mode::Simulate);
+    assert_eq!(default.first, Duration::from_secs(600));
+    assert_eq!(default.longest, Duration::from_secs(7 * 24 * 3600));
+    assert!(!default.ban_private && default.allow.is_empty());
+    assert_eq!(load("[bans]\n").unwrap().bans, default);
+    let all = "[bans]\nmode = \"off\"\nallow = [\"203.0.113.7\", \"2001:db8::1\", \"198.51.100.0/24\"]\n\
+               ban_private = true\nfirst = \"90s\"\nlongest = \"2h\"\nfile = \"/x/y\"\n";
+    let bans = load(all).unwrap().bans;
+    assert_eq!((bans.mode, bans.ban_private), (Mode::Off, true));
+    let allow: Vec<String> = bans.allow.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        allow,
+        ["203.0.113.7/32", "2001:db8::1/128", "198.51.100.0/24"]
+    );
+    assert_eq!((bans.first.as_secs(), bans.longest.as_secs()), (90, 7200));
+
+    for (text, expected) in [
+        ("mode = \"enforce\"", "blocks nobody yet"),
+        ("mode = \"on\"", "simulate"),
+        ("allow = [\"example.org\"]", "allow"),
+        ("allow = [\"203.0.113.7/24\"]", "host bits"),
+        ("allow = [\"::ffff:203.0.113.7\"]", "IPv4-mapped"),
+        ("first = \"10\"", "`first` is a time"),
+        ("first = \"0m\"", "`first` is a time"),
+        ("first = \"+5m\"", "`first` is a time"),
+        ("first = \"m\"", "`first` is a time"),
+        ("first = \"10é\"", "`first` is a time"),
+        ("longest = \"366d\"", "`longest` is a time"),
+        ("longest = \"99999999999999999999d\"", "`longest` is a time"),
+        ("longest = \"5m\"", "shorter than `first`"),
+        ("file = \"bans.json\"", "absolute"),
+        ("firts = \"5m\"", "firts"),
+    ] {
+        let error = load(&format!("[bans]\n{text}\n")).unwrap_err().to_string();
+        assert!(error.contains(expected), "{text}: {error}");
+    }
 }

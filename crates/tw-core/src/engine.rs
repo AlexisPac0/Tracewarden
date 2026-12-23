@@ -5,6 +5,8 @@
 //! - A firing becomes a `detection` alert, unless the rate limits hold it back; those held back
 //!   are counted in the rule's next alert, or in a `suppression` alert a minute later that
 //!   names a sample of their keys.
+//! - A firing that names an address may have it banned ([`crate::bans`]), for now in words only: a
+//!   `ban` alert follows the one that says why.
 //! - Refused rule files raise TW-SELF-009 at start; a rule that drops keys, and events the bus
 //!   dropped for the engine (checked every second, reported at most once an hour, and when the
 //!   engine stops), raise TW-SELF-008. A journal found tampered with at start raises
@@ -35,6 +37,7 @@ use tw_engine::{RuleState, Signal};
 use tw_schema::alert::{Alert, EventsDropped, JournalRestarted};
 use tw_schema::{Event, Hostname, Timestamp};
 
+use crate::bans::{Bans, BansView};
 use crate::bus::{Recv, Subscriber};
 use crate::rules::RulesLoad;
 use alerts::RuleInfo;
@@ -56,6 +59,8 @@ pub struct EngineSetup {
     pub host: Hostname,
     /// The tampering found when the journal was opened, if any.
     pub tampered: Option<JournalRestarted>,
+    /// Whom to ban.
+    pub bans: Bans,
 }
 
 /// What the engine did, returned when it stops.
@@ -104,6 +109,7 @@ pub struct EnginePanicked;
 pub struct EngineHandle {
     thread: JoinHandle<EngineReport>,
     rules: RulesView,
+    bans: BansView,
 }
 
 impl EngineHandle {
@@ -111,6 +117,12 @@ impl EngineHandle {
     #[must_use]
     pub fn rules(&self) -> RulesView {
         self.rules.clone()
+    }
+
+    /// A view of the bans, kept up to date by the thread.
+    #[must_use]
+    pub fn bans(&self) -> BansView {
+        self.bans.clone()
     }
 
     /// Whether the thread has stopped.
@@ -154,12 +166,16 @@ pub fn spawn_with_clock(
     alerts: SyncSender<Alert>,
     clock: impl Clock,
 ) -> io::Result<EngineHandle> {
-    let rules = RulesView::default();
-    let shown = rules.clone();
+    let (rules, bans) = (RulesView::default(), BansView::default());
+    let shown = (rules.clone(), bans.clone());
     let thread = thread::Builder::new()
         .name("tw-engine".to_owned())
         .spawn(move || run(&events, setup, alerts, &clock, &shown))?;
-    Ok(EngineHandle { thread, rules })
+    Ok(EngineHandle {
+        thread,
+        rules,
+        bans,
+    })
 }
 
 fn run(
@@ -167,11 +183,12 @@ fn run(
     setup: EngineSetup,
     alerts: SyncSender<Alert>,
     clock: &dyn Clock,
-    shown: &RulesView,
+    (shown, shown_bans): &(RulesView, BansView),
 ) -> EngineReport {
     let mut next_check = clock.monotonic();
     let mut engine = Engine::new(setup, alerts, next_check, clock.wall());
     shown.show(engine.status());
+    shown_bans.show(engine.bans.status(clock.wall()));
     loop {
         match events.recv_timeout(TICK) {
             Recv::Message(event) => engine.observe(&event, clock.monotonic(), clock.wall()),
@@ -184,7 +201,9 @@ fn run(
             engine.report_missed(missed, clock.wall());
             let held = engine.limits.due(now);
             engine.report_held(held, clock.wall());
+            engine.bans.save_from_time_to_time(now, clock.wall());
             shown.show(engine.status());
+            shown_bans.show(engine.bans.status(clock.wall()));
             next_check = now + TICK;
         }
     }
@@ -193,7 +212,9 @@ fn run(
     engine.report_missed(missed, clock.wall());
     let held = engine.limits.rest();
     engine.report_held(held, clock.wall());
+    engine.bans.save(clock.wall());
     shown.show(engine.status());
+    shown_bans.show(engine.bans.status(clock.wall()));
     engine.report
 }
 
@@ -211,6 +232,7 @@ struct Engine {
     host: Hostname,
     limits: Limits,
     drops: DropReporter,
+    bans: Bans,
     alerts: SyncSender<Alert>,
     report: EngineReport,
 }
@@ -222,6 +244,7 @@ impl Engine {
             rules_dir,
             host,
             tampered,
+            bans,
         } = setup;
         let loaded: Vec<Running> = rules
             .rules
@@ -246,6 +269,7 @@ impl Engine {
             rules: loaded,
             host,
             drops: DropReporter::default(),
+            bans,
             alerts,
             report: EngineReport::default(),
         };
@@ -269,11 +293,15 @@ impl Engine {
     /// Runs every rule on `event`; the clocks are read once, for all of them.
     fn observe(&mut self, event: &Event, now: Instant, wall: Timestamp) {
         self.report.events += 1;
+        self.bans.observe(event, wall);
         let mut raised = Vec::new();
+        let mut banned = Vec::new();
         for (position, rule) in self.rules.iter_mut().enumerate() {
             for signal in rule.state.observe(event, wall) {
                 raised.push(match signal {
                     Signal::Fired(firing) => {
+                        // Whatever the limits say: they are about how much is said.
+                        banned.extend(self.bans.decide(&rule.info.feature, &firing.key, wall));
                         match self
                             .limits
                             .admit(position, firing.severity, &firing.key, now, wall)
@@ -307,6 +335,11 @@ impl Engine {
             }
         }
         for alert in raised {
+            self.raise(alert);
+        }
+        // After the alert that says why.
+        for ban in banned {
+            let alert = alerts::ban(&self.host, wall, ban);
             self.raise(alert);
         }
     }
