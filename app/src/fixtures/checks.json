@@ -1,6 +1,7 @@
 [
   "TW-AUD-002 confinement",
   "TW-AUD-003 running_kernel",
+  "TW-AUD-003 supported_system",
   "TW-AUD-004 disk_encryption",
   "TW-BOOT-001 secure_boot",
   "TW-FIL-003 program_folders",

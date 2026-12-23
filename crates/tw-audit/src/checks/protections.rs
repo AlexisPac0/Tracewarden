@@ -1,5 +1,6 @@
 //! TW-AUD-002, TW-AUD-003, TW-AUD-004 and TW-BOOT-001: the protections around everything else.
 
+use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
 use super::Check;
@@ -12,8 +13,8 @@ const CONFINEMENT: Check = Check {
     goal: "SELinux or AppArmor confines the services",
     severity: Severity::Medium,
     why: "Without it, a flaw in one service opens all that its user can reach",
-    fix: "set `SELINUX=enforcing` in /etc/selinux/config and restart (Fedora), or install and enable \
-          `apparmor` (Debian, Ubuntu)",
+    fix: "on Fedora, set `SELINUX=enforcing` in /etc/selinux/config, run `sudo fixfiles -F onboot` so that each \
+          file gets its label again, and restart; on Debian and Ubuntu, install and enable `apparmor`",
 };
 
 const KERNEL: Check = Check {
@@ -23,6 +24,15 @@ const KERNEL: Check = Check {
     severity: Severity::Medium,
     why: "The flaws fixed by the update are still open until the machine restarts",
     fix: "restart the machine",
+};
+
+const SUPPORT: Check = Check {
+    feature: "TW-AUD-003",
+    name: "supported_system",
+    goal: "The system still gets security updates",
+    severity: Severity::High,
+    why: "Each flaw found since then is public, and stays open here",
+    fix: "back up, then upgrade to a version that is supported, or install it anew",
 };
 
 const ENCRYPTION: Check = Check {
@@ -47,9 +57,10 @@ const SECURE_BOOT: Check = Check {
 type Look = fn(&Machine) -> Result<Outcome, Unreadable>;
 
 pub(super) fn check(machine: &Machine) -> Vec<Finding> {
-    let looks: [(&Check, Look); 4] = [
+    let looks: [(&Check, Look); 5] = [
         (&CONFINEMENT, confinement),
         (&KERNEL, running_kernel),
+        (&SUPPORT, supported_system),
         (&ENCRYPTION, encryption),
         (&SECURE_BOOT, secure_boot),
     ];
@@ -123,6 +134,34 @@ fn running_kernel(machine: &Machine) -> Result<Outcome, Unreadable> {
         }
         _ => Ok(Outcome::Passed),
     }
+}
+
+/// Fedora and others write in `os-release` until when they send updates.
+fn supported_system(machine: &Machine) -> Result<Outcome, Unreadable> {
+    let release = match machine.read("/etc/os-release")? {
+        Some(release) => release,
+        None => machine.read("/usr/lib/os-release")?.unwrap_or_default(),
+    };
+    let field = |name: &str| {
+        let value = release.lines().find_map(|line| line.strip_prefix(name))?;
+        Some(value.trim().trim_matches(['"', '\'']))
+    };
+    let is_date = |text: &&str| {
+        text.len() == 10
+            && text.bytes().enumerate().all(|(at, byte)| match at {
+                4 | 7 => byte == b'-',
+                _ => byte.is_ascii_digit(),
+            })
+    };
+    let Some(end) = field("SUPPORT_END=").filter(is_date) else {
+        return not_applicable("this system does not say until when it gets updates");
+    };
+    // Year, month, day: the order of the text is the one of time.
+    if Timestamp::now().to_string().as_str() < end {
+        return Ok(Outcome::Passed);
+    }
+    let name = field("PRETTY_NAME=").unwrap_or("this version");
+    failed(format!("{name} has had no updates since {end}"))
 }
 
 /// The numbers of a version, in order: `6.11.4-301.fc41.x86_64` gives 6, 11, 4, 301, 41, 86, 64.
