@@ -12,6 +12,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use tw_api::{AlertStatus, AlertsStatus, Response, ShownValue, Status};
+use tw_cli::capture::User;
+use tw_cli::capture::follow::Spotted;
 use tw_cli::status::StatusError;
 use tw_cli::watch::{self, News, PATIENCE, Watcher};
 use tw_schema::alert::{Severity, Value};
@@ -154,6 +156,31 @@ fn a_severity_is_a_threshold_and_an_unknown_one_is_never_hidden() {
     assert!(watch::is_at_least(&with("apocalyptic"), Severity::Critical));
 }
 
+fn spotted() -> News {
+    News::Spotted(Box::new(Spotted {
+        time: at(1_765_000_100),
+        feature: "TW-PHY-006".to_owned(),
+        severity: Severity::Medium,
+        title: "Filmed".to_owned(),
+        user: User {
+            device: "camera",
+            program: "/tmp/\u{1b}[2Jx".to_owned(),
+            pid: Some(7),
+            through_pipewire: true,
+            by_its_word: false,
+            expected: false,
+        },
+    }))
+}
+
+#[test]
+fn what_is_seen_in_this_session_has_a_severity_too() {
+    assert!(spotted().is_at_least(Severity::Medium));
+    assert!(!spotted().is_at_least(Severity::High));
+    assert!(!News::Alert(Box::new(alert(1))).is_at_least(Severity::Critical));
+    assert!(News::Back.is_at_least(Severity::Critical));
+}
+
 #[test]
 fn every_kind_of_news_reads_plainly_and_nothing_is_raw() {
     let mut hostile = alert(12);
@@ -181,6 +208,15 @@ fn every_kind_of_news_reads_plainly_and_nothing_is_raw() {
             "NOT WATCHING: tw-core is gone\n",
         ),
         (News::Back, "watching again\n"),
+        (
+            News::Deaf("no pw-dump".to_owned()),
+            "webcam and microphone: programs behind PipeWire are not watched: no pw-dump\n",
+        ),
+        (
+            spotted(),
+            "2025-12-06T05:48:20Z medium TW-PHY-006 Filmed\n    \
+             camera: /tmp/\\u{1b}[2Jx (process 7), through PipeWire; not in the journal\n",
+        ),
     ] {
         assert_eq!(watch::render(&news), expected);
     }

@@ -74,9 +74,12 @@ Never put `python`, `node`, `bash` or `cat` there. See `tracewarden learn stolen
 
 ## Webcam and microphone
 
-`tracewarden capture` shows which programs use them now. Run it in your own session, without sudo. An alert says when a program
-that is not made for it opens one. For one of your own, there is a list as above, under `[capture]`: see
-`tracewarden learn webcam-microphone`.
+`tracewarden capture` shows which programs use them now. Run it in your own session, without sudo.
+
+An alert says when a program that is not made for it opens one. Most programs go through PipeWire: for them, the alert comes from
+the desktop notifications above and needs `pw-dump`, in `pipewire-utils` on Fedora and `pipewire-bin` on Debian and Ubuntu.
+
+For a program of your own, there is a list as above, under `[capture]`: see `tracewarden learn webcam-microphone`.
 
 ## Web servers
 

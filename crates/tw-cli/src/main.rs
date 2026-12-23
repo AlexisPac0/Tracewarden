@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use tw_audit::Machine;
+use tw_cli::capture::follow::Follower;
 use tw_cli::capture::{Finder, Judge};
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
@@ -314,12 +315,22 @@ fn watch(socket: &Path, least: Severity, notify: bool) -> ExitCode {
         return ExitCode::FAILURE;
     }
     let mut can_notify = true;
+    let (follower, deaf) = match follow_pipewire() {
+        Ok(follower) => (Some(follower), None),
+        Err(reason) => (None, Some(News::Deaf(reason))),
+    };
+    let mut early = Vec::from_iter(deaf);
     loop {
         let mut news = watcher.look(&answer);
-        news.retain(
-            |news| !matches!(news, News::Alert(alert) if !watch::is_at_least(alert, least)),
-        );
+        news.append(&mut early);
+        news.extend(follower.iter().flat_map(Follower::heard).map(News::from));
+        news.retain(|news| news.is_at_least(least));
         for item in &news {
+            // Not an alert: whoever reads those has no use for it.
+            if matches!(item, News::Deaf(_)) {
+                eprint!("tracewarden: {}", watch::render(item));
+                continue;
+            }
             if let Err(error) = write(&watch::render(item)) {
                 return failed_write(&error);
             }
@@ -337,6 +348,14 @@ fn watch(socket: &Path, least: Severity, notify: bool) -> ExitCode {
         std::thread::sleep(watch::INTERVAL);
         answer = status::fetch(socket);
     }
+}
+
+/// Watches the programs behind PipeWire, in this session (ADR 0023).
+fn follow_pipewire() -> Result<Follower, String> {
+    let judge = Judge::load(Path::new(capture::RULE), Path::new(capture::CONFIG))
+        .map_err(|error| error.to_string())?;
+    Follower::start(PathBuf::from(capture::PROGRAM), Finder::new(judge))
+        .map_err(|error| error.to_string())
 }
 
 /// Prints `text`. A reader that leaves early, such as `less` or `head`, is not an error.

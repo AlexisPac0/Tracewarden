@@ -11,6 +11,8 @@ use tw_api::{AlertStatus, Status};
 use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
+use crate::capture;
+use crate::capture::follow::{Heard, Spotted};
 use crate::status::{self, StatusError};
 
 /// How often `tw-core` is asked.
@@ -37,6 +39,32 @@ pub enum News {
     Silent(String),
     /// `tw-core` answers again.
     Back,
+    /// A program that is not expected uses the webcam or the microphone through PipeWire. It comes from this session, and is
+    /// not in the journal.
+    Spotted(Box<Spotted>),
+    /// Programs behind PipeWire are not watched, for the reason given.
+    Deaf(String),
+}
+
+impl From<Heard> for News {
+    fn from(heard: Heard) -> Self {
+        match heard {
+            Heard::Spotted(spotted) => Self::Spotted(Box::new(spotted)),
+            Heard::Deaf(reason) => Self::Deaf(reason),
+        }
+    }
+}
+
+impl News {
+    /// Whether it is at least as serious as `least`. What is not an alert always is.
+    #[must_use]
+    pub fn is_at_least(&self, least: Severity) -> bool {
+        match self {
+            Self::Alert(alert) => is_at_least(alert, least),
+            Self::Spotted(spotted) => spotted.severity >= least,
+            _ => true,
+        }
+    }
 }
 
 /// Tells what is new in each answer. It keeps no more than where it got to.
@@ -147,5 +175,16 @@ pub fn render(news: &News) -> String {
         ),
         News::Silent(reason) => format!("NOT WATCHING: {reason}\n"),
         News::Back => "watching again\n".to_owned(),
+        News::Spotted(spotted) => format!(
+            "{} {} {} {}\n    {}; not in the journal\n",
+            spotted.time,
+            spotted.severity,
+            status::escape(&spotted.feature),
+            status::escape(&spotted.title),
+            capture::detail(&spotted.user)
+        ),
+        News::Deaf(reason) => {
+            format!("webcam and microphone: programs behind PipeWire are not watched: {reason}\n")
+        }
     }
 }

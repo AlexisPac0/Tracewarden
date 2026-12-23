@@ -11,6 +11,16 @@ fn update(graph: &mut Graph, json: &str) {
     graph.update(serde_json::from_str(json).unwrap());
 }
 
+/// Makes a program of `text`. Another process writes it: one that is still being written cannot be run, and a test beside
+/// can hold it open by starting a program of its own.
+pub(super) fn script(path: &Path, text: &str) {
+    let source = path.with_extension("source");
+    fs::write(&source, format!("#!/bin/sh\n{text}\n")).unwrap();
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).unwrap();
+    let copied = Command::new("cp").arg("-p").arg(&source).arg(path).status();
+    assert!(copied.unwrap().success());
+}
+
 fn client(peer: u32, says_pid: u32, says: &str) -> Client {
     Client {
         peer: Some(peer),
@@ -293,8 +303,7 @@ fn pipewire_is_asked_and_its_silence_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let script = |name: &str, text: &str| {
         let path = dir.path().join(name);
-        fs::write(&path, format!("#!/bin/sh\n{text}\n")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        script(&path, text);
         path
     };
     let dump = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pw-dump.json");

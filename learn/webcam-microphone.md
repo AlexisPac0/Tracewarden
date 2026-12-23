@@ -57,13 +57,14 @@ a site. Change it where you still use it, and do not pay.
 - A webcam you never use can be turned off for good: `echo "blacklist uvcvideo" | sudo tee /etc/modprobe.d/no-webcam.conf`,
   then restart.
 
-**What Tracewarden does:** the kernel tells it who opens these devices. It never opens them itself. The same program is told once
-in ten minutes.
+**What Tracewarden does:** the kernel tells it who opens these devices, and PipeWire for whom it does. It never opens them itself. The
+same program is told once in ten minutes.
 
 **What it does not see:**
 
-- **Programs that go through PipeWire** raise no alert, for now: Firefox on Fedora, and nearly all that record sound. PipeWire opens
-  the device for them, and it is expected. `tracewarden capture` names them, when you ask.
+- **Programs that go through PipeWire, unless you watch from your session**: Firefox on Fedora, and nearly all that record sound.
+  For the kernel, it is PipeWire that has the device. `tracewarden watch` and the desktop notifications name them, and
+  `tracewarden capture` when you ask. These alerts are not in the journal, so `tracewarden status` does not show them.
 - Who is behind the PulseAudio side of PipeWire, for sure: it only knows what the program says of itself. `tracewarden capture`
   writes "by its own word", and a spy can give the number of your browser.
 - What an expected program does: a site you gave the webcam to is the browser.
@@ -77,7 +78,7 @@ On your own machine, with a webcam:
 2. `python3 -c 'import time; f = open("/dev/video0"); time.sleep(1)'` in another: TW-PHY-006 at once, with `python3` and `camera`.
    This opens the webcam and takes no picture.
 3. `arecord -d 1 -D hw:0 /dev/null` records one second of sound for nobody. If it says that the device is busy, PipeWire has it.
-4. `parecord /dev/null` in one terminal and `tracewarden capture` in another: `/usr/bin/pacat`, through PipeWire, NOT EXPECTED.
+4. `timeout 5 parecord /dev/null`: TW-PHY-006 with `/usr/bin/pacat`, through PipeWire. While it runs, `tracewarden capture` lists it.
 5. A video call in your browser: no alert, as browsers are expected, and `tracewarden capture` lists it.
 
 ## Go further
