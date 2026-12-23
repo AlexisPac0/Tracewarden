@@ -133,23 +133,28 @@ impl Place {
         if (opened.dev(), opened.ino()) != (meta.dev(), meta.ino()) {
             return Err(io::Error::other("it was swapped while it was looked at"));
         }
-        let mut hasher = Sha256::new();
-        let mut file = file.take(MAX_HASHED_BYTES + 1);
-        let mut chunk = [0_u8; 16 * 1024];
-        let mut total = 0;
-        loop {
-            let len = match file.read(&mut chunk) {
-                Ok(0) => break,
-                Ok(len) => len,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error),
-            };
-            hasher.update(&chunk[..len]);
-            total += len as u64;
-        }
-        let whole = total <= MAX_HASHED_BYTES;
-        Ok(whole.then(|| tw_schema::alert::Sha256::from_bytes(hasher.finalize().into())))
+        hash_all(file)
     }
+}
+
+/// The hash of all that `file` holds; `None` if it is too large.
+pub(crate) fn hash_all(file: File) -> io::Result<Option<tw_schema::alert::Sha256>> {
+    let mut hasher = Sha256::new();
+    let mut file = file.take(MAX_HASHED_BYTES + 1);
+    let mut chunk = [0_u8; 16 * 1024];
+    let mut total = 0;
+    loop {
+        let len = match file.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(len) => len,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        hasher.update(&chunk[..len]);
+        total += len as u64;
+    }
+    let whole = total <= MAX_HASHED_BYTES;
+    Ok(whole.then(|| tw_schema::alert::Sha256::from_bytes(hasher.finalize().into())))
 }
 
 fn hash_of(bytes: &[u8]) -> tw_schema::alert::Sha256 {

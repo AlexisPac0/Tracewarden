@@ -2,7 +2,7 @@
 //!
 //! Its sources are the system journal, for logins (ADR 0014), the files that matter (ADR 0017), who
 //! opens secrets (ADR 0022), who opens the webcams (ADR 0023), who waits on a port
-//! (ADR 0024), the access logs of web servers (ADR 0018) and a heartbeat (ADR 0009).
+//! (ADR 0024), programs with more rights (ADR 0025), the access logs of web servers (ADR 0018) and a heartbeat (ADR 0009).
 //! It connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
 //! and stops on SIGTERM or SIGINT. Logs go to stderr without colours; they carry only the
 //! sensor's own values (paths from its flags, counters, system errors), never text received from
@@ -20,6 +20,7 @@ use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::journald::{Journald, JournaldConfig};
 use tw_sensor::ports::{Ports, PortsConfig};
+use tw_sensor::privileged::{Privileged, PrivilegedConfig};
 use tw_sensor::rights;
 use tw_sensor::secrets::{Gate, Secrets, SecretsConfig};
 use tw_sensor::store::Store;
@@ -90,9 +91,10 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Registered first, so a signal arriving during start-up is not lost.
     let mut signals = Signals::new([SIGTERM, SIGINT])?;
     // Refused before anything starts: a sensor that watches less than asked must not look fine.
-    let store = (options.journald || options.files || options.ports || options.web)
-        .then(|| Store::open(&options.state_dir))
-        .transpose()?;
+    let store =
+        (options.journald || options.files || options.ports || options.privileged || options.web)
+            .then(|| Store::open(&options.state_dir))
+            .transpose()?;
     let client = Client::start(ClientConfig::new(options.socket))?;
     let heartbeat = Heartbeat::for_this_process()?.spawn(client.sender(), options.heartbeat)?;
     tracing::info!(
@@ -103,6 +105,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         secrets = gate.is_some(),
         capture = lines.is_some(),
         ports = options.ports,
+        privileged = options.privileged,
         web = options.web,
         "tw-sensor started"
     );
@@ -115,6 +118,11 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .filter(|_| options.ports)
         .map(|store| Ports::start(PortsConfig::default(), store, client.sender()))
+        .transpose()?;
+    let privileged = store
+        .clone()
+        .filter(|_| options.privileged)
+        .map(|store| Privileged::start(PrivilegedConfig::default(), store, client.sender()))
         .transpose()?;
     let web = store
         .clone()
@@ -176,6 +184,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(files) = files {
         files.stop();
+    }
+    if let Some(privileged) = privileged {
+        privileged.stop();
     }
     if let Some(ports) = ports {
         ports.stop();
