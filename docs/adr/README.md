@@ -32,5 +32,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0025](0025-programs-with-more-rights.md) | Finding programs that run with more rights | Accepted |
 | [0026](0026-a-desktop-application.md) | A desktop application next to the command line | Accepted |
 | [0027](0027-which-programs-start.md) | Seeing which programs start | Accepted |
+| [0028](0028-tokens-of-developers.md) | The tokens of developers | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

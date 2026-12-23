@@ -1,5 +1,5 @@
-//! The secrets source: tells which program opens the passwords of a browser, a private key or a keyring
-//! (TW-FIL-004, ADR 0022).
+//! The secrets source: tells which program opens the passwords of a browser, a private key, a keyring or a token
+//! of a developer (TW-FIL-004, ADR 0022, ADR 0028).
 //!
 //! The kernel asks before it opens one of these files, and the program waits for the answer. It is always yes. Three
 //! threads share the work, so that nobody waits for a disk:
@@ -427,11 +427,11 @@ impl Teller {
             return Some(found.clone());
         }
         let name = opened.path.file_name()?.to_str()?;
-        watched.folders.iter().find_map(|(folder, (secret, _))| {
+        watched.folders.iter().find_map(|(folder, (kind, _))| {
             let path = format!("{folder}/{name}");
             let here = self.root.join(path.trim_start_matches('/'));
-            (places::is_named(*secret, name) && places::id(&here) == Some(opened.file))
-                .then_some((*secret, path))
+            (kind.has(name) && places::id(&here) == Some(opened.file))
+                .then_some((kind.secret(), path))
         })
     }
 

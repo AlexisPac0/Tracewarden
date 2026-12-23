@@ -65,7 +65,7 @@ does not see who did it. One about a program that runs with more rights than who
 (`privilege`, [ADR 0025](adr/0025-programs-with-more-rights.md)).
 
 A `file` event ([ADR 0022](adr/0022-who-reads-secrets.md)) says that a process opened a file worth stealing, with the kind
-of secret in it (`secret`), such as the passwords of a browser. A webcam or a microphone is one too
+of secret in it (`secret`), such as the passwords of a browser or a token of GitHub ([ADR 0028](adr/0028-tokens-of-developers.md)). A webcam or a microphone is one too
 ([ADR 0023](adr/0023-webcams-and-microphones.md)): its path is that of the device.
 
 A `web_request` event ([ADR 0018](adr/0018-reading-web-server-logs.md)) is a request read from the access log of a
