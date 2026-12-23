@@ -382,6 +382,9 @@ fn one_of(field: Field, values: &[Scalar]) -> Result<Test, String> {
             }
             Ok(Test::Ips(set))
         }
+        Kind::Flag => Err(format!(
+            "{field} is there or not: ask for it with `present`"
+        )),
     }
 }
 

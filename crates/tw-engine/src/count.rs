@@ -8,7 +8,7 @@ use toml::Spanned;
 use tw_schema::Category;
 
 use crate::error::{Refusal, quote};
-use crate::field::Field;
+use crate::field::{Field, Kind};
 
 /// Fewest events a count rule waits for: one would be a plain rule.
 pub const MIN_AT_LEAST: u32 = 2;
@@ -120,6 +120,11 @@ pub(crate) fn fields(
         if !field.exists_in(category) {
             let message =
                 format!("`{key}`: {category} events do not have {quoted}; their fields: {known}");
+            return Err((at, message));
+        }
+        if let Kind::Flag = field.kind() {
+            let message =
+                format!("`{key}`: {quoted} is there or not, and says nothing by its value");
             return Err((at, message));
         }
         if fields.contains(&field) {

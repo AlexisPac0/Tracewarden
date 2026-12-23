@@ -591,7 +591,8 @@ fn firing(rule: &Rule, window: &Count, key: &Key, state: &KeyState, event: &Even
 /// addresses are grouped by /64.
 fn key_value(field: Field, event: &Event) -> KeyValue {
     match field.value(event) {
-        None => KeyValue::Absent,
+        // No key is made of a flag: `by` and `about` refuse them.
+        None | Some(Value::True) => KeyValue::Absent,
         Some(Value::Bytes(bytes)) => KeyValue::Bytes(bytes.to_vec()),
         Some(Value::Integer(number)) => KeyValue::Integer(number),
         Some(Value::Ip(IpAddr::V6(ip))) => {
@@ -627,6 +628,8 @@ fn gather(hasher: &RandomState, field: Field, event: &Event, gathered: &mut Gath
             value: KeyValue::Ip(ip),
             cut: false,
         },
+        // Nor is it gathered.
+        Value::True => return,
     };
     gathered.values.push((hash, kept));
 }
