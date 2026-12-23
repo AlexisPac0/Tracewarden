@@ -1,0 +1,21 @@
+# A USB stick has no reason to type. A few keyboards have a card reader; attack tools look just like this.
+format = "tw.rule/1"
+id = "TW-PHY-014"
+title = "A new USB stick can also type"
+severity = "high"
+attack = ["T1200", "T1674", "T1091"]    # Hardware Additions, Input Injection, Removable Media
+learn = "usb-devices"
+category = "device"
+about = ["target.vendor", "target.product", "target.vendor_id", "target.product_id"]
+
+[[match]]
+field = "target.new"
+present = true
+
+[[match]]
+field = "target.is.keyboard"
+present = true
+
+[[match]]
+field = "target.is.storage"
+present = true

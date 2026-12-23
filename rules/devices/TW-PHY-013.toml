@@ -1,0 +1,21 @@
+# Whoever plugs a keyboard can type. One that looks like something else does it in a second.
+format = "tw.rule/1"
+id = "TW-PHY-013"
+title = "A new device can type"
+severity = "medium"                     # your next keyboard is one too, once
+attack = ["T1200", "T1674"]             # Hardware Additions, Input Injection
+learn = "usb-devices"
+category = "device"
+about = ["target.vendor", "target.product", "target.vendor_id", "target.product_id"]
+
+[[match]]
+field = "target.new"
+present = true
+
+[[match]]
+field = "target.is.keyboard"
+present = true
+
+[[except]]                              # TW-PHY-014 is about these
+field = "target.is.storage"
+present = true
