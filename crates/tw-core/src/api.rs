@@ -1,4 +1,4 @@
-//! The read-only local API, for `tracewarden status` (trust boundary 4, ADR 0010).
+//! The read-only local API, for `tracewarden` and the application (trust boundary 4, ADR 0010).
 //!
 //! The socket is prepared, served and removed by [`crate::socket`], like the sensor socket. It
 //! gets mode 0660 and the configured group, so the kernel lets only root, our own user and the
@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use nix::errno::Errno;
 use nix::sys::socket::UnixCredentials;
 use nix::unistd::{Gid, Group, Uid, User};
-use tw_api::{ApiError, Request, Response, Status};
+use tw_api::{ApiError, Request, Response};
 
 use crate::socket::{Server, ServerEvent, Service, Socket, SocketError};
 
@@ -203,8 +203,8 @@ impl Counters {
     }
 }
 
-/// Builds the status at each request.
-type StatusFn = dyn Fn() -> Status + Send + Sync;
+/// Answers each request.
+type AnswerFn = dyn Fn(Request) -> Response + Send + Sync;
 
 /// The running API server. Stop it with [`ApiServer::stop`]; dropping it stops it too.
 #[derive(Debug)]
@@ -214,8 +214,8 @@ pub struct ApiServer {
 }
 
 impl ApiServer {
-    /// Prepares the socket at `path` for `access`, then answers each status request with what
-    /// `status` returns.
+    /// Prepares the socket at `path` for `access`, then answers each request with what
+    /// `answer` returns.
     ///
     /// # Errors
     ///
@@ -224,13 +224,13 @@ impl ApiServer {
     pub fn start(
         path: &Path,
         access: Access,
-        status: impl Fn() -> Status + Send + Sync + 'static,
+        answer: impl Fn(Request) -> Response + Send + Sync + 'static,
     ) -> Result<Self, SocketError> {
         let socket = Socket::bind(path, access.socket_group)?;
         let counters = Arc::new(Counters::default());
         let service = Arc::new(Api {
             allowed_gid: access.allowed_gid,
-            status: Box::new(status),
+            answer: Box::new(answer),
             counters: Arc::clone(&counters),
         });
         let server =
@@ -257,7 +257,7 @@ impl ApiServer {
     pub fn start_for_group(
         path: &Path,
         group: &str,
-        status: impl Fn() -> Status + Send + Sync + 'static,
+        answer: impl Fn(Request) -> Response + Send + Sync + 'static,
     ) -> Result<Self, ApiStartError> {
         let gid = match Group::from_name(group) {
             Ok(Some(found)) => found.gid.as_raw(),
@@ -269,7 +269,7 @@ impl ApiServer {
                 });
             }
         };
-        Ok(Self::start(path, Access::group(gid), status)?)
+        Ok(Self::start(path, Access::group(gid), answer)?)
     }
 
     /// The counters so far.
@@ -289,7 +289,7 @@ impl ApiServer {
 /// The API side of the socket.
 struct Api {
     allowed_gid: u32,
-    status: Box<StatusFn>,
+    answer: Box<AnswerFn>,
     counters: Arc<Counters>,
 }
 
@@ -357,11 +357,7 @@ impl Service for Api {
 
 impl Api {
     fn answer(&self, stream: &mut Deadline) -> Result<(), ApiError> {
-        let response = match tw_api::read_request(stream)? {
-            Request::Status => Response::Status(Box::new((self.status)())),
-            // A request `tw-api` knows and this server does not serve yet.
-            _ => Response::Error("unsupported request".to_owned()),
-        };
+        let response = (self.answer)(tw_api::read_request(stream)?);
         tw_api::write_response(stream, &response)
     }
 }

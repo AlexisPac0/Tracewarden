@@ -108,9 +108,11 @@ impl From<FrameError> for ApiError {
 pub enum Request {
     /// The daemon's state: versions, counters, journal.
     Status,
+    /// The alerts and the activity of the last days (ADR 0026).
+    History,
 }
 
-/// The JSON form of a request: `{"request":"status"}`, nothing else.
+/// The JSON form of a request: `{"request":"status"}` or `{"request":"history"}`, nothing else.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RequestEnvelope {
@@ -121,17 +123,58 @@ struct RequestEnvelope {
 #[serde(rename_all = "snake_case")]
 enum RequestKind {
     Status,
+    History,
 }
 
-/// What `tw-core` answers: `{"status":{...}}` or `{"error":"..."}`.
+/// What `tw-core` answers: `{"status":{...}}`, `{"history":{...}}` or `{"error":"..."}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Response {
     /// The answer to [`Request::Status`]. Boxed: it is far larger than an error.
     Status(Box<Status>),
+    /// The answer to [`Request::History`].
+    History(History),
     /// The request was understood but could not be served.
     Error(String),
+}
+
+/// What happened lately, kept when `tw-core` restarts (ADR 0026).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct History {
+    /// The alerts, the latest first: as many as fit in the answer.
+    pub alerts: Vec<AlertStatus>,
+    /// How many older ones are kept.
+    pub alerts_more: u64,
+    /// The activity, the oldest first. A slice where nothing happened is left out.
+    pub activity: Vec<Activity>,
+}
+
+/// How many events came in one slice of [`Activity::SECONDS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Activity {
+    /// When the slice begins.
+    pub from: Timestamp,
+    /// Logins, failed or not.
+    #[serde(default)]
+    pub logins: u32,
+    /// What programs did: secrets they opened, rights they got.
+    #[serde(default)]
+    pub programs: u32,
+    /// Files that matter and changed.
+    #[serde(default)]
+    pub files: u32,
+    /// Ports opened, requests to web servers.
+    #[serde(default)]
+    pub network: u32,
+    /// Devices plugged in or out, webcams and microphones opened.
+    #[serde(default)]
+    pub devices: u32,
+}
+
+impl Activity {
+    /// How long a slice lasts.
+    pub const SECONDS: i64 = 600;
 }
 
 /// The daemon's state.
@@ -504,6 +547,7 @@ pub fn write_request(writer: &mut impl Write, request: &Request) -> Result<(), A
     let envelope = RequestEnvelope {
         request: match request {
             Request::Status => RequestKind::Status,
+            Request::History => RequestKind::History,
         },
     };
     let json = serde_json::to_vec(&envelope).map_err(|error| ApiError::Invalid(error.into()))?;
@@ -525,6 +569,7 @@ pub fn read_request(reader: &mut impl Read) -> Result<Request, ApiError> {
         serde_json::from_slice(&json).map_err(|error| ApiError::Invalid(error.into()))?;
     Ok(match envelope.request {
         RequestKind::Status => Request::Status,
+        RequestKind::History => Request::History,
     })
 }
 

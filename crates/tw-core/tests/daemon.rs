@@ -346,11 +346,22 @@ fn my_group() -> String {
         .name
 }
 
-fn ask_status(socket: &Path) -> tw_api::Status {
+fn ask(socket: &Path, request: &tw_api::Request) -> tw_api::Response {
     let mut stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
     stream.set_read_timeout(Some(PATIENCE)).unwrap();
-    tw_api::write_request(&mut stream, &tw_api::Request::Status).unwrap();
-    match tw_api::read_response(&mut stream).unwrap() {
+    tw_api::write_request(&mut stream, request).unwrap();
+    tw_api::read_response(&mut stream).unwrap()
+}
+
+fn ask_history(socket: &Path) -> tw_api::History {
+    match ask(socket, &tw_api::Request::History) {
+        tw_api::Response::History(history) => history,
+        other => panic!("expected the history, got {other:?}"),
+    }
+}
+
+fn ask_status(socket: &Path) -> tw_api::Status {
+    match ask(socket, &tw_api::Request::Status) {
         tw_api::Response::Status(status) => *status,
         other => panic!("expected a status, got {other:?}"),
     }
@@ -388,6 +399,25 @@ fn the_api_answers_with_the_daemon_status() {
         !api_socket.exists(),
         "the API socket is removed on shutdown"
     );
+}
+
+#[test]
+fn the_history_survives_a_restart() {
+    let paths = paths();
+    let mut config = config(&paths);
+    config.api.group = my_group();
+    // Each start raises one alert: the test has no rules.
+    for starts in 1..=2 {
+        let daemon = Daemon::start(&config).unwrap();
+        let deadline = std::time::Instant::now() + PATIENCE;
+        while ask_history(&config.api.socket).alerts.len() < starts {
+            assert!(std::time::Instant::now() < deadline, "start {starts}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = daemon.shutdown();
+    }
+    let kept = std::fs::read_to_string(paths.journal.with_file_name("history.json")).unwrap();
+    assert_eq!(kept.matches("TW-SELF-009").count(), 2, "{kept}");
 }
 
 #[test]

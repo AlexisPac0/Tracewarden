@@ -106,6 +106,17 @@ fn a_status_request_round_trips_and_has_the_documented_form() {
 }
 
 #[test]
+fn a_history_request_has_the_documented_form_too() {
+    let mut bytes = Vec::new();
+    tw_api::write_request(&mut bytes, &Request::History).unwrap();
+    assert_eq!(bytes, request_bytes(br#"{"request":"history"}"#));
+    assert_eq!(
+        tw_api::read_request(&mut Cursor::new(bytes)).unwrap(),
+        Request::History
+    );
+}
+
+#[test]
 fn requests_are_decoded_strictly() {
     for json in [
         &br#"{"request":"status","extra":1}"#[..],

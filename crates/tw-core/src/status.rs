@@ -230,7 +230,7 @@ impl Refused {
 }
 
 /// The first of `items` whose JSON takes at most `max` bytes together.
-fn fit<T: Serialize>(items: impl IntoIterator<Item = T>, max: usize) -> Vec<T> {
+pub(crate) fn fit<T: Serialize>(items: impl IntoIterator<Item = T>, max: usize) -> Vec<T> {
     let mut left = max;
     items
         .into_iter()

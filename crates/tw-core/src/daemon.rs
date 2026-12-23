@@ -28,6 +28,7 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use nix::fcntl::{Flock, FlockArg};
+use tw_api::{Request, Response};
 use tw_schema::alert::{JournalRestarted, Sha256};
 use tw_schema::{Hostname, Timestamp, ValidationError};
 
@@ -37,6 +38,7 @@ use crate::bans::Bans;
 use crate::config::CoreConfig;
 use crate::devices::{Devices, DevicesView};
 use crate::engine::{self, EngineHandle, EngineSetup};
+use crate::history::HistoryKeeper;
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
 use crate::rules;
@@ -127,7 +129,11 @@ impl Daemon {
             }
         };
         let (alerts, alerts_in) = mpsc::sync_channel(ALERT_QUEUE);
-        let storage = match storage::spawn(storage_events, journal, alerts_in, host.clone()) {
+        // Next to the journal, which is the reference.
+        let history = HistoryKeeper::open(config.journal.dir.with_file_name("history.json"));
+        let history_view = history.view();
+        let storage = storage::spawn(storage_events, journal, alerts_in, host.clone(), history);
+        let storage = match storage {
             Ok(storage) => storage,
             Err(error) => {
                 listener.stop();
@@ -181,23 +187,31 @@ impl Daemon {
         };
         let source = status.clone();
         let marker = tw_api::disabled_marker(&config.api.socket);
-        let (api, disabled_marker) =
-            match ApiServer::start_for_group(&config.api.socket, &config.api.group, move || {
-                source.status()
-            }) {
-                Ok(api) => {
-                    remove_marker(&marker);
-                    (Some(api), None)
+        let (api, disabled_marker) = match ApiServer::start_for_group(
+            &config.api.socket,
+            &config.api.group,
+            move |request| {
+                match request {
+                    Request::Status => Response::Status(Box::new(source.status())),
+                    Request::History => Response::History(history_view.read()),
+                    // One that `tw-api` knows and this daemon does not serve yet.
+                    _ => Response::Error("unsupported request".to_owned()),
                 }
-                Err(error) => {
-                    tracing::error!(
-                        %error,
-                        socket = %config.api.socket.display(),
-                        "local API disabled: tw-core runs without it"
-                    );
-                    (None, write_marker(marker, &error.to_string()))
-                }
-            };
+            },
+        ) {
+            Ok(api) => {
+                remove_marker(&marker);
+                (Some(api), None)
+            }
+            Err(error) => {
+                tracing::error!(
+                    %error,
+                    socket = %config.api.socket.display(),
+                    "local API disabled: tw-core runs without it"
+                );
+                (None, write_marker(marker, &error.to_string()))
+            }
+        };
         Ok(Self {
             listener,
             devices,
