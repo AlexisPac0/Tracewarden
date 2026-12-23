@@ -219,7 +219,7 @@ pub(super) fn scan(root: &Path, known: &Known) -> Scan {
 }
 
 /// The homes of people and of root in `/etc/passwd`, which only root writes.
-fn homes(passwd: &str) -> BTreeSet<String> {
+pub(crate) fn homes(passwd: &str) -> BTreeSet<String> {
     let home = |line: &str| {
         let mut fields = line.split(':').skip(2);
         let uid: u32 = fields.next()?.parse().ok()?;
@@ -258,7 +258,7 @@ fn in_home(scan: &mut Scan, root: &Path, home: &str, known: &Known) {
 
 /// A file name as text. One that is not UTF-8 has its odd bytes written `\xff`, and its backslashes
 /// doubled, so that two names never read the same.
-fn readable(name: &OsStr) -> String {
+pub(crate) fn readable(name: &OsStr) -> String {
     if let Some(name) = name.to_str() {
         return name.to_owned();
     }

@@ -1,7 +1,8 @@
 //! `tw-sensor`: the privileged Tracewarden collector (see the library documentation).
 //!
-//! Its sources are the system journal, for logins (ADR 0014), the files that matter (ADR 0017),
-//! the access logs of web servers (ADR 0018) and a heartbeat (ADR 0009). It connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
+//! Its sources are the system journal, for logins (ADR 0014), the files that matter (ADR 0017), who
+//! opens secrets (ADR 0022), the access logs of web servers (ADR 0018) and a heartbeat (ADR 0009).
+//! It connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
 //! and stops on SIGTERM or SIGINT. Logs go to stderr without colours; they carry only the
 //! sensor's own values (paths from its flags, counters, system errors), never text received from
 //! elsewhere. `journalctl` writes its own errors to the same stderr.
@@ -16,7 +17,10 @@ use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::journald::{Journald, JournaldConfig};
+use tw_sensor::rights;
+use tw_sensor::secrets::{Gate, Secrets, SecretsConfig};
 use tw_sensor::store::Store;
+use tw_sensor::watchdog::Watchdog;
 use tw_sensor::web::{Web, WebConfig};
 
 /// How often the main thread checks for signals and dropped events.
@@ -60,6 +64,18 @@ fn run(options: Options) -> ExitCode {
 }
 
 fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
+    // Before any thread starts: the one call that takes nearly all of root, then the end of that right.
+    let gate = options.secrets.then(Gate::open);
+    rights::give_up_admin()
+        .map_err(|error| format!("cannot give up the rights of an administrator: {error}"))?;
+    let gate = match gate.transpose() {
+        Ok(gate) => gate,
+        Err(error) => {
+            tracing::error!(%error, "who opens passwords and private keys is NOT WATCHED");
+            None
+        }
+    };
+    let mut watchdog = Watchdog::from_env()?;
     // Registered first, so a signal arriving during start-up is not lost.
     let mut signals = Signals::new([SIGTERM, SIGINT])?;
     // Refused before anything starts: a sensor that watches less than asked must not look fine.
@@ -73,6 +89,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         heartbeat_secs = options.heartbeat.as_secs(),
         journald = options.journald,
         files = options.files,
+        secrets = gate.is_some(),
         web = options.web,
         "tw-sensor started"
     );
@@ -90,6 +107,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
             Web::start(config, store, client.sender())
         })
         .transpose()?;
+    let secrets = gate
+        .map(|gate| Secrets::start(SecretsConfig::default(), gate, client.sender()))
+        .transpose()?;
     let journald = store
         .filter(|_| options.journald)
         .map(|store| Journald::start(JournaldConfig::default(), store, client.sender()))
@@ -102,6 +122,14 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(signal) = signals.pending().next() {
             tracing::info!(signal, "stopping");
             break;
+        }
+        if secrets.as_ref().is_some_and(Secrets::is_stuck) {
+            // Programs wait for an answer that does not come: only the end of this process frees them.
+            tracing::error!("nobody answers about secrets any more: starting again");
+            std::process::exit(1);
+        }
+        if let Some(watchdog) = &mut watchdog {
+            watchdog.alive();
         }
         let stalled = files.as_ref().is_some_and(Files::is_stalled);
         if stalled && !stall_reported {
@@ -127,6 +155,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(files) = files {
         files.stop();
+    }
+    if let Some(secrets) = secrets {
+        secrets.stop();
     }
     if let Some(web) = web {
         web.stop();

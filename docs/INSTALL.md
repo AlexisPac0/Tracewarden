@@ -18,7 +18,7 @@ This starts two services, now and with the machine:
 | Service | Runs as | Does |
 | --- | --- | --- |
 | `tw-core` | `tracewarden`, without any right | detects, keeps the journal, answers `tracewarden` |
-| `tw-sensor` | root, with the right to read files and no other | reads the logins in journald and the logs of web servers, watches the files that matter |
+| `tw-sensor` | root, with the rights to read files and to see which program a process runs | reads the logins in journald and the logs of web servers, watches the files that matter and who opens your passwords |
 
 Then, for your own user:
 

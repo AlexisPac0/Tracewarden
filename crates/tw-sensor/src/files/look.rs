@@ -12,6 +12,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::Path;
 
+use nix::dir::Dir;
 use nix::errno::Errno;
 use nix::fcntl::{OFlag, OpenHow, ResolveFlag, openat2, readlinkat};
 use sha2::{Digest as _, Sha256};
@@ -24,7 +25,7 @@ const MAX_HASHED_BYTES: u64 = 8 * 1024 * 1024;
 
 /// A folder that files are looked for in, and how far it is trusted.
 #[derive(Debug)]
-pub(super) struct Place {
+pub(crate) struct Place {
     folder: File,
     device: u64,
     resolve: ResolveFlag,
@@ -37,7 +38,7 @@ impl Place {
     }
 
     /// The home of a user, who writes what they like in it.
-    pub(super) fn home(home: &Path) -> io::Result<Self> {
+    pub(crate) fn home(home: &Path) -> io::Result<Self> {
         let resolve = ResolveFlag::RESOLVE_BENEATH
             | ResolveFlag::RESOLVE_NO_SYMLINKS
             | ResolveFlag::RESOLVE_NO_MAGICLINKS
@@ -62,10 +63,31 @@ impl Place {
         self.device
     }
 
-    fn at(&self, path: &Path, flags: OFlag) -> Result<OwnedFd, Errno> {
+    /// Opens `path`. A link at its end is not followed.
+    pub(crate) fn at(&self, path: &Path, flags: OFlag) -> Result<OwnedFd, Errno> {
         let flags = flags | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
         let how = OpenHow::new().flags(flags).resolve(self.resolve);
         openat2(&self.folder, path, how)
+    }
+
+    /// The names in the folder at `path`, sorted; those that are not UTF-8 are left out.
+    pub(crate) fn list(&self, path: &Path) -> Result<Vec<String>, Errno> {
+        let path = if path.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            path
+        };
+        let folder = self.at(path, OFlag::O_RDONLY | OFlag::O_DIRECTORY)?;
+        let mut names = Vec::new();
+        for entry in Dir::from_fd(folder)?.iter() {
+            if let Ok(name) = entry?.file_name().to_str() {
+                if name != "." && name != ".." {
+                    names.push(name.to_owned());
+                }
+            }
+        }
+        names.sort();
+        Ok(names)
     }
 
     /// What `path` is; `None` if there is nothing. It is read only if it moved since `before`.
