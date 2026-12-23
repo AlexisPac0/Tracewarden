@@ -15,6 +15,10 @@ updates:
     directory: /app/src-tauri
     schedule:
       interval: weekly
+    # The crates of the root workspace are seen from here too. Their versions are chosen there.
+    allow:
+      - dependency-name: "tauri*"
+      - dependency-name: "serde*"
     commit-message:
       prefix: build
       include: scope
