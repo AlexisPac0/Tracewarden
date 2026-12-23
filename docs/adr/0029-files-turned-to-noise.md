@@ -50,9 +50,10 @@ The process is asked in `/proc`, as in [ADR 0022](0022-who-reads-secrets.md). A 
 is gone before we ask. The programs source ([ADR 0027](0027-which-programs-start.md)) saw it start, so it is asked next. If it does not know, `actor.exe` is
 `unknown` and `actor.uid` the owner of the file. The rule counts by user and not by program, for that same script.
 
-### A user is told 32 files a minute at most
+### A user is told 256 files at once, then 4 a second
 
-The rule needs 5. The rest would only fill the journal.
+The rule needs 5, and the rest would only fill the journal. A limit for each minute, the first idea, left the rest of the minute blind: a
+second program encrypted unseen, as a try in a virtual machine showed.
 
 ## Consequences
 

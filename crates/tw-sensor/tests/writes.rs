@@ -179,7 +179,7 @@ fn a_program_that_is_gone_leaves_at_least_whose_file_it_is() {
 }
 
 #[test]
-fn a_user_is_told_a_few_files_and_the_rest_of_the_machine_goes_on() {
+fn a_user_is_told_many_files_but_not_all_of_a_flood() {
     let Some(mut bench) = Bench::new() else {
         return;
     };
@@ -190,7 +190,7 @@ fn a_user_is_told_a_few_files_and_the_rest_of_the_machine_goes_on() {
     }
     // We are the one who writes, and the sensor never tells of itself: another process has to.
     assert_eq!(bench.next(Duration::from_millis(300)), None);
-    let command = "for i in $(seq 200); do cp 0.pdf copy-$i.pdf; done";
+    let command = "for i in $(seq 400); do cat 0.pdf > copy-$i.pdf; done";
     let status = Command::new("sh")
         .args(["-c", command])
         .current_dir(bench.dir.path())
@@ -200,5 +200,6 @@ fn a_user_is_told_a_few_files_and_the_rest_of_the_machine_goes_on() {
     while bench.next(Duration::from_millis(500)).is_some() {
         count += 1;
     }
-    assert!((5..=32).contains(&count), "{count}");
+    // The reserve, and what it grew by meanwhile.
+    assert!((200..400).contains(&count), "{count}");
 }
