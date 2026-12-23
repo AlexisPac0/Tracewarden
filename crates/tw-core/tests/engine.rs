@@ -155,7 +155,7 @@ fn setup(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>) -> EngineSetup {
         host: Hostname::new("tw-host").unwrap(),
         tampered: None,
         bans: bans(Mode::Off),
-        secrets: tw_core::config::SecretsConfig::default(),
+        allowed: tw_core::config::Allowed::default(),
     }
 }
 
@@ -908,10 +908,10 @@ fn a_program_the_owner_allows_raises_nothing() {
         file: PathBuf::from(format!("{DIR}/files/TW-FIL-014.toml")),
         sha256: Sha256::from_bytes([7; 32]),
     };
-    let mut secrets = tw_core::config::SecretsConfig::default();
-    secrets.allow = vec![PathBuf::from("/opt/backup")];
+    let mut allowed = tw_core::config::Allowed::default();
+    allowed.secrets.allow = vec![PathBuf::from("/opt/backup")];
     let setup = EngineSetup {
-        secrets,
+        allowed,
         ..setup(vec![rule], Vec::new())
     };
     let running = start_with(setup, 64);

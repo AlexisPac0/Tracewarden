@@ -72,6 +72,9 @@ allow = ["/home/alice/firefox"]
 
 Never put `python`, `node`, `bash` or `cat` there. See `tracewarden learn stolen-secrets`.
 
+The webcam and the microphone have a list of their own, `[capture]`, written the same way: see
+`tracewarden learn webcam-microphone`.
+
 ## Web servers
 
 The access logs of nginx and Apache are read where Fedora, Debian and Ubuntu put them, in their usual format. For a

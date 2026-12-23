@@ -1,0 +1,98 @@
+# Programs made to film or to record, and the services that share the devices. `ffmpeg`, `gst-launch`, `arecord` and
+# `python` are not here: a spy uses them.
+# To add one of your own: [capture] allow, in /etc/tracewarden/config.toml. This file is replaced by updates.
+format = "tw.rule/1"
+id = "TW-PHY-006"
+title = "A program opened the webcam or the microphone"
+severity = "medium"
+attack = ["T1125", "T1123"]             # Video Capture, Audio Capture
+learn = "webcam-microphone"
+category = "file"
+about = ["actor.exe", "target.secret"]
+
+[[match]]
+field = "target.secret"
+in = ["camera", "microphone"]
+
+[[except]]
+field = "actor.exe"
+in = [
+    # They share the devices with the programs of the desktop.
+    "/usr/bin/pipewire",
+    "/usr/bin/wireplumber",
+    "/usr/bin/pulseaudio",
+    "/usr/bin/jackd",
+    "/usr/bin/jackdbus",
+    # They ask a webcam what it is when it is plugged in, or update it.
+    "/usr/lib/udev/v4l_id",
+    "/usr/libexec/fwupd/fwupd",
+    # To take pictures and to record.
+    "/usr/bin/cheese",
+    "/usr/bin/snapshot",
+    "/usr/bin/kamoso",
+    "/usr/bin/guvcview",
+    "/usr/bin/obs",
+    "/usr/bin/audacity",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Browsers, for video calls: Fedora, then Debian, Ubuntu and Arch.
+    "/usr/lib64/firefox",
+    "/usr/lib/firefox",
+    "/usr/lib/firefox-esr",
+    "/usr/share/librewolf",
+    "/usr/lib/librewolf",
+    "/opt/google/chrome",
+    "/opt/google/chrome-beta",
+    "/opt/google/chrome-unstable",
+    "/usr/lib64/chromium-browser",
+    "/usr/lib/chromium-browser",
+    "/usr/lib64/chromium",
+    "/usr/lib/chromium",
+    "/opt/brave.com",
+    "/opt/microsoft/msedge",
+    "/opt/vivaldi",
+    "/usr/lib64/opera",
+    "/usr/lib/x86_64-linux-gnu/opera",
+    # Calls.
+    "/opt/zoom",
+    "/opt/discord",
+    "/usr/lib64/discord",
+    "/usr/share/discord",
+    "/usr/lib/slack",
+    "/opt/Signal",
+    "/opt/teams-for-linux",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    "/var/lib/flatpak/app/org.mozilla.firefox",
+    "/var/lib/flatpak/app/io.gitlab.librewolf-community",
+    "/var/lib/flatpak/app/app.zen_browser.zen",
+    "/var/lib/flatpak/app/com.google.Chrome",
+    "/var/lib/flatpak/app/org.chromium.Chromium",
+    "/var/lib/flatpak/app/com.brave.Browser",
+    "/var/lib/flatpak/app/com.microsoft.Edge",
+    "/var/lib/flatpak/app/com.vivaldi.Vivaldi",
+    "/var/lib/flatpak/app/com.opera.Opera",
+    "/var/lib/flatpak/app/us.zoom.Zoom",
+    "/var/lib/flatpak/app/com.discordapp.Discord",
+    "/var/lib/flatpak/app/com.slack.Slack",
+    "/var/lib/flatpak/app/org.signal.Signal",
+    "/var/lib/flatpak/app/com.github.IsmaelMartinez.teams_for_linux",
+    "/var/lib/flatpak/app/com.obsproject.Studio",
+    "/var/lib/flatpak/app/org.gnome.Snapshot",
+    "/var/lib/flatpak/app/org.gnome.Cheese",
+    "/snap/firefox",
+    "/snap/chromium",
+    "/snap/brave",
+    "/snap/opera",
+    "/snap/zoom-client",
+    "/snap/discord",
+    "/snap/slack",
+    "/snap/signal-desktop",
+    "/snap/obs-studio",
+]

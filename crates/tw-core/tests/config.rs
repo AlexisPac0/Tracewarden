@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tw_core::bans::Mode;
-use tw_core::config::{ConfigError, CoreConfig};
+use tw_core::config::{Allowed, ConfigError, CoreConfig};
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
     Timestamp,
@@ -216,13 +216,12 @@ fn devices_are_looked_at_unless_told_otherwise() {
 }
 
 #[test]
-fn the_owner_says_who_else_may_open_secrets() {
+fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
     let dir = tempfile::tempdir().unwrap();
     let load = |text: &str| CoreConfig::load(&write(dir.path(), text));
-    assert!(load("").unwrap().secrets.allow.is_empty());
-    let secrets = load("[secrets]\nallow = [\"/home/a/firefox\", \"/opt/x/y\"]\n")
-        .unwrap()
-        .secrets;
+    assert_eq!(load("").unwrap().allowed(), Allowed::default());
+    let text = "[secrets]\nallow = [\"/home/a/firefox\", \"/opt/x/y\"]\n[capture]\nallow = [\"/opt/zoom\"]\n";
+    let owner = load(text).unwrap().allowed();
     let event = |exe: &str, secret: Option<Secret>| {
         let body = Body::Act {
             actor: Process {
@@ -256,12 +255,24 @@ fn the_owner_says_who_else_may_open_secrets() {
         ("/opt/x", key, false),
         ("/proc/7/root/home/a/firefox", key, false),
         ("/home/a/firefox", None, false),
+        // Two lists: who films has no reason to read keys, nor the other way round.
+        ("/opt/zoom/zoom", Some(Secret::Camera), true),
+        ("/opt/zoom/zoom", Some(Secret::Microphone), true),
+        ("/opt/zoom/zoom", key, false),
+        ("/home/a/firefox", Some(Secret::Camera), false),
+        ("/home/a/firefox", Some(Secret::Microphone), false),
     ] {
-        assert_eq!(secrets.allows(&event(exe, secret)), allowed, "{exe}");
+        assert_eq!(
+            owner.allows(&event(exe, secret)),
+            allowed,
+            "{exe} {secret:?}"
+        );
     }
     for bad in ["\"firefox\"", "\"/\"", "\"\""] {
-        let error = load(&format!("[secrets]\nallow = [{bad}]\n")).unwrap_err();
-        assert!(error.to_string().contains("absolute"), "{bad}: {error}");
+        for section in ["secrets", "capture"] {
+            let error = load(&format!("[{section}]\nallow = [{bad}]\n")).unwrap_err();
+            assert!(error.to_string().contains("absolute"), "{bad}: {error}");
+        }
     }
     assert!(load("[secrets]\nalow = []\n").is_err());
 }

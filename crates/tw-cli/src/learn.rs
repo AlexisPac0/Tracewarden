@@ -80,6 +80,11 @@ pub const SHEETS: &[Sheet] = &[
         features: &["TW-SVC-011"],
         text: include_str!("../../../learn/web-login-guessing.md"),
     },
+    Sheet {
+        topic: "webcam-microphone",
+        features: &["TW-PHY-006"],
+        text: include_str!("../../../learn/webcam-microphone.md"),
+    },
 ];
 
 impl Sheet {
