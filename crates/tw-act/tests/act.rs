@@ -1,0 +1,181 @@
+//! `tw-act` on real processes, those of the test, through a real socket.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test fixtures, a panic fails the test"
+)]
+
+use std::fs::{self, Permissions};
+use std::io::Read as _;
+use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::net::UnixListener;
+use std::process::{Child, Command};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use tw_act::{Actor, link};
+use tw_schema::Timestamp;
+use tw_schema::act::{self, Answer, Ask, Outcome, PREAMBLE, Role};
+
+struct Sleeper(Child);
+
+impl Sleeper {
+    fn new() -> Self {
+        Self(Command::new("sleep").arg("60").spawn().unwrap())
+    }
+
+    /// The letter of its state: `S` asleep, `T` paused.
+    fn state(&self) -> char {
+        let stat = fs::read_to_string(format!("/proc/{}/stat", self.0.id())).unwrap();
+        stat.rsplit_once(") ").unwrap().1.chars().next().unwrap()
+    }
+
+    #[track_caller]
+    fn wait_for(&self, state: char) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while self.state() != state {
+            assert!(Instant::now() < deadline, "still {}", self.state());
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+impl Drop for Sleeper {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn ask(pid: u32, simulate: bool) -> Ask {
+    Ask {
+        id: 9,
+        pid,
+        seen: Timestamp::now(),
+        role: Role::Writer,
+        simulate,
+    }
+}
+
+/// Everything is a session here: the control group of a test is anywhere.
+fn actor() -> Actor {
+    Actor::for_sessions("/")
+}
+
+#[test]
+fn a_process_is_paused_and_can_go_on() {
+    let sleeper = Sleeper::new();
+    sleeper.wait_for('S');
+    let pid = sleeper.0.id();
+    let mut actor = actor();
+    let would = actor.answer(&ask(pid, true));
+    assert_eq!((would.id, would.outcome), (9, Outcome::WouldPause));
+    assert_eq!(sleeper.state(), 'S', "a simulation changes nothing");
+    let done = actor.answer(&ask(pid, false));
+    assert_eq!(done.outcome, Outcome::Paused);
+    let process = done.process.unwrap();
+    // Ubuntu has it elsewhere, in Rust.
+    let exe = process.exe.as_str();
+    assert!(
+        exe.starts_with("/usr/") && exe.ends_with("sleep"),
+        "{process:?}"
+    );
+    assert_eq!(process.uid, nix::unistd::getuid().as_raw());
+    sleeper.wait_for('T');
+    // As the sheet says to do it.
+    let resumed = Command::new("kill")
+        .args(["-CONT", &pid.to_string()])
+        .status();
+    assert!(resumed.unwrap().success());
+    sleeper.wait_for('S');
+}
+
+#[test]
+fn what_is_gone_or_new_or_not_in_a_session_is_left_alone() {
+    let sleeper = Sleeper::new();
+    sleeper.wait_for('S');
+    let pid = sleeper.0.id();
+    let mut before = ask(pid, false);
+    before.seen = Timestamp::from_unix_nanos(before.seen.as_unix_nanos() - 60_000_000_000).unwrap();
+    assert_eq!(actor().answer(&before).outcome, Outcome::Another);
+    let mut elsewhere = Actor::for_sessions("/no.slice/");
+    assert_eq!(elsewhere.answer(&ask(pid, false)).outcome, Outcome::System);
+    for first in [0, 1] {
+        assert_eq!(actor().answer(&ask(first, false)).outcome, Outcome::Vital);
+    }
+    for nobody in [u32::MAX, 4_194_305] {
+        let answer = actor().answer(&ask(nobody, false));
+        assert_eq!((answer.outcome, answer.process), (Outcome::Gone, None));
+    }
+    assert_eq!(sleeper.state(), 'S');
+}
+
+#[test]
+fn a_mistake_has_an_end() {
+    let sleeper = Sleeper::new();
+    sleeper.wait_for('S');
+    let mut actor = actor();
+    let outcomes: Vec<Outcome> = (0..18)
+        .map(|_| actor.answer(&ask(sleeper.0.id(), true)).outcome)
+        .collect();
+    assert_eq!(outcomes[..16], [Outcome::WouldPause; 16]);
+    assert_eq!(outcomes[16..], [Outcome::TooMany; 2]);
+}
+
+#[test]
+fn it_obeys_the_owner_of_the_folder_and_no_other_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("act.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let sleeper = Sleeper::new();
+    sleeper.wait_for('S');
+
+    // Others could put a socket of theirs in its place.
+    fs::set_permissions(dir.path(), Permissions::from_mode(0o770)).unwrap();
+    assert!(link::connect(&path).is_err());
+    fs::set_permissions(dir.path(), Permissions::from_mode(0o750)).unwrap();
+
+    let ours = link::connect(&path).unwrap();
+    let (mut core, _) = listener.accept().unwrap();
+    let served = thread::spawn(move || link::obey(&ours, &mut actor()));
+    let mut hello = [0; 8];
+    core.read_exact(&mut hello).unwrap();
+    assert_eq!(hello, PREAMBLE);
+    act::write(&mut core, &ask(sleeper.0.id(), false)).unwrap();
+    let answer: Answer = act::read(&mut core).unwrap().unwrap();
+    assert_eq!(answer.outcome, Outcome::Paused);
+    sleeper.wait_for('T');
+    act::write(&mut core, &"kill everyone").unwrap();
+    assert!(served.join().unwrap().is_err(), "it leaves");
+    assert_eq!(act::read::<Answer>(&mut core).unwrap(), None);
+}
+
+#[test]
+fn a_socket_held_by_another_user_is_refused() {
+    if !nix::unistd::getuid().is_root() {
+        eprintln!("SKIPPED, it takes root to give a folder away");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("act.sock");
+    let _listener = UnixListener::bind(&path).unwrap();
+    std::os::unix::fs::chown(dir.path(), Some(65534), None).unwrap();
+    let error = link::connect(&path).unwrap_err();
+    assert!(error.to_string().contains("another user"), "{error}");
+}
+
+#[test]
+fn the_command_line_says_what_it_is() {
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_tw-act"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    assert!(run(&["--version"]).stdout.starts_with(b"tw-act "));
+    assert!(run(&["--help"]).status.success());
+    for bad in [&["relative.sock"][..], &["--kill"], &["/a", "/b"]] {
+        assert_eq!(run(bad).status.code(), Some(2), "{bad:?}");
+    }
+}

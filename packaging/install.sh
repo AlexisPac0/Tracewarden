@@ -27,9 +27,9 @@ fail() {
 [ -n "$dest" ] || [ "$(id -u)" = 0 ] || fail "run it as root: sudo packaging/install.sh"
 
 if [ "${1:-}" = --remove ]; then
-    [ -n "$dest" ] || systemctl disable --now tw-sensor.service tw-core.service || true
-    rm -f "$libexec/tw-core" "$libexec/tw-sensor" "$dest/usr/bin/tracewarden" \
-        "$units/tw-core.service" "$units/tw-sensor.service" \
+    [ -n "$dest" ] || systemctl disable --now tw-act.service tw-sensor.service tw-core.service || true
+    rm -f "$libexec/tw-core" "$libexec/tw-sensor" "$libexec/tw-act" "$dest/usr/bin/tracewarden" \
+        "$units/tw-core.service" "$units/tw-sensor.service" "$units/tw-act.service" \
         "$user_units/tracewarden-notify.service" "$sysusers/tracewarden.conf" \
         "$dest/usr/bin/tracewarden-app" "$entries/tracewarden-app.desktop" "$icons/tracewarden.svg"
     rmdir "$libexec" 2>/dev/null || true
@@ -40,14 +40,14 @@ if [ "${1:-}" = --remove ]; then
 fi
 [ $# = 0 ] || fail "unknown argument: $1"
 
-for program in tw-core tw-sensor tracewarden; do
+for program in tw-core tw-sensor tw-act tracewarden; do
     [ -x "$built/$program" ] || fail "$built/$program is missing: run cargo build --release first"
 done
 
 install -d -m 755 "$libexec" "$dest/usr/bin" "$units" "$user_units" "$sysusers"
-install -m 755 "$built/tw-core" "$built/tw-sensor" "$libexec/"
+install -m 755 "$built/tw-core" "$built/tw-sensor" "$built/tw-act" "$libexec/"
 install -m 755 "$built/tracewarden" "$dest/usr/bin/"
-install -m 644 packaging/systemd/tw-core.service packaging/systemd/tw-sensor.service "$units/"
+install -m 644 packaging/systemd/tw-core.service packaging/systemd/tw-sensor.service packaging/systemd/tw-act.service "$units/"
 install -m 644 packaging/systemd/tracewarden-notify.service "$user_units/"
 install -m 644 packaging/systemd/tracewarden.sysusers "$sysusers/tracewarden.conf"
 
@@ -86,8 +86,8 @@ if command -v restorecon >/dev/null; then
     [ ! -e /usr/bin/tracewarden-app ] || restorecon /usr/bin/tracewarden-app
 fi
 systemctl daemon-reload
-systemctl enable tw-core.service tw-sensor.service
-systemctl restart tw-core.service tw-sensor.service
+systemctl enable tw-core.service tw-sensor.service tw-act.service
+systemctl restart tw-core.service tw-sensor.service tw-act.service
 echo
 echo "Installed and started. Now, for your own user:"
 echo "  sudo usermod -aG tracewarden ${SUDO_USER:-YOU}      # then log out and in again"
