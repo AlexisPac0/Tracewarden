@@ -35,20 +35,15 @@ use tw_schema::{
 };
 
 use crate::client::{EventSender, Offer, Settled};
+use crate::store::Store;
 use child::{Next, Reader};
 use cursor::Cursor;
-pub use cursor::{Store, StoreError};
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "tw-sensor.journald";
 
 /// The `action` of every event of this module.
 pub const ACTION: &str = "record";
-
-/// Where the cursor is kept by default. Not inside `/var/lib/tracewarden`: that directory belongs
-/// to the unprivileged `tw-core`, which could swap a directory in it for a link and have root
-/// write elsewhere.
-pub const DEFAULT_STATE_DIR: &str = "/var/lib/tracewarden-sensor";
 
 /// The fields `tw-core` needs. `journalctl` adds the cursor and the times.
 const FIELDS: &str = "MESSAGE,_EXE,_PID,_UID,_TRANSPORT";
@@ -111,7 +106,7 @@ impl Journald {
         let stop = Arc::new(AtomicBool::new(false));
         let labels = Labels::new().map_err(io::Error::other)?;
         let follower = Follower {
-            position: store.load(),
+            position: cursor::load(&store),
             config,
             store,
             sender,
@@ -443,7 +438,7 @@ impl Follower {
             return;
         };
         self.last_save = Some(Instant::now());
-        match self.store.save(cursor) {
+        match cursor::save(&self.store, cursor) {
             Ok(()) => {
                 self.unsaved = None;
                 self.save_failed = false;

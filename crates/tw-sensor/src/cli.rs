@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::journald::DEFAULT_STATE_DIR;
+use crate::store::DEFAULT_STATE_DIR;
 
 /// Default socket, where `tw-core` listens by default.
 pub const DEFAULT_SOCKET: &str = "/run/tracewarden/sensor.sock";

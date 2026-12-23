@@ -14,7 +14,8 @@ use signal_hook::iterator::Signals;
 use tw_sensor::cli::{self, Options, Run, USAGE};
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::heartbeat::Heartbeat;
-use tw_sensor::journald::{Journald, JournaldConfig, Store};
+use tw_sensor::journald::{Journald, JournaldConfig};
+use tw_sensor::store::Store;
 
 /// How often the main thread checks for signals and dropped events.
 const TICK: Duration = Duration::from_millis(200);

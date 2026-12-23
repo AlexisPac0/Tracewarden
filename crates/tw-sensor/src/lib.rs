@@ -12,3 +12,4 @@ pub mod client;
 pub mod heartbeat;
 mod host;
 pub mod journald;
+pub mod store;
