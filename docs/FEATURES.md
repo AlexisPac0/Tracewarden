@@ -75,6 +75,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022) |
+| TW-FIL-007 | Ransomware | P1 | Photos and documents that are noise under their own name, five in a minute (ADR 0029). Stopping it comes later |
 | TW-FIL-014 | Private SSH key read | P1 | It opens every machine it is for |
 | TW-FIL-015 | Keyring or GnuPG key read | P1 | Stolen, their password can be guessed at leisure |
 | TW-FIL-016 | Token that publishes packages read | P1 | npm, PyPI, crates.io: how the worms of npm publish themselves (ADR 0028) |

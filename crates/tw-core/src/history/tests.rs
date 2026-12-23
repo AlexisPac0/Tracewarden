@@ -272,3 +272,17 @@ fn a_broken_file_starts_the_history_again() {
     keeper.save();
     assert_eq!(seqs(&reopen(&file)), [7]);
 }
+
+#[test]
+fn a_file_turned_to_noise_counts_with_the_files() {
+    let mut event = opened(Secret::Browser);
+    if let Body::Act {
+        target: Target::File(file),
+        ..
+    } = &mut event.body
+    {
+        file.secret = None;
+        file.scrambled = true;
+    }
+    assert!(matches!(Topic::of(&event), Some(Topic::Files)));
+}

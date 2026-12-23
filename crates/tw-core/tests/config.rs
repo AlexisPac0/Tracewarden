@@ -278,8 +278,30 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
             "{exe} {secret:?}"
         );
     }
+    let owner = load("[encryption]\nallow = [\"/usr/bin/gpg\"]\n")
+        .unwrap()
+        .allowed();
+    for (exe, allowed) in [
+        ("/usr/bin/gpg", true),
+        ("/usr/bin/openssl", false),
+        ("unknown", false),
+    ] {
+        let mut event = event(exe, None);
+        if let Body::Act {
+            target: Target::File(file),
+            ..
+        } = &mut event.body
+        {
+            file.scrambled = true;
+        }
+        assert_eq!(owner.allows(&event), allowed, "{exe}");
+    }
+    assert!(
+        !owner.allows(&event("/usr/bin/gpg", key)),
+        "one right does not give another"
+    );
     for bad in ["\"firefox\"", "\"/\"", "\"\""] {
-        for section in ["secrets", "tokens", "capture", "programs"] {
+        for section in ["secrets", "tokens", "encryption", "capture", "programs"] {
             let error = load(&format!("[{section}]\nallow = [{bad}]\n")).unwrap_err();
             assert!(error.to_string().contains("absolute"), "{bad}: {error}");
         }

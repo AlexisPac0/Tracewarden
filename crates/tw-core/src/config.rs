@@ -37,6 +37,9 @@
 //! [tokens]
 //! allow = ["/home/alice/.nvm"]
 //!
+//! [encryption]
+//! allow = ["/usr/bin/gpg"]
+//!
 //! [capture]
 //! allow = ["/home/alice/apps/obs"]
 //!
@@ -99,6 +102,8 @@ pub struct CoreConfig {
     pub secrets: AllowSection,
     /// Who may open the tokens of a developer (ADR 0028).
     pub tokens: AllowSection,
+    /// Who may turn files to noise (ADR 0029).
+    pub encryption: AllowSection,
     /// Who may open the webcam and the microphone (ADR 0023).
     pub capture: AllowSection,
     /// Who may start what is suspicious otherwise (ADR 0027).
@@ -191,6 +196,7 @@ impl CoreConfig {
         Allowed::new(
             self.secrets.clone(),
             self.tokens.clone(),
+            self.encryption.clone(),
             self.capture.clone(),
             self.programs.clone(),
         )
@@ -253,6 +259,7 @@ impl CoreConfig {
             devices,
             secrets: AllowSection::default(),
             tokens: AllowSection::default(),
+            encryption: AllowSection::default(),
             capture: AllowSection::default(),
             programs: AllowSection::default(),
         }
