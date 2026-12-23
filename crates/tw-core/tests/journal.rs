@@ -222,7 +222,8 @@ fn fsync_happens_after_max_delay_even_without_new_records() {
     let config = JournalConfig {
         fsync: FsyncPolicy {
             max_records: NonZeroU32::new(1000).unwrap(),
-            max_delay: Duration::from_millis(50),
+            // Long enough for a slow machine to get to the end of the first checks.
+            max_delay: Duration::from_secs(1),
         },
         ..JournalConfig::default()
     };
@@ -230,7 +231,7 @@ fn fsync_happens_after_max_delay_even_without_new_records() {
     journal.append(&event(0)).unwrap();
     assert!(!journal.sync_if_due().unwrap());
     assert_eq!(journal.unsynced(), 1);
-    std::thread::sleep(Duration::from_millis(80));
+    std::thread::sleep(Duration::from_millis(1100));
     assert!(journal.sync_if_due().unwrap());
     assert_eq!(journal.unsynced(), 0);
 }
