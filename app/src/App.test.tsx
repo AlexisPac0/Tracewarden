@@ -1,0 +1,92 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { App } from "./App";
+import type { Api, Failure, State } from "./api";
+import { demo, stateAt } from "./demo";
+import { languageOf } from "./text";
+
+beforeEach(() => localStorage.clear());
+afterEach(cleanup);
+
+const answering = (change: Partial<State>): Api => ({
+  ...demo,
+  state: async () => ({ ...stateAt(Date.now()), ...change }),
+});
+const failing = (failure: Failure): Api => ({ ...demo, state: () => Promise.reject(failure) });
+
+it("says whether the machine is watched and how much there is to look at", async () => {
+  render(<App api={demo} />);
+  const title = await screen.findByRole("heading", { level: 1 });
+  expect(title.textContent).toBe("Your PC is watched.Three things to look at.");
+  expect(screen.getByText("Without a break for 6 days.")).toBeTruthy();
+  expect(screen.getByText("A way to become root was left on this machine")).toBeTruthy();
+  expect(await screen.findByText("firefox, webcam")).toBeTruthy();
+  expect(screen.getByText("89 out of 100")).toBeTruthy();
+  // Port 22 belongs to another account, so its program is not seen; 5173 is for this machine only.
+  expect(screen.getByText("2 programs")).toBeTruthy();
+  expect(screen.getByText("3 devices, 1 new")).toBeTruthy();
+});
+
+it("shows what attackers write as text, never as HTML", async () => {
+  const { container } = render(<App api={demo} />);
+  expect(await screen.findByText("sudo, \\u{202e}<b>root</b>")).toBeTruthy();
+  expect(container.querySelector("b")).toBeNull();
+});
+
+it("never says that all is well when the sensor is silent", async () => {
+  render(<App api={answering({ sensor: false, alerts: [] })} />);
+  const title = await screen.findByRole("heading", { level: 1 });
+  expect(title.textContent).toBe("Your PC is not watched.");
+  expect(screen.getByText("sudo systemctl restart tw-sensor")).toBeTruthy();
+});
+
+it.each([
+  ["not_running", "Your PC is not watched.", "sudo systemctl enable --now tw-core tw-sensor"],
+  ["not_allowed", "You cannot see the alerts yet.", 'sudo usermod -aG tracewarden "$USER"'],
+] as const)("says how to solve %s", async (kind, title, command) => {
+  render(<App api={failing({ kind, message: "why" })} />);
+  expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe(title);
+  expect(screen.getByText(command)).toBeTruthy();
+  expect(screen.getByText("why")).toBeTruthy();
+});
+
+it("speaks French when asked, and remembers it", async () => {
+  const user = userEvent.setup();
+  const first = render(<App api={demo} />);
+  await user.click(screen.getByRole("button", { name: "Français" }));
+  expect(await screen.findByText("Un nouveau programme accepte des connexions")).toBeTruthy();
+  first.unmount();
+  render(<App api={demo} />);
+  expect((await screen.findByRole("heading", { level: 1 })).textContent).toContain("Ton PC est surveillé.");
+});
+
+it("starts in the language of the session", () => {
+  expect(languageOf(["fr-FR", "en"])).toBe("fr");
+  expect(languageOf(["de-DE", "fr"])).toBe("en");
+  expect(languageOf([])).toBe("en");
+});
+
+it("copies a command", async () => {
+  const user = userEvent.setup();
+  render(<App api={failing({ kind: "not_running", message: "" })} />);
+  await user.click(await screen.findByRole("button", { name: "Copy" }));
+  expect(await navigator.clipboard.readText()).toBe("sudo systemctl enable --now tw-core tw-sensor");
+  expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+});
+
+it("asks again by itself, and not while nobody sees the window", async () => {
+  vi.useFakeTimers();
+  try {
+    const state = vi.fn(demo.state);
+    render(<App api={{ ...demo, state }} />);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const before = state.mock.calls.length;
+    expect(before).toBeGreaterThan(1);
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(state.mock.calls.length).toBe(before);
+  } finally {
+    vi.useRealTimers();
+  }
+});

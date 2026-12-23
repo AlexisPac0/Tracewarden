@@ -31,7 +31,7 @@
           "value": "/usr/bin/python3.14"
         },
         {
-          "field": "target.port",
+          "field": "target.port_number",
           "value": "8765"
         }
       ],

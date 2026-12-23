@@ -1,0 +1,153 @@
+import { createContext, useContext } from "react";
+import type { Lane, Severity } from "./api";
+import { titles as frenchTitles } from "./titles.fr";
+
+/** The words of the page, in one language. */
+export type Text = typeof en;
+
+const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const word = (n: number, words: readonly string[]) => words[n] ?? String(n);
+
+const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const NOMBRES = ["Aucune", "Une", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit", "Neuf", "Dix"];
+
+const en = {
+  screens: "Screens",
+  home: "Home",
+  language: "Language",
+  loading: "Asking tw-core…",
+  copy: "Copy",
+  copied: "Copied",
+
+  watched: "Your PC is watched.",
+  notWatched: "Your PC is not watched.",
+  toLookAt: (n: number) =>
+    n === 0 ? "Nothing to look at." : `${word(n, NUMBERS)} ${n === 1 ? "thing" : "things"} to look at.`,
+  since: (time: string) => `Without a break for ${time}.`,
+  days: (n: number) => some(n, "day", "days"),
+  hours: (n: number) => some(n, "hour", "hours"),
+  minutes: (n: number) => some(n, "minute", "minutes"),
+  noSensor: "tw-core runs, but its sensor does not answer: nothing new is seen. To start it:",
+  notRunning: "tw-core does not run, so nothing is seen. To start it, now and with the machine:",
+  cannotSee: "You cannot see the alerts yet.",
+  notAllowed: "Only the group tracewarden can. Join it with this, then log out and in again:",
+  noAnswer: "tw-core did not answer as it should.",
+
+  alertsToLookAt: "Alerts to look at",
+  more: (n: number) => `and ${n} more`,
+  severity: { info: "Info", low: "Low", medium: "Medium", high: "High", critical: "Critical" } as Record<
+    Severity,
+    string
+  >,
+  title: (_feature: string, title: string) => title,
+  port: (n: string) => `port ${n}`,
+
+  day: "Your last 24 hours",
+  dayLegend: "Each mark is ten minutes where something happened. Alerts are in red.",
+  lanes: {
+    logins: "Logins",
+    programs: "Programs",
+    files: "Files",
+    network: "Network",
+    devices: "Devices",
+  } as Record<Lane, string>,
+  laneSummary: (busy: number, alerts: number) =>
+    `${some(busy, "time", "times")} with activity, ${some(alerts, "alert", "alerts")}`,
+  events: (n: number) => some(n, "event", "events"),
+
+  now: "Now",
+  cameraAndMicrophone: "Webcam and microphone",
+  camera: "webcam",
+  microphone: "microphone",
+  nobody: "Nobody uses them",
+  openPorts: "Open to the network",
+  programs: (n: number) => (n === 0 ? "No program" : some(n, "program", "programs")),
+  usb: "Plugged into USB",
+  usbDevices: (n: number, fresh: number) =>
+    (n === 0 ? "Nothing" : some(n, "device", "devices")) + (fresh > 0 ? `, ${fresh} new` : ""),
+  usbOff: "Not watched",
+  score: "Security score",
+  outOf: (value: number) => `${value} out of 100`,
+  notKnown: "Not known",
+
+  today: "today",
+  yesterday: "yesterday",
+};
+
+const fr: Text = {
+  screens: "Écrans",
+  home: "Accueil",
+  language: "Langue",
+  loading: "Je demande à tw-core…",
+  copy: "Copier",
+  copied: "Copié",
+
+  watched: "Ton PC est surveillé.",
+  notWatched: "Ton PC n’est pas surveillé.",
+  toLookAt: (n) =>
+    n === 0 ? "Rien à regarder." : `${word(n, NOMBRES)} ${n === 1 ? "chose" : "choses"} à regarder.`,
+  since: (time) => `Sans interruption depuis ${time}.`,
+  days: (n) => some(n, "jour", "jours"),
+  hours: (n) => some(n, "heure", "heures"),
+  minutes: (n) => some(n, "minute", "minutes"),
+  noSensor: "tw-core tourne, mais son capteur ne répond pas : rien de nouveau n’est vu. Pour le démarrer :",
+  notRunning: "tw-core ne tourne pas, donc rien n’est vu. Pour le démarrer, maintenant et avec la machine :",
+  cannotSee: "Tu ne peux pas encore voir les alertes.",
+  notAllowed: "Seul le groupe tracewarden le peut. Entres-y avec ceci, puis ferme et rouvre ta session :",
+  noAnswer: "tw-core n’a pas répondu comme il faut.",
+
+  alertsToLookAt: "Alertes à regarder",
+  more: (n) => `et ${n} de plus`,
+  severity: { info: "Info", low: "Basse", medium: "Moyenne", high: "Haute", critical: "Critique" },
+  title: (feature, title) => frenchTitles[feature] ?? title,
+  port: (n) => `port ${n}`,
+
+  day: "Tes dernières 24 heures",
+  dayLegend: "Chaque trait, c’est dix minutes où il s’est passé quelque chose. Les alertes sont en rouge.",
+  lanes: {
+    logins: "Connexions",
+    programs: "Programmes",
+    files: "Fichiers",
+    network: "Réseau",
+    devices: "Appareils",
+  },
+  laneSummary: (busy, alerts) =>
+    `${some(busy, "moment", "moments")} d’activité, ${alerts} ${alerts > 1 ? "alertes" : "alerte"}`,
+  events: (n) => some(n, "événement", "événements"),
+
+  now: "En ce moment",
+  cameraAndMicrophone: "Webcam et micro",
+  camera: "webcam",
+  microphone: "micro",
+  nobody: "Personne ne s’en sert",
+  openPorts: "Ouverts au réseau",
+  programs: (n) => (n === 0 ? "Aucun programme" : some(n, "programme", "programmes")),
+  usb: "Branché en USB",
+  usbDevices: (n, fresh) =>
+    (n === 0 ? "Rien" : some(n, "appareil", "appareils")) +
+    (fresh > 0 ? `, dont ${fresh} ${fresh === 1 ? "nouveau" : "nouveaux"}` : ""),
+  usbOff: "Pas surveillé",
+  score: "Score de sécurité",
+  outOf: (value) => `${value} sur 100`,
+  notKnown: "Inconnu",
+
+  today: "aujourd’hui",
+  yesterday: "hier",
+};
+
+export const LANGUAGES = { en: "English", fr: "Français" } as const;
+export type Language = keyof typeof LANGUAGES;
+
+const TEXTS: Record<Language, Text> = { en, fr };
+
+/** The language of the session if we have it, English otherwise. */
+export function languageOf(tags: readonly string[]): Language {
+  return tags[0]?.toLowerCase().startsWith("fr") ? "fr" : "en";
+}
+
+export const LanguageContext = createContext<Language>("en");
+
+export function useText(): Text & { lang: Language } {
+  const lang = useContext(LanguageContext);
+  return { ...TEXTS[lang], lang };
+}
