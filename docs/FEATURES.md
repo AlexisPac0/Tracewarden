@@ -69,6 +69,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022) |
 | TW-FIL-014 | Private SSH key read | P1 | It opens every machine it is for |
 | TW-FIL-015 | Keyring or GnuPG key read | P1 | Stolen, their password can be guessed at leisure |
+| TW-NET-002 | New program that others can connect to | P1 | Told once for each port, with the program (ADR 0024). On a PC, the firewall often lets it in |
+| TW-NET-017 | Program that looks like a backdoor | P1 | `ncat`, or a program in `/tmp`, that waits for connections |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023) |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
