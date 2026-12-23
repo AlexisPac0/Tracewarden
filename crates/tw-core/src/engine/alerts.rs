@@ -5,6 +5,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
 use tw_engine::{Firing, KeyValue, LoadedRule};
+use tw_schema::act::Role;
 use tw_schema::alert::{
     Alert, AlertsNotWritten, Ban, Body, Collected, CollectedValue, Detection, EventsDropped,
     FeatureId, HeldField, HeldKey, JournalRestarted, KeyField, MAX_COLLECTED_TEXT_BYTES,
@@ -369,6 +370,18 @@ pub(crate) fn summary(alert: &Alert) -> String {
             body.by,
             body.until,
             body.times
+        ),
+        Body::Pause(body) => write!(
+            line,
+            "{} (process {} of user {}), {} for {}",
+            body.exe.as_str(),
+            body.pid,
+            body.uid,
+            match body.role {
+                Role::Writer => "which wrote the files,",
+                Role::Parent => "which started what wrote the files,",
+            },
+            body.by
         ),
     };
     line

@@ -11,7 +11,7 @@ on the model of OpenSSH's privilege separation. Decisions behind this design are
 | --- | --- | --- |
 | `tw-sensor` | root, reduced to what is needed after loading | Loads eBPF programs, reads journald, fanotify, udev and network sources, normalises events and sends them to `tw-core`. Little logic, little code. |
 | `tw-core` | Dedicated `tracewarden` user, no privileges | Event bus, rule engine, correlation, provenance graph, storage, local API, learning sheets. Most of the code. |
-| `tw-act` | root, closed list of actions | Bans, stops or suspends processes, quarantines files, snapshots VMs, only on requests signed by `tw-core`, and logs every action. Small enough to be audited line by line. |
+| `tw-act` | root, closed list of actions | Pauses processes ([ADR 0030](adr/0030-pausing-ransomware.md)); later bans, quarantines files, snapshots VMs. Only when `tw-core` asks, and it checks each request itself. Small enough to be audited line by line. |
 
 Interfaces (CLI, terminal UI, web dashboard) only talk to the `tw-core` API, over a Unix socket
 restricted to the `tracewarden` group. No network port is open by default. The audit-only mode
@@ -24,7 +24,7 @@ reuses the engine and the checks in a single process, without any daemon.
 3. `tw-sensor` leaves out what repeats, and writes the rest as an event.
 4. `tw-core` appends it to the journal, updates the provenance graph and evaluates the rules.
 5. An alert is correlated with earlier ones and gets a confidence score, its ATT&CK technique and its learning sheet.
-6. If a response is configured, `tw-core` sends a signed request to `tw-act`, or only simulates it when the rule is in dry-run mode. Today everything is simulated ([ADR 0019](adr/0019-bans-simulated-first.md)): `tw_core::bans` decides whom to ban, and `tracewarden bans` shows it.
+6. If a response is configured, `tw-core` asks `tw-act`, or only simulates it. Bans are simulated ([ADR 0019](adr/0019-bans-simulated-first.md)): `tw_core::bans` decides whom to ban, and `tracewarden bans` shows it. Ransomware is paused if its owner asked for it ([ADR 0030](adr/0030-pausing-ransomware.md)): `tw_core::pauses` decides, and `tw-act` checks.
 7. The notification goes out and the alert shows in the interfaces.
 
 ## Event schema
