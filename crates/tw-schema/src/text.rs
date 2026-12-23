@@ -36,6 +36,12 @@ const KEYWORD_CHARSET: Charset = Charset {
     },
 };
 
+/// Uppercase ASCII letters, `-` and `_`.
+const VERB_CHARSET: Charset = Charset {
+    description: "uppercase ASCII letters, '-' and '_'",
+    allows: |b| b.is_ascii_uppercase() || matches!(b, b'-' | b'_'),
+};
+
 /// Checks one value against the rules of its type.
 fn check(
     field: &'static str,
@@ -189,6 +195,12 @@ bounded_text! {
     Keyword { field: "keyword", max: 64, allow_empty: false, charset: Some(&KEYWORD_CHARSET) }
 }
 
+bounded_text! {
+    /// What a web request asks to do, such as `GET` or `VERSION-CONTROL`: at most 32 bytes of
+    /// uppercase ASCII letters, `-` and `_`. A client chooses it.
+    Verb { field: "target.verb", max: 32, allow_empty: false, charset: Some(&VERB_CHARSET) }
+}
+
 impl Arg {
     /// Wraps a value the caller already cut to [`Arg::MAX_LEN`] (used by argv truncation).
     pub(crate) fn from_prefix(value: &str) -> Self {
@@ -208,6 +220,12 @@ impl std::fmt::Display for Source {
 }
 
 impl std::fmt::Display for Keyword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::fmt::Display for Verb {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }

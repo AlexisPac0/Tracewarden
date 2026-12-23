@@ -8,9 +8,9 @@ use std::net::{IpAddr, Ipv6Addr};
 use tw_schema::alert::Sha256;
 use tw_schema::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Change, Container, ContainerId,
-    Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState, Hostname, Keyword,
-    LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Process, ProcessTarget, RawText, Remote, Source,
-    Target, Timestamp, UserName,
+    CutText, Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState, Hostname,
+    Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Process, ProcessTarget, RawText, Remote,
+    Sign, Source, Target, Timestamp, UserAgent, UserName, Verb, WebRequest,
 };
 
 /// `\u{1}` is written `\u0001` in JSON: 6 bytes for 1, the worst expansion there is.
@@ -112,7 +112,8 @@ fn worst_log() -> Event {
     // A cut record keeps its original length too.
     let mut record = worst(RawText::MAX_LEN).into_bytes();
     record.push(b'x');
-    worst_with(Body::Log(LogRecord::truncating(record)))
+    let log = FilePath::new(worst(FilePath::MAX_LEN)).unwrap();
+    worst_with(Body::Log(LogRecord::truncating(record).read_from(log)))
 }
 
 fn worst_file_change() -> Event {
@@ -136,6 +137,24 @@ fn worst_file_change() -> Event {
 #[test]
 fn the_largest_file_change_fits_in_the_bound() {
     assert_fits(&worst_file_change());
+}
+
+#[test]
+fn the_largest_web_request_fits_far_below_the_bound() {
+    fn cut<const MAX: usize>() -> CutText<MAX> {
+        CutText::truncating(worst(MAX + 1))
+    }
+    let event = worst_with(Body::WebRequest(WebRequest {
+        log: FilePath::new(worst(FilePath::MAX_LEN)).unwrap(),
+        source: Remote::new(IpAddr::V6(Ipv6Addr::from([0xff; 16])), None),
+        verb: Some(Verb::new("A".repeat(Verb::MAX_LEN)).unwrap()),
+        uri: cut(),
+        status: WebRequest::MAX_STATUS,
+        user_agent: Some(cut() as UserAgent),
+        sign: Some(Sign::CrossSiteScripting),
+    }));
+    assert_fits(&event);
+    assert!(event.to_json().unwrap().len() < 64 * 1024);
 }
 
 /// The event encodes within the bound and decodes back unchanged.

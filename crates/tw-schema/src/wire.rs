@@ -10,9 +10,8 @@
 //!   checks the rules that involve several fields (category against target and actor,
 //!   truncation) and the rules of the version the event declares.
 //!
-//! Version 2 is version 1 plus the `authentication`, `log` and `file_change` categories and an
-//! `actor.ppid`
-//! that may be `null`, so one reader covers both: a version 1 event is refused anything
+//! Version 2 is version 1 plus the `authentication`, `log`, `file_change` and `web_request`
+//! categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
 //! version 2 added. Journals written by older builds stay readable.
 
 use std::fmt;
@@ -23,9 +22,10 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Target};
 use crate::{
-    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, Event,
-    EventId, FileChange, FilePath, FileState, Hostname, Keyword, LogRecord, Outcome, RawText,
-    Remote, SCHEMA_VERSION, Source, Timestamp, UserName, ValidationError,
+    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CutText,
+    Event, EventId, FileChange, FilePath, FileState, Hostname, Keyword, LogRecord, Outcome,
+    RawText, Remote, SCHEMA_VERSION, Sign, Source, Timestamp, UserName, ValidationError, Verb,
+    WebRequest,
 };
 
 /// A schema version this build reads.
@@ -147,6 +147,14 @@ struct WireTarget {
     record_original_bytes: Option<u64>,
     before: Option<FileState>,
     after: Option<FileState>,
+    log: Option<FilePath>,
+    verb: Option<Verb>,
+    uri: Option<RawText>,
+    uri_original_bytes: Option<u64>,
+    status: Option<u16>,
+    user_agent: Option<RawText>,
+    user_agent_original_bytes: Option<u64>,
+    sign: Option<Sign>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -210,6 +218,7 @@ impl TryFrom<WireEvent> for Event {
         let body = match (category, actor) {
             (Category::Log, None) => Body::Log(target.into_log()?),
             (Category::FileChange, None) => Body::FileChange(target.into_file_change()?),
+            (Category::WebRequest, None) => Body::WebRequest(target.into_web_request()?),
             (_, None) => {
                 return Err(ValidationError::MissingField {
                     category,
@@ -263,7 +272,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 17] {
+    fn fields(&self) -> [(&'static str, bool); 25] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -294,6 +303,20 @@ impl WireTarget {
             ),
             ("target.before", self.before.is_some()),
             ("target.after", self.after.is_some()),
+            ("target.log", self.log.is_some()),
+            ("target.verb", self.verb.is_some()),
+            ("target.uri", self.uri.is_some()),
+            (
+                "target.uri_original_bytes",
+                self.uri_original_bytes.is_some(),
+            ),
+            ("target.status", self.status.is_some()),
+            ("target.user_agent", self.user_agent.is_some()),
+            (
+                "target.user_agent_original_bytes",
+                self.user_agent_original_bytes.is_some(),
+            ),
+            ("target.sign", self.sign.is_some()),
         ]
     }
 
@@ -366,14 +389,7 @@ impl WireTarget {
                 let source = match (self.source_ip, self.source_port) {
                     (None, None) => None,
                     (None, Some(_)) => return Err(missing("target.source_ip")),
-                    // One host, one spelling: the IPv4-mapped form is refused on input.
-                    (Some(ip), port) if ip.to_canonical() == ip => Some(Remote::new(ip, port)),
-                    (Some(_), _) => {
-                        return Err(ValidationError::InvalidValue {
-                            field: "target.source_ip",
-                            reason: "an IPv4-mapped address must be written as IPv4",
-                        });
-                    }
+                    (Some(ip), port) => Some(remote(ip, port)?),
                 };
                 let user = self.user.ok_or_else(|| missing("target.user"))?;
                 Ok(Target::Authentication(AuthenticationTarget {
@@ -384,11 +400,13 @@ impl WireTarget {
                     source,
                 }))
             }
-            // Without an actor, these go to `into_log` and `into_file_change`: with one, here.
-            Category::Log | Category::FileChange => Err(ValidationError::UnexpectedField {
-                category,
-                field: "actor",
-            }),
+            // Without an actor, these have a function of their own: with one, they come here.
+            Category::Log | Category::FileChange | Category::WebRequest => {
+                Err(ValidationError::UnexpectedField {
+                    category,
+                    field: "actor",
+                })
+            }
         }
     }
 
@@ -409,24 +427,96 @@ impl WireTarget {
         })
     }
 
+    /// Builds a web request, refusing every other field.
+    fn into_web_request(self) -> Result<WebRequest, ValidationError> {
+        let category = Category::WebRequest;
+        self.allow_only(
+            category,
+            &[
+                "target.log",
+                "target.source_ip",
+                "target.verb",
+                "target.uri",
+                "target.uri_original_bytes",
+                "target.status",
+                "target.user_agent",
+                "target.user_agent_original_bytes",
+                "target.sign",
+            ],
+        )?;
+        let missing = |field| ValidationError::MissingField { category, field };
+        let ip = self.source_ip.ok_or_else(|| missing("target.source_ip"))?;
+        let uri = self.uri.ok_or_else(|| missing("target.uri"))?;
+        let user_agent = match (self.user_agent, self.user_agent_original_bytes) {
+            (None, None) => None,
+            (None, Some(_)) => return Err(missing("target.user_agent")),
+            (Some(text), original) => Some(CutText::decoded("target.user_agent", text, original)?),
+        };
+        Ok(WebRequest {
+            log: self.log.ok_or_else(|| missing("target.log"))?,
+            source: remote(ip, None)?,
+            verb: self.verb,
+            uri: CutText::decoded("target.uri", uri, self.uri_original_bytes)?,
+            status: self
+                .status
+                .ok_or_else(|| missing("target.status"))
+                .and_then(status)?,
+            user_agent,
+            sign: self.sign,
+        })
+    }
+
     /// Builds the record of a log event, refusing every other field.
     fn into_log(self) -> Result<LogRecord, ValidationError> {
         let category = Category::Log;
-        self.allow_only(category, &["target.record", "target.record_original_bytes"])?;
+        self.allow_only(
+            category,
+            &[
+                "target.record",
+                "target.record_original_bytes",
+                "target.log",
+            ],
+        )?;
         let record = self.record.ok_or(ValidationError::MissingField {
             category,
             field: "target.record",
         })?;
-        match self.record_original_bytes {
-            None => Ok(LogRecord::new(record)),
+        let record = match self.record_original_bytes {
+            None => LogRecord::new(record),
             Some(original) => LogRecord::with_original_bytes(record, original).ok_or(
                 ValidationError::InconsistentTruncation {
                     field: "record",
                     reason: "the record kept is not what a cut of `record_original_bytes` bytes leaves",
                 },
-            ),
-        }
+            )?,
+        };
+        Ok(match self.log {
+            Some(log) => record.read_from(log),
+            None => record,
+        })
     }
+}
+
+/// The network end at `ip`. One host, one spelling: the IPv4-mapped form is refused on input.
+fn remote(ip: IpAddr, port: Option<u16>) -> Result<Remote, ValidationError> {
+    if ip.to_canonical() != ip {
+        return Err(ValidationError::InvalidValue {
+            field: "target.source_ip",
+            reason: "an IPv4-mapped address must be written as IPv4",
+        });
+    }
+    Ok(Remote::new(ip, port))
+}
+
+/// The status of an answer, of at most three digits.
+fn status(status: u16) -> Result<u16, ValidationError> {
+    if status > WebRequest::MAX_STATUS {
+        return Err(ValidationError::InvalidValue {
+            field: "target.status",
+            reason: "a status has at most three digits",
+        });
+    }
+    Ok(status)
 }
 
 /// An event borrowed for encoding. Field order is the JSON order: `schema` comes first.
@@ -501,6 +591,22 @@ struct WireTargetRef<'a> {
     before: Option<&'a FileState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     after: Option<&'a FileState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    log: Option<&'a FilePath>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verb: Option<&'a Verb>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uri: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uri_original_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_agent: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_agent_original_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sign: Option<Sign>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -543,12 +649,28 @@ impl<'a> WireTargetRef<'a> {
             Body::Log(log) => Self {
                 record: Some(log.record()),
                 record_original_bytes: log.original_bytes(),
+                log: log.log(),
                 ..Self::default()
             },
             Body::FileChange(file) => Self {
                 path: Some(&file.path),
                 before: file.change.before(),
                 after: file.change.after(),
+                ..Self::default()
+            },
+            Body::WebRequest(web) => Self {
+                log: Some(&web.log),
+                source_ip: Some(web.source.ip()),
+                verb: web.verb.as_ref(),
+                uri: Some(web.uri.text()),
+                uri_original_bytes: web.uri.original_bytes(),
+                status: Some(web.status),
+                user_agent: web.user_agent.as_ref().map(CutText::text),
+                user_agent_original_bytes: web
+                    .user_agent
+                    .as_ref()
+                    .and_then(CutText::original_bytes),
+                sign: web.sign,
                 ..Self::default()
             },
         }

@@ -1,9 +1,10 @@
 //! Log events (`tw.event/2`): a record forwarded as it was read, not parsed yet.
 
-use crate::RawText;
 use crate::raw::is_cut_of;
+use crate::{FilePath, RawText};
 
-/// A log record as a sensor read it, such as one line of `journalctl --output=json`.
+/// A log record as a sensor read it: one line of `journalctl --output=json`, or some lines of a
+/// log file.
 ///
 /// The sensor does not read it: who wrote it, and what it says, are only known once `tw-core`
 /// parses it. That is why a log event has no actor. A record longer than [`RawText::MAX_LEN`]
@@ -13,6 +14,7 @@ use crate::raw::is_cut_of;
 pub struct LogRecord {
     record: RawText,
     original_bytes: Option<u64>,
+    log: Option<FilePath>,
 }
 
 impl LogRecord {
@@ -22,6 +24,7 @@ impl LogRecord {
         Self {
             record,
             original_bytes: None,
+            log: None,
         }
     }
 
@@ -34,6 +37,7 @@ impl LogRecord {
         Self {
             record,
             original_bytes,
+            log: None,
         }
     }
 
@@ -44,7 +48,23 @@ impl LogRecord {
         is_cut_of(&record, original_bytes, RawText::MAX_LEN).then_some(Self {
             record,
             original_bytes: Some(original_bytes),
+            log: None,
         })
+    }
+
+    /// The same record, read from the file `log`.
+    #[must_use]
+    pub fn read_from(self, log: FilePath) -> Self {
+        Self {
+            log: Some(log),
+            ..self
+        }
+    }
+
+    /// The file it was read from; `None` when it did not come from one, as with journald.
+    #[must_use]
+    pub fn log(&self) -> Option<&FilePath> {
+        self.log.as_ref()
     }
 
     /// The record, or what was kept of it.
