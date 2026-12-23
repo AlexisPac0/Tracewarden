@@ -1,0 +1,88 @@
+//! How a program started: what `tw.event/2` says of it, and what it refuses.
+
+#![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
+
+use serde_json::{Value, json};
+use tw_schema::{Body, Event, Remote, Start, Target};
+
+fn event(more: &Value) -> Value {
+    let mut target = json!({ "exe": "/usr/bin/bash", "argv": ["sh"] });
+    for (key, value) in more.as_object().unwrap() {
+        target[key] = value.clone();
+    }
+    json!({
+        "schema": "tw.event/2", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-05T15:51:02Z", "host": "pc",
+        "source": "ebpf.exec", "category": "process", "action": "exec",
+        "actor": { "pid": 2, "ppid": 1, "uid": 1000, "exe": "/tmp/x" },
+        "target": target, "container": null, "caused_by": null,
+    })
+}
+
+fn read(event: &Value) -> Result<Start, String> {
+    let event =
+        Event::from_json(event.to_string().as_bytes()).map_err(|error| error.to_string())?;
+    match event.body {
+        Body::Act {
+            target: Target::Process(target),
+            ..
+        } => Ok(target.start),
+        other => panic!("not a program: {other:?}"),
+    }
+}
+
+#[test]
+fn everything_known_of_a_start_is_beside_the_program_and_comes_back() {
+    let more = json!({
+        "uid": 0, "script": "/tmp/x.sh", "fileless": true, "gained_root": true, "remote_ip": "203.0.113.7",
+        "remote_port": 4444,
+    });
+    let start = read(&event(&more)).unwrap();
+    assert_eq!(start.uid, Some(0));
+    assert_eq!(start.script.as_ref().unwrap().as_str(), "/tmp/x.sh");
+    assert!(start.fileless && start.gained_root);
+    assert_eq!(
+        start.remote,
+        Some(Remote::new("203.0.113.7".parse().unwrap(), Some(4444)))
+    );
+
+    let again = Event::from_json(event(&more).to_string().as_bytes()).unwrap();
+    let again: Value = serde_json::from_str(&again.to_json().unwrap()).unwrap();
+    assert_eq!(again["target"], event(&more)["target"]);
+}
+
+#[test]
+fn what_is_not_known_is_left_out() {
+    assert_eq!(read(&event(&json!({}))).unwrap(), Start::default());
+    let plain = Event::from_json(event(&json!({})).to_string().as_bytes()).unwrap();
+    let plain: Value = serde_json::from_str(&plain.to_json().unwrap()).unwrap();
+    assert_eq!(
+        plain["target"],
+        json!({ "exe": "/usr/bin/bash", "argv": ["sh"] })
+    );
+}
+
+#[test]
+fn what_makes_no_sense_is_refused() {
+    for (more, expected) in [
+        (json!({ "fileless": false }), "target.fileless"),
+        (json!({ "gained_root": false }), "target.gained_root"),
+        (json!({ "remote_port": 1 }), "target.remote_ip"),
+        (
+            json!({ "remote_ip": "::ffff:203.0.113.7" }),
+            "target.remote_ip",
+        ),
+        (json!({ "path": "/x" }), "target.path"),
+    ] {
+        let error = read(&event(&more)).unwrap_err();
+        assert!(error.contains(expected), "{more}: {error}");
+    }
+    let mut old = event(&json!({ "uid": 0 }));
+    old["schema"] = json!("tw.event/1");
+    assert!(read(&old).unwrap_err().contains("tw.event/1"));
+
+    let mut port = event(&json!({}));
+    port["category"] = json!("port");
+    port["target"] =
+        json!({ "protocol": "tcp", "address": "::", "port_number": 1, "gained_root": true });
+    assert!(read(&port).unwrap_err().contains("target.gained_root"));
+}

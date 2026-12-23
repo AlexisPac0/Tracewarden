@@ -11,7 +11,7 @@ use proptest::prelude::*;
 use tw_engine::Rule;
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, Container, ContainerId, Event, EventId, FilePath,
-    FileTarget, Hostname, Keyword, Outcome, Process, ProcessTarget, Remote, Source, Target,
+    FileTarget, Hostname, Keyword, Outcome, Process, ProcessTarget, Remote, Source, Start, Target,
     Timestamp, UserName,
 };
 
@@ -92,6 +92,7 @@ fn exec(source: &str, actor_exe: &str) -> Event {
     let target = ProcessTarget {
         exe: FilePath::new("/bin/sh").unwrap(),
         argv: Argv::truncating(["sh"]),
+        start: Start::default(),
     };
     event(
         source,

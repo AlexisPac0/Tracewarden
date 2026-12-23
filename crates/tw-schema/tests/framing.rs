@@ -11,7 +11,7 @@ use std::io::{self, Cursor, Read};
 use tw_schema::framing::{self, FrameError, PREAMBLE};
 use tw_schema::{
     Action, Argv, Body, Event, EventId, FilePath, Hostname, MAX_EVENT_JSON_BYTES, Process,
-    ProcessTarget, Source, Target, Timestamp,
+    ProcessTarget, Source, Start, Target, Timestamp,
 };
 
 fn event(n: usize) -> Event {
@@ -31,6 +31,7 @@ fn event(n: usize) -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
                 argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
+                start: Start::default(),
             }),
         },
         container: None,

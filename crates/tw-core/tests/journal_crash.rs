@@ -17,8 +17,8 @@ use tw_core::journal::{
     Verification,
 };
 use tw_schema::{
-    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
-    Timestamp,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,
+    Target, Timestamp,
 };
 
 fn event(n: usize) -> Event {
@@ -38,6 +38,7 @@ fn event(n: usize) -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/usr/bin/true").unwrap(),
                 argv: Argv::truncating(["true".to_owned(), n.to_string()]),
+                start: Start::default(),
             }),
         },
         container: None,

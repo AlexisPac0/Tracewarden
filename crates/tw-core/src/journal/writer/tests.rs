@@ -135,7 +135,7 @@ fn a_record_whose_content_is_not_of_its_kind_is_refused_on_read() {
 fn sample_event() -> tw_schema::Event {
     use tw_schema::{
         Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source,
-        Target, Timestamp,
+        Start, Target, Timestamp,
     };
     Event {
         id: EventId::generate(),
@@ -153,6 +153,7 @@ fn sample_event() -> tw_schema::Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/usr/bin/true").unwrap(),
                 argv: Argv::truncating(["true"]),
+                start: Start::default(),
             }),
         },
         container: None,

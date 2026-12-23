@@ -8,7 +8,7 @@ use proptest::prelude::*;
 use tw_core::journal::{self, Entry, Journal, JournalConfig, Verification};
 use tw_schema::{
     Action, Argv, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, ProcessTarget,
-    Source, Target, Timestamp,
+    Source, Start, Target, Timestamp,
 };
 
 /// Any text, control characters included, of at most `max_chars` characters.
@@ -27,12 +27,14 @@ fn event() -> impl Strategy<Value = Event> {
         (path(), vec(text(40), 0..8)).prop_map(|(exe, args)| Target::Process(ProcessTarget {
             exe,
             argv: Argv::truncating(&args),
+            start: Start::default()
         })),
         // Occasionally an argv over the limits, to journal truncation metadata too.
         (path(), vec("[a-z]{0,8}", 250..300)).prop_map(|(exe, args)| Target::Process(
             ProcessTarget {
                 exe,
                 argv: Argv::truncating(&args),
+                start: Start::default()
             }
         )),
         path().prop_map(|path| Target::File(FileTarget { path, secret: None })),

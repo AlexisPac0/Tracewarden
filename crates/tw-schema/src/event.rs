@@ -5,7 +5,7 @@ use std::fmt;
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ContainerId, Device, EventId, FileChange, FilePath,
-    Hostname, JsonError, LogRecord, PortTarget, Source, Timestamp, WebRequest,
+    Hostname, JsonError, LogRecord, PortTarget, Remote, Source, Timestamp, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -227,6 +227,23 @@ pub struct ProcessTarget {
     pub exe: FilePath,
     /// Arguments, possibly truncated (see [`Argv::truncating`]).
     pub argv: Argv,
+    /// What else is known of how it started. In JSON, its fields are beside the others.
+    pub start: Start,
+}
+
+/// How a program started, when the source saw it start. Since `tw.event/2`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct Start {
+    /// The real user it runs as; `None` when the source does not say.
+    pub uid: Option<u32>,
+    /// The script that was asked for, which `exe` interprets.
+    pub script: Option<FilePath>,
+    /// Whether the program is in no folder: it was only ever in memory.
+    pub fileless: bool,
+    /// Whether it runs as root, though what started it was not root and had no right to become it.
+    pub gained_root: bool,
+    /// The other end of the network connection that is its input or its output.
+    pub remote: Option<Remote>,
 }
 
 /// Target of a `file` event.

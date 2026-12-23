@@ -10,8 +10,8 @@ use tw_schema::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Change, Container, ContainerId,
     CutText, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode,
     FilePath, FileState, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Privilege,
-    Process, ProcessTarget, RawText, Remote, Sign, Source, Target, Timestamp, UserAgent, UserName,
-    Verb, WebRequest,
+    Process, ProcessTarget, RawText, Remote, Sign, Source, Start, Target, Timestamp, UserAgent,
+    UserName, Verb, WebRequest,
 };
 
 /// `\u{1}` is written `\u0001` in JSON: 6 bytes for 1, the worst expansion there is.
@@ -42,6 +42,16 @@ fn worst_event() -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new(worst(FilePath::MAX_LEN)).unwrap(),
                 argv,
+                start: Start {
+                    uid: Some(u32::MAX),
+                    script: Some(FilePath::new(worst(FilePath::MAX_LEN)).unwrap()),
+                    fileless: true,
+                    gained_root: true,
+                    remote: Some(Remote::new(
+                        "2001:db8:1111:2222:3333:4444:5555:6666".parse().unwrap(),
+                        Some(65535),
+                    )),
+                },
             }),
         },
         container: Some(Container {

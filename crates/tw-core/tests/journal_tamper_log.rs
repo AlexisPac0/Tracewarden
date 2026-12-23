@@ -14,8 +14,8 @@ use tracing::field::Field;
 use tracing::{Level, Metadata, span};
 use tw_core::journal::{Journal, JournalConfig, SEGMENT_HEADER_LEN};
 use tw_schema::{
-    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
-    Timestamp,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,
+    Target, Timestamp,
 };
 
 /// Keeps the level and fields of every event.
@@ -62,6 +62,7 @@ fn event() -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/usr/bin/true").unwrap(),
                 argv: Argv::truncating(["true"]),
+                start: Start::default(),
             }),
         },
         container: None,

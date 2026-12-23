@@ -14,7 +14,7 @@ use tw_schema::alert::{
 };
 use tw_schema::{
     Action, Argv, Event, EventId, FilePath, Hostname, Process, ProcessTarget, RawText, Source,
-    Target, Timestamp,
+    Start, Target, Timestamp,
 };
 
 fn event() -> Event {
@@ -34,6 +34,7 @@ fn event() -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/usr/bin/true").unwrap(),
                 argv: Argv::truncating(["true"]),
+                start: Start::default(),
             }),
         },
         container: None,

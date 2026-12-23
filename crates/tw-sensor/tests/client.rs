@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use tw_schema::framing;
 use tw_schema::{
-    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
-    Timestamp,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,
+    Target, Timestamp,
 };
 use tw_sensor::client::{Client, ClientConfig, ClientStats, EventSender, Offer, Settled};
 
@@ -42,6 +42,7 @@ fn event(n: usize) -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
                 argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
+                start: Start::default(),
             }),
         },
         container: None,
