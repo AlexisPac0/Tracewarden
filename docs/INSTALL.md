@@ -81,6 +81,11 @@ the desktop notifications above and needs `pw-dump`, in `pipewire-utils` on Fedo
 
 For a program of your own, there is a list as above, under `[capture]`: see `tracewarden learn webcam-microphone`.
 
+## Open ports
+
+An alert says when a program lets others connect to this machine for the first time. `sudo tracewarden ports` lists them all. Fedora
+Workstation lets everything above port 1024 through its firewall: `tracewarden learn open-ports` says how to close it.
+
 ## Web servers
 
 The access logs of nginx and Apache are read where Fedora, Debian and Ubuntu put them, in their usual format. For a

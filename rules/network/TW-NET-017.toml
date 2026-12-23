@@ -1,0 +1,35 @@
+# What a backdoor looks like: a program in a folder that anyone can write, or one of the tools that turn a port into a command line.
+# TW-NET-002 leaves these to this rule: keep the two lists the same.
+format = "tw.rule/1"
+id = "TW-NET-017"
+title = "A program that looks like a backdoor waits for connections"
+severity = "high"
+attack = ["T1571"]                      # Non-Standard Port
+learn = "open-ports"
+category = "port"
+about = ["actor.exe", "target.port_number"]
+
+[[match]]
+field = "target.new"
+present = true
+
+[[match]]
+field = "actor.exe"
+under = [
+    "/tmp",
+    "/var/tmp",
+    "/dev/shm",
+    "/run/user",
+    "/usr/bin/nc",
+    "/usr/bin/nc.openbsd",
+    "/usr/bin/nc.traditional",
+    "/usr/bin/ncat",
+    "/usr/bin/netcat",
+    "/usr/bin/socat",
+    "/usr/bin/socat1",
+    "/usr/bin/busybox",
+]
+
+[[except]]
+field = "target.address"
+cidr = ["127.0.0.0/8", "::1/128"]

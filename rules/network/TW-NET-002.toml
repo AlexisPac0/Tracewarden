@@ -1,0 +1,40 @@
+# Each program is told once for each port (ADR 0024), so there is nothing to allow here. UDP is left out: too many honest programs
+# look for the devices of a home that way.
+format = "tw.rule/1"
+id = "TW-NET-002"
+title = "A new program lets others connect to this machine"
+severity = "medium"
+attack = ["T1571"]                      # Non-Standard Port
+learn = "open-ports"
+category = "port"
+about = ["actor.exe", "target.port_number"]
+
+[[match]]
+field = "target.new"
+present = true
+
+[[match]]
+field = "target.protocol"
+equals = "tcp"
+
+[[except]]
+field = "target.address"
+cidr = ["127.0.0.0/8", "::1/128"]
+
+# TW-NET-017 is about these.
+[[except]]
+field = "actor.exe"
+under = [
+    "/tmp",
+    "/var/tmp",
+    "/dev/shm",
+    "/run/user",
+    "/usr/bin/nc",
+    "/usr/bin/nc.openbsd",
+    "/usr/bin/nc.traditional",
+    "/usr/bin/ncat",
+    "/usr/bin/netcat",
+    "/usr/bin/socat",
+    "/usr/bin/socat1",
+    "/usr/bin/busybox",
+]
