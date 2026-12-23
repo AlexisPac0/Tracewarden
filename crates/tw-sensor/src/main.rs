@@ -1,7 +1,7 @@
 //! `tw-sensor`: the privileged Tracewarden collector (see the library documentation).
 //!
 //! Its sources are the system journal, for logins (ADR 0014), the files that matter (ADR 0017), who
-//! opens secrets (ADR 0022), the access logs of web servers (ADR 0018) and a heartbeat (ADR 0009).
+//! opens secrets (ADR 0022), who opens the webcams (ADR 0023), the access logs of web servers (ADR 0018) and a heartbeat (ADR 0009).
 //! It connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
 //! and stops on SIGTERM or SIGINT. Logs go to stderr without colours; they carry only the
 //! sensor's own values (paths from its flags, counters, system errors), never text received from
@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
+use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::{self, Options, Run, USAGE};
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::files::{Files, FilesConfig};
@@ -64,14 +65,22 @@ fn run(options: Options) -> ExitCode {
 }
 
 fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
-    // Before any thread starts: the one call that takes nearly all of root, then the end of that right.
+    // Before any thread starts: the calls that take nearly all of root, then the end of that right.
     let gate = options.secrets.then(Gate::open);
+    let lines = options.capture.then(Lines::open);
     rights::give_up_admin()
         .map_err(|error| format!("cannot give up the rights of an administrator: {error}"))?;
     let gate = match gate.transpose() {
         Ok(gate) => gate,
         Err(error) => {
             tracing::error!(%error, "who opens passwords and private keys is NOT WATCHED");
+            None
+        }
+    };
+    let lines = match lines.transpose() {
+        Ok(lines) => lines,
+        Err(error) => {
+            tracing::error!(%error, "who opens the webcams and the microphones is NOT WATCHED");
             None
         }
     };
@@ -90,6 +99,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         journald = options.journald,
         files = options.files,
         secrets = gate.is_some(),
+        capture = lines.is_some(),
         web = options.web,
         "tw-sensor started"
     );
@@ -109,6 +119,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .transpose()?;
     let secrets = gate
         .map(|gate| Secrets::start(SecretsConfig::default(), gate, client.sender()))
+        .transpose()?;
+    let capture = lines
+        .map(|lines| Capture::start(CaptureConfig::default(), lines, client.sender()))
         .transpose()?;
     let journald = store
         .filter(|_| options.journald)
@@ -155,6 +168,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(files) = files {
         files.stop();
+    }
+    if let Some(capture) = capture {
+        capture.stop();
     }
     if let Some(secrets) = secrets {
         secrets.stop();

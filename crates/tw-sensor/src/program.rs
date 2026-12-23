@@ -1,17 +1,19 @@
-//! Which program a process runs, for sure (ADR 0022).
+//! Who a process is, and which program it runs, for sure (ADR 0022).
 //!
 //! What a process says can be a lie: in a world of its own, any user can put a program at the path of another.
 //! So the file it runs is compared with the one that is really at that path.
 
 use std::collections::HashMap;
-use std::fs::{self, File, Metadata};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io;
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::files::list::readable;
+use nix::fcntl::OFlag;
+
+use crate::files::list::{homes, readable};
 
 /// Where Flatpak puts programs: for everyone, then those that a program still runs although an update removed them.
 const FLATPAKS: &str = "var/lib/flatpak/app";
@@ -27,17 +29,43 @@ const MAX_KNOWN: usize = 256;
 
 /// What a process said when it was asked, held so that it cannot change.
 #[derive(Debug)]
-pub(super) struct Running {
-    pub(super) pid: u32,
+pub(crate) struct Running {
+    pub(crate) pid: u32,
     /// The path of its program, as it says.
-    pub(super) says: PathBuf,
+    pub(crate) says: PathBuf,
     /// The program itself.
-    pub(super) program: File,
+    pub(crate) program: File,
+    pub(crate) parent: u32,
+    /// Who started it.
+    pub(crate) user: u32,
+}
+
+impl Running {
+    /// Asks the kernel about the process `pid`; `None` if it is gone. It only reads `/proc`, which is in memory.
+    pub(crate) fn of(pid: u32) -> Option<Self> {
+        let exe = format!("/proc/{pid}/exe");
+        let says = fs::read_link(&exe).ok()?;
+        // Holds the program without reading it, whatever it becomes.
+        let program = OpenOptions::new()
+            .read(true)
+            .custom_flags(OFlag::O_PATH.bits())
+            .open(&exe)
+            .ok()?;
+        let status = fs::read(format!("/proc/{pid}/status")).ok()?;
+        let (parent, user) = parent_and_user(&String::from_utf8_lossy(&status)).ok()?;
+        Some(Self {
+            pid,
+            says,
+            program,
+            parent,
+            user,
+        })
+    }
 }
 
 /// Finds the true path of programs.
 #[derive(Debug, Default)]
-pub(super) struct Programs {
+pub(crate) struct Programs {
     /// Those of root found before: an update can move or remove the file of a program that still runs.
     known: HashMap<Identity, String>,
 }
@@ -80,7 +108,7 @@ fn is_same(path: &Path, meta: &Metadata) -> bool {
 impl Programs {
     /// The path of the program on this machine, whose root is `root`. For one that is not where it says,
     /// `/proc/<pid>/root/…`: where it is, as seen from here. `homes` are looked in for Flatpaks.
-    pub(super) fn path(&mut self, running: &Running, root: &Path, homes: &[String]) -> String {
+    pub(crate) fn path(&mut self, running: &Running, root: &Path, homes: &[String]) -> String {
         let Ok(meta) = running.program.metadata() else {
             return elsewhere(running);
         };
@@ -155,6 +183,14 @@ fn in_versions(
     None
 }
 
+/// The homes of the machine at `root`.
+pub(crate) fn homes_of(root: &Path) -> Vec<String> {
+    let passwd = fs::read(root.join("etc/passwd")).unwrap_or_default();
+    homes(&String::from_utf8_lossy(&passwd))
+        .into_iter()
+        .collect()
+}
+
 fn elsewhere(running: &Running) -> String {
     let says = readable(running.says.as_os_str());
     format!(
@@ -165,7 +201,7 @@ fn elsewhere(running: &Running) -> String {
 }
 
 /// The parent of a process and its user, in what the kernel says of it.
-pub(super) fn parent_and_user(status: &str) -> io::Result<(u32, u32)> {
+fn parent_and_user(status: &str) -> io::Result<(u32, u32)> {
     let field = |name: &str| {
         let line = status.lines().find_map(|line| line.strip_prefix(name))?;
         // The user who started it comes first.

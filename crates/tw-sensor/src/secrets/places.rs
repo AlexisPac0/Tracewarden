@@ -68,6 +68,8 @@ pub(super) fn is_named(secret: Secret, name: &str) -> bool {
             .iter()
             .any(|end| name.ends_with(end)),
         Secret::GpgKey => name.ends_with(".key"),
+        // Devices, not files of a home: see `capture`.
+        Secret::Camera | Secret::Microphone => false,
     }
 }
 

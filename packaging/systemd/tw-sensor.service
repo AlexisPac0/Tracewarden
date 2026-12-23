@@ -32,7 +32,12 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
 PrivateTmp=yes
-PrivateDevices=yes
+# Not PrivateDevices: it must see the webcams and the microphones to be told who opens them (ADR 0023). It opens
+# none, but the kernel wants whoever asks to have the right to read them. No other device is allowed.
+DevicePolicy=closed
+DeviceAllow=char-video4linux r
+DeviceAllow=char-alsa r
+InaccessiblePaths=-/dev/shm -/dev/mqueue
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 ProtectClock=yes
@@ -48,7 +53,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources @debug
+SystemCallFilter=~@privileged @resources @debug @raw-io
 # To be asked who opens a secret, then to give up the right to.
 SystemCallFilter=fanotify_init fanotify_mark capset
 MemoryMax=200M

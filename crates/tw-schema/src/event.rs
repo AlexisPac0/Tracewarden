@@ -245,11 +245,22 @@ pub enum Secret {
     Keyring,
     /// A private key of GnuPG.
     GpgKey,
+    /// What a webcam sees: the file is the device (ADR 0023).
+    Camera,
+    /// What a microphone hears.
+    Microphone,
 }
 
 impl Secret {
     /// Every kind.
-    pub const ALL: [Self; 4] = [Self::Browser, Self::SshKey, Self::Keyring, Self::GpgKey];
+    pub const ALL: [Self; 6] = [
+        Self::Browser,
+        Self::SshKey,
+        Self::Keyring,
+        Self::GpgKey,
+        Self::Camera,
+        Self::Microphone,
+    ];
 
     /// Its name, as written in JSON.
     #[must_use]
@@ -259,6 +270,8 @@ impl Secret {
             Self::SshKey => "ssh_key",
             Self::Keyring => "keyring",
             Self::GpgKey => "gpg_key",
+            Self::Camera => "camera",
+            Self::Microphone => "microphone",
         }
     }
 }

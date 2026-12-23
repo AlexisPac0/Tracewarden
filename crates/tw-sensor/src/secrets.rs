@@ -13,13 +13,11 @@
 //! systemd ends it ([`crate::watchdog`]).
 
 mod places;
-mod program;
 
 use std::collections::{BTreeSet, HashMap};
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io;
 use std::os::fd::{AsFd as _, AsRawFd as _};
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
@@ -28,7 +26,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use nix::errno::Errno;
-use nix::fcntl::{AT_FDCWD, OFlag};
+use nix::fcntl::AT_FDCWD;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use nix::sys::fanotify::{
     EventFFlags, Fanotify, FanotifyEvent, FanotifyResponse, InitFlags, MarkFlags, MaskFlags,
@@ -42,9 +40,9 @@ use tw_schema::{
 
 use crate::client::EventSender;
 use crate::files::Alive;
-use crate::files::list::{homes, readable};
+use crate::files::list::readable;
+use crate::program::{Programs, Running, homes_of};
 use places::{FileId, Watched};
-use program::{Programs, Running};
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "fanotify.secrets";
@@ -142,8 +140,6 @@ struct Opened {
     /// Its path as the kernel gives it: exact but for the start, in another mount namespace.
     path: PathBuf,
     running: Running,
-    parent: u32,
-    user: u32,
 }
 
 /// What the gate could not hand over, for the log.
@@ -329,23 +325,12 @@ impl Keeper {
         if !is_known && !path.file_name()?.to_str().is_some_and(places::may_be_named) {
             return None;
         }
-        let exe = format!("/proc/{pid}/exe");
-        let says = fs::read_link(&exe).ok()?;
-        // Holds the program without reading it, whatever it becomes.
-        let program = OpenOptions::new()
-            .read(true)
-            .custom_flags(OFlag::O_PATH.bits())
-            .open(&exe)
-            .ok()?;
-        let status = fs::read(format!("/proc/{pid}/status")).ok()?;
-        let (parent, user) = program::parent_and_user(&String::from_utf8_lossy(&status)).ok()?;
+        let running = Running::of(pid)?;
         Some(Opened {
             time: Timestamp::now(),
             file: id,
             path,
-            running: Running { pid, says, program },
-            parent,
-            user,
+            running,
         })
     }
 }
@@ -388,7 +373,7 @@ impl Teller {
         let exe = self
             .programs
             .path(&opened.running, &self.system, &homes_of(&self.root));
-        let reader = (exe, opened.user, path);
+        let reader = (exe, opened.running.user, path);
         let now = Instant::now();
         if self
             .told
@@ -412,8 +397,8 @@ impl Teller {
             body: Body::Act {
                 actor: Process {
                     pid: opened.running.pid,
-                    ppid: Some(opened.parent),
-                    uid: opened.user,
+                    ppid: Some(opened.running.parent),
+                    uid: opened.running.user,
                     exe,
                 },
                 target: Target::File(FileTarget {
@@ -468,13 +453,6 @@ impl Teller {
             );
         }
     }
-}
-
-fn homes_of(root: &Path) -> Vec<String> {
-    let passwd = fs::read(root.join("etc/passwd")).unwrap_or_default();
-    homes(&String::from_utf8_lossy(&passwd))
-        .into_iter()
-        .collect()
 }
 
 /// The thread that looks for new secrets.
