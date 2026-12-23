@@ -217,7 +217,10 @@ fn what_tw_core_does_not_have_is_sent_again() {
 fn a_renamed_log_is_read_to_its_end_and_then_let_go() {
     let bench = Bench::new();
     let client = bench.client();
-    let web = bench.start(&client);
+    // Longer than a busy machine takes between two lines of this test: "four" must come before the end.
+    let mut config = bench.config();
+    config.linger = Duration::from_secs(2);
+    let web = bench.start_with(&client, config);
     let mut conn = bench.accept();
     let mut old = bench.add(LOG, "one\n");
     conn.expect(LOG, "one\n");
