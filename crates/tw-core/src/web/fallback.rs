@@ -14,6 +14,9 @@ use super::plain::Plain;
 /// changes.
 const TOLERANCE: u64 = 8;
 
+/// The shortest answer with headers in it. Below, nothing varies, and two short answers are easily close.
+const WITH_HEADERS: u64 = 150;
+
 /// Most lengths kept of one kind for a log: the home page is compressed or not, and changes at times.
 const MAX_SIZES: usize = 8;
 
@@ -61,7 +64,14 @@ impl Fallbacks {
             push(&mut seen.home, size);
             return false;
         }
-        let near = |other: u64| other.abs_diff(size) <= TOLERANCE;
+        let near = |other: u64| {
+            let tolerance = if other.min(size) < WITH_HEADERS {
+                0
+            } else {
+                TOLERANCE
+            };
+            other.abs_diff(size) <= tolerance
+        };
         let path = simplified(uri);
         let is_one = seen.home.iter().any(|home| near(*home))
             || seen
@@ -139,6 +149,16 @@ mod tests {
         assert!(!site.answers("/.env", SECRET, 900));
         assert!(site.answers("/.git/config", SECRET, 900));
         assert!(site.answers("/.env", SECRET, 900), "known by now");
+    }
+
+    #[test]
+    fn short_answers_are_not_taken_for_each_other() {
+        let mut site = Site::new();
+        assert!(!site.answers("/", None, 60));
+        assert!(!site.answers("/.env", SECRET, 5));
+        assert!(!site.answers("/uploads/a.php", Some(Sign::WebShell), 2));
+        assert!(!site.answers("/uploads/b.php", Some(Sign::WebShell), 54));
+        assert!(site.answers("/.git/config", SECRET, 60));
     }
 
     #[test]
