@@ -43,9 +43,6 @@ const TICK: Duration = Duration::from_millis(50);
 /// How long a stop waits for `tw-core` to have the last changes.
 const STOP_GRACE: Duration = Duration::from_millis(500);
 
-/// How long a stop waits for the thread in all.
-const STOP_DEADLINE: Duration = Duration::from_secs(5);
-
 /// After how long without a look the source counts as stalled: a file system that does not answer
 /// can hold it for ever.
 const STALLED_AFTER: Duration = Duration::from_secs(300);
@@ -126,18 +123,7 @@ impl Files {
     fn shut_down(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(thread) = self.thread.take() {
-            // A file system that does not answer must not hold the whole sensor.
-            let deadline = Instant::now() + STOP_DEADLINE;
-            while !thread.is_finished() {
-                if Instant::now() >= deadline {
-                    tracing::warn!("a file does not answer: left behind");
-                    return;
-                }
-                thread::sleep(Duration::from_millis(5));
-            }
-            if thread.join().is_err() {
-                tracing::error!("the files thread panicked");
-            }
+            crate::thread::join_soon(thread, "files");
         }
     }
 }

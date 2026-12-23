@@ -53,7 +53,8 @@ fn no_flags_means_the_defaults() {
         options.state_dir,
         PathBuf::from("/var/lib/tracewarden-sensor")
     );
-    assert!(options.journald && options.files);
+    assert!(options.journald && options.files && options.web);
+    assert!(options.web_logs.is_empty());
 }
 
 #[test]
@@ -74,6 +75,16 @@ fn every_flag_is_read() {
     assert_eq!((read.journald, read.files), (false, true));
     let read = options(parse(&["--no-files"]).unwrap());
     assert_eq!((read.journald, read.files), (true, false));
+    assert!(!options(parse(&["--no-web"]).unwrap()).web);
+    let read = options(parse(&["--web-log", "/a", "--web-log", "/b"]).unwrap());
+    assert_eq!(read.web_logs, [PathBuf::from("/a"), PathBuf::from("/b")]);
+    for bad in [
+        &["--web-log", "a"][..],
+        &["--web-log"],
+        &["--web-log", "/a", "--no-web"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
 }
 
 #[test]
@@ -136,7 +147,7 @@ fn the_binary_sends_heartbeats_and_stops_cleanly_on_sigterm() {
     let mut child = KillOnDrop(
         Command::new(env!("CARGO_BIN_EXE_tw-sensor"))
             .args(["--socket", path.to_str().unwrap(), "--heartbeat-secs", "1"])
-            .args(["--no-journald", "--no-files"])
+            .args(["--no-journald", "--no-files", "--no-web"])
             .stderr(Stdio::null())
             .spawn()
             .unwrap(),

@@ -1,7 +1,7 @@
 //! `tw-sensor`: the privileged Tracewarden collector (see the library documentation).
 //!
-//! Its sources are the system journal, for logins (ADR 0014), the files that matter (ADR 0017) and
-//! a heartbeat (ADR 0009). It connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
+//! Its sources are the system journal, for logins (ADR 0014), the files that matter (ADR 0017),
+//! the access logs of web servers (ADR 0018) and a heartbeat (ADR 0009). It connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
 //! and stops on SIGTERM or SIGINT. Logs go to stderr without colours; they carry only the
 //! sensor's own values (paths from its flags, counters, system errors), never text received from
 //! elsewhere. `journalctl` writes its own errors to the same stderr.
@@ -17,6 +17,7 @@ use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::journald::{Journald, JournaldConfig};
 use tw_sensor::store::Store;
+use tw_sensor::web::{Web, WebConfig};
 
 /// How often the main thread checks for signals and dropped events.
 const TICK: Duration = Duration::from_millis(200);
@@ -62,7 +63,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Registered first, so a signal arriving during start-up is not lost.
     let mut signals = Signals::new([SIGTERM, SIGINT])?;
     // Refused before anything starts: a sensor that watches less than asked must not look fine.
-    let store = (options.journald || options.files)
+    let store = (options.journald || options.files || options.web)
         .then(|| Store::open(&options.state_dir))
         .transpose()?;
     let client = Client::start(ClientConfig::new(options.socket))?;
@@ -72,12 +73,22 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         heartbeat_secs = options.heartbeat.as_secs(),
         journald = options.journald,
         files = options.files,
+        web = options.web,
         "tw-sensor started"
     );
     let files = store
         .clone()
         .filter(|_| options.files)
         .map(|store| Files::start(FilesConfig::default(), store, client.sender()))
+        .transpose()?;
+    let web = store
+        .clone()
+        .filter(|_| options.web)
+        .map(|store| {
+            let mut config = WebConfig::default();
+            config.logs = options.web_logs;
+            Web::start(config, store, client.sender())
+        })
         .transpose()?;
     let journald = store
         .filter(|_| options.journald)
@@ -116,6 +127,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(files) = files {
         files.stop();
+    }
+    if let Some(web) = web {
+        web.stop();
     }
     let stats = client.stop();
     tracing::info!(
