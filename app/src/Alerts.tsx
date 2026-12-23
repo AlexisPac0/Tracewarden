@@ -1,18 +1,22 @@
 import { useState } from "react";
-import { isHigh, keyOf, toLookAt } from "./alerts";
-import type { Alert, Fact, Sheet, State } from "./api";
+import { about, type Group, isHigh, isSeen, keyOf } from "./alerts";
+import type { Alert, Fact, Sheet } from "./api";
 import { Markdown } from "./Markdown";
 import { Level } from "./parts";
 import { parse, section } from "./sheet";
 import { useText } from "./text";
-import { when } from "./time";
+import { clock, when } from "./time";
 import { words } from "./words";
 
 const FILTERS = ["all", "waiting", "high"] as const;
 type Filter = (typeof FILTERS)[number];
 
 type Props = {
-  state: State;
+  groups: Group[];
+  /** Those that are to look at. */
+  waiting: Group[];
+  /** How many alerts are only in the journal. */
+  older: number;
   sheets: Sheet[];
   seen: ReadonlySet<string>;
   setSeen: (keys: readonly string[], seen: boolean) => void;
@@ -22,13 +26,13 @@ type Props = {
   now: number;
 };
 
-export function Alerts({ state, sheets, seen, setSeen, picked, pick, read, now }: Props) {
+export function Alerts(props: Props) {
+  const { groups, waiting, older, sheets, seen, setSeen, picked, pick, read, now } = props;
   const text = useText();
   const [filter, setFilter] = useState<Filter>("all");
-  const waiting = toLookAt(state.alerts, seen);
-  const shown = { all: state.alerts, waiting, high: state.alerts.filter(isHigh) }[filter];
+  const shown = { all: groups, waiting, high: groups.filter(isHigh) }[filter];
   // One picked before stays, even if the filter now leaves it out.
-  const alert = state.alerts.find((alert) => keyOf(alert) === picked) ?? shown[0];
+  const group = groups.find((group) => group.key === picked) ?? shown[0];
   return (
     <main className="split">
       <section className="list" aria-label={text.alerts}>
@@ -43,42 +47,47 @@ export function Alerts({ state, sheets, seen, setSeen, picked, pick, read, now }
         </fieldset>
         {shown.length === 0 && <p className="quiet note">{text.noAlerts}</p>}
         {shown.map((one) => {
-          const key = keyOf(one);
+          const { key, latest, severity, alerts } = one;
           return (
             <button
               type="button"
               className="item"
               key={key}
-              aria-current={one === alert ? "true" : undefined}
+              aria-current={one === group ? "true" : undefined}
               onClick={() => pick(key)}
             >
               <span className="item-top">
                 <span>
-                  <Level severity={one.severity} />
-                  {seen.has(key) && <span className="quiet">, {text.seen}</span>}
+                  <Level severity={severity} />
+                  {isSeen(one, seen) && <span className="quiet">, {text.seen}</span>}
                 </span>
-                <span className="quiet">{when(one.time, now, text)}</span>
+                <span className="quiet">{when(latest.time, now, text)}</span>
               </span>
-              <span className="item-title">{text.title(one.feature, one.title)}</span>
+              <span className="item-title">
+                {text.title(latest.feature, latest.title)}
+                {alerts.length > 1 && <span className="quiet times"> {text.times(alerts.length)}</span>}
+              </span>
             </button>
           );
         })}
-        {filter === "all" && state.alerts_more > 0 && (
-          <p className="quiet note">{text.olderAlerts(state.alerts_more)}</p>
-        )}
+        {filter === "all" && older > 0 && <p className="quiet note">{text.olderAlerts(older)}</p>}
         {waiting.length > 1 && (
-          <button type="button" className="second" onClick={() => setSeen(waiting.map(keyOf), true)}>
+          <button
+            type="button"
+            className="second"
+            onClick={() => setSeen(waiting.flatMap((group) => group.alerts).map(keyOf), true)}
+          >
             {text.markAllSeen}
           </button>
         )}
       </section>
-      {alert && (
+      {group && (
         <Detail
-          key={keyOf(alert)}
-          alert={alert}
-          sheet={sheets.find((sheet) => sheet.features.includes(alert.feature))}
-          seen={seen.has(keyOf(alert))}
-          setSeen={(now) => setSeen([keyOf(alert)], now)}
+          key={group.key}
+          group={group}
+          sheet={sheets.find((sheet) => sheet.features.includes(group.latest.feature))}
+          seen={isSeen(group, seen)}
+          setSeen={(now) => setSeen(group.alerts.map(keyOf), now)}
           read={read}
           now={now}
         />
@@ -88,7 +97,7 @@ export function Alerts({ state, sheets, seen, setSeen, picked, pick, read, now }
 }
 
 type DetailProps = {
-  alert: Alert;
+  group: Group;
   sheet: Sheet | undefined;
   seen: boolean;
   setSeen: (seen: boolean) => void;
@@ -96,14 +105,19 @@ type DetailProps = {
   now: number;
 };
 
-function Detail({ alert, sheet, seen, setSeen, read, now }: DetailProps) {
+/** Most others of a group told one by one. */
+const MOST = 20;
+
+function Detail({ group, sheet, seen, setSeen, read, now }: DetailProps) {
   const text = useText();
+  const alert = group.latest;
+  const others = group.alerts.slice(1);
   const plain = words[alert.feature]?.[text.lang];
   return (
     <article className="detail">
       <header>
         <p className="line">
-          <Level severity={alert.severity} />
+          <Level severity={group.severity} />
           <span className="quiet">{when(alert.time, now, text)}</span>
           <span className="quiet">{alert.feature}</span>
         </p>
@@ -111,6 +125,20 @@ function Detail({ alert, sheet, seen, setSeen, read, now }: DetailProps) {
         {plain && <p className="lead">{plain.what}</p>}
       </header>
       <Facts alert={alert} />
+      {others.length > 0 && (
+        <section>
+          <h3>{text.sameTime}</h3>
+          <ul className="others">
+            {others.slice(0, MOST).map((other) => (
+              <li key={keyOf(other)}>
+                <span>{about(other, text)}</span>
+                <span className="quiet">{clock(other.time, text.lang)}</span>
+              </li>
+            ))}
+          </ul>
+          {others.length > MOST && <p className="quiet">{text.more(others.length - MOST)}</p>}
+        </section>
+      )}
       {plain && (
         <section>
           <h3>{text.wasItYou}</h3>

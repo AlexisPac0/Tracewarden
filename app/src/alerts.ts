@@ -4,15 +4,55 @@ import type { Text } from "./text";
 
 const RANK: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
 
-export const isHigh = (alert: Alert) => RANK[alert.severity] >= RANK.high;
-
 /** An alert of `tw-core`, whatever happens to its history: numbers start again if the journal does. */
 export const keyOf = (alert: Alert) => `${alert.seq}@${alert.time}`;
 
-/** What deserves a look: medium or more, and not marked as seen. The rest is in the list, without a call. */
-export function toLookAt(alerts: readonly Alert[], seen: ReadonlySet<string>): Alert[] {
-  return alerts.filter((alert) => RANK[alert.severity] >= RANK.medium && !seen.has(keyOf(alert)));
+/** Alerts that come from one act: adding an account changes three files, and each raises one. */
+export type Group = {
+  /** Its first alert: the others come after, and it stays the same. */
+  key: string;
+  latest: Alert;
+  severity: Severity;
+  /** The latest first. */
+  alerts: Alert[];
+};
+
+/** Alerts of the same rule this close to each other are one thing to look at. */
+const CLOSE = 10 * 60 * 1000;
+
+/** The alerts, which come the latest first, by group. */
+export function grouped(alerts: readonly Alert[]): Group[] {
+  const groups: Group[] = [];
+  const open = new Map<string, Group>();
+  for (const alert of alerts) {
+    const group = open.get(alert.feature);
+    const last = group?.alerts.at(-1);
+    if (group && last && last.time - alert.time <= CLOSE) {
+      group.alerts.push(alert);
+      group.key = keyOf(alert);
+      if (RANK[alert.severity] > RANK[group.severity]) group.severity = alert.severity;
+    } else {
+      const next = { key: keyOf(alert), latest: alert, severity: alert.severity, alerts: [alert] };
+      groups.push(next);
+      open.set(alert.feature, next);
+    }
+  }
+  return groups;
 }
+
+export const isHigh = (group: Group) => RANK[group.severity] >= RANK.high;
+
+/** One more alert, and the group is to look at again. */
+export const isSeen = (group: Group, seen: ReadonlySet<string>) =>
+  group.alerts.every((alert) => seen.has(keyOf(alert)));
+
+/** What deserves a look: medium or more, and not marked as seen. The rest is in the list, without a call. */
+export const toLookAt = (groups: readonly Group[], seen: ReadonlySet<string>) =>
+  groups.filter((group) => RANK[group.severity] >= RANK.medium && !isSeen(group, seen));
+
+/** The most serious first: a glance must not miss it. */
+export const worstFirst = (groups: readonly Group[]) =>
+  [...groups].sort((a, b) => RANK[b.severity] - RANK[a.severity]);
 
 /** What an alert is about, in a few words. */
 export function about(alert: Alert, text: Text): string {

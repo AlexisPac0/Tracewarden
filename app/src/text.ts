@@ -85,6 +85,8 @@ const en = {
   markAllSeen: "Mark all as seen",
   readSheet: "Read the whole sheet",
   again: "again",
+  times: (n: number) => `${n} times`,
+  sameTime: "And at the same time",
   absent: "none",
   fields: {
     "target.path": "File",
@@ -233,6 +235,8 @@ const fr: Text = {
   markAllSeen: "Tout marquer comme vu",
   readSheet: "Lire la fiche entière",
   again: "encore",
+  times: (n) => `${n} fois`,
+  sameTime: "Et au même moment",
   absent: "aucun",
   fields: {
     "target.path": "Fichier",

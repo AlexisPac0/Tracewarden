@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { about, keyOf, toLookAt } from "./alerts";
+import { about, type Group, worstFirst } from "./alerts";
 import type { Failure, Machine, Score, State } from "./api";
 import { Command, Level } from "./parts";
 import { Timeline } from "./Timeline";
@@ -13,14 +13,14 @@ type Props = {
   state: State;
   machine: Machine | undefined;
   score: Score | undefined;
-  seen: ReadonlySet<string>;
+  /** What is to look at. */
+  waiting: Group[];
   look: (key: string) => void;
   now: number;
 };
 
-export function Home({ state, machine, score, seen, look, now }: Props) {
+export function Home({ state, machine, score, waiting, look, now }: Props) {
   const text = useText();
-  const alerts = toLookAt(state.alerts, seen);
   return (
     <main className="home">
       <header>
@@ -28,7 +28,7 @@ export function Home({ state, machine, score, seen, look, now }: Props) {
           {state.sensor ? text.watched : text.notWatched}
           <br />
           {/* Without the sensor, "nothing" only means that nobody looks. */}
-          {(state.sensor || alerts.length > 0) && text.toLookAt(alerts.length)}
+          {(state.sensor || waiting.length > 0) && text.toLookAt(waiting.length)}
         </h1>
         {state.sensor ? (
           <p>{text.since(lasting(state.uptime_secs, text))}</p>
@@ -36,19 +36,24 @@ export function Home({ state, machine, score, seen, look, now }: Props) {
           <Advice says={text.noSensor} command="sudo systemctl restart tw-sensor" />
         )}
       </header>
-      {alerts.length > 0 && (
+      {waiting.length > 0 && (
         <section className="rows" aria-label={text.alertsToLookAt}>
-          {alerts.slice(0, MOST).map((alert) => (
-            <button type="button" className="row" key={keyOf(alert)} onClick={() => look(keyOf(alert))}>
-              <Level severity={alert.severity} />
-              <span className="row-what">
-                <strong>{text.title(alert.feature, alert.title)}</strong>
-                <span className="row-about">{about(alert, text)}</span>
-              </span>
-              <span className="quiet">{when(alert.time, now, text)}</span>
-            </button>
-          ))}
-          {alerts.length > MOST && <p className="row quiet">{text.more(alerts.length - MOST)}</p>}
+          {worstFirst(waiting)
+            .slice(0, MOST)
+            .map(({ key, latest, severity, alerts }) => (
+              <button type="button" className="row" key={key} onClick={() => look(key)}>
+                <Level severity={severity} />
+                <span className="row-what">
+                  <strong>{text.title(latest.feature, latest.title)}</strong>
+                  <span className="row-about">
+                    {about(latest, text)}
+                    {alerts.length > 1 && ` ${text.more(alerts.length - 1)}`}
+                  </span>
+                </span>
+                <span className="quiet">{when(latest.time, now, text)}</span>
+              </button>
+            ))}
+          {waiting.length > MOST && <p className="row quiet">{text.more(waiting.length - MOST)}</p>}
         </section>
       )}
       <Timeline state={state} now={now} />

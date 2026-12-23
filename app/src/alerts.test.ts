@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { about, keyOf, laneOf, lastDay, toLookAt } from "./alerts";
+import { about, grouped, isSeen, keyOf, laneOf, lastDay, toLookAt, worstFirst } from "./alerts";
 import type { Alert } from "./api";
 import { FIXTURES_NOW, stateAt } from "./demo";
 import { titles } from "./titles.fr";
@@ -12,14 +12,44 @@ const alert = (change: Partial<Alert>): Alert => ({ ...(state.alerts[0] as Alert
 describe("what deserves a look", () => {
   it("is medium or more, and not seen yet", () => {
     const alerts = (["info", "low", "medium", "high", "critical"] as const).map((severity, seq) =>
-      alert({ severity, seq }),
+      alert({ severity, seq, feature: severity }),
     );
     const seen = new Set([keyOf(alerts[3] as Alert)]);
-    expect(toLookAt(alerts, seen).map((left) => left.severity)).toEqual(["medium", "critical"]);
+    const left = toLookAt(grouped(alerts), seen);
+    expect(left.map((group) => group.severity)).toEqual(["medium", "critical"]);
+    expect(worstFirst(left).map((group) => group.severity)).toEqual(["critical", "medium"]);
   });
 
   it("knows an alert by its number and its time: a new journal starts again at 1", () => {
     expect(keyOf(alert({ time: 1 }))).not.toBe(keyOf(alert({ time: 2 })));
+  });
+});
+
+describe("alerts of one act", () => {
+  const minute = 60_000;
+  const at = (minutes: number, feature = "TW-IDN-003", severity: Alert["severity"] = "medium") =>
+    alert({ seq: minutes, time: minutes * minute, feature, severity });
+
+  it("are one thing: the same rule, close to each other", () => {
+    // The latest first, as `tw-core` gives them. Another one between two does not part them.
+    const groups = grouped([at(50), at(41), at(40, "TW-FIL-001"), at(31), at(20), at(5)]);
+    const times = groups.map((group) => group.alerts.map((one) => one.seq));
+    expect(times).toEqual([[50, 41, 31], [40], [20], [5]]);
+    expect(groups[0]?.latest.seq).toBe(50);
+  });
+
+  it("keep their name when one more comes, and are to look at again", () => {
+    const before = grouped([at(12), at(10)]);
+    const after = grouped([at(14), at(12), at(10)]);
+    expect(after[0]?.key).toBe(before[0]?.key);
+    const seen = new Set(before.flatMap((group) => group.alerts).map(keyOf));
+    expect(before.map((group) => isSeen(group, seen))).toEqual([true]);
+    expect(after.map((group) => isSeen(group, seen))).toEqual([false]);
+  });
+
+  it("are as serious as the worst of them", () => {
+    const groups = grouped([at(12), at(11, "TW-IDN-003", "critical"), at(10)]);
+    expect(groups.map((group) => group.severity)).toEqual(["critical"]);
   });
 });
 
