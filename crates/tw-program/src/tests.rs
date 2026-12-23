@@ -36,6 +36,14 @@ fn we_are_root() -> bool {
 }
 
 #[test]
+fn a_program_of_this_machine_is_found_from_its_root() {
+    let ours = Running::of(std::process::id()).unwrap();
+    let path = Programs::default().path(&ours, machine(), &[]);
+    assert_eq!(path, std::env::current_exe().unwrap().to_str().unwrap());
+    assert!(machine().join("etc/passwd").exists());
+}
+
+#[test]
 fn a_program_is_at_its_path_only_if_it_is_the_same_file() {
     let machine = Machine::new();
     let mut programs = Programs::default();

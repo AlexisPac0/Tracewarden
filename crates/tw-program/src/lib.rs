@@ -200,6 +200,20 @@ pub fn homes(passwd: &str) -> BTreeSet<String> {
     passwd.lines().filter_map(home).collect()
 }
 
+/// The root of this machine, to look for programs from.
+///
+/// A service sees a machine of its own: another `/tmp`, for one, where a program that others started from `/tmp` is not. So
+/// this is the root as process 1 sees it, for whoever has the right to go through it, and `/` for the others.
+#[must_use]
+pub fn machine() -> &'static Path {
+    let first = Path::new("/proc/1/root");
+    if fs::read_dir(first).is_ok() {
+        first
+    } else {
+        Path::new("/")
+    }
+}
+
 /// The homes of the machine at `root`.
 pub fn homes_of(root: &Path) -> Vec<String> {
     let passwd = fs::read(root.join("etc/passwd")).unwrap_or_default();

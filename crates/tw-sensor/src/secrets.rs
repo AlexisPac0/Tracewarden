@@ -33,7 +33,7 @@ use nix::sys::fanotify::{
     Response,
 };
 use nix::sys::stat::fstat;
-use tw_program::{Programs, Running, homes_of, readable};
+use tw_program::{Programs, Running, homes_of, machine, readable};
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
     Timestamp,
@@ -82,7 +82,7 @@ impl Default for SecretsConfig {
     fn default() -> Self {
         Self {
             root: PathBuf::from("/"),
-            system: PathBuf::from("/"),
+            system: machine().to_owned(),
             interval: Duration::from_secs(30),
             quiet: Duration::from_secs(600),
         }
