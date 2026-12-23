@@ -39,7 +39,8 @@ takes `distinct`, added to the format of rules ([ADR 0012](0012-rule-format.md))
 ### The owner's programs, in a list of their own
 
 `[tokens] allow`, beside `[secrets] allow`. A program written in `node` that speaks to AWS has a good reason to read these keys. It has
-none to read the passwords of the browser, and a single list would give it both.
+none to read the passwords of the browser, and a single list would give it both. The other way round is fine: a backup in `[secrets]`
+reads the tokens too.
 
 ## Consequences
 

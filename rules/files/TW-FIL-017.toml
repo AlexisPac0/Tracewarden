@@ -1,0 +1,28 @@
+# With it, a thief reads private code and writes in that of its victim. What a programming language runs is told: it is how
+# the worms of npm go on.
+format = "tw.rule/1"
+id = "TW-FIL-017"
+title = "A program read a token of Git or GitHub"
+severity = "medium"
+attack = ["T1552.001"]                  # Unsecured Credentials: Credentials In Files
+learn = "developer-tokens"
+category = "file"
+about = ["actor.exe", "target.path"]
+
+[[match]]
+field = "target.secret"
+equals = "git_token"
+
+[[except]]
+field = "actor.exe"
+in = [
+    "/usr/bin/git",
+    "/usr/libexec/git-core/git",
+    "/usr/lib/git-core/git",
+    "/usr/libexec/git-core/git-credential-store",
+    "/usr/lib/git-core/git-credential-store",
+    "/usr/bin/gh",
+    "/usr/local/bin/gh",
+    "/usr/bin/glab",
+    "/usr/local/bin/glab",
+]

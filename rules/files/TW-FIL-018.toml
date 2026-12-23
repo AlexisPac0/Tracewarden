@@ -1,0 +1,43 @@
+# The keys of a cloud, of Kubernetes, and of the registries of images. `aws` and `gcloud` are Python in many packages, and
+# anything can be: they are for [tokens] allow in /etc/tracewarden/config.toml.
+format = "tw.rule/1"
+id = "TW-FIL-018"
+title = "A program read the keys of a cloud or of servers"
+severity = "medium"
+attack = ["T1552.001"]                  # Unsecured Credentials: Credentials In Files
+learn = "developer-tokens"
+category = "file"
+about = ["actor.exe", "target.path"]
+
+[[match]]
+field = "target.secret"
+equals = "server_key"
+
+[[except]]
+field = "actor.exe"
+under = [
+    "/usr/bin/docker",
+    "/usr/bin/podman",
+    "/usr/bin/buildah",
+    "/usr/bin/skopeo",
+    "/usr/bin/kubectl",
+    "/usr/bin/helm",
+    "/usr/bin/k9s",
+    "/usr/bin/minikube",
+    "/usr/bin/kind",
+    "/usr/bin/oc",
+    "/usr/bin/terraform",
+    "/usr/bin/tofu",
+    "/usr/local/bin/docker",
+    "/usr/local/bin/kubectl",
+    "/usr/local/bin/helm",
+    "/usr/local/bin/k9s",
+    "/usr/local/bin/minikube",
+    "/usr/local/bin/kind",
+    "/usr/local/bin/terraform",
+    "/usr/local/bin/tofu",
+    "/usr/local/aws-cli",
+    "/usr/libexec/docker",
+    "/usr/lib/docker",
+    "/opt/docker-desktop",
+]

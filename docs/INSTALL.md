@@ -93,6 +93,15 @@ allow = ["/home/alice/firefox"]
 
 Never put `python`, `node`, `bash` or `cat` there. See `tracewarden learn stolen-secrets`.
 
+The tokens of npm, GitHub, AWS, Docker or Kubernetes have a list of their own, for tools that live in your home or run in Python:
+
+```toml
+[tokens]
+allow = ["/home/alice/.nvm"]
+```
+
+See `tracewarden learn developer-tokens`.
+
 ## Webcam and microphone
 
 `tracewarden capture` shows which programs use them now. Run it in your own session, without sudo.

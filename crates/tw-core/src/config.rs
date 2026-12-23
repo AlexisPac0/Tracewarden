@@ -34,6 +34,9 @@
 //! [secrets]
 //! allow = ["/home/alice/firefox"]
 //!
+//! [tokens]
+//! allow = ["/home/alice/.nvm"]
+//!
 //! [capture]
 //! allow = ["/home/alice/apps/obs"]
 //!
@@ -94,6 +97,8 @@ pub struct CoreConfig {
     pub devices: DevicesConfig,
     /// Who may open passwords and private keys (ADR 0022).
     pub secrets: AllowSection,
+    /// Who may open the tokens of a developer (ADR 0028).
+    pub tokens: AllowSection,
     /// Who may open the webcam and the microphone (ADR 0023).
     pub capture: AllowSection,
     /// Who may start what is suspicious otherwise (ADR 0027).
@@ -185,6 +190,7 @@ impl CoreConfig {
     pub fn allowed(&self) -> Allowed {
         Allowed::new(
             self.secrets.clone(),
+            self.tokens.clone(),
             self.capture.clone(),
             self.programs.clone(),
         )
@@ -246,6 +252,7 @@ impl CoreConfig {
             bans,
             devices,
             secrets: AllowSection::default(),
+            tokens: AllowSection::default(),
             capture: AllowSection::default(),
             programs: AllowSection::default(),
         }

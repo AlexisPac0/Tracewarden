@@ -77,6 +77,10 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022) |
 | TW-FIL-014 | Private SSH key read | P1 | It opens every machine it is for |
 | TW-FIL-015 | Keyring or GnuPG key read | P1 | Stolen, their password can be guessed at leisure |
+| TW-FIL-016 | Token that publishes packages read | P1 | npm, PyPI, crates.io: how the worms of npm publish themselves (ADR 0028) |
+| TW-FIL-017 | Token of Git or GitHub read | P1 | It opens private code, and writes in it |
+| TW-FIL-018 | Keys of a cloud or of servers read | P1 | AWS, Google Cloud, Azure, Kubernetes, the registries of Docker |
+| TW-FIL-019 | Several kinds of secrets read | P1 | A tool reads its own. A thief takes all it finds, whatever program it runs as |
 | TW-NET-002 | New program that others can connect to | P1 | Told once for each port, with the program (ADR 0024). On a PC, the firewall often lets it in |
 | TW-NET-017 | Program that looks like a backdoor | P1 | `ncat`, or a program in `/tmp`, that waits for connections |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020) |

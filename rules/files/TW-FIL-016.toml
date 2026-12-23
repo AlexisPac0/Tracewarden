@@ -1,0 +1,28 @@
+# `npm` reads its token at each command, and `npm` is `node`: `node` is in the list, whoever it works for. TW-FIL-019 sees it
+# when it goes on to something else. A `node` in a home, as with nvm, is for [tokens] allow in
+# /etc/tracewarden/config.toml: anyone can replace it.
+format = "tw.rule/1"
+id = "TW-FIL-016"
+title = "A program read a token that publishes packages"
+severity = "medium"
+attack = ["T1552.001"]                  # Unsecured Credentials: Credentials In Files
+learn = "developer-tokens"
+category = "file"
+about = ["actor.exe", "target.path"]
+
+[[match]]
+field = "target.secret"
+equals = "package_token"
+
+[[except]]
+field = "actor.exe"
+in = [
+    "/usr/bin/node",
+    "/usr/bin/node-20",
+    "/usr/bin/node-22",
+    "/usr/bin/node-24",
+    "/usr/bin/node-26",
+    "/usr/local/bin/node",
+    "/usr/bin/bun",
+    "/usr/bin/cargo",
+]

@@ -220,7 +220,8 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
     let dir = tempfile::tempdir().unwrap();
     let load = |text: &str| CoreConfig::load(&write(dir.path(), text));
     assert_eq!(load("").unwrap().allowed(), Allowed::default());
-    let text = "[secrets]\nallow = [\"/home/a/firefox\", \"/opt/x/y\"]\n[capture]\nallow = [\"/opt/zoom\"]\n";
+    let text = "[secrets]\nallow = [\"/home/a/firefox\", \"/opt/x/y\"]\n[capture]\nallow = [\"/opt/zoom\"]\n\
+                [tokens]\nallow = [\"/home/a/.nvm\"]\n";
     let owner = load(text).unwrap().allowed();
     let event = |exe: &str, secret: Option<Secret>| {
         let body = Body::Act {
@@ -259,6 +260,14 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
         ("/opt/zoom/zoom", Some(Secret::Camera), true),
         ("/opt/zoom/zoom", Some(Secret::Microphone), true),
         ("/opt/zoom/zoom", key, false),
+        // A tool that reads the token of npm has none to read passwords. A backup reads both.
+        ("/home/a/.nvm/node", Some(Secret::PackageToken), true),
+        ("/home/a/.nvm/node", Some(Secret::GitToken), true),
+        ("/home/a/.nvm/node", Some(Secret::ServerKey), true),
+        ("/home/a/.nvm/node", Some(Secret::Browser), false),
+        ("/home/a/.nvm/node", key, false),
+        ("/opt/x/y", Some(Secret::GitToken), true),
+        ("/opt/zoom/zoom", Some(Secret::GitToken), false),
         ("/home/a/firefox", Some(Secret::Camera), false),
         ("/home/a/firefox", Some(Secret::Microphone), false),
     ] {
@@ -269,7 +278,7 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
         );
     }
     for bad in ["\"firefox\"", "\"/\"", "\"\""] {
-        for section in ["secrets", "capture", "programs"] {
+        for section in ["secrets", "tokens", "capture", "programs"] {
             let error = load(&format!("[{section}]\nallow = [{bad}]\n")).unwrap_err();
             assert!(error.to_string().contains("absolute"), "{bad}: {error}");
         }
