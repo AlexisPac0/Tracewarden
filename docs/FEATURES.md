@@ -70,6 +70,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-014 | Private SSH key read | P1 | It opens every machine it is for |
 | TW-FIL-015 | Keyring or GnuPG key read | P1 | Stolen, their password can be guessed at leisure |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020) |
+| TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023) |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
 | TW-PHY-014 | USB stick that can also type | P1 | Attack tools do both, and very few honest devices |
 | TW-SVC-001 | Web attacks | P1 | Requests in the logs of nginx and Apache that look like attacks, several from one address (ADR 0018) |

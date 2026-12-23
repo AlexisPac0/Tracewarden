@@ -33,13 +33,16 @@
 //!
 //! [secrets]
 //! allow = ["/home/alice/firefox"]
+//!
+//! [capture]
+//! allow = ["/home/alice/apps/obs"]
 //! ```
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use tw_schema::{Body, Event, Target};
+use tw_schema::{Body, Event, Secret, Target};
 
 use crate::bans::BansConfig;
 use crate::devices::DevicesConfig;
@@ -87,7 +90,9 @@ pub struct CoreConfig {
     /// What is plugged into this machine (ADR 0020).
     pub devices: DevicesConfig,
     /// Who may open passwords and private keys (ADR 0022).
-    pub secrets: SecretsConfig,
+    pub secrets: AllowSection,
+    /// Who may open the webcam and the microphone (ADR 0023).
+    pub capture: AllowSection,
 }
 
 /// `[sensor]`: the socket between `tw-sensor` and `tw-core`.
@@ -169,16 +174,26 @@ impl Default for RulesSection {
     }
 }
 
-/// `[secrets]`: the programs that may open passwords and private keys, besides those the rules know.
+/// `[secrets]` and `[capture]`: programs that the owner allows, besides those the rules know.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
-pub struct SecretsConfig {
-    /// Programs, or folders of programs. Whoever can write there can read the secrets unseen.
+pub struct AllowSection {
+    /// Programs, or folders of programs. Whoever can write there does the same unseen.
     pub allow: Vec<PathBuf>,
 }
 
-impl SecretsConfig {
+/// What the owner allows. Two lists: a program for video calls has no reason to read passwords.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Allowed {
+    /// Who may open passwords and private keys.
+    pub secrets: AllowSection,
+    /// Who may open the webcam and the microphone.
+    pub capture: AllowSection,
+}
+
+impl Allowed {
     /// Whether the owner allows this opening: no rule sees it then. It is in the journal all the same.
     #[must_use]
     pub fn allows(&self, event: &Event) -> bool {
@@ -189,16 +204,29 @@ impl SecretsConfig {
         else {
             return false;
         };
+        let section = match file.secret {
+            None => return false,
+            Some(Secret::Camera | Secret::Microphone) => &self.capture,
+            Some(_) => &self.secrets,
+        };
         let program = Path::new(actor.exe.as_ref() as &str);
-        file.secret.is_some()
-            && self
-                .allow
-                .iter()
-                .any(|allowed| program.starts_with(allowed))
+        section
+            .allow
+            .iter()
+            .any(|allowed| program.starts_with(allowed))
     }
 }
 
 impl CoreConfig {
+    /// What the owner allows, for the engine.
+    #[must_use]
+    pub fn allowed(&self) -> Allowed {
+        Allowed {
+            secrets: self.secrets.clone(),
+            capture: self.capture.clone(),
+        }
+    }
+
     /// Loads the configuration from `path`; a missing file gives the defaults.
     ///
     /// # Errors
@@ -254,7 +282,8 @@ impl CoreConfig {
             rules: RulesSection::default(),
             bans,
             devices,
-            secrets: SecretsConfig::default(),
+            secrets: AllowSection::default(),
+            capture: AllowSection::default(),
         }
     }
 
@@ -282,6 +311,9 @@ impl CoreConfig {
         let is_place = |path: &PathBuf| path.is_absolute() && path.file_name().is_some();
         if !self.secrets.allow.iter().all(is_place) {
             return Err("secrets.allow must be absolute paths to programs or their folders");
+        }
+        if !self.capture.allow.iter().all(is_place) {
+            return Err("capture.allow must be absolute paths to programs or their folders");
         }
         if self.api.group.is_empty() || self.api.group.chars().any(char::is_control) {
             return Err("api.group must be a group name");
