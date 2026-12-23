@@ -81,6 +81,11 @@ impl Known {
         true
     }
 
+    /// How many devices are remembered.
+    pub(super) fn len(&self) -> usize {
+        self.devices.len()
+    }
+
     pub(super) fn is_unsaved(&self) -> bool {
         self.unsaved
     }

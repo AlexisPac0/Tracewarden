@@ -4,6 +4,7 @@
 
 pub mod audit;
 pub mod bans;
+pub mod devices;
 pub mod learn;
 pub mod notify;
 pub mod ports;

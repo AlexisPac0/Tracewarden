@@ -547,6 +547,8 @@ fn what_is_plugged_in_reaches_the_journal() {
         assert!(Instant::now() < deadline, "no event");
         std::thread::sleep(Duration::from_millis(5));
     }
+    let shown = daemon.status().devices;
+    assert_eq!((shown.mode.as_str(), shown.present.len()), ("on", 1));
     // Returns: the reader lets go of the bus.
     daemon.shutdown().1.unwrap();
     let devices: Vec<Event> = journal::read(&paths.journal)

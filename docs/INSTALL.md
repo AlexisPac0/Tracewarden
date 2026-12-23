@@ -51,6 +51,12 @@ yours, in `/etc/tracewarden/config.toml`:
 allow = ["203.0.113.10"]
 ```
 
+## USB devices
+
+`tracewarden devices` lists what is plugged into USB and what each device can do. What is there at the first start is taken as
+known; anything new after that is an alert, once. If a USB stick shows as a keyboard, unplug it, then read
+`tracewarden learn usb-devices`.
+
 ## Web servers
 
 The access logs of nginx and Apache are read where Fedora, Debian and Ubuntu put them, in their usual format. For a
