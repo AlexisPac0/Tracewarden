@@ -50,7 +50,8 @@ first release; any change after that is `tw.rule/2`, and the engine then reads b
 | `severity` | yes | `info`, `low`, `medium`, `high` or `critical` |
 | `attack` | yes | 1 to 8 MITRE ATT&CK technique IDs, `T1110` or `T1110.001`; only the shape is checked, there is no offline copy of ATT&CK |
 | `learn` | yes | a learning sheet topic: `ssh-bruteforce` is `learn/ssh-bruteforce.md` |
-| `category` | yes | the category of the events the rule reads: `process`, `file` or `authentication` |
+| `category` | yes | the category of the events the rule reads: `process`, `file`, `authentication` or `file_change` |
+| `about` | no | 1 to 4 fields the alert names, such as `target.path`: for a rule on single events, which has no `by` (ADR 0017) |
 | `description` | no | up to 4 KiB, may span lines |
 
 `learn` is a name of lowercase ASCII letters, digits and `-`, never a path: no rule can point
@@ -104,11 +105,11 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | --- | --- | --- |
 | `source`, `action`, `host` | all | `equals`, `in`; also `prefix` on `source` |
 | `container.id` | all, optional | `equals`, `in`, `present` |
-| `actor.pid`, `actor.uid` | all | `equals`, `in` |
-| `actor.ppid` | all, optional | `equals`, `in`, `present` |
-| `actor.exe` | all | `equals`, `in`, `prefix` |
+| `actor.pid`, `actor.uid` | all but file_change | `equals`, `in` |
+| `actor.ppid` | all but file_change, optional | `equals`, `in`, `present` |
+| `actor.exe` | all but file_change | `equals`, `in`, `prefix` |
 | `target.exe` | process | `equals`, `in`, `prefix` |
-| `target.path` | file | `equals`, `in`, `prefix` |
+| `target.path` | file, file_change | `equals`, `in`, `prefix` |
 | `target.service` | authentication | `equals`, `in` |
 | `target.method` | authentication, optional | `equals`, `in`, `present` |
 | `target.outcome` | authentication | `equals`, `in` |
