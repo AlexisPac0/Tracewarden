@@ -102,6 +102,16 @@ allow = ["/home/alice/.nvm"]
 
 See `tracewarden learn developer-tokens`.
 
+## Ransomware
+
+An alert says when photos, documents or text files turn to noise, five in a minute. It comes too late for those five, and stops nothing yet:
+`tracewarden learn ransomware` says what to do, and is worth reading before it happens. For a backup that encrypts file by file:
+
+```toml
+[encryption]
+allow = ["/usr/bin/gpg"]
+```
+
 ## Webcam and microphone
 
 `tracewarden capture` shows which programs use them now. Run it in your own session, without sudo.

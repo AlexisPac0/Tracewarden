@@ -1,12 +1,12 @@
-//! The programs the owner allows, besides those the rules know: `[secrets]`, `[tokens]`, `[capture]` and `[programs]`
-//! of `/etc/tracewarden/config.toml` (ADR 0022, ADR 0028, ADR 0023, ADR 0027).
+//! The programs the owner allows, besides those the rules know: `[secrets]`, `[tokens]`, `[encryption]`, `[capture]` and
+//! `[programs]` of `/etc/tracewarden/config.toml` (ADR 0022, ADR 0028, ADR 0029, ADR 0023, ADR 0027).
 
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use tw_schema::{Body, Event, FilePath, Secret, Target};
 
-/// `[secrets]`, `[tokens]`, `[capture]` or `[programs]`: programs that the owner allows, besides those the rules know.
+/// `[secrets]`, `[tokens]`, `[encryption]`, `[capture]` or `[programs]`: programs that the owner allows, besides those the rules know.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
@@ -24,6 +24,8 @@ pub struct Allowed {
     pub secrets: AllowSection,
     /// Who may open the tokens of a developer, and nothing else.
     pub tokens: AllowSection,
+    /// Who may turn files to noise.
+    pub encryption: AllowSection,
     /// Who may open the webcam and the microphone.
     pub capture: AllowSection,
     /// Who may start from a temporary folder or from memory, start a shell, or start what does.
@@ -36,12 +38,14 @@ impl Allowed {
     pub const fn new(
         secrets: AllowSection,
         tokens: AllowSection,
+        encryption: AllowSection,
         capture: AllowSection,
         programs: AllowSection,
     ) -> Self {
         Self {
             secrets,
             tokens,
+            encryption,
             capture,
             programs,
         }
@@ -71,6 +75,9 @@ impl Allowed {
         if !self.tokens.allow.iter().all(is_place) {
             return Err("tokens.allow must be absolute paths to programs or their folders");
         }
+        if !self.encryption.allow.iter().all(is_place) {
+            return Err("encryption.allow must be absolute paths to programs or their folders");
+        }
         if !self.capture.allow.iter().all(is_place) {
             return Err("capture.allow must be absolute paths to programs or their folders");
         }
@@ -87,6 +94,7 @@ impl Allowed {
             return false;
         };
         match target {
+            Target::File(file) if file.scrambled => self.encryption.has(&actor.exe),
             Target::File(file) => match file.secret {
                 None => false,
                 Some(Secret::Camera | Secret::Microphone) => self.capture.has(&actor.exe),

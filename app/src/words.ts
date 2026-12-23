@@ -115,6 +115,16 @@ export const words: Record<string, Record<Language, Words>> = {
       you: "Oui, si tu importes tes mots de passe dans un autre navigateur, ou si tu sauvegardes tes fichiers avec un outil que nous ne connaissons pas.",
     },
   },
+  "TW-FIL-007": {
+    en: {
+      what: "Photos or documents just turned to noise, as ransomware does. If it is not you, hold the power button until the machine is off: each second saves files.",
+      you: "Only if you were encrypting a folder, with GnuPG for example.",
+    },
+    fr: {
+      what: "Des photos ou des documents viennent de devenir du bruit, comme avec un rançongiciel. Si ce n’est pas toi, garde le bouton d’alimentation appuyé jusqu’à l’extinction : chaque seconde sauve des fichiers.",
+      you: "Seulement si tu étais en train de chiffrer un dossier, avec GnuPG par exemple.",
+    },
+  },
   "TW-FIL-014": {
     en: {
       what: "This key opens the servers and the code you use. SSH and Git read it, few others do.",

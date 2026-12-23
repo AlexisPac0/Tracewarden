@@ -11,6 +11,7 @@ export const titles: Record<string, string> = {
   "TW-EXE-018": "Un moyen de devenir root a été laissé sur cette machine",
   "TW-FIL-001": "Un réglage du système a changé",
   "TW-FIL-004": "Un programme a lu les mots de passe ou les cookies d’un navigateur",
+  "TW-FIL-007": "Des fichiers sont en train d’être chiffrés",
   "TW-FIL-014": "Un programme a lu une clé SSH privée",
   "TW-FIL-015": "Un programme a lu le trousseau ou une clé GnuPG",
   "TW-FIL-016": "Un programme a lu un jeton qui publie des paquets",

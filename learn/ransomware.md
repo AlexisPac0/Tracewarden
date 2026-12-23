@@ -1,0 +1,88 @@
+# Ransomware
+
+For the alert TW-FIL-007.
+
+## What happened
+
+At least 5 files of one user, named as pictures, documents or text, hold noise since a minute ago: bytes that cannot be told from chance. Someone
+encrypted them, or wrote over them. The alert names the programs and the files.
+
+**Did you do it?** Encrypting a folder with `gpg` or `openssl` looks the same. If you did, there is nothing to do.
+
+**If you did not, each second counts:**
+
+1. **Hold the power button until the machine is off.** A normal shutdown takes too long, and files are lost meanwhile.
+2. Unplug the backup disk, and take the machine off the network: what is shared on it is encrypted too.
+3. Do not start it again. Start from a live USB system, and copy what is left, the encrypted files included: a key is sometimes found
+   years later.
+4. Look for the name of the ransomware on [No More Ransom](https://www.nomoreransom.org/), by the police of several countries: it has free tools
+   for some.
+5. Install the machine again, then bring your files back from a backup made before. Change your passwords from another device: thieves often copy
+   before they encrypt.
+
+Paying gives no guarantee, and tells them that it works on you.
+
+A power cut also loses what is in memory, where the key may still be. If you know what you are doing, `sudo kill -STOP PID` freezes the program
+instead, and saves both.
+
+## How the attack works
+
+It takes no special right: your files are yours to write, so they are for whatever runs as you
+([T1486](https://attack.mitre.org/techniques/T1486/)). The program goes from folder to folder, encrypts each file with a key that it sends away, adds
+an ending to its name, and leaves a note with a price. It looks for backups first, to erase them
+([T1490](https://attack.mitre.org/techniques/T1490/)).
+
+On Linux it is mostly after servers and network disks. It comes in as anything else does: a cracked program, a bad package, a service left open to the internet.
+
+**In real life:** Linux.Encoder.1, in 2015, came in by a flaw in online shops, and began with the homes. In 2021, Qlocker moved the files of thousands of QNAP
+network disks into `7z` archives with a password.
+
+## How to defend
+
+- **A backup that is not plugged in.** It is the only thing that works every time. A USB disk, once a week, then unplugged. `restic` and Déjà Dup
+  do it well.
+- **Snapshots**, which only root can erase. Fedora uses Btrfs, so one takes a second and almost no room:
+
+  ```sh
+  sudo btrfs subvolume snapshot -r /home "/home/.before-$(date +%F)"    # make one
+  ls /home/.before-*/alice                                               # your files as they were
+  sudo btrfs subvolume delete /home/.before-2026-12-01                   # remove an old one
+  ```
+
+  It is on the same disk: it does not replace a backup.
+- Run what you do not trust in a container or a virtual machine, without your home in it.
+
+For a backup that encrypts files one by one each night, in `/etc/tracewarden/config.toml`:
+
+```toml
+[encryption]
+allow = ["/usr/bin/gpg"]
+```
+
+**What Tracewarden does:** the kernel tells it after each file that is written. It looks at the first 4096 bytes of those whose name says what they are, and
+keeps nothing of them. The alert comes within a second of the fifth file. It stops nothing yet.
+
+**What it does not see:** `7z` archives with a password, such as those of Qlocker; ransomware that leaves the start of each file as it was; files whose
+whole name was changed; a USB disk, or a home that is mounted when you log in.
+
+## Try it in a lab
+
+On your own machine, with files made for this:
+
+1. `tracewarden watch` in a terminal.
+2. In another:
+
+   ```sh
+   mkdir ~/tw-test && cd ~/tw-test
+   for i in 1 2 3 4 5; do head -c 5000 /dev/urandom > "photo$i.jpg"; done
+   ```
+
+   TW-FIL-007 at once. Nothing was encrypted: noise is all it takes.
+3. `cd && rm -r ~/tw-test`.
+
+## Go further
+
+- [No More Ransom](https://www.nomoreransom.org/), free tools and advice
+- [MITRE ATT&CK T1486](https://attack.mitre.org/techniques/T1486/)
+- [How Qlocker made 350 000 dollars in a month](https://www.bleepingcomputer.com/news/security/qlocker-ransomware-shuts-down-after-extorting-hundreds-of-qnap-users/)
+- `docs/adr/0029-files-turned-to-noise.md`: how noise is measured, and how to get around it
