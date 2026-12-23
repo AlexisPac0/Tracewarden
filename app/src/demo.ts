@@ -1,4 +1,4 @@
-import type { Api, Machine, Score, State } from "./api";
+import type { Api, Machine, Score, Sheet, State } from "./api";
 import machine from "./fixtures/machine.json";
 import score from "./fixtures/score.json";
 import state from "./fixtures/state.json";
@@ -18,11 +18,23 @@ export function stateAt(now: number): State {
   };
 }
 
+const sheets: Sheet[] = Object.entries(
+  import.meta.glob<string>("../../learn/*.md", { query: "?raw", import: "default", eager: true }),
+)
+  .filter(([path]) => !path.endsWith("README.md"))
+  .map(([path, text]) => ({
+    topic: path.replace(/^.*\/|\.md$/g, ""),
+    title: text.split("\n", 1)[0]?.replace("# ", "") ?? "",
+    // The first lines name the alerts that a sheet is for.
+    features: text.split("\n## ", 1)[0]?.match(/TW-[A-Z]+-\d+/g) ?? [],
+    text,
+  }));
+
 const opened = Date.now();
 
 export const demo: Api = {
   state: async () => stateAt(opened),
   machine: async () => machine as Machine,
   score: async () => score as Score,
-  sheets: async () => [],
+  sheets: async () => sheets,
 };

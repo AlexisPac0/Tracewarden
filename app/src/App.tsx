@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { Alerts } from "./Alerts";
+import { toLookAt } from "./alerts";
 import type { Api } from "./api";
 import { Home, Trouble } from "./Home";
-import { usePoll, useStored } from "./hooks";
+import { useOnce, usePoll, useStored } from "./hooks";
+import { Learn } from "./Learn";
 import { Logo } from "./parts";
 import { LANGUAGES, type Language, LanguageContext, languageOf, useText } from "./text";
 
@@ -20,18 +23,59 @@ export function App({ api }: { api: Api }) {
   );
 }
 
-const NONE: ReadonlySet<string> = new Set();
-
-const SCREENS = ["home"] as const;
+const SCREENS = ["home", "alerts", "learn"] as const;
 type Screen = (typeof SCREENS)[number];
+
+/** Most alerts remembered as seen: as many as `tw-core` keeps. */
+const MOST_SEEN = 500;
+
+const readSeen = (stored: string | null): ReadonlySet<string> => {
+  const keys: unknown = JSON.parse(stored ?? "[]");
+  return new Set(Array.isArray(keys) ? keys.filter((key) => typeof key === "string") : []);
+};
+const writeSeen = (seen: ReadonlySet<string>) => JSON.stringify([...seen].slice(-MOST_SEEN));
 
 function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void }) {
   const text = useText();
   const [screen, setScreen] = useState<Screen>("home");
+  const [picked, setPicked] = useState<string>();
+  const [topic, setTopic] = useState<string>();
+  const [seen, setSeen] = useStored("seen", readSeen, writeSeen);
   const state = usePoll(api.state, 5_000);
   const machine = usePoll(api.machine, 10_000);
   // It reads many files, and changes when someone fixes something.
   const score = usePoll(api.score, 600_000);
+  const sheets = useOnce(api.sheets) ?? [];
+  const waiting = state.data ? toLookAt(state.data.alerts, seen).length : 0;
+  const now = Date.now();
+
+  const mark = (keys: readonly string[], isSeen: boolean) => {
+    const next = new Set(seen);
+    for (const key of keys) isSeen ? next.add(key) : next.delete(key);
+    setSeen(next);
+  };
+  const look = (key: string) => {
+    setPicked(key);
+    setScreen("alerts");
+  };
+  const read = (name: string) => {
+    setTopic(name);
+    setScreen("learn");
+  };
+
+  const shown = () => {
+    // The sheets are in the application: they can be read whatever happens.
+    if (screen === "learn") return <Learn sheets={sheets} topic={topic} read={read} />;
+    if (state.failure) return <Trouble failure={state.failure} />;
+    if (!state.data) return <main className="home quiet">{text.loading}</main>;
+    if (screen === "alerts") {
+      const props = { sheets, seen, setSeen: mark, picked, pick: look, read, now };
+      return <Alerts state={state.data} {...props} />;
+    }
+    return (
+      <Home state={state.data} machine={machine.data} score={score.data} seen={seen} look={look} now={now} />
+    );
+  };
   return (
     <>
       <nav aria-label={text.screens}>
@@ -47,17 +91,12 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
             onClick={() => setScreen(name)}
           >
             {text[name]}
+            {name === "alerts" && waiting > 0 && <span className="badge">{waiting}</span>}
           </button>
         ))}
         <LanguagePicker setLang={setLang} />
       </nav>
-      {state.failure ? (
-        <Trouble failure={state.failure} />
-      ) : state.data ? (
-        <Home state={state.data} machine={machine.data} score={score.data} seen={NONE} now={Date.now()} />
-      ) : (
-        <main className="home quiet">{text.loading}</main>
-      )}
+      {shown()}
     </>
   );
 }

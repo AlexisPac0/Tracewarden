@@ -1,0 +1,184 @@
+import { useState } from "react";
+import { isHigh, keyOf, toLookAt } from "./alerts";
+import type { Alert, Fact, Sheet, State } from "./api";
+import { Markdown } from "./Markdown";
+import { Level } from "./parts";
+import { parse, section } from "./sheet";
+import { useText } from "./text";
+import { when } from "./time";
+import { words } from "./words";
+
+const FILTERS = ["all", "waiting", "high"] as const;
+type Filter = (typeof FILTERS)[number];
+
+type Props = {
+  state: State;
+  sheets: Sheet[];
+  seen: ReadonlySet<string>;
+  setSeen: (keys: readonly string[], seen: boolean) => void;
+  picked: string | undefined;
+  pick: (key: string) => void;
+  read: (topic: string) => void;
+  now: number;
+};
+
+export function Alerts({ state, sheets, seen, setSeen, picked, pick, read, now }: Props) {
+  const text = useText();
+  const [filter, setFilter] = useState<Filter>("all");
+  const waiting = toLookAt(state.alerts, seen);
+  const shown = { all: state.alerts, waiting, high: state.alerts.filter(isHigh) }[filter];
+  // One picked before stays, even if the filter now leaves it out.
+  const alert = state.alerts.find((alert) => keyOf(alert) === picked) ?? shown[0];
+  return (
+    <main className="split">
+      <section className="list" aria-label={text.alerts}>
+        <h1>{text.alerts}</h1>
+        <fieldset className="filters">
+          <legend>{text.filter}</legend>
+          {FILTERS.map((name) => (
+            <button type="button" key={name} aria-pressed={name === filter} onClick={() => setFilter(name)}>
+              {text.filters[name]}
+            </button>
+          ))}
+        </fieldset>
+        {shown.length === 0 && <p className="quiet note">{text.noAlerts}</p>}
+        {shown.map((one) => {
+          const key = keyOf(one);
+          return (
+            <button
+              type="button"
+              className="item"
+              key={key}
+              aria-current={one === alert ? "true" : undefined}
+              onClick={() => pick(key)}
+            >
+              <span className="item-top">
+                <span>
+                  <Level severity={one.severity} />
+                  {seen.has(key) && <span className="quiet">, {text.seen}</span>}
+                </span>
+                <span className="quiet">{when(one.time, now, text)}</span>
+              </span>
+              <span className="item-title">{text.title(one.feature, one.title)}</span>
+            </button>
+          );
+        })}
+        {filter === "all" && state.alerts_more > 0 && (
+          <p className="quiet note">{text.olderAlerts(state.alerts_more)}</p>
+        )}
+        {waiting.length > 1 && (
+          <button type="button" className="second" onClick={() => setSeen(waiting.map(keyOf), true)}>
+            {text.markAllSeen}
+          </button>
+        )}
+      </section>
+      {alert && (
+        <Detail
+          key={keyOf(alert)}
+          alert={alert}
+          sheet={sheets.find((sheet) => sheet.features.includes(alert.feature))}
+          seen={seen.has(keyOf(alert))}
+          setSeen={(now) => setSeen([keyOf(alert)], now)}
+          read={read}
+          now={now}
+        />
+      )}
+    </main>
+  );
+}
+
+type DetailProps = {
+  alert: Alert;
+  sheet: Sheet | undefined;
+  seen: boolean;
+  setSeen: (seen: boolean) => void;
+  read: (topic: string) => void;
+  now: number;
+};
+
+function Detail({ alert, sheet, seen, setSeen, read, now }: DetailProps) {
+  const text = useText();
+  const plain = words[alert.feature]?.[text.lang];
+  return (
+    <article className="detail">
+      <header>
+        <p className="line">
+          <Level severity={alert.severity} />
+          <span className="quiet">{when(alert.time, now, text)}</span>
+          <span className="quiet">{alert.feature}</span>
+        </p>
+        <h2 className="big">{text.title(alert.feature, alert.title)}</h2>
+        {plain && <p className="lead">{plain.what}</p>}
+      </header>
+      <Facts alert={alert} />
+      {plain && (
+        <section>
+          <h3>{text.wasItYou}</h3>
+          <p>{plain.you}</p>
+        </section>
+      )}
+      <div className="actions">
+        <button type="button" className="first" onClick={() => setSeen(!seen)}>
+          {seen ? text.markNotSeen : text.markSeen}
+        </button>
+        {sheet && (
+          <button type="button" className="second" onClick={() => read(sheet.topic)}>
+            {text.readSheet}
+          </button>
+        )}
+      </div>
+      {sheet && (
+        <section className="prose">
+          <h3>{text.whatToDo}</h3>
+          {text.sheetLanguage && <p className="quiet">{text.sheetLanguage}</p>}
+          <div className="prose" lang="en">
+            <Markdown blocks={section(parse(sheet.text), "What happened")} />
+          </div>
+        </section>
+      )}
+    </article>
+  );
+}
+
+function Facts({ alert }: { alert: Alert }) {
+  const text = useText();
+  // The values of a field one under the other: many names typed, many pages asked for.
+  const fields = new Map<string, Fact[]>();
+  for (const fact of alert.facts) fields.set(fact.field, [...(fields.get(fact.field) ?? []), fact]);
+  const count = (alert.count ?? 1) > 1 || alert.repeat;
+  if (fields.size === 0 && !count && !alert.note) return null;
+  const value = (fact: Fact) =>
+    fact.value === null
+      ? text.absent
+      : fact.field === "action"
+        ? (text.values[fact.value] ?? fact.value)
+        : fact.value;
+  return (
+    <dl>
+      {[...fields].map(([field, facts], index) => (
+        <div key={field}>
+          <dt>{text.fields[field] ?? field}</dt>
+          <dd>
+            {facts.map(value).join(", ")}
+            {alert.facts_more > 0 && index === fields.size - 1 && ` ${text.more(alert.facts_more)}`}
+          </dd>
+        </div>
+      ))}
+      {count && (
+        <div>
+          <dt>{text.count}</dt>
+          <dd>
+            {text.events(alert.count ?? 1)}
+            {alert.repeat && `, ${text.again}`}
+          </dd>
+        </div>
+      )}
+      {alert.note && (
+        <div>
+          <dt>{text.note}</dt>
+          <dd>{alert.note}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}

@@ -14,10 +14,11 @@ type Props = {
   machine: Machine | undefined;
   score: Score | undefined;
   seen: ReadonlySet<string>;
+  look: (key: string) => void;
   now: number;
 };
 
-export function Home({ state, machine, score, seen, now }: Props) {
+export function Home({ state, machine, score, seen, look, now }: Props) {
   const text = useText();
   const alerts = toLookAt(state.alerts, seen);
   return (
@@ -38,14 +39,14 @@ export function Home({ state, machine, score, seen, now }: Props) {
       {alerts.length > 0 && (
         <section className="rows" aria-label={text.alertsToLookAt}>
           {alerts.slice(0, MOST).map((alert) => (
-            <div className="row" key={keyOf(alert)}>
+            <button type="button" className="row" key={keyOf(alert)} onClick={() => look(keyOf(alert))}>
               <Level severity={alert.severity} />
               <span className="row-what">
                 <strong>{text.title(alert.feature, alert.title)}</strong>
                 <span className="row-about">{about(alert, text)}</span>
               </span>
               <span className="quiet">{when(alert.time, now, text)}</span>
-            </div>
+            </button>
           ))}
           {alerts.length > MOST && <p className="row quiet">{text.more(alerts.length - MOST)}</p>}
         </section>
