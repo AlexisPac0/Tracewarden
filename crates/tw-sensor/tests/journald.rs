@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 
 use tw_schema::{Body, Event, RawText, framing};
 use tw_sensor::client::{Client, ClientConfig};
-use tw_sensor::journald::{ACTION, Journald, JournaldConfig, SOURCE, Store};
+use tw_sensor::journald::{ACTION, Journald, JournaldConfig, SOURCE};
+use tw_sensor::store::Store;
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
