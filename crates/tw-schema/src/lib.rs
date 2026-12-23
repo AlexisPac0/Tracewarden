@@ -22,6 +22,7 @@ pub const MAX_EVENT_JSON_BYTES: usize = 512 * 1024;
 pub mod alert;
 mod argv;
 mod auth;
+mod device;
 mod error;
 pub mod escape;
 mod event;
@@ -37,6 +38,7 @@ mod wire;
 
 pub use argv::{Argv, ArgvTruncation};
 pub use auth::{AUTH_PROGRAMS, AuthenticationTarget, Outcome, Remote, UserName};
+pub use device::{Device, DeviceId, DeviceKind, DeviceKinds};
 pub use error::{JsonError, ValidationError};
 pub use event::{Body, Category, Container, Event, FileTarget, Process, ProcessTarget, Target};
 pub use file_change::{Change, FileChange, FileKind, FileMode, FileState};

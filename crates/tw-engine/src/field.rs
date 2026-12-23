@@ -10,8 +10,8 @@ use std::fmt;
 use std::net::IpAddr;
 
 use tw_schema::{
-    Action, Body, Category, ContainerId, Event, FileKind, FilePath, Hostname, Keyword, Outcome,
-    RequestUri, Sign, Source, Target, UserName, WebRequest,
+    Action, Body, Category, ContainerId, Device, DeviceId, DeviceKind, Event, FileKind, FilePath,
+    Hostname, Keyword, Outcome, RawText, RequestUri, Sign, Source, Target, UserName, WebRequest,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -42,6 +42,13 @@ pub(crate) enum Field {
     TargetStatus,
     TargetSign,
     TargetFallback,
+    TargetVendorId,
+    TargetProductId,
+    TargetVendor,
+    TargetProduct,
+    TargetSerial,
+    TargetNew,
+    TargetIs(DeviceKind),
 }
 
 /// The value of a field in one event, borrowed from it.
@@ -53,6 +60,8 @@ pub(crate) enum Value<'e> {
     Integer(u64),
     /// An address, never IPv4-mapped IPv6 (ADR 0011).
     Ip(IpAddr),
+    /// The number of a vendor or a model, compared as it is written.
+    Id(DeviceId),
     /// Something that is so; when it is not, the event does not have the field.
     True,
 }
@@ -84,7 +93,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 21] = [
+    pub(crate) const ALL: [Self; 34] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -106,6 +115,19 @@ impl Field {
         Self::TargetStatus,
         Self::TargetSign,
         Self::TargetFallback,
+        Self::TargetVendorId,
+        Self::TargetProductId,
+        Self::TargetVendor,
+        Self::TargetProduct,
+        Self::TargetSerial,
+        Self::TargetNew,
+        Self::TargetIs(DeviceKind::Keyboard),
+        Self::TargetIs(DeviceKind::Pointer),
+        Self::TargetIs(DeviceKind::Storage),
+        Self::TargetIs(DeviceKind::Network),
+        Self::TargetIs(DeviceKind::Audio),
+        Self::TargetIs(DeviceKind::Video),
+        Self::TargetIs(DeviceKind::Hub),
     ];
 
     /// The field's path in the event's JSON.
@@ -132,6 +154,21 @@ impl Field {
             Self::TargetStatus => "target.status",
             Self::TargetSign => "target.sign",
             Self::TargetFallback => "target.fallback",
+            Self::TargetVendorId => "target.vendor_id",
+            Self::TargetProductId => "target.product_id",
+            Self::TargetVendor => "target.vendor",
+            Self::TargetProduct => "target.product",
+            Self::TargetSerial => "target.serial",
+            Self::TargetNew => "target.new",
+            Self::TargetIs(kind) => match kind {
+                DeviceKind::Keyboard => "target.is.keyboard",
+                DeviceKind::Pointer => "target.is.pointer",
+                DeviceKind::Storage => "target.is.storage",
+                DeviceKind::Network => "target.is.network",
+                DeviceKind::Audio => "target.is.audio",
+                DeviceKind::Video => "target.is.video",
+                DeviceKind::Hub => "target.is.hub",
+            },
         }
     }
 
@@ -141,7 +178,7 @@ impl Field {
     }
 
     /// Whether events of `category` have this field. A rule never reads `log` events; of the
-    /// others, a `file_change` and a `web_request` have no actor.
+    /// others, a `file_change`, a `web_request` and a `device` have no actor.
     pub(crate) fn exists_in(self, category: Category) -> bool {
         match self {
             Self::TargetExe => category == Category::Process,
@@ -149,7 +186,7 @@ impl Field {
             Self::TargetAfterKind => category == Category::FileChange,
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => !matches!(
                 category,
-                Category::Log | Category::FileChange | Category::WebRequest
+                Category::Log | Category::FileChange | Category::WebRequest | Category::Device
             ),
             Self::TargetSourceIp => {
                 matches!(category, Category::Authentication | Category::WebRequest)
@@ -157,6 +194,13 @@ impl Field {
             Self::TargetUri | Self::TargetStatus | Self::TargetSign | Self::TargetFallback => {
                 category == Category::WebRequest
             }
+            Self::TargetVendorId
+            | Self::TargetProductId
+            | Self::TargetVendor
+            | Self::TargetProduct
+            | Self::TargetSerial
+            | Self::TargetNew
+            | Self::TargetIs(_) => category == Category::Device,
             Self::TargetService
             | Self::TargetMethod
             | Self::TargetOutcome
@@ -178,6 +222,11 @@ impl Field {
                 | Self::TargetSourcePort
                 | Self::TargetSign
                 | Self::TargetFallback
+                | Self::TargetVendor
+                | Self::TargetProduct
+                | Self::TargetSerial
+                | Self::TargetNew
+                | Self::TargetIs(_)
         )
     }
 
@@ -226,7 +275,17 @@ impl Field {
                     )
                 })
             }),
-            Self::TargetFallback => Kind::Flag,
+            Self::TargetFallback | Self::TargetNew | Self::TargetIs(_) => Kind::Flag,
+            Self::TargetVendorId | Self::TargetProductId => Kind::Text(|v| {
+                DeviceId::from_hex(v).map(drop).ok_or_else(|| {
+                    "a device number is four lowercase hexadecimal digits".to_owned()
+                })
+            }),
+            Self::TargetVendor | Self::TargetProduct | Self::TargetSerial => Kind::Text(|v| {
+                (v.len() <= Device::MAX_TEXT)
+                    .then_some(())
+                    .ok_or_else(|| format!("it is at most {} bytes", Device::MAX_TEXT))
+            }),
         }
     }
 
@@ -236,14 +295,24 @@ impl Field {
     pub(crate) fn is_attacker_chosen(self) -> bool {
         matches!(
             self,
-            Self::TargetUser | Self::TargetSourcePort | Self::TargetUri
+            Self::TargetUser
+                | Self::TargetSourcePort
+                | Self::TargetUri
+                | Self::TargetVendor
+                | Self::TargetProduct
+                | Self::TargetSerial
         )
     }
 
     /// Whether `prefix` applies to the field.
     pub(crate) fn prefix_use(self) -> PrefixUse {
         match self {
-            Self::Source | Self::TargetUser | Self::TargetUri => PrefixUse::Text,
+            Self::Source
+            | Self::TargetUser
+            | Self::TargetUri
+            | Self::TargetVendor
+            | Self::TargetProduct
+            | Self::TargetSerial => PrefixUse::Text,
             Self::ActorExe | Self::TargetExe | Self::TargetPath => PrefixUse::Path,
             _ => PrefixUse::Never,
         }
@@ -263,6 +332,13 @@ impl Field {
             Body::WebRequest(web) => Some(web),
             _ => None,
         };
+        let device = match &event.body {
+            Body::Device(device) => Some(device),
+            _ => None,
+        };
+        fn said(text: Option<&RawText>) -> Option<Value<'_>> {
+            text.map(|text| Value::Bytes(text.as_bytes()))
+        }
         match self {
             Self::Source => Some(text(event.source.as_ref())),
             Self::Action => Some(text(event.action.as_ref())),
@@ -318,6 +394,15 @@ impl Field {
             Self::TargetStatus => web.map(|w| Value::Integer(w.status.into())),
             Self::TargetSign => web.and_then(|w| w.sign).map(|sign| text(sign.as_str())),
             Self::TargetFallback => web.filter(|w| w.is_fallback).map(|_| Value::True),
+            Self::TargetVendorId => device.map(|d| Value::Id(d.vendor_id)),
+            Self::TargetProductId => device.map(|d| Value::Id(d.product_id)),
+            Self::TargetVendor => said(device.and_then(|d| d.vendor.as_ref())),
+            Self::TargetProduct => said(device.and_then(|d| d.product.as_ref())),
+            Self::TargetSerial => said(device.and_then(|d| d.serial.as_ref())),
+            Self::TargetNew => device.filter(|d| d.is_new).map(|_| Value::True),
+            Self::TargetIs(kind) => device
+                .filter(|d| d.kinds.contains(kind))
+                .map(|_| Value::True),
         }
     }
 

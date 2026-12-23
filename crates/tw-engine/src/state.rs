@@ -595,6 +595,7 @@ fn key_value(field: Field, event: &Event) -> KeyValue {
         None | Some(Value::True) => KeyValue::Absent,
         Some(Value::Bytes(bytes)) => KeyValue::Bytes(bytes.to_vec()),
         Some(Value::Integer(number)) => KeyValue::Integer(number),
+        Some(Value::Id(id)) => KeyValue::Bytes(id.to_string().into_bytes()),
         Some(Value::Ip(IpAddr::V6(ip))) => {
             KeyValue::Ipv6Network(Ipv6Addr::from(u128::from(ip) & !(u128::MAX >> 64)))
         }
@@ -622,6 +623,10 @@ fn gather(hasher: &RandomState, field: Field, event: &Event, gathered: &mut Gath
         },
         Value::Integer(number) => CollectedValue {
             value: KeyValue::Integer(number),
+            cut: false,
+        },
+        Value::Id(id) => CollectedValue {
+            value: KeyValue::Bytes(id.to_string().into_bytes()),
             cut: false,
         },
         Value::Ip(ip) => CollectedValue {

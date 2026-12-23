@@ -8,9 +8,10 @@ use std::net::{IpAddr, Ipv6Addr};
 use tw_schema::alert::Sha256;
 use tw_schema::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Change, Container, ContainerId,
-    CutText, Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState, Hostname,
-    Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Process, ProcessTarget, RawText, Remote,
-    Sign, Source, Target, Timestamp, UserAgent, UserName, Verb, WebRequest,
+    CutText, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode,
+    FilePath, FileState, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Process,
+    ProcessTarget, RawText, Remote, Sign, Source, Target, Timestamp, UserAgent, UserName, Verb,
+    WebRequest,
 };
 
 /// `\u{1}` is written `\u0001` in JSON: 6 bytes for 1, the worst expansion there is.
@@ -154,6 +155,23 @@ fn the_largest_web_request_fits_far_below_the_bound() {
         sign: Some(Sign::CrossSiteScripting),
         size: Some(u64::MAX),
         is_fallback: true,
+    }));
+    assert_fits(&event);
+    assert!(event.to_json().unwrap().len() < 64 * 1024);
+}
+
+#[test]
+fn the_largest_device_fits_far_below_the_bound() {
+    let said = || Some(RawText::new(worst(Device::MAX_TEXT)).unwrap());
+    let event = worst_with(Body::Device(Device {
+        port: Keyword::new("a".repeat(Keyword::MAX_LEN)).unwrap(),
+        vendor_id: DeviceId::new(u16::MAX),
+        product_id: DeviceId::new(u16::MAX),
+        vendor: said(),
+        product: said(),
+        serial: said(),
+        kinds: DeviceKind::ALL.into_iter().collect(),
+        is_new: true,
     }));
     assert_fits(&event);
     assert!(event.to_json().unwrap().len() < 64 * 1024);

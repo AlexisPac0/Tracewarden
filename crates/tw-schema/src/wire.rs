@@ -10,8 +10,8 @@
 //!   checks the rules that involve several fields (category against target and actor,
 //!   truncation) and the rules of the version the event declares.
 //!
-//! Version 2 is version 1 plus the `authentication`, `log`, `file_change` and `web_request`
-//! categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
+//! Version 2 is version 1 plus the `authentication`, `log`, `file_change`, `web_request`
+//! and `device` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
 //! version 2 added. Journals written by older builds stay readable.
 
 use std::fmt;
@@ -23,9 +23,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Target};
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CutText,
-    Event, EventId, FileChange, FilePath, FileState, Hostname, Keyword, LogRecord, Outcome,
-    RawText, Remote, SCHEMA_VERSION, Sign, Source, Timestamp, UserName, ValidationError, Verb,
-    WebRequest,
+    Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath, FileState, Hostname,
+    Keyword, LogRecord, Outcome, RawText, Remote, SCHEMA_VERSION, Sign, Source, Timestamp,
+    UserName, ValidationError, Verb, WebRequest,
 };
 
 /// A schema version this build reads.
@@ -157,6 +157,14 @@ struct WireTarget {
     sign: Option<Sign>,
     size: Option<u64>,
     fallback: Option<bool>,
+    vendor_id: Option<DeviceId>,
+    product_id: Option<DeviceId>,
+    vendor: Option<RawText>,
+    product: Option<RawText>,
+    serial: Option<RawText>,
+    is: Option<DeviceKinds>,
+    new: Option<bool>,
+    port: Option<Keyword>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -221,6 +229,7 @@ impl TryFrom<WireEvent> for Event {
             (Category::Log, None) => Body::Log(target.into_log()?),
             (Category::FileChange, None) => Body::FileChange(target.into_file_change()?),
             (Category::WebRequest, None) => Body::WebRequest(target.into_web_request()?),
+            (Category::Device, None) => Body::Device(target.into_device()?),
             (_, None) => {
                 return Err(ValidationError::MissingField {
                     category,
@@ -274,7 +283,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 27] {
+    fn fields(&self) -> [(&'static str, bool); 35] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -321,6 +330,14 @@ impl WireTarget {
             ("target.sign", self.sign.is_some()),
             ("target.size", self.size.is_some()),
             ("target.fallback", self.fallback.is_some()),
+            ("target.vendor_id", self.vendor_id.is_some()),
+            ("target.product_id", self.product_id.is_some()),
+            ("target.vendor", self.vendor.is_some()),
+            ("target.product", self.product.is_some()),
+            ("target.serial", self.serial.is_some()),
+            ("target.is", self.is.is_some()),
+            ("target.new", self.new.is_some()),
+            ("target.port", self.port.is_some()),
         ]
     }
 
@@ -405,7 +422,7 @@ impl WireTarget {
                 }))
             }
             // Without an actor, these have a function of their own: with one, they come here.
-            Category::Log | Category::FileChange | Category::WebRequest => {
+            Category::Log | Category::FileChange | Category::WebRequest | Category::Device => {
                 Err(ValidationError::UnexpectedField {
                     category,
                     field: "actor",
@@ -470,17 +487,52 @@ impl WireTarget {
             user_agent,
             sign: self.sign,
             size: self.size,
-            is_fallback: match self.fallback {
-                None => false,
-                Some(true) => true,
-                // One spelling.
-                Some(false) => {
-                    return Err(ValidationError::InvalidValue {
-                        field: "target.fallback",
-                        reason: "it is left out when it is not one",
-                    });
-                }
-            },
+            is_fallback: flag("target.fallback", self.fallback)?,
+        })
+    }
+
+    /// Builds a device, refusing every other field.
+    fn into_device(self) -> Result<Device, ValidationError> {
+        let category = Category::Device;
+        self.allow_only(
+            category,
+            &[
+                "target.vendor_id",
+                "target.product_id",
+                "target.vendor",
+                "target.product",
+                "target.serial",
+                "target.is",
+                "target.new",
+                "target.port",
+            ],
+        )?;
+        let missing = |field| ValidationError::MissingField { category, field };
+        for (field, text) in [
+            ("target.vendor", &self.vendor),
+            ("target.product", &self.product),
+            ("target.serial", &self.serial),
+        ] {
+            let len = text.as_ref().map_or(0, RawText::len);
+            if len > Device::MAX_TEXT {
+                return Err(ValidationError::TooLong {
+                    field,
+                    len,
+                    max: Device::MAX_TEXT,
+                });
+            }
+        }
+        Ok(Device {
+            port: self.port.ok_or_else(|| missing("target.port"))?,
+            vendor_id: self.vendor_id.ok_or_else(|| missing("target.vendor_id"))?,
+            product_id: self
+                .product_id
+                .ok_or_else(|| missing("target.product_id"))?,
+            vendor: self.vendor,
+            product: self.product,
+            serial: self.serial,
+            kinds: self.is.ok_or_else(|| missing("target.is"))?,
+            is_new: flag("target.new", self.new)?,
         })
     }
 
@@ -524,6 +576,17 @@ fn remote(ip: IpAddr, port: Option<u16>) -> Result<Remote, ValidationError> {
         });
     }
     Ok(Remote::new(ip, port))
+}
+
+/// Something that is so, or is left out: it has one spelling.
+fn flag(field: &'static str, value: Option<bool>) -> Result<bool, ValidationError> {
+    match value {
+        Some(false) => Err(ValidationError::InvalidValue {
+            field,
+            reason: "it is left out when it is not so",
+        }),
+        value => Ok(value.is_some()),
+    }
 }
 
 /// The status of an answer, of at most three digits.
@@ -629,6 +692,22 @@ struct WireTargetRef<'a> {
     size: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fallback: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vendor_id: Option<DeviceId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    product_id: Option<DeviceId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vendor: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    product: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    serial: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    is: Option<&'a DeviceKinds>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    new: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    port: Option<&'a Keyword>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -695,6 +774,17 @@ impl<'a> WireTargetRef<'a> {
                 sign: web.sign,
                 size: web.size,
                 fallback: web.is_fallback.then_some(true),
+                ..Self::default()
+            },
+            Body::Device(device) => Self {
+                port: Some(&device.port),
+                vendor_id: Some(device.vendor_id),
+                product_id: Some(device.product_id),
+                vendor: device.vendor.as_ref(),
+                product: device.product.as_ref(),
+                serial: device.serial.as_ref(),
+                is: Some(&device.kinds),
+                new: device.is_new.then_some(true),
                 ..Self::default()
             },
         }
