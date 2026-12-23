@@ -1,9 +1,6 @@
 //! What is remembered of the bans, and the file that keeps it from one run to the next.
 
 use std::collections::HashMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read as _, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -11,15 +8,13 @@ use tw_schema::Timestamp;
 use tw_schema::alert::FeatureId;
 
 use super::address::Address;
+use crate::keep;
 
 /// Most bans remembered.
 const MAX_RECORDS: usize = 8192;
 
 /// Most addresses with a key remembered.
 const MAX_TRUSTED: usize = 1024;
-
-/// Largest file read back: more than the most that is written.
-const MAX_BYTES: u64 = 8 * 1024 * 1024;
 
 /// The last ban of an address.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,20 +101,8 @@ impl Memory {
 /// What `path` holds. A file that cannot be read, or that holds anything else, is reported, and nothing is
 /// remembered.
 pub(super) fn load(path: &Path) -> Memory {
-    let read = || -> io::Result<Memory> {
-        let mut bytes = Vec::new();
-        // One byte past the limit, to tell a longer file.
-        File::open(path)?
-            .take(MAX_BYTES + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err(io::Error::other("it is larger than expected"));
-        }
-        serde_json::from_slice(&bytes).map_err(io::Error::other)
-    };
-    match read() {
-        Ok(memory) => memory,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Memory::default(),
+    match keep::load(path) {
+        Ok(memory) => memory.unwrap_or_default(),
         Err(error) => {
             tracing::error!(
                 path = %path.display(), %error,
@@ -128,20 +111,4 @@ pub(super) fn load(path: &Path) -> Memory {
             Memory::default()
         }
     }
-}
-
-/// Writes `memory` at `path`, which always holds the old content or the new one, whole.
-pub(super) fn save(path: &Path, memory: &Memory) -> io::Result<()> {
-    let json = serde_json::to_vec(memory).map_err(io::Error::other)?;
-    let new = path.with_extension("new");
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&new)?;
-    file.write_all(&json)?;
-    // On disk before it gets its name: a power cut must not leave an empty file.
-    file.sync_all()?;
-    fs::rename(&new, path)
 }
