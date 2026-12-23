@@ -126,6 +126,7 @@ impl Sequence {
             at_least,
             within: parse_within(sequence.within.get_ref())
                 .map_err(|message| (Some(sequence.within.span().start), message))?,
+            distinct: None,
             collect,
         };
         let raises = match &sequence.raise {

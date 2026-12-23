@@ -213,3 +213,29 @@ fn count_is_strict_and_errors_point_at_the_value() {
     assert!(message.starts_with("TW-IDN-901.toml:16:"), "{message}");
     assert!(message.contains("TW-IDN-901: "), "{message}");
 }
+
+#[test]
+fn distinct_names_one_field_that_is_not_in_the_key() {
+    let rule = valid(IP, "3", "\"2m\"", "distinct = \"target.user\"");
+    assert_eq!(rule.count().unwrap().distinct(), Some("target.user"));
+    assert_eq!(
+        valid(IP, "3", "\"2m\"", "").count().unwrap().distinct(),
+        None
+    );
+    for (field, why) in [
+        ("target.usr", "does not exist"),
+        ("target.path", "do not have"),
+        ("target.source_ip", "it is in `by`"),
+    ] {
+        let extra = format!("distinct = \"{field}\"");
+        refused(IP, "3", "\"2m\"", &extra, &["`distinct`", field, why]);
+    }
+    // One field, not a list.
+    refused(
+        IP,
+        "3",
+        "\"2m\"",
+        "distinct = [\"target.user\"]",
+        &["string"],
+    );
+}

@@ -263,6 +263,7 @@ by = ["target.source_ip"]     # 1 to 4 fields, checked like a match field
 at_least = 5                  # 2 to 100
 within = "2m"                 # <n>s, <n>m or <n>h, from 1s to 24h
 collect = ["target.user"]     # optional, up to 4 fields: listed in the alert
+# distinct = "target.user"    # optional: count the different values of this field, not the events
 ```
 
 ```toml
@@ -310,6 +311,9 @@ How they are evaluated:
   that arrives late still counts if it falls within `within` of the key's newest event; an
   older one is left out and counted (`late`). A key quiet for longer than `within` starts again
   from zero.
+- **Counting values.** With `distinct`, a key keeps the latest event of each value of that field, and `at_least` is a number of
+  values: five names tried once each, not one name tried five times. An event without the field is a value of its own. The field
+  cannot be in `by`, where it has one value for each key.
 - **Firing again.** A key fires once when it reaches `at_least`. While its burst goes on, it
   fires again at most once an hour (unless rate limiting held its alert back, ADR 0013), with
   the number of events since its last firing; a brute force that lasts a day gives about 24
