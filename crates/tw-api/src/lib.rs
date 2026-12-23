@@ -164,6 +164,9 @@ pub struct Status {
     /// The alerts. Absent from older `tw-core` versions, read as none.
     #[serde(default)]
     pub alerts: AlertsStatus,
+    /// The bans. Absent from older `tw-core` versions, read as none.
+    #[serde(default)]
+    pub bans: BansStatus,
 }
 
 /// The detection rules, loaded once when `tw-core` started (ADR 0013).
@@ -265,6 +268,57 @@ pub struct ShownValue {
     pub value: Value,
     /// Whether it was longer and cut.
     pub cut: bool,
+}
+
+/// Whom `tw-core` would have banned (ADR 0019).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BansStatus {
+    /// `simulate`: nobody is blocked; `off`. Empty from an older `tw-core`, which bans nobody.
+    pub mode: String,
+    /// Bans that last now.
+    pub active: u64,
+    /// Bans since `tw-core` started.
+    pub total: u64,
+    /// Addresses remembered, those of before included.
+    pub remembered: u64,
+    /// Those that last, then the others, the latest first: as many as fit in the answer.
+    pub latest: Vec<BanStatus>,
+    /// How many times an address was spared since `tw-core` started.
+    pub spared: u64,
+    /// The addresses spared last, the latest first: as many as fit in the answer.
+    pub latest_spared: Vec<SparedStatus>,
+}
+
+/// The last ban of an address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BanStatus {
+    /// The address, or the /64 network of an IPv6 one.
+    pub address: String,
+    /// The rule that fired for it.
+    pub rule: String,
+    /// When it began.
+    pub since: Timestamp,
+    /// When it ends.
+    pub until: Timestamp,
+    /// Whether it lasts.
+    pub active: bool,
+    /// Which ban of this address it is, from 1.
+    pub times: u32,
+    /// Events from the address while it lasted: a real ban would have stopped them.
+    pub events: u64,
+    /// Logins that worked, among them: someone a real ban would have locked out, or an intruder.
+    pub logins: u64,
+}
+
+/// An address that was not banned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SparedStatus {
+    /// The address, or the /64 network of an IPv6 one.
+    pub address: String,
+    /// The rule that fired for it last.
+    pub rule: String,
+    /// Why it was spared.
+    pub reason: String,
 }
 
 /// The sensor's connections; none means no sensor is connected.

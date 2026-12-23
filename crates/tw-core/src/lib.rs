@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod auth;
+pub mod bans;
 pub mod bus;
 pub mod cli;
 pub mod config;

@@ -17,6 +17,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use tw_core::EventBus;
+use tw_core::bans::{Bans, BansConfig, Mode};
 use tw_core::bus::Bus;
 use tw_core::engine::{self, EngineHandle, EngineSetup};
 use tw_core::journal::{self, Entry, Journal, JournalConfig};
@@ -140,22 +141,33 @@ struct Running {
     clock: FakeClock,
 }
 
+/// Off, unless a test is about them: their alerts would come between those of the rules.
+fn bans(mode: Mode) -> Bans {
+    let mut config = BansConfig::default();
+    config.mode = mode;
+    Bans::without_memory(&config)
+}
+
 fn setup(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>) -> EngineSetup {
     EngineSetup {
         rules: RulesLoad { rules, refused },
         rules_dir: PathBuf::from(DIR),
         host: Hostname::new("tw-host").unwrap(),
         tampered: None,
+        bans: bans(Mode::Off),
     }
 }
 
 fn start(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>, queue: usize) -> Running {
+    start_with(setup(rules, refused), queue)
+}
+
+fn start_with(setup: EngineSetup, queue: usize) -> Running {
     let mut builder = EventBus::builder();
     let events = builder.subscribe("engine", NonZeroUsize::new(queue).unwrap());
     let bus = builder.build();
     let (sender, alerts) = mpsc::sync_channel(8192);
     let clock = FakeClock::new();
-    let setup = setup(rules, refused);
     let engine = engine::spawn_with_clock(events, setup, sender, clock.clone()).unwrap();
     Running {
         bus,
@@ -780,4 +792,108 @@ fn the_engine_shows_what_happened_to_each_rule() {
     assert_eq!((second.alerts, second.held_back, second.keys), (1, 0, 1));
     assert_eq!((second.ahead, second.too_old, second.late), (2, 3, 1));
     assert_eq!((second.evicted, second.clock_reset), (0, 0));
+}
+
+#[test]
+fn an_address_a_rule_fires_for_would_be_banned_and_the_alert_comes_first() {
+    let by_source = "[count]\nby = [\"target.source_ip\"]\nat_least = 2\nwithin = \"1m\"\n";
+    let running = start_banning(vec![loaded("TW-IDN-001", "high", by_source)]);
+    for _ in 0..2 {
+        running.bus.publish(failure(b"root", "203.0.113.7"));
+        running.bus.publish(failure(b"root", "192.168.1.20"));
+    }
+    let Running {
+        bus,
+        engine,
+        alerts,
+        ..
+    } = running;
+    let bans = engine.bans();
+    drop(bus);
+    engine.join().unwrap();
+    let raised: Vec<Alert> = alerts.iter().collect();
+    let ids: Vec<&str> = raised.iter().map(|alert| alert.feature.as_str()).collect();
+    assert_eq!(ids, ["TW-IDN-001", "TW-RSP-001", "TW-IDN-001"]);
+    let Body::Ban(ban) = &raised[1].body else {
+        panic!("not a ban: {:?}", raised[1]);
+    };
+    assert_eq!(ban.address, Value::Ip("203.0.113.7".parse().unwrap()));
+    assert!(ban.simulated);
+    assert_eq!(raised[1].severity, Severity::Info);
+    let status = bans.read();
+    assert_eq!((status.total, status.active, status.spared), (1, 1, 1));
+}
+
+#[test]
+fn the_rate_limits_do_not_protect_an_address() {
+    // Each event is a firing of its own: far more than a minute lets through.
+    let running = start_banning(vec![loaded_about("TW-IDN-001")]);
+    for n in 0..200 {
+        let ip = format!("203.0.113.{n}");
+        running.bus.publish(failure(b"root", &ip));
+    }
+    let Running {
+        bus,
+        engine,
+        alerts,
+        ..
+    } = running;
+    drop(bus);
+    engine.join().unwrap();
+    let raised: Vec<Alert> = alerts.iter().collect();
+    let count = |id: &str| raised.iter().filter(|a| a.feature.as_str() == id).count();
+    assert!(count("TW-IDN-001") <= 21, "{}", count("TW-IDN-001"));
+    assert_eq!(count("TW-RSP-001"), 200);
+}
+
+/// An engine that says whom it would ban.
+fn start_banning(rules: Vec<LoadedRule>) -> Running {
+    let setup = EngineSetup {
+        bans: bans(Mode::Simulate),
+        ..setup(rules, Vec::new())
+    };
+    start_with(setup, 512)
+}
+
+/// A rule that fires on each failed login, about its address.
+fn loaded_about(id: &str) -> LoadedRule {
+    let text = format!(
+        "format = \"tw.rule/1\"\nid = \"{id}\"\ntitle = \"Failed logins\"\n\
+         severity = \"low\"\nattack = [\"T1110\"]\nlearn = \"ssh-bruteforce\"\n\
+         category = \"authentication\"\nabout = [\"target.source_ip\"]\n\n[[match]]\n\
+         field = \"target.outcome\"\nequals = \"failure\"\n"
+    );
+    let file = PathBuf::from(format!("{DIR}/identity/{id}.toml"));
+    LoadedRule {
+        rule: Rule::from_toml(&file, text.as_bytes()).unwrap(),
+        file,
+        sha256: Sha256::from_bytes([7; 32]),
+    }
+}
+
+#[test]
+fn what_a_ban_would_stop_is_counted_and_written_when_the_engine_stops() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = BansConfig::default();
+    config.file = dir.path().join("bans.json");
+    let setup = EngineSetup {
+        bans: Bans::open(&config),
+        ..setup(vec![loaded_about("TW-IDN-001")], Vec::new())
+    };
+    let running = start_with(setup, 64);
+    for _ in 0..4 {
+        running.bus.publish(failure(b"root", "203.0.113.7"));
+    }
+    let Running { bus, engine, .. } = running;
+    let bans = engine.bans();
+    drop(bus);
+    engine.join().unwrap();
+    assert_eq!(
+        bans.read().latest[0].events,
+        3,
+        "all but the one that banned"
+    );
+    let written = std::fs::read_to_string(&config.file).unwrap();
+    assert!(written.contains("\"203.0.113.7\""), "{written}");
+    assert!(written.contains("\"events\":3"), "{written}");
 }

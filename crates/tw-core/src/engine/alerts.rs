@@ -6,10 +6,10 @@ use std::path::Path;
 
 use tw_engine::{Firing, KeyValue, LoadedRule};
 use tw_schema::alert::{
-    Alert, AlertsNotWritten, Body, Collected, CollectedValue, Detection, EventsDropped, FeatureId,
-    HeldField, HeldKey, JournalRestarted, KeyField, MAX_COLLECTED_TEXT_BYTES, MAX_FILE_BYTES,
-    MAX_HELD_TEXT_BYTES, MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED, Refused, RuleRef,
-    RulesRefused, Severity, StateFull, Value,
+    Alert, AlertsNotWritten, Ban, Body, Collected, CollectedValue, Detection, EventsDropped,
+    FeatureId, HeldField, HeldKey, JournalRestarted, KeyField, MAX_COLLECTED_TEXT_BYTES,
+    MAX_FILE_BYTES, MAX_HELD_TEXT_BYTES, MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED,
+    Refused, RuleRef, RulesRefused, Severity, StateFull, Value,
 };
 use tw_schema::{EventId, Hostname, RawText, Timestamp};
 
@@ -278,6 +278,24 @@ pub(crate) fn journal_restarted(
         Severity::Critical,
         "The journal was tampered with: its chain was set aside and restarted",
         Body::JournalRestarted(body),
+    ))
+}
+
+/// TW-RSP-001: an address was banned, or would have been.
+pub(crate) fn ban(host: &Hostname, time: Timestamp, ban: Ban) -> Option<Alert> {
+    let title = if ban.simulated {
+        "An address would have been banned (simulation)"
+    } else {
+        "An address was banned"
+    };
+    Some(alert(
+        host,
+        time,
+        self_feature("TW-RSP-001")?,
+        // The alert before it says how serious it is.
+        Severity::Info,
+        title,
+        Body::Ban(ban),
     ))
 }
 
