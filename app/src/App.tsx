@@ -5,6 +5,7 @@ import type { Api } from "./api";
 import { Home, Trouble } from "./Home";
 import { useOnce, usePoll, useStored } from "./hooks";
 import { Learn } from "./Learn";
+import { MachineNow } from "./MachineNow";
 import { Logo } from "./parts";
 import { LANGUAGES, type Language, LanguageContext, languageOf, useText } from "./text";
 
@@ -23,7 +24,7 @@ export function App({ api }: { api: Api }) {
   );
 }
 
-const SCREENS = ["home", "alerts", "learn"] as const;
+const SCREENS = ["home", "alerts", "machine", "learn"] as const;
 type Screen = (typeof SCREENS)[number];
 
 /** Most alerts remembered as seen: as many as `tw-core` keeps. */
@@ -71,6 +72,9 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
     if (screen === "alerts") {
       const props = { sheets, seen, setSeen: mark, picked, pick: look, read, now };
       return <Alerts state={state.data} {...props} />;
+    }
+    if (screen === "machine") {
+      return <MachineNow state={state.data} machine={machine.data} score={score.data} now={now} />;
     }
     return (
       <Home state={state.data} machine={machine.data} score={score.data} seen={seen} look={look} now={now} />
