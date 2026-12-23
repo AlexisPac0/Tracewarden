@@ -21,7 +21,7 @@ use nix::errno::Errno;
 use nix::fcntl::{AT_FDCWD, OFlag};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use nix::sys::fanotify::{EventFFlags, Fanotify, InitFlags, MarkFlags, MaskFlags};
-use tw_program::{Programs, Running, homes_of};
+use tw_program::{Programs, Running, homes_of, machine};
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
     Timestamp,
@@ -291,7 +291,7 @@ impl Watcher {
     }
 
     fn tell(&mut self, kind: Secret, running: &Running, held: Option<PathBuf>) {
-        let root = Path::new("/");
+        let root = machine();
         let exe = self.programs.path(running, root, &homes_of(root));
         let who = (exe, running.user, kind);
         let now = Instant::now();
