@@ -11,6 +11,7 @@ pub mod bus;
 pub mod cli;
 pub mod config;
 pub mod daemon;
+pub mod devices;
 pub mod engine;
 pub mod journal;
 mod keep;

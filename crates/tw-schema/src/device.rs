@@ -130,6 +130,17 @@ impl DeviceKinds {
     pub fn contains(&self, kind: DeviceKind) -> bool {
         self.0.contains(&kind)
     }
+
+    /// Whether the device can do all that `other` can.
+    #[must_use]
+    pub fn covers(&self, other: &Self) -> bool {
+        self.0.is_superset(&other.0)
+    }
+
+    /// Adds what `other` can do.
+    pub fn extend(&mut self, other: &Self) {
+        self.0.extend(&other.0);
+    }
 }
 
 impl FromIterator<DeviceKind> for DeviceKinds {

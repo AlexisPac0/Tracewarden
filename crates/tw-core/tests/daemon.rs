@@ -520,3 +520,46 @@ fn a_login_record_reaches_the_journal_with_the_attempt_it_reports() {
         Some("203.0.113.7".parse().unwrap())
     );
 }
+
+#[test]
+fn what_is_plugged_in_reaches_the_journal() {
+    let paths = paths();
+    let sys = paths.rules.with_file_name("sys");
+    let key = sys.join("1-1");
+    std::fs::create_dir_all(key.join("1-1:1.0")).unwrap();
+    for (file, value) in [
+        ("devnum", "7"),
+        ("idVendor", "0951"),
+        ("idProduct", "1666"),
+        ("1-1:1.0/bInterfaceClass", "08"),
+        ("1-1:1.0/bInterfaceSubClass", "06"),
+        ("1-1:1.0/bInterfaceProtocol", "50"),
+    ] {
+        std::fs::write(key.join(file), format!("{value}\n")).unwrap();
+    }
+    let mut config = config(&paths);
+    config.devices.usb = true;
+    config.devices.sys = sys;
+    config.devices.interval = Duration::from_millis(10);
+    let daemon = Daemon::start(&config).unwrap();
+    let deadline = Instant::now() + PATIENCE;
+    while !config.devices.file.exists() || daemon.status().bus.published < 1 {
+        assert!(Instant::now() < deadline, "no event");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Returns: the reader lets go of the bus.
+    daemon.shutdown().1.unwrap();
+    let devices: Vec<Event> = journal::read(&paths.journal)
+        .unwrap()
+        .filter_map(|entry| match entry.unwrap() {
+            Entry::Event { event, .. } => Some(*event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(devices.len(), 1);
+    assert_eq!(devices[0].action.as_str(), "found");
+    let Body::Device(device) = &devices[0].body else {
+        panic!("{devices:?}");
+    };
+    assert!(!device.is_new && device.kinds.contains(tw_schema::DeviceKind::Storage));
+}

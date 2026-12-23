@@ -80,6 +80,7 @@ and `real_ip_header` in nginx, or `mod_remoteip` in Apache.
 | `/etc/tracewarden/config.toml` | the configuration, if you need one: the defaults work without it |
 | `/var/lib/tracewarden/journal/` | the journal, where changes show |
 | `/var/lib/tracewarden/bans.json` | the bans of the last 30 days |
+| `/var/lib/tracewarden/devices.json` | the USB devices seen on this machine. Without it, those plugged in at the next start are taken as known |
 | `/var/lib/tracewarden-sensor/` | how far the sensor read |
 
 After a change to the rules or the configuration: `sudo systemctl restart tw-core`.

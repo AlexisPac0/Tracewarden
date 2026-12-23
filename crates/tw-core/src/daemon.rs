@@ -6,12 +6,15 @@
 //! then opens the journal and starts the storage thread, then the engine thread, which hands
 //! its alerts to storage. Events that arrive in between wait in the subscribers' queues.
 //!
+//! The reader of USB devices (ADR 0020) starts next, and publishes on the same bus. If its thread
+//! cannot start, `tw-core` runs without it, and says so in its log.
+//!
 //! The local API (ADR 0010) starts last. If it cannot, `tw-core` runs without it: an
 //! installation mistake on a read-only status socket must never switch off detection and the
 //! journal. The reason is logged at error level and written next to the API socket, where
 //! `tracewarden status` finds it.
 //!
-//! [`Daemon::shutdown`] stops in the order that loses nothing: the listener closes every
+//! [`Daemon::shutdown`] stops in the order that loses nothing: the reader of devices ends, the listener closes every
 //! connection and joins their threads, which drops the last handles on the bus; the engine then
 //! drains its queue, raises its last alerts and stops; the storage thread drains its queue and
 //! the engine's last alerts, syncs the journal a last time, and stops.
@@ -32,6 +35,7 @@ use crate::EventBus;
 use crate::api::ApiServer;
 use crate::bans::Bans;
 use crate::config::CoreConfig;
+use crate::devices::Devices;
 use crate::engine::{self, EngineHandle, EngineSetup};
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
@@ -81,6 +85,8 @@ pub enum DaemonError {
 #[derive(Debug)]
 pub struct Daemon {
     listener: Listener,
+    /// `None` when it is off, or could not start.
+    devices: Option<Devices>,
     engine: EngineHandle,
     storage: StorageHandle,
     status: StatusSource,
@@ -108,6 +114,7 @@ impl Daemon {
         let storage_events = builder.subscribe("storage", STORAGE_QUEUE);
         let engine_events = builder.subscribe("engine", ENGINE_QUEUE);
         let bus = builder.build();
+        let devices_bus = bus.clone();
         let bus_monitor = bus.monitor();
         let listener = Listener::start(&config.sensor.socket, config.sensor.allowed_uid, bus)?;
 
@@ -131,7 +138,7 @@ impl Daemon {
         let setup = EngineSetup {
             rules,
             rules_dir: config.rules.dir.clone(),
-            host,
+            host: host.clone(),
             tampered: report
                 .tampered
                 .as_ref()
@@ -141,7 +148,9 @@ impl Daemon {
         let engine = match engine::spawn(engine_events, setup, alerts) {
             Ok(engine) => engine,
             Err(error) => {
-                // The alert sender went with the failed thread: storage can finish.
+                // The alert sender went with the failed thread: storage can finish, once nothing
+                // holds the bus.
+                drop(devices_bus);
                 listener.stop();
                 if let Err(stopped) = storage.join() {
                     tracing::error!(error = %stopped, "the journal could not be closed cleanly");
@@ -150,6 +159,11 @@ impl Daemon {
             }
         };
         tracing::info!(journal = %config.journal.dir.display(), "journal open");
+        let devices =
+            Devices::start(config.devices.clone(), host, devices_bus).unwrap_or_else(|error| {
+                tracing::error!(%error, "cannot look at what is plugged into USB");
+                None
+            });
         let status = StatusSource {
             started_at,
             started,
@@ -183,6 +197,7 @@ impl Daemon {
             };
         Ok(Self {
             listener,
+            devices,
             engine,
             storage,
             status,
@@ -226,6 +241,9 @@ impl Daemon {
         }
         if let Some(marker) = &self.disabled_marker {
             remove_marker(&marker.path);
+        }
+        if let Some(devices) = self.devices {
+            devices.stop();
         }
         // Joins every connection thread: once this returns, nothing holds the bus.
         let counts = self.listener.stop();
