@@ -63,7 +63,7 @@ fn history() -> History {
         "A new program lets others connect to this machine",
         &json!([
             fact("actor.exe", &json!({ "text": "/usr/bin/python3.14" })),
-            fact("target.port", &json!({ "integer": 8765 })),
+            fact("target.port_number", &json!({ "integer": 8765 })),
         ]),
     );
     let slice = |from: &str, logins, programs, files, network, devices| {

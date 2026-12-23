@@ -158,7 +158,9 @@ same thing every 2 s and prints the alerts that are new, and says so when `tw-co
 - `app/src-tauri` is a crate with **its own workspace, lock file and `deny.toml`**. It links `tw-cli`, and asks `tw-core` and the machine
   with the same functions as the command line. `commands.rs` holds everything the page may call: `state`, `machine`, `score`, `sheets`.
 - `view.rs` says what the page receives. All text is escaped there, as on a terminal.
-- Its tests write `app/src/fixtures/*.json`, and the page is tested with these files: a name cannot change on one side only.
+- `app/src` is the page, in React and TypeScript. `npm run dev` shows it in a browser with an invented machine; `npm run check` types,
+  checks and tests it. It is in English, or in French when the session is, and `text.ts` holds every word.
+- The tests of Rust write `app/src/fixtures/*.json`, and the page is tested with these files: a name cannot change on one side only.
 
 ## Rules
 

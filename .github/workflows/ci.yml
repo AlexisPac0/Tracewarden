@@ -78,6 +78,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      # The page: types, style and tests, then what the window loads.
+      - run: npm ci
+        working-directory: app
+      - run: npm run check
+        working-directory: app
+      - run: npm run build
+        working-directory: app
       # The web engine of the system, which draws the window (ADR 0026).
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev
       - uses: Swatinem/rust-cache@v2
@@ -86,6 +98,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      # With the page inside, as it is installed.
+      - run: cargo check --locked --features custom-protocol
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           manifest-path: app/src-tauri/Cargo.toml
