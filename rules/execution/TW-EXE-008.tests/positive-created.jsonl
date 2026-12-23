@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC0000000000000000031NT","time":"2026-12-01T08:00:00Z","host":"srv-01","source":"scan.files","category":"file_change","action":"create","target":{"path":"/etc/ld.so.preload","after":{"kind":"file","sha256":"11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437","size":3,"mode":"0644","uid":0,"gid":0}},"container":null,"caused_by":null}

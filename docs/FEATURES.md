@@ -55,10 +55,19 @@ Entries the code needed before the detailed tables were imported.
 | --- | --- | --- | --- |
 | TW-IDN-001 | SSH brute force | P1 | Many wrong passwords from one address, on one account or many |
 | TW-IDN-002 | Success after failures | P1 | A password that works after many that did not: critical when the account is one of those tried |
+| TW-IDN-003 | Accounts changed | P1 | A second root, a new account or a changed password, in `/etc/passwd`, `shadow` or `group` |
+| TW-IDN-004 | SSH key added | P1 | A key in `authorized_keys` opens an account for good, whatever its password becomes |
+| TW-IDN-009 | Login checks changed | P1 | One line of PAM can accept any password, or keep a copy of each |
 | TW-IDN-012 | Local password guessing | P1 | Failures of `sudo`, `su` and console logins: someone already inside wants more rights |
 | TW-IDN-013 | Login to an account under attack | P1 | Success after failures on the same account from any address, for an attacker who changes address |
+| TW-IDN-014 | SSH keys behind a link | P1 | `sshd` follows a link in a home and the sensor does not: a way around TW-IDN-004 |
+| TW-IDN-015 | Rules of sudo changed | P1 | One line gives root to an ordinary account |
+| TW-EXE-008 | Library loaded into every program | P1 | `/etc/ld.so.preload`, used by rootkits and by almost nobody else |
+| TW-EXE-009 | What starts by itself changed | P1 | Cron, systemd, udev, shell profiles: how an intruder comes back after a restart |
+| TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-SELF-008 | Detection state saturation | P1 | A rule that drops tracked keys, or an engine that drops events, under load says so, since an attacker can flood it to hide (ADR 0012, ADR 0013) |
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
+| TW-SELF-011 | Settings of Tracewarden changed | P1 | Removing a rule is simpler than hiding from it |
 
 The detailed tables, one per domain, will be imported into `docs/catalogue/` as the work starts.

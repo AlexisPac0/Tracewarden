@@ -1,0 +1,17 @@
+# A second root, a new account, a changed password. `rewrite` is left out: nothing changed.
+format = "tw.rule/1"
+id = "TW-IDN-003"
+title = "User accounts changed"
+severity = "medium"                     # packages add accounts too
+attack = ["T1136.001", "T1098"]         # Local Account, Account Manipulation
+learn = "accounts-changed"
+category = "file_change"
+about = ["target.path", "action"]
+
+[[match]]
+field = "target.path"
+in = ["/etc/passwd", "/etc/shadow", "/etc/group"]
+
+[[match]]
+field = "action"
+in = ["create", "modify", "attributes", "delete"]

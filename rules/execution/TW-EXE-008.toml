@@ -1,0 +1,17 @@
+# The library named here is loaded into every program, root's included. Almost no machine has this file.
+format = "tw.rule/1"
+id = "TW-EXE-008"
+title = "A library is loaded into every program"
+severity = "critical"
+attack = ["T1574.006"]                  # Dynamic Linker Hijacking
+learn = "persistence"
+category = "file_change"
+about = ["target.path", "action"]
+
+[[match]]
+field = "target.path"
+equals = "/etc/ld.so.preload"
+
+[[match]]
+field = "action"
+in = ["create", "modify"]

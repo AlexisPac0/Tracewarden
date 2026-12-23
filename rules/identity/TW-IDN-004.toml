@@ -1,0 +1,18 @@
+# Whoever has a key in this file logs in without a password, whatever the password becomes. sshd also
+# runs ~/.ssh/rc at each login.
+format = "tw.rule/1"
+id = "TW-IDN-004"
+title = "SSH keys of a user changed"
+severity = "high"
+attack = ["T1098.004"]                  # SSH Authorized Keys
+learn = "ssh-keys"
+category = "file_change"
+about = ["target.path", "action"]
+
+[[match]]
+field = "target.path"
+suffix = ["/.ssh/authorized_keys", "/.ssh/authorized_keys2", "/.ssh/rc"]
+
+[[match]]
+field = "action"
+in = ["create", "modify"]

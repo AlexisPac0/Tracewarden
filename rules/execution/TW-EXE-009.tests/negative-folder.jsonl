@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC0000000000000000031P3","time":"2026-12-01T08:00:00Z","host":"srv-01","source":"scan.files","category":"file_change","action":"create","target":{"path":"/etc/systemd/system/x.service.d","after":{"kind":"folder","sha256":null,"size":0,"mode":"0755","uid":0,"gid":0}},"container":null,"caused_by":null}
