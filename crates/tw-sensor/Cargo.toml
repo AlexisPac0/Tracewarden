@@ -10,6 +10,9 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Loads our programs into the kernel and reads what they say, without unsafe code here (ADR 0001, ADR 0027). Later versions need a
+# newer Rust than ours.
+aya = { version = "0.13.1", default-features = false }
 # Gives up a right after the start, without unsafe code here (ADR 0022). Its only dependency is libc.
 caps = "0.5.6"
 nix.workspace = true

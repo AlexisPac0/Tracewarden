@@ -14,9 +14,10 @@ const HELP: &str = "\
 Usage: cargo xtask <task>
 
 Tasks:
-  build        Build eBPF programs (from P2), then the userspace workspace
+  build        Build the workspace. What runs in the kernel is built with it, by clang
   test-rules   Check every rule against its test events, learning sheet and catalogue
-  vm-test      Run kernel integration tests in a throwaway VM (from P2)
+  vm-test      Run the tests that load programs into the kernel, in a virtual machine.
+               An argument is the kernel to try
   help         Show this message";
 
 fn main() -> ExitCode {
@@ -24,7 +25,9 @@ fn main() -> ExitCode {
     match task.as_deref() {
         Some("build") => build(),
         Some("test-rules") => run_test_rules(),
-        Some("vm-test") => not_yet("vm-test", "P2"),
+        Some("vm-test") => run(Command::new("scripts/vm-test.sh")
+            .args(env::args().skip(2))
+            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))),
         Some("help" | "--help" | "-h") | None => {
             eprintln!("{HELP}");
             ExitCode::SUCCESS
@@ -36,14 +39,18 @@ fn main() -> ExitCode {
     }
 }
 
-/// Builds the userspace workspace. The eBPF build step is added in phase P2.
+/// Builds the workspace. `build.rs` of `tw-sensor` builds what runs in the kernel (ADR 0027).
 fn build() -> ExitCode {
     let cargo = env::var("CARGO").unwrap_or_else(|_| String::from("cargo"));
-    match Command::new(cargo).args(["build", "--workspace"]).status() {
+    run(Command::new(cargo).args(["build", "--workspace"]))
+}
+
+fn run(command: &mut Command) -> ExitCode {
+    match command.status() {
         Ok(status) if status.success() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::FAILURE,
         Err(error) => {
-            eprintln!("could not run cargo: {error}");
+            eprintln!("could not run {:?}: {error}", command.get_program());
             ExitCode::FAILURE
         }
     }
@@ -76,9 +83,4 @@ fn run_test_rules() -> ExitCode {
         eprintln!("{}", report.summary());
         ExitCode::FAILURE
     }
-}
-
-fn not_yet(task: &str, phase: &str) -> ExitCode {
-    eprintln!("`{task}` is not available yet, it arrives in phase {phase}.");
-    ExitCode::FAILURE
 }

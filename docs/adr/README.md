@@ -31,5 +31,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0024](0024-who-waits-on-a-port.md) | Knowing which program waits on a port | Accepted |
 | [0025](0025-programs-with-more-rights.md) | Finding programs that run with more rights | Accepted |
 | [0026](0026-a-desktop-application.md) | A desktop application next to the command line | Accepted |
+| [0027](0027-which-programs-start.md) | Seeing which programs start | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

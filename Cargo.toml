@@ -16,7 +16,7 @@ members = [
     "crates/tw-lab",
     "xtask",
 ]
-# eBPF programs target bpfel-unknown-none and are built by `cargo xtask`, not by the host toolchain.
+# Not a crate: C, compiled by the build script of tw-sensor (ADR 0027).
 exclude = ["crates/tw-ebpf"]
 
 [workspace.package]

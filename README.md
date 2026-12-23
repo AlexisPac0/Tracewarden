@@ -62,7 +62,7 @@ anything: `cargo run --release -p tw-cli -- audit`.
 
 ## Building from source
 
-Requirements: Linux, [rustup](https://rustup.rs) (the toolchain is pinned in `rust-toolchain.toml`).
+Requirements: Linux, `clang`, [rustup](https://rustup.rs) (the toolchain is pinned in `rust-toolchain.toml`).
 
 ```sh
 git clone https://github.com/AlexisPac0/Tracewarden.git
@@ -73,7 +73,7 @@ cargo test --workspace
 cargo run -p tw-cli -- --help
 ```
 
-eBPF programs (phase P2) will also need `bpf-linker`; kernel tests run in a throwaway VM, never on your machine.
+What runs in the kernel is compiled by `clang`. Its tests run in a virtual machine: `cargo xtask vm-test`.
 
 ## Contributing
 

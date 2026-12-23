@@ -9,7 +9,7 @@ on the model of OpenSSH's privilege separation. Decisions behind this design are
 
 | Process | Privileges | Role |
 | --- | --- | --- |
-| `tw-sensor` | root, reduced to what is needed (CAP_BPF, CAP_PERFMON) after loading | Loads eBPF programs, reads journald, fanotify, udev and network sources, normalises events and sends them to `tw-core`. Little logic, little code. |
+| `tw-sensor` | root, reduced to what is needed after loading | Loads eBPF programs, reads journald, fanotify, udev and network sources, normalises events and sends them to `tw-core`. Little logic, little code. |
 | `tw-core` | Dedicated `tracewarden` user, no privileges | Event bus, rule engine, correlation, provenance graph, storage, local API, learning sheets. Most of the code. |
 | `tw-act` | root, closed list of actions | Bans, stops or suspends processes, quarantines files, snapshots VMs, only on requests signed by `tw-core`, and logs every action. Small enough to be audited line by line. |
 
@@ -19,9 +19,9 @@ reuses the engine and the checks in a single process, without any daemon.
 
 ## Life of an event
 
-1. An eBPF probe sees a system call (for example `execve`) and already filters noise in the kernel.
-2. The event goes through a ring buffer to `tw-sensor`.
-3. `tw-sensor` enriches it (path, user, container, parent process) and normalises it.
+1. Something happens: an eBPF program sees another one start ([ADR 0027](adr/0027-which-programs-start.md)), or a log gets a line.
+2. It reaches `tw-sensor`, through a ring of the kernel for the first.
+3. `tw-sensor` leaves out what repeats, and writes the rest as an event.
 4. `tw-core` appends it to the journal, updates the provenance graph and evaluates the rules.
 5. An alert is correlated with earlier ones and gets a confidence score, its ATT&CK technique and its learning sheet.
 6. If a response is configured, `tw-core` sends a signed request to `tw-act`, or only simulates it when the rule is in dry-run mode. Today everything is simulated ([ADR 0019](adr/0019-bans-simulated-first.md)): `tw_core::bans` decides whom to ban, and `tracewarden bans` shows it.
@@ -78,6 +78,11 @@ it in `/sys`, which takes no privilege. Nobody knows whose hand it was, so it ha
 
 A `port` event ([ADR 0024](adr/0024-who-waits-on-a-port.md)) says that a program waits for others: its protocol, its address, the
 number of the port, and whether it was never seen there on this machine.
+
+A `process` event ([ADR 0027](adr/0027-which-programs-start.md)) says that a program started: its `actor` is what the process ran before, its
+target the program, its arguments and its user (`uid`). When it is so, it also has the script an interpreter runs (`script`), `fileless` for a
+program that is in no folder, `gained_root` when nothing gave it the right to be root, and the other end of the connection that is its input or its
+output (`remote_ip`, `remote_port`).
 
 Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/0007-event-schema-implementation-and-bus.md)):
 

@@ -39,7 +39,7 @@ threat is handled. Update it with every new sensor, action or input format.
 | An intruder who was root leaves a program that gives root back | New ones are found within 30 seconds in the usual folders, 4 hours elsewhere (ADR 0025). What was there before Tracewarden is taken as normal |
 | A backdoor waits for its owner on a port | Each program is told the first time it waits there, and the port that no program holds too (ADR 0024). One that calls out, or reads every packet, is not seen before P2 |
 | `tw-sensor` hangs, and programs that open a password wait for ever | One thread only answers, and reads nothing but `/proc`; the process ends if it stops answering, and systemd ends it within 10 seconds if it is frozen; the kernel then lets everyone through (ADR 0022) |
-| `tw-sensor`, taken over, reads any file, or the memory of any program | It can: that is what watching `/etc/shadow` and homes takes, and knowing which program opens a password (`CAP_SYS_PTRACE`, ADR 0022). `CAP_SYS_ADMIN` is given up at the start, before anything is read; `ptrace` and its like are refused by the filter of system calls. It parses nothing it reads, writes only to its own directory, and has no network (systemd unit) |
+| `tw-sensor`, taken over, reads any file, or the memory of any program | It can: that is what watching `/etc/shadow` and homes takes, and knowing which program opens a password (`CAP_SYS_PTRACE`, ADR 0022). `CAP_SYS_ADMIN`, `CAP_BPF` and `CAP_PERFMON` are given up at the start, before anything is read; `ptrace` and its like are refused by the filter of system calls. It parses nothing it reads, writes only to its own directory, and has no network (systemd unit) |
 | An attacker who already has root blinds the agent | Cannot be fully prevented from inside the host. Detected (`TW-SELF-006`); the hash-chained journal reveals deleted, edited or reordered entries, but root can rewrite the whole chain or cut its end, which only an anchor kept off the host detects (`verify_against`, ADR 0008); an external heartbeat flags a silent agent; hypervisor monitoring (P5) gives an outside view |
 | An intruder edits or deletes journal entries to hide their tracks | Hash chain across records and segment headers: `verify` names the first break; a tampered newest segment is quarantined, never cut, and logged at error level; retention removes segments only behind a prune marker and never past a segment that does not verify; files 0600 in a 0700 directory |
 | An attacker writes log text or a username that is not valid UTF-8, so a lossy conversion merges it with other text or makes it look like other text | Log records and usernames are kept byte for byte (`RawText`), written as an array of byte values when they are not UTF-8, with one spelling per value (ADR 0011) |
@@ -69,8 +69,9 @@ threat is handled. Update it with every new sensor, action or input format.
 
 ## Code rules that follow
 
-- `unsafe` is forbidden by workspace lints, except in `tw-ebpf` and `tw-common`; every remaining
-  `unsafe` block has a `// SAFETY:` comment.
+- `unsafe` is forbidden by workspace lints, except in `tw-common`; every remaining `unsafe` block has a `// SAFETY:`
+  comment. What runs in the kernel is in C, and the kernel refuses to load it if it could read or write out of bounds
+  (ADR 0027).
 - No `unwrap()` or `expect()` outside tests.
 - No outbound network request without an explicit configuration option.
 - Vulnerabilities are reported privately, see [SECURITY.md](../SECURITY.md).

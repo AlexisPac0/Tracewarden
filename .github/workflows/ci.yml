@@ -50,6 +50,20 @@ jobs:
       # Every rule against its test events, learning sheet and catalogue entry (ADR 0012).
       - run: cargo xtask test-rules
 
+  kernel:
+    name: Programs in the kernel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # In the kernel of this machine, which is thrown away afterwards. Elsewhere: cargo xtask vm-test (ADR 0027).
+      - run: |
+          uname -r
+          tests=$(cargo test -p tw-sensor --test exec_kernel --no-run --message-format=json |
+            jq -r 'select(.executable != null and .target.name == "exec_kernel") | .executable')
+          sudo "$tests" --ignored --test-threads=1
+
   msrv:
     name: MSRV
     runs-on: ubuntu-latest
