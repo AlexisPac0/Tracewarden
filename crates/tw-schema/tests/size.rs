@@ -9,9 +9,9 @@ use tw_schema::alert::Sha256;
 use tw_schema::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Change, Container, ContainerId,
     CutText, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode,
-    FilePath, FileState, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Process,
-    ProcessTarget, RawText, Remote, Sign, Source, Target, Timestamp, UserAgent, UserName, Verb,
-    WebRequest,
+    FilePath, FileState, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Privilege,
+    Process, ProcessTarget, RawText, Remote, Sign, Source, Target, Timestamp, UserAgent, UserName,
+    Verb, WebRequest,
 };
 
 /// `\u{1}` is written `\u0001` in JSON: 6 bytes for 1, the worst expansion there is.
@@ -132,6 +132,7 @@ fn worst_file_change() -> Event {
             before: state,
             after: state,
         },
+        privilege: Some(Privilege::Capabilities),
     }))
 }
 

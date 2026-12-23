@@ -44,7 +44,7 @@ pub use error::{JsonError, ValidationError};
 pub use event::{
     Body, Category, Container, Event, FileTarget, Process, ProcessTarget, Secret, Target,
 };
-pub use file_change::{Change, FileChange, FileKind, FileMode, FileState};
+pub use file_change::{Change, FileChange, FileKind, FileMode, FileState, Privilege};
 pub use id::EventId;
 pub use log_record::LogRecord;
 pub use port::{PortTarget, Protocol};

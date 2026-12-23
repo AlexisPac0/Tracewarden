@@ -218,6 +218,28 @@ fn a_value_no_event_can_hold_is_an_error() {
 }
 
 #[test]
+fn a_privilege_is_one_of_three() {
+    accepted(
+        "file_change",
+        "field = \"target.privilege\"\npresent = true",
+    );
+    accepted(
+        "file_change",
+        "field = \"target.privilege\"\nequals = \"setuid\"",
+    );
+    refused(
+        "file_change",
+        "field = \"target.privilege\"\nequals = \"suid\"",
+        &["can never match", "setgid"],
+    );
+    refused(
+        "file",
+        "field = \"target.privilege\"\nequals = \"setuid\"",
+        &["target.privilege"],
+    );
+}
+
+#[test]
 fn a_port_is_tested_by_protocol_address_and_number() {
     accepted("port", "field = \"target.protocol\"\nequals = \"tcp\"");
     accepted(

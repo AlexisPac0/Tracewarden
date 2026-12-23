@@ -19,6 +19,35 @@ pub struct FileChange {
     pub path: FilePath,
     /// What it was and what it is.
     pub change: Change,
+    /// The rights it gives to whoever runs it, if that is why it is told (ADR 0025).
+    pub privilege: Option<Privilege>,
+}
+
+/// Rights that a program has, and whoever starts it does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Privilege {
+    /// It runs as its owner.
+    Setuid,
+    /// It runs with its group.
+    Setgid,
+    /// It has some of the rights of root.
+    Capabilities,
+}
+
+impl Privilege {
+    /// Every kind.
+    pub const ALL: [Self; 3] = [Self::Setuid, Self::Setgid, Self::Capabilities];
+
+    /// Its name, as written in JSON.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Setuid => "setuid",
+            Self::Setgid => "setgid",
+            Self::Capabilities => "capabilities",
+        }
+    }
 }
 
 /// What happened to a file between two looks.
