@@ -344,6 +344,14 @@ pub(crate) fn summary(alert: &Alert) -> String {
         ),
         Body::AlertsNotWritten(body) => write!(line, "{} alerts lost", body.lost),
         Body::JournalRestarted(body) => write!(line, "chain restarted: {}", body.reason),
+        Body::Ban(body) => write!(
+            line,
+            "{} for {}, until {}, ban number {}",
+            shown(&body.address),
+            body.by,
+            body.until,
+            body.times
+        ),
     };
     line
 }

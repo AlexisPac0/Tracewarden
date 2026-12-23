@@ -119,9 +119,10 @@ when it is read back. It lives in `tw-schema`, next to events, since both are st
   | `rules_refused` | TW-SELF-009 | rules loaded; refused files, each with its reason; how many more were refused |
   | `alerts_not_written` | TW-SELF-010 | alerts lost since the last report, and in total |
   | `journal_restarted` | TW-SELF-006 | the quarantine folder, the last valid record of the old chain, the reason |
+  | `ban` | TW-RSP-001 | the address, the rule, the end of the ban, whether it was simulated ([ADR 0019](0019-bans-simulated-first.md)) |
 
 - **The IDs of Tracewarden's own alerts are reserved.** A rule's alert (`detection` or
-  `suppression`) may not use TW-SELF-006, 008, 009 or 010, so a rule cannot pass for a report
+  `suppression`) may not use TW-SELF-006, 008, 009, 010 or TW-RSP-001, so a rule cannot pass for a report
   from Tracewarden itself. Other TW-SELF IDs stay open to rules, such as a rule that watches
   Tracewarden's own files. **A new self alert that gets a TW-SELF ID must be added to the
   reserved list** (`SELF_FEATURES` in `tw-schema`); a test fails if the list and the bodies
