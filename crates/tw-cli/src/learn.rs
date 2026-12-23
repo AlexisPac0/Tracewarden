@@ -31,6 +31,11 @@ pub const SHEETS: &[Sheet] = &[
         text: include_str!("../../../learn/bans.md"),
     },
     Sheet {
+        topic: "changed-programs",
+        features: &["TW-FIL-002"],
+        text: include_str!("../../../learn/changed-programs.md"),
+    },
+    Sheet {
         topic: "local-password-guessing",
         features: &["TW-IDN-012"],
         text: include_str!("../../../learn/local-password-guessing.md"),

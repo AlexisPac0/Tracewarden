@@ -14,7 +14,7 @@ use clap::{Parser, Subcommand};
 use tw_audit::Machine;
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{audit, bans, devices, learn, notify, ports, status};
+use tw_cli::{audit, bans, devices, learn, notify, ports, status, verify};
 use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
@@ -86,6 +86,19 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Compare the installed files with what their packages installed, to find those someone replaced. Reads
+    /// them all, which takes a minute or more; run it as root.
+    Verify {
+        /// Print the result as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Also list the settings that changed, and leave nothing out.
+        #[arg(long)]
+        all: bool,
+        /// The disk of another machine, such as `/mnt`, from a live USB key.
+        #[arg(long, value_name = "PATH", default_value = "/")]
+        root: PathBuf,
+    },
     /// Hunt for signs of a past compromise: persistence, rootkits, modified binaries.
     Hunt,
     /// Explain an attack: what happened, how it works, how to defend. Lists the sheets if no
@@ -107,6 +120,7 @@ impl Command {
             | Self::Bans { .. }
             | Self::Devices { .. }
             | Self::Ports { .. }
+            | Self::Verify { .. }
             | Self::Learn { .. }
             | Self::Watch { .. } => "P1",
             Self::Hunt => "P2",
@@ -144,6 +158,19 @@ fn main() -> ExitCode {
                 ports::render_json(&found)
             } else {
                 ports::render_text(&found, nix::unistd::geteuid().is_root())
+            }),
+            Err(error) => {
+                eprintln!("tracewarden: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if let Command::Verify { json, all, root } = &cli.command {
+        return match verify::compare(root) {
+            Ok(found) => print(&if *json {
+                verify::render_json(&found)
+            } else {
+                verify::render_text(&found, *all)
             }),
             Err(error) => {
                 eprintln!("tracewarden: {error}");
