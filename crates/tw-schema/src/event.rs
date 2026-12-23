@@ -4,8 +4,8 @@ use std::fmt;
 
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
-    Action, Argv, AuthenticationTarget, ContainerId, EventId, FileChange, FilePath, Hostname,
-    JsonError, LogRecord, Source, Timestamp, WebRequest,
+    Action, Argv, AuthenticationTarget, ContainerId, Device, EventId, FileChange, FilePath,
+    Hostname, JsonError, LogRecord, Source, Timestamp, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -41,12 +41,13 @@ impl Event {
         self.body.category()
     }
 
-    /// Process that performed the action; `None` for a log event, a file change or a web request.
+    /// Process that performed the action; `None` for the categories without one
+    /// (see [`Body`]).
     #[must_use]
     pub fn actor(&self) -> Option<&Process> {
         match &self.body {
             Body::Act { actor, .. } => Some(actor),
-            Body::Log(_) | Body::FileChange(_) | Body::WebRequest(_) => None,
+            Body::Log(_) | Body::FileChange(_) | Body::WebRequest(_) | Body::Device(_) => None,
         }
     }
 
@@ -55,7 +56,7 @@ impl Event {
     pub fn target(&self) -> Option<&Target> {
         match &self.body {
             Body::Act { target, .. } => Some(target),
-            Body::Log(_) | Body::FileChange(_) | Body::WebRequest(_) => None,
+            Body::Log(_) | Body::FileChange(_) | Body::WebRequest(_) | Body::Device(_) => None,
         }
     }
 
@@ -96,7 +97,8 @@ impl serde::Serialize for Event {
 /// A log event has no actor, by construction: the sensor forwards the record unread, so who
 /// wrote it is only known once `tw-core` parses it. Neither has a file change: a sensor found the
 /// file changed, and did not see who did it. Nor has a web request: an access log does not name the
-/// process that answered. Every other event has one.
+/// process that answered. Nor has a device: nobody knows whose hand plugged it in. Every other event
+/// has one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Body {
     /// A process performed the action on a target; the target decides the category.
@@ -112,6 +114,8 @@ pub enum Body {
     FileChange(FileChange),
     /// A request a web server answered: category `web_request`.
     WebRequest(WebRequest),
+    /// A device plugged in or unplugged: category `device`.
+    Device(Device),
 }
 
 impl Body {
@@ -123,6 +127,7 @@ impl Body {
             Self::Log(_) => Category::Log,
             Self::FileChange(_) => Category::FileChange,
             Self::WebRequest(_) => Category::WebRequest,
+            Self::Device(_) => Category::Device,
         }
     }
 }
@@ -146,6 +151,8 @@ pub enum Category {
     FileChange,
     /// A request a web server answered; a [`WebRequest`], without an actor. Since `tw.event/2`.
     WebRequest,
+    /// A device was plugged in or unplugged; a [`Device`], without an actor. Since `tw.event/2`.
+    Device,
 }
 
 impl Category {
@@ -159,6 +166,7 @@ impl Category {
             Self::Log => "log",
             Self::FileChange => "file_change",
             Self::WebRequest => "web_request",
+            Self::Device => "device",
         }
     }
 }

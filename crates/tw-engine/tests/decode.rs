@@ -260,6 +260,7 @@ fn a_rule_reads_one_category_and_never_log_records() {
         ("authentication", Category::Authentication),
         ("file_change", Category::FileChange),
         ("web_request", Category::WebRequest),
+        ("device", Category::Device),
     ] {
         let text = with("category", &format!("category = \"{word}\""));
         let text = text

@@ -458,3 +458,40 @@ fn a_web_request_has_its_own_fields() {
         &["`prefix` is refused in [[except]]"],
     );
 }
+
+#[test]
+fn a_device_has_its_own_fields() {
+    let device = "device";
+    for good in [
+        "field = \"target.is.keyboard\"\npresent = true",
+        "field = \"target.is.storage\"\npresent = false",
+        "field = \"target.new\"\npresent = true",
+        "field = \"target.vendor_id\"\nin = [\"046d\", \"1050\"]",
+        "field = \"target.product\"\nprefix = \"USB\"",
+    ] {
+        accepted(device, good);
+    }
+    for bad in ["046D", "46d", "0x046d", "+46d"] {
+        refused(
+            device,
+            &format!("field = \"target.vendor_id\"\nequals = \"{bad}\""),
+            &["can never match", "four lowercase hexadecimal digits"],
+        );
+    }
+    refused(
+        device,
+        "field = \"target.is.printer\"\npresent = true",
+        &["target.is.printer"],
+    );
+    refused(
+        device,
+        "field = \"actor.uid\"\nequals = 0",
+        &["do not have this field"],
+    );
+    // A device says the name it likes.
+    refused(
+        device,
+        "field = \"target.new\"\npresent = true\n\n[[except]]\nfield = \"target.product\"\nprefix = \"USB\"",
+        &["`prefix` is refused in [[except]]"],
+    );
+}

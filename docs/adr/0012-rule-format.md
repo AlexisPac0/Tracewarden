@@ -50,7 +50,7 @@ first release; any change after that is `tw.rule/2`, and the engine then reads b
 | `severity` | yes | `info`, `low`, `medium`, `high` or `critical` |
 | `attack` | yes | 1 to 8 MITRE ATT&CK technique IDs, `T1110` or `T1110.001`; only the shape is checked, there is no offline copy of ATT&CK |
 | `learn` | yes | a learning sheet topic: `ssh-bruteforce` is `learn/ssh-bruteforce.md` |
-| `category` | yes | the category of the events the rule reads: `process`, `file`, `authentication`, `file_change` or `web_request` |
+| `category` | yes | the category of the events the rule reads: `process`, `file`, `authentication`, `file_change`, `web_request` or `device` |
 | `about` | no | 1 to 4 fields the alert names, such as `target.path`: for a rule on single events, which has no `by` (ADR 0017) |
 | `description` | no | up to 4 KiB, may span lines |
 
@@ -105,9 +105,9 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | --- | --- | --- |
 | `source`, `action`, `host` | all | `equals`, `in`; also `prefix` on `source` |
 | `container.id` | all, optional | `equals`, `in`, `present` |
-| `actor.pid`, `actor.uid` | all but file_change and web_request | `equals`, `in` |
-| `actor.ppid` | all but file_change and web_request, optional | `equals`, `in`, `present` |
-| `actor.exe` | all but file_change and web_request | `equals`, `in`, `prefix`, `suffix`, `under` |
+| `actor.pid`, `actor.uid` | all but file_change, web_request and device | `equals`, `in` |
+| `actor.ppid` | all but file_change, web_request and device, optional | `equals`, `in`, `present` |
+| `actor.exe` | all but file_change, web_request and device | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.exe` | process | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.path` | file, file_change | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.after.kind` | file_change, optional | `equals`, `in`, `present` |
@@ -121,6 +121,10 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `target.status` | web_request | `equals`, `in` |
 | `target.sign` | web_request, optional | `equals`, `in`, `present` |
 | `target.fallback` | web_request, optional | `present` |
+| `target.vendor_id`, `target.product_id` | device | `equals`, `in` |
+| `target.vendor`, `target.product`, `target.serial` | device, optional | `equals`, `in`, `prefix`, `present` |
+| `target.is.keyboard`, and the other kinds (ADR 0020) | device, optional | `present` |
+| `target.new` | device, optional | `present` |
 
 - `equals` takes one value, `in` a list (any of them), `prefix` the start of the value and `suffix`
   its end, `under` a path and all that is in it (one, or a list for these three), `cidr` a list of address blocks, `present` `true` or `false`. One operator per block; OR across

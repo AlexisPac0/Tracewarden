@@ -121,6 +121,7 @@ impl Condition {
         match (&self.test, self.field.value(event)) {
             (Test::Present(wanted), value) => value.is_some() == *wanted,
             (Test::Bytes(set), Some(Value::Bytes(bytes))) => set.contains(bytes),
+            (Test::Bytes(set), Some(Value::Id(id))) => set.contains(id.to_string().as_bytes()),
             (Test::Integers(set), Some(Value::Integer(number))) => set.contains(&number),
             (Test::Ips(set), Some(Value::Ip(ip))) => set.contains(&ip),
             (Test::Prefix(starts), Some(Value::Bytes(bytes))) => {

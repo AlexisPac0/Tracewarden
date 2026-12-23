@@ -105,7 +105,7 @@ fn a_fallback_page_is_said_and_only_then() {
         event
     );
     json["target"]["fallback"] = json!(false);
-    assert_refused(&json, "it is left out when it is not one");
+    assert_refused(&json, "it is left out when it is not so");
 }
 
 #[test]
