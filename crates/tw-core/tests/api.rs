@@ -56,6 +56,13 @@ fn status() -> Status {
     }
 }
 
+fn answer(request: Request) -> Response {
+    match request {
+        Request::Status => Response::Status(Box::new(status())),
+        _ => Response::Error("not here".to_owned()),
+    }
+}
+
 fn my_gid() -> u32 {
     nix::unistd::getegid().as_raw()
 }
@@ -69,7 +76,7 @@ struct Setup {
 fn start_with(access: Access) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("run").join("api.sock");
-    let server = ApiServer::start(&path, access, status).unwrap();
+    let server = ApiServer::start(&path, access, answer).unwrap();
     Setup {
         _dir: dir,
         path,

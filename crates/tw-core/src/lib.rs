@@ -13,6 +13,7 @@ pub mod config;
 pub mod daemon;
 pub mod devices;
 pub mod engine;
+pub mod history;
 pub mod journal;
 mod keep;
 pub mod listener;

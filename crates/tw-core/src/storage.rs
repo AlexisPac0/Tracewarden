@@ -23,9 +23,10 @@ use std::time::{Duration, Instant};
 
 use tw_api::AlertsStatus;
 use tw_schema::alert::Alert;
-use tw_schema::{Event, Hostname};
+use tw_schema::{Event, Hostname, Timestamp};
 
 use crate::bus::{Recv, Subscriber};
+use crate::history::HistoryKeeper;
 use crate::journal::{Anchor, Journal, JournalError};
 use delivery::{Delivered, Delivery};
 
@@ -165,7 +166,7 @@ impl StorageHandle {
 }
 
 /// Starts the storage thread, which writes the events of `subscriber` and the alerts of
-/// `alerts` to `journal`; its own alerts name `host`.
+/// `alerts` to `journal`, and what `history` keeps of them; its own alerts name `host`.
 ///
 /// # Errors
 ///
@@ -175,6 +176,7 @@ pub fn spawn(
     journal: Journal,
     alerts: Receiver<Alert>,
     host: Hostname,
+    history: HistoryKeeper,
 ) -> io::Result<StorageHandle> {
     let state = JournalStateView(Arc::new(Mutex::new(JournalState::of(&journal))));
     let view = AlertsView::default();
@@ -182,6 +184,7 @@ pub fn spawn(
         journal: state.clone(),
         alerts: view.clone(),
         counts: Delivered::default(),
+        history,
     };
     let thread = thread::Builder::new()
         .name("tw-storage".to_owned())
@@ -199,10 +202,14 @@ struct Shown {
     alerts: AlertsView,
     /// The alert counts last shown.
     counts: Delivered,
+    history: HistoryKeeper,
 }
 
 impl Shown {
-    fn update(&mut self, journal: &Journal, delivery: &Delivery) {
+    fn update(&mut self, journal: &Journal, delivery: &mut Delivery) {
+        for alert in delivery.take_fresh() {
+            self.history.add(alert);
+        }
         self.journal.update(journal);
         // The list of alerts is copied only when it changed.
         if self.counts != delivery.counts() {
@@ -221,6 +228,7 @@ fn run(
 ) -> Result<StorageReport, StorageError> {
     let mut delivery = Delivery::new(host);
     let result = write_all(subscriber, alerts, &mut journal, &mut delivery, &mut shown);
+    shown.history.save();
     let Ok(mut report) = result else {
         // Nothing is written any more: say how many alerts are in the log only.
         delivery.abandon(alerts.try_iter().count(), "the storage thread stopped");
@@ -250,10 +258,12 @@ fn write_all(
         }
         delivery.retry_if_due(journal, Instant::now())?;
         shown.update(journal, delivery);
+        shown.history.save_if_due();
         match subscriber.recv_timeout(tick) {
             Recv::Message(event) => {
                 let written = journal.append(&event);
                 if counted(written, &mut report)? {
+                    shown.history.count(&event, Timestamp::now());
                     shown.update(journal, delivery);
                 }
             }

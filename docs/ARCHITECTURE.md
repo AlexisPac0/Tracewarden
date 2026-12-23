@@ -128,7 +128,11 @@ by `tw-core` and the CLI, which does not link the daemon. A connection carries t
 `TWLOCAL1`, one request frame and one response frame, on the same frames as the sensor socket,
 with the length checked before allocation: 4 KiB for a request, 64 KiB for a response. Requests
 are decoded strictly; responses accept unknown fields, so an older CLI reads a newer `tw-core`.
-The only request today is `status`, and every request is read-only.
+There are two requests, `status` and `history`, and both are read-only.
+
+`history` gives the last alerts, the latest first, and how many events of each kind came in each 10 minutes of the last two days
+([ADR 0026](adr/0026-a-desktop-application.md)). The storage thread keeps them in `history.json` next to the journal, so they outlive
+a restart: the 500 last alerts, of which an answer holds as many as fit.
 
 `tw-core` (`tw_core::api`) checks each peer with `SO_PEERCRED` before reading a byte: root, the
 group as primary gid, or a member of the group in the group database. It serves at most 8

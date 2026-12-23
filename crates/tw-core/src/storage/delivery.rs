@@ -66,6 +66,8 @@ pub(super) struct Delivery {
     reported: u64,
     /// The latest written, newest first.
     latest: VecDeque<AlertStatus>,
+    /// Those written since they were last taken, for the history.
+    fresh: Vec<AlertStatus>,
 }
 
 impl Delivery {
@@ -80,6 +82,7 @@ impl Delivery {
             lost: 0,
             reported: 0,
             latest: VecDeque::new(),
+            fresh: Vec::new(),
         }
     }
 
@@ -89,6 +92,11 @@ impl Delivery {
             pending: self.pending.len(),
             lost: self.lost,
         }
+    }
+
+    /// Takes the alerts written since the last call, in order.
+    pub(super) fn take_fresh(&mut self) -> Vec<AlertStatus> {
+        std::mem::take(&mut self.fresh)
     }
 
     /// What status shows of the alerts.
@@ -240,8 +248,9 @@ impl Delivery {
     /// Keeps the alert just written for status.
     fn show(&mut self, alert: &Alert) {
         self.latest.truncate(LATEST - 1);
-        self.latest
-            .push_front(status::alert_status(self.last_seq, alert));
+        let alert = status::alert_status(self.last_seq, alert);
+        self.fresh.push(alert.clone());
+        self.latest.push_front(alert);
     }
 
     fn lose(&mut self, count: u64, why: &str) {

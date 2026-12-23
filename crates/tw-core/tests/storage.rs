@@ -9,12 +9,13 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use tw_core::EventBus;
+use tw_core::history::HistoryKeeper;
 use tw_core::journal::{self, Entry, Journal, JournalConfig, Verification};
 use tw_core::storage;
 use tw_schema::alert::{Alert, EventsDropped, FeatureId, Severity};
 use tw_schema::{
-    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
-    Timestamp,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, PortTarget, Process, ProcessTarget,
+    Protocol, Source, Target, Timestamp,
 };
 
 fn event(n: usize) -> Event {
@@ -90,7 +91,14 @@ fn events_published_on_the_bus_reach_the_journal_in_order() {
     let mut builder = EventBus::builder();
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(4096).unwrap());
     let bus = builder.build();
-    let storage = storage::spawn(subscriber, journal, no_alerts(), host()).unwrap();
+    let storage = storage::spawn(
+        subscriber,
+        journal,
+        no_alerts(),
+        host(),
+        HistoryKeeper::default(),
+    )
+    .unwrap();
 
     let events: Vec<Event> = (0..2000).map(event).collect();
     for e in &events {
@@ -130,7 +138,14 @@ fn a_quiet_bus_keeps_the_storage_thread_alive_until_it_closes() {
     let mut builder = EventBus::builder();
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
     let bus = builder.build();
-    let storage = storage::spawn(subscriber, journal, no_alerts(), host()).unwrap();
+    let storage = storage::spawn(
+        subscriber,
+        journal,
+        no_alerts(),
+        host(),
+        HistoryKeeper::default(),
+    )
+    .unwrap();
 
     bus.publish(event(0));
     // Several timeouts pass: the thread syncs and keeps waiting instead of stopping.
@@ -158,7 +173,14 @@ fn the_storage_thread_shows_the_journal_head_and_segments_while_it_runs() {
     let mut builder = EventBus::builder();
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(4096).unwrap());
     let bus = builder.build();
-    let storage = storage::spawn(subscriber, journal, no_alerts(), host()).unwrap();
+    let storage = storage::spawn(
+        subscriber,
+        journal,
+        no_alerts(),
+        host(),
+        HistoryKeeper::default(),
+    )
+    .unwrap();
     let state = storage.journal_state();
     assert_eq!(state.read().head, None);
     assert_eq!(state.read().segments, 1);
@@ -198,7 +220,14 @@ fn alerts_reach_the_journal_and_storage_waits_for_the_last_one_after_the_bus_clo
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
     let bus = builder.build();
     let (alerts, received) = mpsc::sync_channel(4);
-    let storage = storage::spawn(subscriber, journal, received, host()).unwrap();
+    let storage = storage::spawn(
+        subscriber,
+        journal,
+        received,
+        host(),
+        HistoryKeeper::default(),
+    )
+    .unwrap();
 
     bus.publish(event(0));
     alerts.send(alert(1)).unwrap();
@@ -246,7 +275,14 @@ fn a_flood_of_alerts_never_holds_events_back() {
         alerts.send(alert(n as u64)).unwrap();
     }
     drop(alerts);
-    let storage = storage::spawn(subscriber, journal, received, host()).unwrap();
+    let storage = storage::spawn(
+        subscriber,
+        journal,
+        received,
+        host(),
+        HistoryKeeper::default(),
+    )
+    .unwrap();
     storage.join().unwrap();
 
     // A batch of alerts, then an event, then the rest of the alerts, then the next event.
@@ -275,7 +311,14 @@ fn an_alert_the_journal_refuses_is_counted_and_storage_goes_on() {
     let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
     let bus = builder.build();
     let (alerts, received) = mpsc::sync_channel(4);
-    let storage = storage::spawn(subscriber, journal, received, host()).unwrap();
+    let storage = storage::spawn(
+        subscriber,
+        journal,
+        received,
+        host(),
+        HistoryKeeper::default(),
+    )
+    .unwrap();
 
     let mut refused = alert(1);
     refused.title = String::new();
@@ -312,7 +355,14 @@ fn alerts_without_a_folder(back: bool) -> (storage::StorageReport, usize) {
     let bus = builder.build();
     // A channel without a queue: once an alert is sent, storage is done with those before.
     let (alerts, received) = mpsc::sync_channel(0);
-    let storage = storage::spawn(subscriber, journal, received, host()).unwrap();
+    let storage = storage::spawn(
+        subscriber,
+        journal,
+        received,
+        host(),
+        HistoryKeeper::default(),
+    )
+    .unwrap();
     std::fs::rename(&dir, &away).unwrap();
     drop(bus);
     for n in 0..40 {
@@ -344,4 +394,44 @@ fn alerts_the_journal_never_took_are_counted_as_lost() {
     assert!(report.alerts_lost > 0, "{report:?}");
     assert_eq!(report.alerts_written + report.alerts_lost, 40);
     assert_eq!(in_journal as u64, report.alerts_written);
+}
+
+#[test]
+fn the_history_follows_what_reaches_the_journal_and_does_not_wait_for_the_end() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("history.json");
+    let (journal, _) = Journal::open(tmp.path().join("journal"), JournalConfig::default()).unwrap();
+    let mut builder = EventBus::builder();
+    let subscriber = builder.subscribe("storage", NonZeroUsize::new(16).unwrap());
+    let bus = builder.build();
+    let (alerts, received) = mpsc::sync_channel(1);
+    let keeper = HistoryKeeper::open(file.clone());
+    let history = keeper.view();
+    let storage = storage::spawn(subscriber, journal, received, host(), keeper).unwrap();
+
+    let mut opened = event(0);
+    if let Body::Act { target, .. } = &mut opened.body {
+        *target = Target::Port(PortTarget {
+            protocol: Protocol::Tcp,
+            address: "0.0.0.0".parse().unwrap(),
+            number: 4444,
+            is_new: true,
+        });
+    }
+    bus.publish(opened);
+    alerts.send(alert(1)).unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !file.exists() {
+        assert!(Instant::now() < deadline, "never written");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let shown = history.read();
+    assert_eq!(shown.alerts.len(), 1);
+    assert_eq!(shown.alerts[0].feature, "TW-SELF-008");
+    assert_eq!(shown.activity.len(), 1);
+    assert_eq!(shown.activity[0].network, 1);
+
+    drop((bus, alerts));
+    storage.join().unwrap();
 }

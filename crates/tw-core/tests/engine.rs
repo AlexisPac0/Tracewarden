@@ -20,6 +20,7 @@ use tw_core::EventBus;
 use tw_core::bans::{Bans, BansConfig, Mode};
 use tw_core::bus::Bus;
 use tw_core::engine::{self, EngineHandle, EngineSetup};
+use tw_core::history::HistoryKeeper;
 use tw_core::journal::{self, Entry, Journal, JournalConfig};
 use tw_core::rules::{RefusedFile, RulesLoad};
 use tw_core::storage;
@@ -693,7 +694,7 @@ fn every_alert_the_engine_raised_is_in_the_journal_once_everything_stopped() {
     let bus = builder.build();
     let (sender, alerts) = mpsc::sync_channel(1);
     let host = Hostname::new("tw-host").unwrap();
-    let storage = storage::spawn(stored, journal, alerts, host).unwrap();
+    let storage = storage::spawn(stored, journal, alerts, host, HistoryKeeper::default()).unwrap();
     let engine =
         engine::spawn_with_clock(events, setup(rules, Vec::new()), sender, FakeClock::new())
             .unwrap();
