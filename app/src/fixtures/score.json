@@ -1,0 +1,16 @@
+{
+  "value": 89,
+  "unknown": 1,
+  "passed": 2,
+  "failed": [
+    {
+      "feature": "TW-NET-004",
+      "check": "firewall",
+      "goal": "A firewall starts with the machine",
+      "severity": "medium",
+      "found": "no firewall is enabled",
+      "why": "Whatever a program opens can be reached from the network.",
+      "fix": "sudo systemctl enable --now firewalld"
+    }
+  ]
+}

@@ -151,6 +151,15 @@ It exits with 1 and a message saying what to fix when there is no answer. `trace
 same thing every 2 s and prints the alerts that are new, and says so when `tw-core` stops answering. Design and limits:
 [ADR 0010](adr/0010-local-status-api.md).
 
+## Desktop application
+
+`app/` is a window for the same answers ([ADR 0026](adr/0026-a-desktop-application.md)). It runs as the user, opens no port and only reads.
+
+- `app/src-tauri` is a crate with **its own workspace, lock file and `deny.toml`**. It links `tw-cli`, and asks `tw-core` and the machine
+  with the same functions as the command line. `commands.rs` holds everything the page may call: `state`, `machine`, `score`, `sheets`.
+- `view.rs` says what the page receives. All text is escaped there, as on a terminal.
+- Its tests write `app/src/fixtures/*.json`, and the page is tested with these files: a name cannot change on one side only.
+
 ## Rules
 
 Detection rules are TOML files in format `tw.rule/1`, one per rule, named after its catalogue

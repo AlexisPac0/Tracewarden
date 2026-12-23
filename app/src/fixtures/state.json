@@ -1,0 +1,135 @@
+{
+  "uptime_secs": 540000,
+  "sensor": true,
+  "alerts": [
+    {
+      "seq": 140,
+      "time": 1798033330500,
+      "feature": "TW-EXE-018",
+      "severity": "high",
+      "title": "A way to become root was left on this machine",
+      "facts": [
+        {
+          "field": "target.path",
+          "value": "/var/tmp/.x"
+        }
+      ],
+      "facts_more": 0,
+      "count": 1,
+      "repeat": false,
+      "note": ""
+    },
+    {
+      "seq": 120,
+      "time": 1798020360000,
+      "feature": "TW-NET-002",
+      "severity": "medium",
+      "title": "A new program lets others connect to this machine",
+      "facts": [
+        {
+          "field": "actor.exe",
+          "value": "/usr/bin/python3.14"
+        },
+        {
+          "field": "target.port",
+          "value": "8765"
+        }
+      ],
+      "facts_more": 0,
+      "count": 1,
+      "repeat": false,
+      "note": ""
+    },
+    {
+      "seq": 90,
+      "time": 1797970680000,
+      "feature": "TW-IDN-012",
+      "severity": "medium",
+      "title": "Many failed sudo, su or console logins",
+      "facts": [
+        {
+          "field": "target.service",
+          "value": "sudo"
+        },
+        {
+          "field": "target.user",
+          "value": "\\u{202e}<b>root</b>"
+        }
+      ],
+      "facts_more": 2,
+      "count": 7,
+      "repeat": true,
+      "note": ""
+    }
+  ],
+  "alerts_more": 0,
+  "activity": [
+    {
+      "at": 1797970200000,
+      "logins": 7,
+      "programs": 0,
+      "files": 0,
+      "network": 0,
+      "devices": 0
+    },
+    {
+      "at": 1798009800000,
+      "logins": 1,
+      "programs": 2,
+      "files": 3,
+      "network": 1,
+      "devices": 2
+    },
+    {
+      "at": 1798016400000,
+      "logins": 0,
+      "programs": 1,
+      "files": 12,
+      "network": 0,
+      "devices": 0
+    },
+    {
+      "at": 1798020000000,
+      "logins": 0,
+      "programs": 0,
+      "files": 0,
+      "network": 1,
+      "devices": 0
+    },
+    {
+      "at": 1798033200000,
+      "logins": 1,
+      "programs": 1,
+      "files": 0,
+      "network": 0,
+      "devices": 1
+    }
+  ],
+  "slice_ms": 600000,
+  "usb": true,
+  "devices": [
+    {
+      "name": "Logitech K120",
+      "kinds": [
+        "keyboard"
+      ],
+      "new": false,
+      "since": null
+    },
+    {
+      "name": "SanDisk Ultra",
+      "kinds": [
+        "storage"
+      ],
+      "new": true,
+      "since": 1798030440000
+    },
+    {
+      "name": "046d:000a",
+      "kinds": [],
+      "new": false,
+      "since": null
+    }
+  ],
+  "devices_more": 0
+}

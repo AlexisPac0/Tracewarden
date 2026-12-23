@@ -1,0 +1,36 @@
+{
+  "capture": {
+    "Ok": {
+      "users": [
+        {
+          "device": "camera",
+          "program": "/usr/lib64/firefox/firefox",
+          "expected": true
+        }
+      ],
+      "partial": false
+    }
+  },
+  "ports": {
+    "Ok": [
+      {
+        "port": 22,
+        "protocol": "tcp",
+        "local": false,
+        "program": null
+      },
+      {
+        "port": 8765,
+        "protocol": "tcp",
+        "local": false,
+        "program": "python3.14"
+      },
+      {
+        "port": 5173,
+        "protocol": "tcp",
+        "local": true,
+        "program": "node\\u{1b}[2J"
+      }
+    ]
+  }
+}
