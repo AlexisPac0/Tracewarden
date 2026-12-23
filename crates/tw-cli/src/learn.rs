@@ -7,112 +7,89 @@ use std::fmt::{self, Write as _};
 
 use tw_schema::escape::quoted;
 
+/// The languages of the sheets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Language {
+    /// English, where they are written first.
+    #[default]
+    English,
+    /// French.
+    French,
+}
+
+impl Language {
+    /// The language of the session, as `variable` gives it from the environment. English unless it is one we have.
+    #[must_use]
+    pub fn of_session(variable: impl Fn(&str) -> Option<String>) -> Self {
+        let mut set = ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .into_iter()
+            .filter_map(variable)
+            .filter(|value| !value.is_empty());
+        match set.next() {
+            Some(value) if value == "fr" || value.starts_with("fr_") => Self::French,
+            _ => Self::English,
+        }
+    }
+}
+
 /// A learning sheet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sheet {
-    /// Its topic, the name of its file in `learn/`.
+    /// Its topic, the name of its file in `learn/` and in `learn/fr/`.
     pub topic: &'static str,
     /// The features whose alerts it explains.
     pub features: &'static [&'static str],
-    /// The sheet, in Markdown.
-    pub text: &'static str,
+    /// The sheet in English, in Markdown.
+    pub english: &'static str,
+    /// The same in French. A test checks that both have the same commands and the same links.
+    pub french: &'static str,
+}
+
+macro_rules! sheet {
+    ($topic:literal: $($feature:literal),+) => {
+        Sheet {
+            topic: $topic,
+            features: &[$($feature),+],
+            english: include_str!(concat!("../../../learn/", $topic, ".md")),
+            french: include_str!(concat!("../../../learn/fr/", $topic, ".md")),
+        }
+    };
 }
 
 /// Every sheet, by topic. The tests check that none is missing.
 pub const SHEETS: &[Sheet] = &[
-    Sheet {
-        topic: "accounts-changed",
-        features: &["TW-IDN-003", "TW-IDN-015"],
-        text: include_str!("../../../learn/accounts-changed.md"),
-    },
-    Sheet {
-        topic: "bans",
-        features: &["TW-RSP-001", "TW-RSP-002", "TW-RSP-004"],
-        text: include_str!("../../../learn/bans.md"),
-    },
-    Sheet {
-        topic: "changed-programs",
-        features: &["TW-FIL-002"],
-        text: include_str!("../../../learn/changed-programs.md"),
-    },
-    Sheet {
-        topic: "local-password-guessing",
-        features: &["TW-IDN-012"],
-        text: include_str!("../../../learn/local-password-guessing.md"),
-    },
-    Sheet {
-        topic: "open-ports",
-        features: &["TW-NET-002", "TW-NET-017"],
-        text: include_str!("../../../learn/open-ports.md"),
-    },
-    Sheet {
-        topic: "persistence",
-        features: &["TW-EXE-008", "TW-EXE-009"],
-        text: include_str!("../../../learn/persistence.md"),
-    },
-    Sheet {
-        topic: "setuid-programs",
-        features: &["TW-EXE-010", "TW-EXE-018"],
-        text: include_str!("../../../learn/setuid-programs.md"),
-    },
-    Sheet {
-        topic: "ssh-bruteforce",
-        features: &["TW-IDN-001", "TW-IDN-002", "TW-IDN-013"],
-        text: include_str!("../../../learn/ssh-bruteforce.md"),
-    },
-    Sheet {
-        topic: "ssh-keys",
-        features: &["TW-IDN-004", "TW-IDN-014"],
-        text: include_str!("../../../learn/ssh-keys.md"),
-    },
-    Sheet {
-        topic: "stolen-secrets",
-        features: &["TW-FIL-004", "TW-FIL-014", "TW-FIL-015"],
-        text: include_str!("../../../learn/stolen-secrets.md"),
-    },
-    Sheet {
-        topic: "suspicious-programs",
-        features: &[
-            "TW-EXE-002",
-            "TW-EXE-003",
-            "TW-EXE-004",
-            "TW-EXE-005",
-            "TW-EXE-011",
-        ],
-        text: include_str!("../../../learn/suspicious-programs.md"),
-    },
-    Sheet {
-        topic: "usb-devices",
-        features: &["TW-PHY-001", "TW-PHY-013", "TW-PHY-014"],
-        text: include_str!("../../../learn/usb-devices.md"),
-    },
-    Sheet {
-        topic: "watched-files",
-        features: &["TW-FIL-001", "TW-IDN-009", "TW-SELF-011"],
-        text: include_str!("../../../learn/watched-files.md"),
-    },
-    Sheet {
-        topic: "web-attacks",
-        features: &["TW-SVC-001", "TW-SVC-002", "TW-SVC-009", "TW-SVC-010"],
-        text: include_str!("../../../learn/web-attacks.md"),
-    },
-    Sheet {
-        topic: "web-login-guessing",
-        features: &["TW-SVC-011"],
-        text: include_str!("../../../learn/web-login-guessing.md"),
-    },
-    Sheet {
-        topic: "webcam-microphone",
-        features: &["TW-PHY-006"],
-        text: include_str!("../../../learn/webcam-microphone.md"),
-    },
+    sheet!("accounts-changed": "TW-IDN-003", "TW-IDN-015"),
+    sheet!("bans": "TW-RSP-001", "TW-RSP-002", "TW-RSP-004"),
+    sheet!("changed-programs": "TW-FIL-002"),
+    sheet!("local-password-guessing": "TW-IDN-012"),
+    sheet!("open-ports": "TW-NET-002", "TW-NET-017"),
+    sheet!("persistence": "TW-EXE-008", "TW-EXE-009"),
+    sheet!("setuid-programs": "TW-EXE-010", "TW-EXE-018"),
+    sheet!("ssh-bruteforce": "TW-IDN-001", "TW-IDN-002", "TW-IDN-013"),
+    sheet!("ssh-keys": "TW-IDN-004", "TW-IDN-014"),
+    sheet!("stolen-secrets": "TW-FIL-004", "TW-FIL-014", "TW-FIL-015"),
+    sheet!("suspicious-programs": "TW-EXE-002", "TW-EXE-003", "TW-EXE-004", "TW-EXE-005", "TW-EXE-011"),
+    sheet!("usb-devices": "TW-PHY-001", "TW-PHY-013", "TW-PHY-014"),
+    sheet!("watched-files": "TW-FIL-001", "TW-IDN-009", "TW-SELF-011"),
+    sheet!("web-attacks": "TW-SVC-001", "TW-SVC-002", "TW-SVC-009", "TW-SVC-010"),
+    sheet!("web-login-guessing": "TW-SVC-011"),
+    sheet!("webcam-microphone": "TW-PHY-006"),
 ];
 
 impl Sheet {
+    /// Its Markdown.
+    #[must_use]
+    pub fn text(&self, language: Language) -> &'static str {
+        match language {
+            Language::English => self.english,
+            Language::French => self.french,
+        }
+    }
+
     /// Its title: its first line, without the mark of a heading.
     #[must_use]
-    pub fn title(&self) -> &'static str {
-        let first = self.text.lines().next().unwrap_or_default();
+    pub fn title(&self, language: Language) -> &'static str {
+        let first = self.text(language).lines().next().unwrap_or_default();
         first.trim_start_matches("# ")
     }
 }
@@ -124,7 +101,11 @@ pub struct UnknownTopic(String);
 impl fmt::Display for UnknownTopic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = quoted(self.0.as_bytes()).at_most(80);
-        write!(f, "no sheet about {name}. These exist:\n\n{}", list())
+        write!(
+            f,
+            "no sheet about {name}. These exist:\n\n{}",
+            list(Language::English)
+        )
     }
 }
 
@@ -146,7 +127,7 @@ pub fn find(name: &str) -> Result<&'static Sheet, UnknownTopic> {
 
 /// The topics, one per line, with the alerts each one explains.
 #[must_use]
-pub fn list() -> String {
+pub fn list(language: Language) -> String {
     let width = SHEETS.iter().map(|sheet| sheet.topic.len()).max();
     let width = width.unwrap_or_default();
     let mut out = String::new();
@@ -156,7 +137,7 @@ pub fn list() -> String {
             out,
             "{:width$}  {} ({})",
             sheet.topic,
-            sheet.title(),
+            sheet.title(language),
             sheet.features.join(", ")
         );
     }
@@ -166,10 +147,11 @@ pub fn list() -> String {
 /// A sheet for a terminal: its Markdown as it is, which reads well as text, with the headings in
 /// bold when `bold` is set.
 #[must_use]
-pub fn render(sheet: &Sheet, bold: bool) -> String {
-    let mut out = String::with_capacity(sheet.text.len() + 256);
+pub fn render(sheet: &Sheet, language: Language, bold: bool) -> String {
+    let text = sheet.text(language);
+    let mut out = String::with_capacity(text.len() + 256);
     let mut in_code = false;
-    for line in sheet.text.lines() {
+    for line in text.lines() {
         // Indented too: code inside a list.
         in_code ^= line.trim_start().starts_with("```");
         // A `#` in code is a comment.

@@ -24,6 +24,12 @@ How to reproduce it safely against a lab target.
 Links.
 ```
 
-The sheets are part of the program: a new one is added to `SHEETS` in
+**In French.** Each sheet has its French version, `learn/fr/<topic>.md`, with these headings: `Ce qui s'est passé`, `Comment marche l'attaque`,
+`Comment se défendre`, `Essayer chez soi`, `Pour aller plus loin`. English comes first. A test checks that both have the same blocks,
+the same commands and the same links, so a change to one is a change to both; only the comments inside the commands are translated.
+
+`tracewarden learn` takes the language of the session, or the one asked: `tracewarden learn --lang en ssh-keys`.
+
+**In the program.** The sheets are part of the program: a new one is added to `SHEETS` in
 `crates/tw-cli/src/learn.rs`, which a test checks. `tracewarden learn` alone lists them, and an
 alert's ID works as a topic: `tracewarden learn TW-IDN-002`.

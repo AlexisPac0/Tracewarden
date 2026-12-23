@@ -66,7 +66,7 @@ Refs: TW-IDN-002
 ## Pull requests
 
 - One logical change, ideally under 400 changed lines excluding tests.
-- Every new detection rule ships with positive and negative test events and a sheet in `learn/`.
+- Every new detection rule ships with positive and negative test events and a sheet in `learn/`, with its French version in `learn/fr/`.
   The desktop application needs it in plain words too: `app/src/words.ts`, and a French title in `app/src/titles.fr.ts`.
 - No `unsafe` outside `tw-ebpf` and `tw-common`; no network call that is on by default.
 - A structural decision gets an ADR in `docs/adr/`.
