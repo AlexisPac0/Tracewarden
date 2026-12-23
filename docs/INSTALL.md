@@ -4,7 +4,7 @@ Tracewarden is young: try it on a machine you can afford to break. It only watch
 nothing.
 
 It needs Linux with systemd and journald (Fedora, Debian, Ubuntu, Arch...). Packages will come; for now
-it is built from source, with [rustup](https://rustup.rs).
+it is built from source, with [rustup](https://rustup.rs) and `clang` (`sudo dnf install clang`, or `sudo apt install clang`).
 
 ## Install or update
 
@@ -18,7 +18,7 @@ This starts two services, now and with the machine:
 | Service | Runs as | Does |
 | --- | --- | --- |
 | `tw-core` | `tracewarden`, without any right | detects, keeps the journal, answers `tracewarden` |
-| `tw-sensor` | root, with the rights to read files and to see which program a process runs | reads the logins in journald and the logs of web servers, watches the files that matter, who opens your passwords or your webcam, and who waits on a port |
+| `tw-sensor` | root, with the rights to read files and to see which program a process runs | reads the logins in journald and the logs of web servers, watches the files that matter, who opens your passwords or your webcam, which programs start, and who waits on a port |
 
 Then, for your own user:
 
@@ -101,6 +101,18 @@ An alert says when a program that is not made for it opens one. Most programs go
 the desktop notifications above and needs `pw-dump`, in `pipewire-utils` on Fedora and `pipewire-bin` on Debian and Ubuntu.
 
 For a program of your own, there is a list as above, under `[capture]`: see `tracewarden learn webcam-microphone`.
+
+## Suspicious programs
+
+An alert says when a program becomes root without the right to, gives a shell to another machine, runs from memory or from a temporary
+folder. For a tool of yours that does the last two, such as an AppImage or `cargo test`:
+
+```toml
+[programs]
+allow = ["/home/alice/Applications", "/home/alice/.rustup"]
+```
+
+See `tracewarden learn suspicious-programs`.
 
 ## Open ports
 

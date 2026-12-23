@@ -5,6 +5,46 @@ export type Words = { what: string; you: string };
 
 /** By feature. A test checks that each rule has its words in both languages. */
 export const words: Record<string, Record<Language, Words>> = {
+  "TW-EXE-002": {
+    en: {
+      what: "It did not go through sudo or anything that gives this right. A flaw of the system was very likely used. Unplug the network first.",
+      you: "Almost never. Only if you are trying a flaw on purpose, for a course.",
+    },
+    fr: {
+      what: "Il n’est pas passé par sudo ni par rien qui donne ce droit. Une faille du système a très probablement servi. Commence par couper le réseau.",
+      you: "Presque jamais. Seulement si tu essaies une faille exprès, pour un cours.",
+    },
+  },
+  "TW-EXE-003": {
+    en: {
+      what: "It has no need of one. A macro in a document, or a flaw in a server, does this to run commands.",
+      you: "Possibly, if you wrote a macro, or a site that runs commands.",
+    },
+    fr: {
+      what: "Il n’en a pas besoin. Une macro dans un document, ou une faille dans un serveur, fait cela pour lancer des commandes.",
+      you: "Peut-être, si tu as écrit une macro, ou un site qui lance des commandes.",
+    },
+  },
+  "TW-EXE-004": {
+    en: {
+      what: "What they type runs here, and they read the answers. Unplug the network first.",
+      you: "Only if you opened it yourself, for a course or a test.",
+    },
+    fr: {
+      what: "Ce qu’il tape s’exécute ici, et il lit les réponses. Commence par couper le réseau.",
+      you: "Seulement si tu l’as ouvert toi-même, pour un cours ou un essai.",
+    },
+  },
+  "TW-EXE-005": {
+    en: {
+      what: "Anyone can write in this folder, so this is where attackers drop their tools.",
+      you: "Likely, if you just opened an AppImage, installed something with a script, or compiled a program.",
+    },
+    fr: {
+      what: "Tout le monde peut écrire dans ce dossier : c’est là que les attaquants posent leurs outils.",
+      you: "Probablement, si tu viens d’ouvrir une AppImage, d’installer quelque chose avec un script, ou de compiler un programme.",
+    },
+  },
   "TW-EXE-008": {
     en: {
       what: "Every program that starts now loads this library first. It can read what they do, and hide.",
@@ -33,6 +73,16 @@ export const words: Record<string, Record<Language, Words>> = {
     fr: {
       what: "Celui qui lance ce programme reçoit des droits qu’il n’a pas, souvent ceux de root.",
       you: "Probablement, si tu viens d’installer quelque chose : ping, Wireshark, VirtualBox et les navigateurs en ont besoin.",
+    },
+  },
+  "TW-EXE-011": {
+    en: {
+      what: "There is nothing to find on the disk, and that is usually the reason to do it.",
+      you: "Rarely: a few tools for containers do it.",
+    },
+    fr: {
+      what: "Il n’y a rien à trouver sur le disque, et c’est en général la raison de le faire.",
+      you: "C’est rare : quelques outils pour conteneurs le font.",
     },
   },
   "TW-EXE-018": {

@@ -158,7 +158,7 @@ pub struct Activity {
     /// Logins, failed or not.
     #[serde(default)]
     pub logins: u32,
-    /// What programs did: secrets they opened, rights they got.
+    /// Programs that started, and what they did: secrets they opened, rights they got.
     #[serde(default)]
     pub programs: u32,
     /// Files that matter and changed.

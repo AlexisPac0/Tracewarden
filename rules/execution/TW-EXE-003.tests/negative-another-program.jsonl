@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC00000000000000000NBK9","time":"2026-12-01T08:00:00Z","host":"pc","source":"ebpf.exec","category":"process","action":"exec","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/lib64/libreoffice/program/soffice.bin"},"target":{"exe":"/usr/bin/gpg","argv":["/usr/bin/gpg"],"uid":1000},"container":null,"caused_by":null}

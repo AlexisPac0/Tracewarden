@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC00000000000000000NBKC","time":"2026-12-01T08:00:00Z","host":"pc","source":"ebpf.exec","category":"process","action":"exec","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/ncat"},"target":{"exe":"/usr/bin/dash","argv":["sh"],"uid":1000,"remote_ip":"2001:db8::7","remote_port":443},"container":null,"caused_by":null}

@@ -1,12 +1,12 @@
-//! The programs the owner allows, besides those the rules know: `[secrets]` and `[capture]` of
-//! `/etc/tracewarden/config.toml` (ADR 0022, ADR 0023).
+//! The programs the owner allows, besides those the rules know: `[secrets]`, `[capture]` and `[programs]` of
+//! `/etc/tracewarden/config.toml` (ADR 0022, ADR 0023, ADR 0027).
 
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use tw_schema::{Body, Event, Secret, Target};
+use tw_schema::{Body, Event, FilePath, Secret, Target};
 
-/// `[secrets]` and `[capture]`: programs that the owner allows, besides those the rules know.
+/// `[secrets]`, `[capture]` or `[programs]`: programs that the owner allows, besides those the rules know.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
@@ -15,7 +15,7 @@ pub struct AllowSection {
     pub allow: Vec<PathBuf>,
 }
 
-/// What the owner allows. Two lists: a program for video calls has no reason to read passwords.
+/// What the owner allows. Three lists: a program for video calls has no reason to read passwords.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -24,16 +24,22 @@ pub struct Allowed {
     pub secrets: AllowSection,
     /// Who may open the webcam and the microphone.
     pub capture: AllowSection,
+    /// Who may start from a temporary folder or from memory, start a shell, or start what does.
+    pub programs: AllowSection,
 }
 
 impl Allowed {
-    /// The two lists of a configuration already read.
+    /// The lists of a configuration already read.
     #[must_use]
-    pub const fn new(secrets: AllowSection, capture: AllowSection) -> Self {
-        Self { secrets, capture }
+    pub const fn new(secrets: AllowSection, capture: AllowSection, programs: AllowSection) -> Self {
+        Self {
+            secrets,
+            capture,
+            programs,
+        }
     }
 
-    /// The two lists in the text of `/etc/tracewarden/config.toml`, whatever else is there.
+    /// The lists in the text of `/etc/tracewarden/config.toml`, whatever else is there.
     ///
     /// # Errors
     ///
@@ -57,27 +63,39 @@ impl Allowed {
         if !self.capture.allow.iter().all(is_place) {
             return Err("capture.allow must be absolute paths to programs or their folders");
         }
+        if !self.programs.allow.iter().all(is_place) {
+            return Err("programs.allow must be absolute paths to programs or their folders");
+        }
         Ok(())
     }
 
-    /// Whether the owner allows this opening: no rule sees it then. It is in the journal all the same.
+    /// Whether the owner allows this: no rule sees it then. It is in the journal all the same.
     #[must_use]
     pub fn allows(&self, event: &Event) -> bool {
-        let Body::Act {
-            actor,
-            target: Target::File(file),
-        } = &event.body
-        else {
+        let Body::Act { actor, target } = &event.body else {
             return false;
         };
-        let section = match file.secret {
-            None => return false,
-            Some(Secret::Camera | Secret::Microphone) => &self.capture,
-            Some(_) => &self.secrets,
-        };
-        let program = Path::new(actor.exe.as_ref() as &str);
-        section
-            .allow
+        match target {
+            Target::File(file) => match file.secret {
+                None => false,
+                Some(Secret::Camera | Secret::Microphone) => self.capture.has(&actor.exe),
+                Some(_) => self.secrets.has(&actor.exe),
+            },
+            // Nobody has a good reason to become root this way, or to give a shell to another machine.
+            Target::Process(target) => {
+                !target.start.gained_root
+                    && target.start.remote.is_none()
+                    && (self.programs.has(&actor.exe) || self.programs.has(&target.exe))
+            }
+            _ => false,
+        }
+    }
+}
+
+impl AllowSection {
+    fn has(&self, program: &FilePath) -> bool {
+        let program = Path::new(program.as_str());
+        self.allow
             .iter()
             .any(|allowed| program.starts_with(allowed))
     }
@@ -94,6 +112,13 @@ mod tests {
         assert_eq!(allowed.capture.allow, [PathBuf::from("/opt/zoom")]);
         assert!(allowed.secrets.allow.is_empty());
         assert_eq!(Allowed::in_config("").unwrap(), Allowed::default());
+        assert_eq!(
+            Allowed::in_config("[programs]\nallow = [\"/home/a/Apps\"]")
+                .unwrap()
+                .programs
+                .allow,
+            [PathBuf::from("/home/a/Apps")]
+        );
         for bad in [
             "[capture]\nallow = [\"/\"]",
             "[secrets]\nallow = [\"zoom\"]",
@@ -102,5 +127,28 @@ mod tests {
         ] {
             assert!(Allowed::in_config(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_program_the_owner_allows_may_start_others_but_never_become_root_or_give_a_shell() {
+        let start = |actor: &str, exe: &str, more: &str| {
+            let json = format!(
+                r#"{{"schema":"tw.event/2","id":"01JF7Q2X9M4K8T3V5B6N0P1R2S","time":"2026-12-05T15:51:02Z","host":"pc",
+                "source":"ebpf.exec","category":"process","action":"exec","actor":{{"pid":2,"ppid":1,"uid":1000,"exe":"{actor}"}},
+                "target":{{"exe":"{exe}","argv":[]{more}}},"container":null,"caused_by":null}}"#
+            );
+            Event::from_json(json.as_bytes()).unwrap()
+        };
+        let allowed = Allowed::in_config("[programs]\nallow = [\"/home/a/Apps\"]").unwrap();
+        let app = "/home/a/Apps/x.AppImage";
+        assert!(allowed.allows(&start(app, "/tmp/.mount_x/AppRun", "")));
+        assert!(allowed.allows(&start("/usr/bin/bash", app, "")));
+        assert!(!allowed.allows(&start("/home/a/Apps2/x", "/tmp/x", "")));
+        assert!(!allowed.allows(&start(app, "/tmp/x", r#","gained_root":true"#)));
+        assert!(!allowed.allows(&start(
+            app,
+            "/usr/bin/bash",
+            r#","remote_ip":"203.0.113.7""#
+        )));
     }
 }

@@ -62,9 +62,15 @@ Entries the code needed before the detailed tables were imported.
 | TW-IDN-013 | Login to an account under attack | P1 | Success after failures on the same account from any address, for an attacker who changes address |
 | TW-IDN-014 | SSH keys behind a link | P1 | `sshd` follows a link in a home and the sensor does not: a way around TW-IDN-004 |
 | TW-IDN-015 | Rules of sudo changed | P1 | One line gives root to an ordinary account |
+| TW-EXE-001 | Which programs start | P2 | With what they were asked, as whom, and what the process ran before (ADR 0027) |
+| TW-EXE-002 | Root without the right to | P2 | A flaw of the kernel or of a service gives root: seen by its effect, whatever the flaw is |
+| TW-EXE-003 | Shell started by a service or by a document | P2 | A web server, a database or LibreOffice has no need of one: this is how a break-in begins |
+| TW-EXE-004 | Reverse shell | P2 | A shell whose input or output is a connection: someone elsewhere types |
+| TW-EXE-005 | Program in a temporary folder | P2 | Anyone can write there, so this is where things are dropped |
 | TW-EXE-008 | Library loaded into every program | P1 | `/etc/ld.so.preload`, used by rootkits and by almost nobody else |
 | TW-EXE-009 | What starts by itself changed | P1 | Cron, systemd, udev, shell profiles: how an intruder comes back after a restart |
 | TW-EXE-010 | New program with more rights | P1 | The setuid or setgid bit, or a capability, anywhere on the disk (ADR 0025) |
+| TW-EXE-011 | Program without a file | P2 | It was only ever in memory: nothing to find, to send or to remove |
 | TW-EXE-018 | Way to become root | P1 | The same in a home or a folder anyone can write, or on a shell or a tool that gives one |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |

@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC00000000000000000NBK6","time":"2026-12-01T08:00:00Z","host":"pc","source":"ebpf.exec","category":"process","action":"exec","actor":{"pid":4242,"ppid":4120,"uid":33,"exe":"/usr/sbin/nginx"},"target":{"exe":"/usr/bin/dash","argv":["sh","-c","id"],"uid":33},"container":null,"caused_by":null}

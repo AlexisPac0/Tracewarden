@@ -185,7 +185,11 @@ function Facts({ alert }: { alert: Alert }) {
     <dl>
       {[...fields].map(([field, facts], index) => (
         <div key={field}>
-          <dt>{text.fields[field] ?? field}</dt>
+          <dt>
+            {field === "actor.exe" && fields.has("target.exe")
+              ? text.startedBy
+              : (text.fields[field] ?? field)}
+          </dt>
           <dd>
             {facts.map(value).join(", ")}
             {alert.facts_more > 0 && index === fields.size - 1 && ` ${text.more(alert.facts_more)}`}

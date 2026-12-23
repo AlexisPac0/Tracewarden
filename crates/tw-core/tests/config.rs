@@ -269,7 +269,7 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
         );
     }
     for bad in ["\"firefox\"", "\"/\"", "\"\""] {
-        for section in ["secrets", "capture"] {
+        for section in ["secrets", "capture", "programs"] {
             let error = load(&format!("[{section}]\nallow = [{bad}]\n")).unwrap_err();
             assert!(error.to_string().contains("absolute"), "{bad}: {error}");
         }

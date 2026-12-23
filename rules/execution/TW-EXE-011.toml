@@ -1,0 +1,18 @@
+# No file to find, to send to an antivirus or to remove: this is the reason to do it. runc and crun do it too, with a copy of themselves, so
+# that a container cannot change them.
+format = "tw.rule/1"
+id = "TW-EXE-011"
+title = "A program runs from memory, without a file"
+severity = "high"
+attack = ["T1620"]                      # Reflective Code Loading
+learn = "suspicious-programs"
+category = "process"
+about = ["target.exe", "actor.exe"]
+
+[[match]]
+field = "target.fileless"
+present = true
+
+[[except]]
+field = "actor.exe"
+in = ["/usr/bin/runc", "/usr/sbin/runc", "/usr/bin/crun"]

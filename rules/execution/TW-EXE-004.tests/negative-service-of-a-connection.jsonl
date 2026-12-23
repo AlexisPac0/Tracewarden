@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC00000000000000000NBKG","time":"2026-12-01T08:00:00Z","host":"pc","source":"ebpf.exec","category":"process","action":"exec","actor":{"pid":4242,"ppid":4120,"uid":0,"exe":"/usr/lib/systemd/systemd"},"target":{"exe":"/usr/sbin/sshd","argv":["sshd","-i"],"uid":0,"remote_ip":"203.0.113.7","remote_port":50222},"container":null,"caused_by":null}
