@@ -51,8 +51,9 @@ fn no_flags_means_the_defaults() {
     // Not inside /var/lib/tracewarden, which the unprivileged tw-core owns.
     assert_eq!(
         options.state_dir,
-        Some(PathBuf::from("/var/lib/tracewarden-sensor"))
+        PathBuf::from("/var/lib/tracewarden-sensor")
     );
+    assert!(options.journald && options.files);
 }
 
 #[test]
@@ -68,9 +69,11 @@ fn every_flag_is_read() {
     let read = options(parse(&args).unwrap());
     assert_eq!(read.socket, PathBuf::from("/tmp/tw.sock"));
     assert_eq!(read.heartbeat, Duration::from_secs(2));
-    assert_eq!(read.state_dir, Some(PathBuf::from("/tmp/state")));
+    assert_eq!(read.state_dir, PathBuf::from("/tmp/state"));
     let read = options(parse(&["--no-journald"]).unwrap());
-    assert_eq!(read.state_dir, None);
+    assert_eq!((read.journald, read.files), (false, true));
+    let read = options(parse(&["--no-files"]).unwrap());
+    assert_eq!((read.journald, read.files), (true, false));
 }
 
 #[test]
@@ -92,8 +95,6 @@ fn mistakes_are_errors() {
         &["--state-dir"],
         &["--state-dir", "relative"],
         &["--state-dir", "/"],
-        &["--state-dir", "/x", "--no-journald"],
-        &["--no-journald", "--state-dir", "/x"],
         &["--heartbeat-secs", "0"],
         &["--heartbeat-secs", "-1"],
         &["--heartbeat-secs", "soon"],
@@ -135,7 +136,7 @@ fn the_binary_sends_heartbeats_and_stops_cleanly_on_sigterm() {
     let mut child = KillOnDrop(
         Command::new(env!("CARGO_BIN_EXE_tw-sensor"))
             .args(["--socket", path.to_str().unwrap(), "--heartbeat-secs", "1"])
-            .arg("--no-journald")
+            .args(["--no-journald", "--no-files"])
             .stderr(Stdio::null())
             .spawn()
             .unwrap(),

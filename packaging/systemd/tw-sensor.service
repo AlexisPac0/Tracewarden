@@ -6,25 +6,25 @@ StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/tracewarden/tw-sensor
-# root, because journald's files are root's. The group opens /run/tracewarden: without
-# capabilities, root obeys file modes like anyone.
+# root, because journald's files are root's. The group writes to the socket of tw-core: without the
+# capability to, root obeys file modes like anyone.
 User=root
 Group=root
 SupplementaryGroups=tracewarden
 Restart=always
 RestartSec=2
 
-# Where it remembers how far it read. Not in tw-core's directory (ADR 0014).
+# Where it remembers what it saw. Not in tw-core's directory (ADR 0014).
 StateDirectory=tracewarden-sensor
 StateDirectoryMode=0700
 UMask=0077
 
-# Root in name only: it reads journald and writes to one socket. eBPF, in P2, will need
-# CAP_BPF and CAP_PERFMON.
-CapabilityBoundingSet=
+# Root to read, and nothing else: /etc/shadow has no reader on Fedora, and homes are closed to all
+# but their owner (ADR 0017). eBPF, in P2, will need CAP_BPF and CAP_PERFMON.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
 NoNewPrivileges=yes
 ProtectSystem=strict
-ProtectHome=yes
+ProtectHome=read-only
 PrivateTmp=yes
 PrivateDevices=yes
 PrivateNetwork=yes
@@ -37,7 +37,7 @@ ProtectKernelModules=yes
 ProtectKernelTunables=yes
 RestrictNamespaces=yes
 RestrictRealtime=yes
-RestrictSUIDSGID=yes
+# Not RestrictSUIDSGID: it refuses openat2, which keeps the sensor from following a link in a home.
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native

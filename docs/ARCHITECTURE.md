@@ -94,10 +94,12 @@ then reads what each sensor already wrote, within 1 s; the sensor resends the on
 connection interrupted, so a clean restart of `tw-core` loses no event. A crash still can, until
 acknowledgements come. Design and limits: [ADR 0009](adr/0009-sensor-socket.md).
 
-`tw-sensor` has two sources today: the system journal (`tw_sensor::journald`), for the records of
-the programs that check logins, and a heartbeat (`tw-sensor.heartbeat`), which rules must ignore.
-The first runs `journalctl` as a child process and remembers how far it read in
-`/var/lib/tracewarden-sensor` ([ADR 0014](adr/0014-authentication-from-journald.md)).
+`tw-sensor` has three sources today: the system journal (`tw_sensor::journald`), for the records of
+the programs that check logins, the files that matter (`tw_sensor::files`), and a heartbeat
+(`tw-sensor.heartbeat`), which rules must ignore. The first runs `journalctl` as a child process
+([ADR 0014](adr/0014-authentication-from-journald.md)); the second compares about a hundred files
+with what they were, every 10 seconds ([ADR 0017](adr/0017-watching-files.md)). Both remember in
+`/var/lib/tracewarden-sensor` what `tw-core` already has, and tell the rest after a restart.
 
 ## Local API
 
@@ -235,6 +237,6 @@ any change, and `tracewarden config check` to validate before a restart.
 Today `tw-core` reads one strict file (`--config PATH`, a missing file means the defaults, an
 unknown key is an error) with `[sensor] socket`, `allowed_uid`, `[journal] dir`, `[api] socket`,
 `group` and `[rules] dir`. `tracewarden status` takes `--socket` and `--json`. `tw-sensor`
-reads no configuration file: it takes flags (`--socket`, `--state-dir`, `--no-journald`,
-`--heartbeat-secs`), so the root process parses nothing it does not need to. Both log to stderr, one line per entry, with control
-characters in logged values escaped.
+reads no configuration file: it takes flags (`--socket`, `--state-dir`, `--no-journald`, `--no-files`,
+`--heartbeat-secs`), so the root process parses nothing it does not need to. Both log to stderr, one
+line per entry, with control characters in logged values escaped.
