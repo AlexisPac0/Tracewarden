@@ -30,6 +30,7 @@ mod file_change;
 pub mod framing;
 mod id;
 mod log_record;
+mod port;
 mod raw;
 mod text;
 mod timestamp;
@@ -46,6 +47,7 @@ pub use event::{
 pub use file_change::{Change, FileChange, FileKind, FileMode, FileState};
 pub use id::EventId;
 pub use log_record::LogRecord;
+pub use port::{PortTarget, Protocol};
 pub use raw::RawText;
 pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Keyword, Source, Verb};
 pub use timestamp::Timestamp;

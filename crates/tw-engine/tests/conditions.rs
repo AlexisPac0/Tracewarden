@@ -218,6 +218,33 @@ fn a_value_no_event_can_hold_is_an_error() {
 }
 
 #[test]
+fn a_port_is_tested_by_protocol_address_and_number() {
+    accepted("port", "field = \"target.protocol\"\nequals = \"tcp\"");
+    accepted(
+        "port",
+        "field = \"target.address\"\ncidr = [\"127.0.0.0/8\", \"::1/128\"]",
+    );
+    accepted("port", "field = \"target.port_number\"\nin = [22, 65535]");
+    accepted("port", "field = \"target.new\"\npresent = true");
+    let never = "can never match";
+    refused(
+        "port",
+        "field = \"target.protocol\"\nequals = \"TCP\"",
+        &[never, "tcp or udp"],
+    );
+    refused(
+        "port",
+        "field = \"target.port_number\"\nequals = 65536",
+        &[never, "65535"],
+    );
+    refused(
+        "file",
+        "field = \"target.address\"\nequals = \"127.0.0.1\"",
+        &["target.address"],
+    );
+}
+
+#[test]
 fn heartbeats_cannot_be_matched_on_purpose() {
     for condition in [
         "field = \"source\"\nequals = \"tw-sensor.heartbeat\"",

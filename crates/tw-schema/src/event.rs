@@ -5,7 +5,7 @@ use std::fmt;
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ContainerId, Device, EventId, FileChange, FilePath,
-    Hostname, JsonError, LogRecord, Source, Timestamp, WebRequest,
+    Hostname, JsonError, LogRecord, PortTarget, Source, Timestamp, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -153,6 +153,8 @@ pub enum Category {
     WebRequest,
     /// A device was plugged in or unplugged; a [`Device`], without an actor. Since `tw.event/2`.
     Device,
+    /// A program waits for others on a port; the target is a [`PortTarget`]. Since `tw.event/2`.
+    Port,
 }
 
 impl Category {
@@ -167,6 +169,7 @@ impl Category {
             Self::FileChange => "file_change",
             Self::WebRequest => "web_request",
             Self::Device => "device",
+            Self::Port => "port",
         }
     }
 }
@@ -200,6 +203,8 @@ pub enum Target {
     File(FileTarget),
     /// An authentication attempt: category `authentication`.
     Authentication(AuthenticationTarget),
+    /// A port the program waits on: category `port`.
+    Port(PortTarget),
 }
 
 impl Target {
@@ -210,6 +215,7 @@ impl Target {
             Self::Process(_) => Category::Process,
             Self::File(_) => Category::File,
             Self::Authentication(_) => Category::Authentication,
+            Self::Port(_) => Category::Port,
         }
     }
 }

@@ -50,7 +50,7 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 `caused_by` links each event to its cause: it is what the provenance graph is built from.
 
-Categories are `process`, `file`, `authentication`, `log`, `file_change`, `web_request` and `device`
+Categories are `process`, `file`, `authentication`, `log`, `file_change`, `web_request`, `device` and `port`
 ([ADR 0011](adr/0011-event-schema-v2.md)). A `log` event carries a record as a sensor read it,
 for example one line of `journalctl --output=json`, and has no actor: the sensor does not read
 the record, so it cannot know who wrote it. `tw-core` parses it and publishes an
@@ -74,6 +74,9 @@ The log does not name the process that answered, so it has no actor.
 A `device` event ([ADR 0020](adr/0020-usb-devices.md)) says that something was plugged into USB or unplugged: the
 numbers and names it gives, what the kernel lets it do (`is`), and whether it is new to this machine. `tw-core` reads
 it in `/sys`, which takes no privilege. Nobody knows whose hand it was, so it has no actor.
+
+A `port` event ([ADR 0024](adr/0024-who-waits-on-a-port.md)) says that a program waits for others: its protocol, its address, the
+number of the port, and whether it was never seen there on this machine.
 
 Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/0007-event-schema-implementation-and-bus.md)):
 
