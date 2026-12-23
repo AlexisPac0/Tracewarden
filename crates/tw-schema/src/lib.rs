@@ -32,6 +32,7 @@ mod log_record;
 mod raw;
 mod text;
 mod timestamp;
+mod web;
 mod wire;
 
 pub use argv::{Argv, ArgvTruncation};
@@ -42,8 +43,9 @@ pub use file_change::{Change, FileChange, FileKind, FileMode, FileState};
 pub use id::EventId;
 pub use log_record::LogRecord;
 pub use raw::RawText;
-pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Keyword, Source};
+pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Keyword, Source, Verb};
 pub use timestamp::Timestamp;
+pub use web::{CutText, RequestUri, Sign, UserAgent, WebRequest};
 
 #[cfg(test)]
 mod tests {

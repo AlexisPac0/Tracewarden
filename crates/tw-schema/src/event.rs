@@ -5,7 +5,7 @@ use std::fmt;
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ContainerId, EventId, FileChange, FilePath, Hostname,
-    JsonError, LogRecord, Source, Timestamp,
+    JsonError, LogRecord, Source, Timestamp, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -41,21 +41,21 @@ impl Event {
         self.body.category()
     }
 
-    /// Process that performed the action; `None` for a log event or a file change.
+    /// Process that performed the action; `None` for a log event, a file change or a web request.
     #[must_use]
     pub fn actor(&self) -> Option<&Process> {
         match &self.body {
             Body::Act { actor, .. } => Some(actor),
-            Body::Log(_) | Body::FileChange(_) => None,
+            Body::Log(_) | Body::FileChange(_) | Body::WebRequest(_) => None,
         }
     }
 
-    /// What the action was performed on; `None` for a log event or a file change.
+    /// What the action was performed on; `None` when there is no actor.
     #[must_use]
     pub fn target(&self) -> Option<&Target> {
         match &self.body {
             Body::Act { target, .. } => Some(target),
-            Body::Log(_) | Body::FileChange(_) => None,
+            Body::Log(_) | Body::FileChange(_) | Body::WebRequest(_) => None,
         }
     }
 
@@ -95,7 +95,8 @@ impl serde::Serialize for Event {
 ///
 /// A log event has no actor, by construction: the sensor forwards the record unread, so who
 /// wrote it is only known once `tw-core` parses it. Neither has a file change: a sensor found the
-/// file changed, and did not see who did it. Every other event has one.
+/// file changed, and did not see who did it. Nor has a web request: an access log does not name the
+/// process that answered. Every other event has one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Body {
     /// A process performed the action on a target; the target decides the category.
@@ -109,6 +110,8 @@ pub enum Body {
     Log(LogRecord),
     /// A watched file found changed: category `file_change`.
     FileChange(FileChange),
+    /// A request a web server answered: category `web_request`.
+    WebRequest(WebRequest),
 }
 
 impl Body {
@@ -119,6 +122,7 @@ impl Body {
             Self::Act { target, .. } => target.category(),
             Self::Log(_) => Category::Log,
             Self::FileChange(_) => Category::FileChange,
+            Self::WebRequest(_) => Category::WebRequest,
         }
     }
 }
@@ -140,6 +144,8 @@ pub enum Category {
     /// A watched file is not as it was, by an unknown hand; a [`FileChange`], without an actor.
     /// Since `tw.event/2`.
     FileChange,
+    /// A request a web server answered; a [`WebRequest`], without an actor. Since `tw.event/2`.
+    WebRequest,
 }
 
 impl Category {
@@ -152,6 +158,7 @@ impl Category {
             Self::Authentication => "authentication",
             Self::Log => "log",
             Self::FileChange => "file_change",
+            Self::WebRequest => "web_request",
         }
     }
 }

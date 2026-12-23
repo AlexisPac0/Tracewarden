@@ -32,7 +32,8 @@ version 2 event fails with a message naming the version, not with a confusing er
 field.
 
 Version 2 stays open during P1: P1 tasks may still add to it without a new version, as
-[ADR 0017](0017-watching-files.md) adds `file_change`, the second category without an actor. It is frozen
+[ADR 0017](0017-watching-files.md) adds `file_change` and [ADR 0018](0018-reading-web-server-logs.md)
+`web_request`, which have no actor either. It is frozen
 at the first release; any change after that is `tw.event/3`.
 
 ### The actor is absent only for log events, by type

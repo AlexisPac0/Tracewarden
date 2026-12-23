@@ -50,7 +50,7 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 `caused_by` links each event to its cause: it is what the provenance graph is built from.
 
-Categories are `process`, `file`, `authentication` and `log`
+Categories are `process`, `file`, `authentication`, `log`, `file_change` and `web_request`
 ([ADR 0011](adr/0011-event-schema-v2.md)). A `log` event carries a record as a sensor read it,
 for example one line of `journalctl --output=json`, and has no actor: the sensor does not read
 the record, so it cannot know who wrote it. `tw-core` parses it and publishes an
@@ -63,6 +63,10 @@ A `file_change` event ([ADR 0017](adr/0017-watching-files.md)) says that a watch
 with what it was and what it is, but not what it holds. It has no actor either: a sensor that compares
 does not see who did it.
 
+A `web_request` event ([ADR 0018](adr/0018-reading-web-server-logs.md)) is a request read from the access log of a
+web server that was refused or looks like an attack: its address, path, status, and what it looks like (`sign`).
+The log does not name the process that answered, so it has no actor.
+
 Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/0007-event-schema-implementation-and-bus.md)):
 
 - decoding is strict: unknown fields, duplicate keys and any schema other than `tw.event/1` and
@@ -72,8 +76,8 @@ Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/00
 - sensors truncate argv explicitly: the event then carries `argv_truncated`,
   `argv_original_count` and `argv_original_bytes`, so padding a command line is visible rather
   than a way to hide it;
-- the category follows from the target, so the two cannot disagree; only `log` and `file_change`
-  events have no actor, and the types make any other combination impossible.
+- the category follows from the target, so the two cannot disagree; only `log`, `file_change` and
+  `web_request` events have no actor, and the types make any other combination impossible.
 
 ## Sensor socket
 
