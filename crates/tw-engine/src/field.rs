@@ -11,8 +11,8 @@ use std::net::IpAddr;
 
 use tw_schema::{
     Action, Body, Category, ContainerId, Device, DeviceId, DeviceKind, Event, FileKind, FilePath,
-    Hostname, Keyword, Outcome, RawText, RequestUri, Secret, Sign, Source, Target, UserName,
-    WebRequest,
+    Hostname, Keyword, Outcome, Privilege, RawText, RequestUri, Secret, Sign, Source, Target,
+    UserName, WebRequest,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -34,6 +34,7 @@ pub(crate) enum Field {
     TargetPath,
     TargetSecret,
     TargetAfterKind,
+    TargetPrivilege,
     TargetService,
     TargetMethod,
     TargetOutcome,
@@ -98,7 +99,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 38] = [
+    pub(crate) const ALL: [Self; 39] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -111,6 +112,7 @@ impl Field {
         Self::TargetPath,
         Self::TargetSecret,
         Self::TargetAfterKind,
+        Self::TargetPrivilege,
         Self::TargetService,
         Self::TargetMethod,
         Self::TargetOutcome,
@@ -154,6 +156,7 @@ impl Field {
             Self::TargetPath => "target.path",
             Self::TargetSecret => "target.secret",
             Self::TargetAfterKind => "target.after.kind",
+            Self::TargetPrivilege => "target.privilege",
             Self::TargetService => "target.service",
             Self::TargetMethod => "target.method",
             Self::TargetOutcome => "target.outcome",
@@ -197,7 +200,7 @@ impl Field {
             Self::TargetExe => category == Category::Process,
             Self::TargetSecret => category == Category::File,
             Self::TargetPath => matches!(category, Category::File | Category::FileChange),
-            Self::TargetAfterKind => category == Category::FileChange,
+            Self::TargetAfterKind | Self::TargetPrivilege => category == Category::FileChange,
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => !matches!(
                 category,
                 Category::Log | Category::FileChange | Category::WebRequest | Category::Device
@@ -234,6 +237,7 @@ impl Field {
             Self::ContainerId
                 | Self::ActorPpid
                 | Self::TargetAfterKind
+                | Self::TargetPrivilege
                 | Self::TargetSecret
                 | Self::TargetMethod
                 | Self::TargetSourceIp
@@ -263,6 +267,13 @@ impl Field {
             Self::TargetAfterKind => Kind::Text(|v| match v {
                 "file" | "folder" | "link" | "other" => Ok(()),
                 _ => Err("a kind of file is file, folder, link or other".to_owned()),
+            }),
+            Self::TargetPrivilege => Kind::Text(|v| {
+                let mut names = Privilege::ALL.into_iter().map(Privilege::as_str);
+                names.any(|name| name == v).then_some(()).ok_or_else(|| {
+                    let names = Privilege::ALL.map(Privilege::as_str).join(", ");
+                    format!("a privilege is one of {names}")
+                })
             }),
             Self::TargetService | Self::TargetMethod => {
                 Kind::Text(|v| Keyword::new(v).map(drop).map_err(|e| e.to_string()))
@@ -407,6 +418,10 @@ impl Field {
                         FileKind::Other => "other",
                     })
                 }),
+                _ => None,
+            },
+            Self::TargetPrivilege => match &event.body {
+                Body::FileChange(file) => file.privilege.map(|privilege| text(privilege.as_str())),
                 _ => None,
             },
             Self::TargetService => login.map(|t| text(t.service.as_ref())),

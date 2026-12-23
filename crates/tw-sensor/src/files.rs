@@ -272,7 +272,11 @@ impl Watcher {
             host: self.host.clone(),
             source: self.source.clone(),
             action,
-            body: Body::FileChange(FileChange { path, change }),
+            body: Body::FileChange(FileChange {
+                path,
+                change,
+                privilege: None,
+            }),
             container: None,
             caused_by: None,
         };

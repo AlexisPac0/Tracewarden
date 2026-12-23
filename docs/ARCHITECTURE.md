@@ -61,7 +61,8 @@ is cut at 1 KiB, explicitly.
 
 A `file_change` event ([ADR 0017](adr/0017-watching-files.md)) says that a watched file is not as it was,
 with what it was and what it is, but not what it holds. It has no actor either: a sensor that compares
-does not see who did it.
+does not see who did it. One about a program that runs with more rights than whoever starts it says which ones
+(`privilege`, [ADR 0025](adr/0025-programs-with-more-rights.md)).
 
 A `file` event ([ADR 0022](adr/0022-who-reads-secrets.md)) says that a process opened a file worth stealing, with the kind
 of secret in it (`secret`), such as the passwords of a browser. A webcam or a microphone is one too

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tw_schema::alert::Sha256;
 use tw_schema::{
     Action, Body, Category, Change, Event, EventId, FileChange, FileKind, FileMode, FilePath,
-    FileState, Hostname, Source, Timestamp,
+    FileState, Hostname, Privilege, Source, Timestamp,
 };
 
 fn state(hash: u8) -> FileState {
@@ -31,6 +31,7 @@ fn event(change: Change) -> Event {
         body: Body::FileChange(FileChange {
             path: FilePath::new("/etc/passwd").unwrap(),
             change,
+            privilege: None,
         }),
         container: None,
         caused_by: None,
@@ -161,6 +162,26 @@ fn only_the_fields_of_a_change_are_accepted() {
         v["actor"] = actor.clone();
     });
     assert_refused(&read, "`target.after` is not allowed for category `file`");
+}
+
+#[test]
+fn a_program_with_more_rights_says_which() {
+    let plain = event(Change::Created { after: state(1) });
+    assert!(json_of(&plain)["target"].get("privilege").is_none());
+    for privilege in Privilege::ALL {
+        let mut event = plain.clone();
+        let Body::FileChange(file) = &mut event.body else {
+            panic!("{event:?}");
+        };
+        file.privilege = Some(privilege);
+        let json = json_of(&event);
+        assert_eq!(json["target"]["privilege"], json!(privilege.as_str()));
+        let read = Event::from_json(json.to_string().as_bytes()).unwrap();
+        assert_eq!(read, event);
+    }
+    let mut odd = json_of(&plain);
+    odd["target"]["privilege"] = json!("root");
+    assert_refused(&odd, "root");
 }
 
 #[test]

@@ -43,6 +43,7 @@ fn created_as(path: &str, kind: FileKind) -> Event {
         body: Body::FileChange(FileChange {
             path: FilePath::new(path).unwrap(),
             change: Change::Created { after },
+            privilege: None,
         }),
         container: None,
         caused_by: None,

@@ -7,8 +7,9 @@ use serde_json::Value as Json;
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, Category, Change, Container, ContainerId, Device,
     DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState,
-    FileTarget, Hostname, Keyword, Outcome, PortTarget, Process, ProcessTarget, Protocol, RawText,
-    Remote, RequestUri, Secret, Sign, Source, Target, Timestamp, UserName, WebRequest,
+    FileTarget, Hostname, Keyword, Outcome, PortTarget, Privilege, Process, ProcessTarget,
+    Protocol, RawText, Remote, RequestUri, Secret, Sign, Source, Target, Timestamp, UserName,
+    WebRequest,
 };
 
 use super::{Field, Value};
@@ -60,6 +61,7 @@ fn samples() -> Vec<(Category, Event)> {
                 gid: 0,
             },
         },
+        privilege: Some(Privilege::Setuid),
     });
     let request = Body::WebRequest(WebRequest {
         log: FilePath::new("/var/log/nginx/access.log").unwrap(),

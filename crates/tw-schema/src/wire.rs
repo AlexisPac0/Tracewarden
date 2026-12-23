@@ -24,8 +24,8 @@ use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Target
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CutText,
     Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath, FileState, Hostname,
-    Keyword, LogRecord, Outcome, PortTarget, Protocol, RawText, Remote, SCHEMA_VERSION, Sign,
-    Source, Timestamp, UserName, ValidationError, Verb, WebRequest,
+    Keyword, LogRecord, Outcome, PortTarget, Privilege, Protocol, RawText, Remote, SCHEMA_VERSION,
+    Sign, Source, Timestamp, UserName, ValidationError, Verb, WebRequest,
 };
 
 /// A schema version this build reads.
@@ -166,6 +166,7 @@ struct WireTarget {
     new: Option<bool>,
     port: Option<Keyword>,
     secret: Option<Secret>,
+    privilege: Option<Privilege>,
     protocol: Option<Protocol>,
     address: Option<IpAddr>,
     port_number: Option<u16>,
@@ -293,7 +294,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 39] {
+    fn fields(&self) -> [(&'static str, bool); 40] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -349,6 +350,7 @@ impl WireTarget {
             ("target.new", self.new.is_some()),
             ("target.port", self.port.is_some()),
             ("target.secret", self.secret.is_some()),
+            ("target.privilege", self.privilege.is_some()),
             ("target.protocol", self.protocol.is_some()),
             ("target.address", self.address.is_some()),
             ("target.port_number", self.port_number.is_some()),
@@ -470,7 +472,15 @@ impl WireTarget {
     /// Builds the change of a file, refusing every other field.
     fn into_file_change(self) -> Result<FileChange, ValidationError> {
         let category = Category::FileChange;
-        self.allow_only(category, &["target.path", "target.before", "target.after"])?;
+        self.allow_only(
+            category,
+            &[
+                "target.path",
+                "target.before",
+                "target.after",
+                "target.privilege",
+            ],
+        )?;
         let missing = |field| ValidationError::MissingField { category, field };
         let change = match (self.before, self.after) {
             (None, Some(after)) => Change::Created { after },
@@ -481,6 +491,7 @@ impl WireTarget {
         Ok(FileChange {
             path: self.path.ok_or_else(|| missing("target.path"))?,
             change,
+            privilege: self.privilege,
         })
     }
 
@@ -752,6 +763,8 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     secret: Option<Secret>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    privilege: Option<Privilege>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     protocol: Option<Protocol>,
     #[serde(skip_serializing_if = "Option::is_none")]
     address: Option<IpAddr>,
@@ -817,6 +830,7 @@ impl<'a> WireTargetRef<'a> {
                 path: Some(&file.path),
                 before: file.change.before(),
                 after: file.change.after(),
+                privilege: file.privilege,
                 ..Self::default()
             },
             Body::WebRequest(web) => Self {
