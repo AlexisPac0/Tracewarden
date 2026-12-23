@@ -42,7 +42,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use tw_schema::{Body, Event, Secret, Target};
+pub use tw_engine::allow::{AllowSection, Allowed};
 
 use crate::bans::BansConfig;
 use crate::devices::DevicesConfig;
@@ -174,57 +174,11 @@ impl Default for RulesSection {
     }
 }
 
-/// `[secrets]` and `[capture]`: programs that the owner allows, besides those the rules know.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-#[non_exhaustive]
-pub struct AllowSection {
-    /// Programs, or folders of programs. Whoever can write there does the same unseen.
-    pub allow: Vec<PathBuf>,
-}
-
-/// What the owner allows. Two lists: a program for video calls has no reason to read passwords.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Allowed {
-    /// Who may open passwords and private keys.
-    pub secrets: AllowSection,
-    /// Who may open the webcam and the microphone.
-    pub capture: AllowSection,
-}
-
-impl Allowed {
-    /// Whether the owner allows this opening: no rule sees it then. It is in the journal all the same.
-    #[must_use]
-    pub fn allows(&self, event: &Event) -> bool {
-        let Body::Act {
-            actor,
-            target: Target::File(file),
-        } = &event.body
-        else {
-            return false;
-        };
-        let section = match file.secret {
-            None => return false,
-            Some(Secret::Camera | Secret::Microphone) => &self.capture,
-            Some(_) => &self.secrets,
-        };
-        let program = Path::new(actor.exe.as_ref() as &str);
-        section
-            .allow
-            .iter()
-            .any(|allowed| program.starts_with(allowed))
-    }
-}
-
 impl CoreConfig {
     /// What the owner allows, for the engine.
     #[must_use]
     pub fn allowed(&self) -> Allowed {
-        Allowed {
-            secrets: self.secrets.clone(),
-            capture: self.capture.clone(),
-        }
+        Allowed::new(self.secrets.clone(), self.capture.clone())
     }
 
     /// Loads the configuration from `path`; a missing file gives the defaults.
@@ -307,14 +261,7 @@ impl CoreConfig {
         if !self.devices.file.is_absolute() || self.devices.file.file_name().is_none() {
             return Err("devices.file must be an absolute path to a file");
         }
-        // `/` would allow everyone.
-        let is_place = |path: &PathBuf| path.is_absolute() && path.file_name().is_some();
-        if !self.secrets.allow.iter().all(is_place) {
-            return Err("secrets.allow must be absolute paths to programs or their folders");
-        }
-        if !self.capture.allow.iter().all(is_place) {
-            return Err("capture.allow must be absolute paths to programs or their folders");
-        }
+        self.allowed().validate()?;
         if self.api.group.is_empty() || self.api.group.chars().any(char::is_control) {
             return Err("api.group must be a group name");
         }
