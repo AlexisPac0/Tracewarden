@@ -107,9 +107,9 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `container.id` | all, optional | `equals`, `in`, `present` |
 | `actor.pid`, `actor.uid` | all but file_change | `equals`, `in` |
 | `actor.ppid` | all but file_change, optional | `equals`, `in`, `present` |
-| `actor.exe` | all but file_change | `equals`, `in`, `prefix`, `suffix` |
-| `target.exe` | process | `equals`, `in`, `prefix`, `suffix` |
-| `target.path` | file, file_change | `equals`, `in`, `prefix`, `suffix` |
+| `actor.exe` | all but file_change | `equals`, `in`, `prefix`, `suffix`, `under` |
+| `target.exe` | process | `equals`, `in`, `prefix`, `suffix`, `under` |
+| `target.path` | file, file_change | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.after.kind` | file_change, optional | `equals`, `in`, `present` |
 | `target.service` | authentication | `equals`, `in` |
 | `target.method` | authentication, optional | `equals`, `in`, `present` |
@@ -119,7 +119,7 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `target.source_port` | authentication, optional | `equals`, `in`, `present` |
 
 - `equals` takes one value, `in` a list (any of them), `prefix` the start of the value and `suffix`
-  its end (one, or a list), `cidr` a list of address blocks, `present` `true` or `false`. One operator per block; OR across
+  its end, `under` a path and all that is in it (one, or a list for these three), `cidr` a list of address blocks, `present` `true` or `false`. One operator per block; OR across
   fields takes a second rule.
 - Not exposed yet: `target.argv` (rules on arguments need list semantics, with the first
   process rules in P2), the truncation markers, and the event's `id`, `time` and `caused_by`.
@@ -156,6 +156,12 @@ guard after, a path prefix in `[[except]]` never excludes a path that is visibly
 relative, or with an empty, `.` or `..` component. In `[[match]]` the prefix is compared as
 written, so no detection is lost this way. A symlink cannot be seen in the text; only the
 sensor can resolve it.
+
+### A path and what is in it
+
+Settings are often a file and a folder: `/etc/sudoers` and `/etc/sudoers.d/`. `under =
+["/etc/sudoers", "/etc/sudoers.d"]` is both, by whole names: `/etc/sudoers.bak` is in neither. In
+`[[except]]`, it does not trust a path that is not canonical, as `prefix` does not.
 
 ### Path suffixes
 

@@ -30,6 +30,7 @@ pub(crate) struct RawCondition {
     one_of: Option<Vec<Scalar>>,
     prefix: Option<Texts>,
     suffix: Option<Texts>,
+    under: Option<Texts>,
     cidr: Option<Vec<String>>,
     present: Option<bool>,
 }
@@ -104,6 +105,8 @@ enum Test {
     Prefix(Vec<Vec<u8>>),
     /// The path ends with one of these.
     Suffix(Vec<Vec<u8>>),
+    /// The path is one of these, or in it.
+    Under(Vec<Vec<u8>>),
     /// The address is in one of these blocks.
     Cidr(Vec<Cidr>),
     /// The field is there (`true`) or not (`false`).
@@ -125,16 +128,19 @@ impl Condition {
             (Test::Suffix(ends), Some(Value::Bytes(bytes))) => {
                 ends.iter().any(|end| bytes.ends_with(end))
             }
+            (Test::Under(places), Some(Value::Bytes(path))) => {
+                places.iter().any(|place| is_under(path, place))
+            }
             (Test::Cidr(blocks), Some(Value::Ip(ip))) => blocks.iter().any(|b| b.contains(ip)),
             _ => false,
         }
     }
 
     /// Whether the condition, as an `[[except]]` block, excludes `event`: it holds, and it does
-    /// not rest on a path prefix of a path that is not canonical. `/usr/bin/../../tmp/x` starts
+    /// not rest on the start of a path that is not canonical. `/usr/bin/../../tmp/x` starts
     /// with `/usr/bin/` but is not in it, so an exception never trusts such a path (ADR 0012).
     pub(crate) fn excludes(&self, event: &Event) -> bool {
-        if let (Test::Prefix(_), PrefixUse::Path, Some(Value::Bytes(path))) =
+        if let (Test::Prefix(_) | Test::Under(_), PrefixUse::Path, Some(Value::Bytes(path))) =
             (&self.test, self.field.prefix_use(), self.field.value(event))
         {
             if !is_canonical_path(path) {
@@ -143,6 +149,12 @@ impl Condition {
         }
         self.holds(event)
     }
+}
+
+/// Whether `path` is `place` or in it: `/etc/cron.d` holds `/etc/cron.d/x`, not `/etc/cron.daily`.
+fn is_under(path: &[u8], place: &[u8]) -> bool {
+    let rest = path.strip_prefix(place);
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(b"/"))
 }
 
 /// Whether `path` is absolute with no empty, `.` or `..` component, so its text says where it
@@ -228,7 +240,8 @@ impl fmt::Display for Block {
 }
 
 /// What is wrong with a block that has no operator, or several.
-const ONE_OPERATOR: &str = "give exactly one of equals, in, prefix, suffix, cidr or present";
+const ONE_OPERATOR: &str = "give exactly one of equals, in, prefix, suffix, under, cidr or \
+                            present";
 
 fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condition, String> {
     let operators = [
@@ -236,6 +249,7 @@ fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condi
         raw.one_of.is_some(),
         raw.prefix.is_some(),
         raw.suffix.is_some(),
+        raw.under.is_some(),
         raw.cidr.is_some(),
         raw.present.is_some(),
     ];
@@ -246,6 +260,7 @@ fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condi
         ("in", raw.one_of.as_ref().map(Vec::len)),
         ("prefix", raw.prefix.as_ref().map(|texts| texts.0.len())),
         ("suffix", raw.suffix.as_ref().map(|texts| texts.0.len())),
+        ("under", raw.under.as_ref().map(|texts| texts.0.len())),
         ("cidr", raw.cidr.as_ref().map(Vec::len)),
     ] {
         match length {
@@ -301,6 +316,9 @@ fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condi
             ));
         }
         Test::Suffix(ends)
+    } else if let Some(Texts(places)) = &raw.under {
+        let places = places.iter().map(|place| place_of(field, place));
+        Test::Under(places.collect::<Result<_, _>>()?)
     } else if let Some(blocks) = &raw.cidr {
         let Kind::Ip = field.kind() else {
             return Err("`cidr` applies only to IP address fields".to_owned());
@@ -408,6 +426,22 @@ fn suffix_of(field: Field, suffix: &str) -> Result<Vec<u8>, String> {
         return Err(never(suffix, "a path never ends with '/'"));
     }
     Ok(suffix.as_bytes().to_vec())
+}
+
+/// The bytes of a path for `under`, checked as the schema checks the field.
+fn place_of(field: Field, place: &str) -> Result<Vec<u8>, String> {
+    let (PrefixUse::Path, Kind::Text(check)) = (field.prefix_use(), field.kind()) else {
+        return Err(format!("`under` applies only to paths, not to {field}"));
+    };
+    check(place).map_err(|reason| never(place, &reason))?;
+    if !is_canonical_path(place.as_bytes()) {
+        return Err(format!(
+            "`under` takes a full path such as \"/etc/cron.d\", with no '/' at its end and no \
+             '..': {}",
+            quote(place)
+        ));
+    }
+    Ok(place.as_bytes().to_vec())
 }
 
 /// An address as events hold it: never IPv4-mapped IPv6.

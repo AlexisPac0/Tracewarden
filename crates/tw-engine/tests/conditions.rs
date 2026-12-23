@@ -346,17 +346,17 @@ fn a_path_suffix_is_whole_names_and_only_in_match() {
 }
 
 #[test]
-fn a_prefix_or_a_suffix_takes_one_text_or_a_list() {
+fn a_part_of_a_path_is_one_text_or_a_list() {
     accepted(
         "file",
         "field = \"target.path\"\nprefix = [\"/etc/cron.d/\", \"/etc/udev/\"]",
     );
-    for operator in ["prefix", "suffix"] {
+    for operator in ["prefix", "suffix", "under"] {
         let list = |items: &str| format!("field = \"target.path\"\n{operator} = {items}");
         refused("file", &list("[]"), &[&format!("`{operator}` is empty")]);
         refused("file", &list("3"), &["a string or a list of strings"]);
         refused("file", &list("[3]"), &["string"]);
-        let many = vec!["\"/a/\""; 1025].join(", ");
+        let many = vec!["\"/a\""; 1025].join(", ");
         refused(
             "file",
             &list(&format!("[{many}]")),
@@ -390,4 +390,20 @@ fn the_kind_of_a_file_is_one_that_exists() {
         &kind("equals = \"link\""),
         &["do not have this field"],
     );
+}
+
+#[test]
+fn under_takes_full_paths() {
+    let under = |field: &str, value: &str| format!("field = \"{field}\"\nunder = {value}");
+    accepted("file", &under("target.path", "\"/etc/sudoers\""));
+    accepted("process", &under("actor.exe", "[\"/tmp\", \"/dev/shm\"]"));
+    for path in ["/etc/", "etc", "/", "/etc/../tmp", "/etc//ssh"] {
+        refused(
+            "file",
+            &under("target.path", &format!("\"{path}\"")),
+            &["full path", path],
+        );
+    }
+    refused("file", &under("target.path", "\"\""), &["can never match"]);
+    refused(AUTH, &under("target.user", "\"/x\""), &["only to paths"]);
 }
