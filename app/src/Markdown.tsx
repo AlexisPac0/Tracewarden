@@ -67,7 +67,7 @@ function One({ block }: { block: Block }): ReactNode {
   }
 }
 
-const Words = ({ text }: { text: string }) => <Pieces of={inline(text)} />;
+export const Words = ({ text }: { text: string }) => <Pieces of={inline(text)} />;
 
 function Pieces({ of }: { of: Inline[] }) {
   return of.map((piece, index) => <Piece key={index} piece={piece} />);

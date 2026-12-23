@@ -4,7 +4,7 @@
   "passed": 2,
   "failed": [
     {
-      "feature": "TW-NET-004",
+      "feature": "TW-NET-003",
       "check": "firewall",
       "goal": "A firewall starts with the machine",
       "severity": "medium",

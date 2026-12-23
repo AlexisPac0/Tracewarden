@@ -185,7 +185,7 @@ fn the_page_gets_the_machine_it_is_tested_with() {
 #[test]
 fn the_page_gets_the_score_it_is_tested_with() {
     let finding = |check, outcome| Finding {
-        feature: "TW-NET-004",
+        feature: "TW-NET-003",
         check,
         goal: "A firewall starts with the machine",
         severity: Severity::Medium,
@@ -231,4 +231,18 @@ fn each_trouble_has_the_advice_that_solves_it() {
     );
     assert_eq!(kind(StatusError::Refused), Trouble::NotAllowed);
     assert_eq!(kind(StatusError::TimedOut), Trouble::Other);
+}
+
+/// So that the page has each of them in every language.
+#[test]
+fn the_page_knows_every_check() {
+    let empty = tempfile::tempdir().unwrap();
+    let report = tw_audit::audit(&tw_audit::Machine::at(empty.path()));
+    let mut names: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| format!("{} {}", finding.feature, finding.check))
+        .collect();
+    names.sort();
+    assert_fixture("checks", &names);
 }
