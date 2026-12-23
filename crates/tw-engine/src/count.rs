@@ -29,6 +29,7 @@ pub(crate) struct RawCount {
     by: Spanned<Vec<Spanned<String>>>,
     at_least: Spanned<i64>,
     within: Spanned<String>,
+    distinct: Option<Spanned<String>>,
     collect: Option<Spanned<Vec<Spanned<String>>>>,
 }
 
@@ -38,6 +39,8 @@ pub struct Count {
     pub(crate) by: Vec<Field>,
     pub(crate) at_least: u32,
     pub(crate) within: Duration,
+    /// Counts the values of this field rather than the events.
+    pub(crate) distinct: Option<Field>,
     pub(crate) collect: Vec<Field>,
 }
 
@@ -61,10 +64,25 @@ impl Count {
             Some(list) => fields(category, "collect", list)?,
             None => Vec::new(),
         };
+        let distinct = match &raw.distinct {
+            Some(name) => {
+                let field = checked(category, "distinct", name)?;
+                if by.contains(&field) {
+                    let message = format!(
+                        "`distinct`: {} has one value for each key, as it is in `by`",
+                        quote(name.get_ref())
+                    );
+                    return Err((Some(name.span().start), message));
+                }
+                Some(field)
+            }
+            None => None,
+        };
         Ok(Self {
             by,
             at_least,
             within,
+            distinct,
             collect,
         })
     }
@@ -84,6 +102,12 @@ impl Count {
     #[must_use]
     pub fn within(&self) -> Duration {
         self.within
+    }
+
+    /// The field whose values are counted rather than the events, as named in the rule.
+    #[must_use]
+    pub fn distinct(&self) -> Option<&'static str> {
+        self.distinct.map(|field| field.name())
     }
 
     /// The fields whose values a firing lists, as named in the rule.
@@ -109,30 +133,36 @@ pub(crate) fn fields(
     }
     let mut fields = Vec::new();
     for name in names {
-        let at = Some(name.span().start);
-        let quoted = quote(name.get_ref());
-        let known = Field::names_in(category);
-        let field = Field::from_name(name.get_ref()).ok_or_else(|| {
-            let message =
-                format!("`{key}`: {quoted} does not exist; fields of {category} events: {known}");
-            (at, message)
-        })?;
-        if !field.exists_in(category) {
-            let message =
-                format!("`{key}`: {category} events do not have {quoted}; their fields: {known}");
-            return Err((at, message));
-        }
-        if let Kind::Flag = field.kind() {
-            let message =
-                format!("`{key}`: {quoted} is there or not, and says nothing by its value");
-            return Err((at, message));
-        }
+        let field = checked(category, key, name)?;
         if fields.contains(&field) {
-            return Err((at, format!("`{key}` names {quoted} twice")));
+            let message = format!("`{key}` names {} twice", quote(name.get_ref()));
+            return Err((Some(name.span().start), message));
         }
         fields.push(field);
     }
     Ok(fields)
+}
+
+/// The field `name`, given for `key`: it exists in `category` events and has values.
+fn checked(category: Category, key: &str, name: &Spanned<String>) -> Result<Field, Refusal> {
+    let at = Some(name.span().start);
+    let quoted = quote(name.get_ref());
+    let known = Field::names_in(category);
+    let field = Field::from_name(name.get_ref()).ok_or_else(|| {
+        let message =
+            format!("`{key}`: {quoted} does not exist; fields of {category} events: {known}");
+        (at, message)
+    })?;
+    if !field.exists_in(category) {
+        let message =
+            format!("`{key}`: {category} events do not have {quoted}; their fields: {known}");
+        return Err((at, message));
+    }
+    if let Kind::Flag = field.kind() {
+        let message = format!("`{key}`: {quoted} is there or not, and says nothing by its value");
+        return Err((at, message));
+    }
+    Ok(field)
 }
 
 /// A window such as `2m`: a whole number of seconds, minutes or hours, from 1s to

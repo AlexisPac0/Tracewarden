@@ -667,3 +667,78 @@ fn only_the_firing_of_the_last_event_can_be_taken_back() {
     state.take_back();
     assert_eq!(fires(&mut state, IP, &[5]), [1]);
 }
+
+/// 3 different names tried from one address in a minute.
+fn many_names() -> RuleState {
+    RuleState::new(rule(
+        "[count]\nby = [\"target.source_ip\"]\nat_least = 3\nwithin = \"1m\"\ndistinct = \"target.user\"",
+    ))
+}
+
+/// The times, in seconds, at which `many_names` fires for these names.
+fn fires_for(names: &[(&str, i128)]) -> Vec<i128> {
+    let mut state = many_names();
+    let mut fired = Vec::new();
+    for (name, second) in names {
+        let event = login(
+            Outcome::Failure,
+            name.as_bytes(),
+            Some("192.0.2.1"),
+            second * SECOND,
+        );
+        if !feed(&mut state, &event).is_empty() {
+            fired.push(*second);
+        }
+    }
+    fired
+}
+
+#[test]
+fn distinct_counts_the_values_and_not_the_events() {
+    assert_eq!(
+        fires_for(&[("a", 0), ("a", 1), ("a", 2), ("a", 3), ("b", 4)]),
+        []
+    );
+    assert_eq!(
+        fires_for(&[("a", 0), ("a", 1), ("b", 2), ("b", 3), ("c", 4)]),
+        [4]
+    );
+    // The first is too old by then, unless it came again since.
+    assert_eq!(fires_for(&[("a", 0), ("b", 50), ("c", 61)]), []);
+    assert_eq!(
+        fires_for(&[("a", 0), ("b", 50), ("a", 55), ("c", 61)]),
+        [61]
+    );
+    // What came late does not make a value older than it is.
+    assert_eq!(
+        fires_for(&[("a", 20), ("a", 0), ("b", 50), ("c", 75)]),
+        [75]
+    );
+    // Both ends count, and a value that slid out makes room for another.
+    assert_eq!(fires_for(&[("a", 0), ("b", 30), ("c", 60)]), [60]);
+    assert_eq!(
+        fires_for(&[("a", 0), ("b", 50), ("c", 70), ("d", 100)]),
+        [100]
+    );
+}
+
+#[test]
+fn a_firing_on_distinct_values_lists_one_event_for_each() {
+    let mut state = many_names();
+    let events: Vec<Event> = [("a", 0), ("a", 1), ("b", 2), ("c", 3)]
+        .into_iter()
+        .map(|(name, s)| {
+            login(
+                Outcome::Failure,
+                name.as_bytes(),
+                Some("192.0.2.1"),
+                s * SECOND,
+            )
+        })
+        .collect();
+    let fired: Vec<Firing> = events.iter().flat_map(|e| feed(&mut state, e)).collect();
+    assert_eq!(fired.len(), 1);
+    assert_eq!((fired[0].count, fired[0].first), (3, at(SECOND)));
+    let latest: Vec<EventId> = events[1..].iter().map(|event| event.id).collect();
+    assert_eq!(fired[0].events, latest);
+}

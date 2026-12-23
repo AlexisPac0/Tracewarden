@@ -2,7 +2,8 @@
 //!
 //! A rule without a window fires on each event it matches. A count rule keeps, for each key
 //! (the values of its `by` fields), the times of its latest `at_least` events, and fires when
-//! they fall within `within` of each other. A sequence rule keeps its first-step events the
+//! they fall within `within` of each other; with `distinct`, it keeps the latest event of each value
+//! of that field instead. A sequence rule keeps its first-step events the
 //! same way, and fires on a final-step event that falls within `within` of the latest
 //! `at_least` of them; a final event never changes the key. Time is the event's own; the
 //! caller passes its own clock as `now`, used only to leave out events too far ahead or too
@@ -156,15 +157,42 @@ struct KeyState {
     seq: u64,
     /// Time of the key's newest event, in nanoseconds.
     newest: i128,
-    /// The latest `at_least` events, oldest first.
-    recent: VecDeque<(Timestamp, EventId)>,
+    /// The latest `at_least` events, oldest first; the latest of each value, for a rule that counts values.
+    recent: VecDeque<Counted>,
     /// One per `collect` field.
     collected: Vec<Gathered>,
     /// Set once the key fired, until it goes quiet.
     burst: Option<Burst>,
 }
 
+/// An event that counts.
+#[derive(Clone, Copy)]
+struct Counted {
+    time: Timestamp,
+    id: EventId,
+    /// A hash of the value of the rule's `distinct` field; `None` when there is no such field, or no value.
+    value: Option<u64>,
+}
+
 impl KeyState {
+    /// Counts an event, and keeps the latest `most`. With `by_value`, one of each value.
+    fn count(&mut self, event: Counted, by_value: bool, most: u32) {
+        if by_value {
+            let before = self.recent.iter().position(|e| e.value == event.value);
+            if let Some(before) = before {
+                if self.recent[before].time > event.time {
+                    return;
+                }
+                self.recent.remove(before);
+            }
+        }
+        let at = self.recent.partition_point(|e| e.time <= event.time);
+        self.recent.insert(at, event);
+        if self.recent.len() > most as usize {
+            self.recent.pop_front();
+        }
+    }
+
     /// Forgets the key's events, burst and collected values; it keeps its place in the table.
     fn restart(&mut self) {
         self.recent.clear();
@@ -352,11 +380,15 @@ impl RuleState {
             state.newest = time;
             self.order.insert((time, state.seq), Arc::clone(&key));
         }
-        let at = state.recent.partition_point(|(t, _)| *t <= event.time);
-        state.recent.insert(at, (event.time, event.id));
-        if state.recent.len() > count.at_least as usize {
-            state.recent.pop_front();
-        }
+        let counted = Counted {
+            time: event.time,
+            id: event.id,
+            value: count
+                .distinct
+                .and_then(|field| field.value(event))
+                .map(|value| self.hasher.hash_one(value)),
+        };
+        state.count(counted, count.distinct.is_some(), count.at_least);
         for (field, gathered) in count.collect.iter().zip(&mut state.collected) {
             gather(&self.hasher, *field, event, gathered);
         }
@@ -377,11 +409,11 @@ impl RuleState {
         match &mut state.burst {
             None => {
                 let full = state.recent.len() == count.at_least as usize;
-                if let (true, Some((first, _)), Some((last, _))) =
+                if let (true, Some(first), Some(last)) =
                     (full, state.recent.front(), state.recent.back())
                 {
-                    if last.as_unix_nanos() - first.as_unix_nanos() <= within {
-                        let firing = fire(u64::from(count.at_least), *first, false, state);
+                    if last.time.as_unix_nanos() - first.time.as_unix_nanos() <= within {
+                        let firing = fire(u64::from(count.at_least), first.time, false, state);
                         signals.push(Signal::Fired(firing));
                         self.fired = Some((Arc::clone(&key), None));
                         state.burst = Some(Burst {
@@ -438,15 +470,14 @@ impl RuleState {
         self.reset_if_ahead(key, time, now);
         let run = &sequence.run;
         let state = self.keys.get(key)?;
-        let (Some((oldest, _)), Some((newest, _))) = (state.recent.front(), state.recent.back())
-        else {
+        let (Some(oldest), Some(newest)) = (state.recent.front(), state.recent.back()) else {
             return None;
         };
-        let span = newest.as_unix_nanos().max(time) - oldest.as_unix_nanos().min(time);
+        let span = newest.time.as_unix_nanos().max(time) - oldest.time.as_unix_nanos().min(time);
         if state.recent.len() < run.at_least as usize || span > nanos(run.within) {
             return None;
         }
-        let oldest = *oldest;
+        let oldest = oldest.time;
         let severity = sequence
             .raises
             .iter()
@@ -462,7 +493,7 @@ impl RuleState {
             })
             .map(|raise| raise.severity)
             .fold(self.rule.severity(), Ord::max);
-        let mut events: Vec<EventId> = state.recent.iter().map(|(_, id)| *id).collect();
+        let mut events: Vec<EventId> = state.recent.iter().map(|event| event.id).collect();
         events.push(event.id);
         events.drain(..events.len().saturating_sub(MAX_FIRING_EVENTS));
         let base = Firing {
@@ -640,9 +671,9 @@ fn gather(hasher: &RandomState, field: Field, event: &Event, gathered: &mut Gath
 }
 
 /// The IDs of the latest [`MAX_FIRING_EVENTS`] events, oldest first.
-fn latest_ids(recent: &VecDeque<(Timestamp, EventId)>) -> Vec<EventId> {
+fn latest_ids(recent: &VecDeque<Counted>) -> Vec<EventId> {
     let skip = recent.len().saturating_sub(MAX_FIRING_EVENTS);
-    recent.iter().skip(skip).map(|(_, id)| *id).collect()
+    recent.iter().skip(skip).map(|event| event.id).collect()
 }
 
 /// A duration in nanoseconds.
