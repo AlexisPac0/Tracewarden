@@ -310,3 +310,84 @@ fn an_exception_on_an_attacker_chosen_field_must_be_exact() {
     // In [[match]], a prefix only widens what fires.
     accepted(AUTH, "field = \"target.user\"\nprefix = \"svc_\"");
 }
+
+#[test]
+fn a_path_suffix_is_whole_names_and_only_in_match() {
+    let suffix = |field: &str, text: &str| format!("field = \"{field}\"\nsuffix = {text}");
+    accepted("file", &suffix("target.path", "\"/.ssh/authorized_keys\""));
+    accepted("process", &suffix("target.exe", "[\"/nc\", \"/ncat\"]"));
+    accepted("process", &suffix("actor.exe", "\"/nc\""));
+    refused(
+        "file",
+        &suffix("target.path", "[\"/rc\", \"authorized_keys\"]"),
+        &[
+            "start with '/'",
+            "\"/tmp/not-authorized_keys\"",
+            "\"/authorized_keys\"",
+        ],
+    );
+    refused(
+        "file",
+        &suffix("target.path", "\"/.ssh/\""),
+        &["can never match"],
+    );
+    refused("file", &suffix("target.path", "\"\""), &["can never match"]);
+    refused(AUTH, &suffix("target.user", "\"/x\""), &["only to paths"]);
+    refused(
+        AUTH,
+        &suffix("target.source_ip", "\"/x\""),
+        &["only to paths"],
+    );
+    refused(
+        "process",
+        "field = \"actor.uid\"\nequals = 0\n\n[[except]]\nfield = \"actor.exe\"\nsuffix = \"/usr/bin/ssh\"",
+        &["except #1", "`suffix` is refused", "\"/tmp/usr/bin/ssh\""],
+    );
+}
+
+#[test]
+fn a_prefix_or_a_suffix_takes_one_text_or_a_list() {
+    accepted(
+        "file",
+        "field = \"target.path\"\nprefix = [\"/etc/cron.d/\", \"/etc/udev/\"]",
+    );
+    for operator in ["prefix", "suffix"] {
+        let list = |items: &str| format!("field = \"target.path\"\n{operator} = {items}");
+        refused("file", &list("[]"), &[&format!("`{operator}` is empty")]);
+        refused("file", &list("3"), &["a string or a list of strings"]);
+        refused("file", &list("[3]"), &["string"]);
+        let many = vec!["\"/a/\""; 1025].join(", ");
+        refused(
+            "file",
+            &list(&format!("[{many}]")),
+            &["the maximum is 1024"],
+        );
+    }
+    // Each one is checked.
+    refused(
+        "file",
+        "field = \"target.path\"\nprefix = [\"/etc/cron.d/\", \"/etc/udev\"]",
+        &["\"/etc/udev/\""],
+    );
+}
+
+#[test]
+fn the_kind_of_a_file_is_one_that_exists() {
+    let kind = |value: &str| format!("field = \"target.after.kind\"\n{value}");
+    accepted(
+        "file_change",
+        &kind("in = [\"file\", \"folder\", \"link\", \"other\"]"),
+    );
+    // There is none after a deletion.
+    accepted("file_change", &kind("present = false"));
+    refused(
+        "file_change",
+        &kind("equals = \"symlink\""),
+        &["can never match", "link"],
+    );
+    refused(
+        "file",
+        &kind("equals = \"link\""),
+        &["do not have this field"],
+    );
+}

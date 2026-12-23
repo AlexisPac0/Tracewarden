@@ -107,9 +107,10 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `container.id` | all, optional | `equals`, `in`, `present` |
 | `actor.pid`, `actor.uid` | all but file_change | `equals`, `in` |
 | `actor.ppid` | all but file_change, optional | `equals`, `in`, `present` |
-| `actor.exe` | all but file_change | `equals`, `in`, `prefix` |
-| `target.exe` | process | `equals`, `in`, `prefix` |
-| `target.path` | file, file_change | `equals`, `in`, `prefix` |
+| `actor.exe` | all but file_change | `equals`, `in`, `prefix`, `suffix` |
+| `target.exe` | process | `equals`, `in`, `prefix`, `suffix` |
+| `target.path` | file, file_change | `equals`, `in`, `prefix`, `suffix` |
+| `target.after.kind` | file_change, optional | `equals`, `in`, `present` |
 | `target.service` | authentication | `equals`, `in` |
 | `target.method` | authentication, optional | `equals`, `in`, `present` |
 | `target.outcome` | authentication | `equals`, `in` |
@@ -117,8 +118,8 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `target.source_ip` | authentication, optional | `equals`, `in`, `cidr`, `present` |
 | `target.source_port` | authentication, optional | `equals`, `in`, `present` |
 
-- `equals` takes one value, `in` a list (any of them), `prefix` the start of the value, `cidr` a
-  list of address blocks, `present` `true` or `false`. One operator per block; OR across
+- `equals` takes one value, `in` a list (any of them), `prefix` the start of the value and `suffix`
+  its end (one, or a list), `cidr` a list of address blocks, `present` `true` or `false`. One operator per block; OR across
   fields takes a second rule.
 - Not exposed yet: `target.argv` (rules on arguments need list semantics, with the first
   process rules in P2), the truncation markers, and the event's `id`, `time` and `caused_by`.
@@ -155,6 +156,14 @@ guard after, a path prefix in `[[except]]` never excludes a path that is visibly
 relative, or with an empty, `.` or `..` component. In `[[match]]` the prefix is compared as
 written, so no detection is lost this way. A symlink cannot be seen in the text; only the
 sensor can resolve it.
+
+### Path suffixes
+
+`suffix = "/.ssh/authorized_keys"` finds a file in any home, which no list of homes would. It must start
+with `/`, or `authorized_keys` would also match `not-authorized_keys`.
+
+It is for `[[match]]` only. Anyone can make a path that ends as they like: `except actor.exe suffix
+"/usr/bin/ssh"` would exclude `/tmp/usr/bin/ssh`.
 
 ### No regular expressions yet
 
