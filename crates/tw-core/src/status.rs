@@ -11,7 +11,7 @@ use serde::Serialize;
 use tw_api::{
     AlertStatus, AlertsStatus, BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus,
     LoginsStatus, RefusedRule, RuleStatus, RulesStatus, SensorConnection, SensorStatus, ShownValue,
-    Status, SubscriberStatus,
+    Status, SubscriberStatus, WebStatus,
 };
 use tw_schema::alert::{Alert, Body, HeldKey, Value};
 use tw_schema::{Event, RawText, Timestamp};
@@ -23,6 +23,7 @@ use crate::journal::OpenReport;
 use crate::listener::{ListenerCounts, ListenerView};
 use crate::rules::RulesLoad;
 use crate::storage::{AlertsView, JournalStateView};
+use crate::web::WebCounts;
 
 /// How much of an answer, in bytes of JSON, each list may take: an answer holds at most 64 KiB
 /// ([`tw_api::MAX_RESPONSE_BYTES`]), and what these leave is far more than the rest needs.
@@ -75,6 +76,7 @@ impl StatusSource {
             bus: self.bus_status(),
             listener: listener_status(self.listener.counts()),
             logins: logins_status(self.listener.auth_counts()),
+            web: web_status(self.listener.web_counts()),
             journal: JournalStatus {
                 head: journal.head.map(|anchor| JournalHead {
                     seq: anchor.seq,
@@ -156,6 +158,15 @@ fn logins_status(counts: AuthCounts) -> LoginsStatus {
         ignored: counts.ignored,
         untrusted: counts.untrusted,
         malformed: counts.malformed,
+    }
+}
+
+fn web_status(counts: WebCounts) -> WebStatus {
+    WebStatus {
+        requests: counts.requests,
+        kept: counts.events,
+        held_back: counts.held_back,
+        unreadable: counts.unreadable,
     }
 }
 

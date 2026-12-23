@@ -6,7 +6,8 @@
 //! at its first malformed preamble or frame, and each kind of fault has its own counter and a
 //! warning. Decoded events go to the bus, which never blocks. A log event is followed by the
 //! authentication events it reports, if any ([`crate::auth`]), built here so that nothing else
-//! can come between them or fill a queue of its own.
+//! can come between them or fill a queue of its own. Lines of an access log are replaced by the web
+//! requests that matter in them ([`crate::web`]).
 //!
 //! The socket is prepared, set to 0660, served and removed by [`crate::socket`], whose rules
 //! for the directory and for a stale socket apply here.
@@ -30,8 +31,9 @@ use tw_schema::Timestamp;
 use tw_schema::framing::{self, FrameError};
 
 use crate::EventBus;
-use crate::auth::{AuthCounts, Parser};
+use crate::auth::{self, AuthCounts};
 use crate::socket::{Server, ServerEvent, Service, Socket, SocketError};
+use crate::web::{self, WebCounts};
 
 /// Most sensor connections served at once; more are refused and counted.
 pub const MAX_CONNECTIONS: usize = 4;
@@ -94,6 +96,13 @@ impl Drop for Listed<'_> {
     }
 }
 
+/// What reads the log events, each for its own kind. Clones share their state.
+#[derive(Debug, Clone, Default)]
+struct Parsers {
+    auth: auth::Parser,
+    web: web::Parser,
+}
+
 /// What the listener saw, since it started.
 ///
 /// Each counter is exact; read while connections are active, they are not all from one
@@ -107,7 +116,7 @@ pub struct ListenerCounts {
     pub refused_peer: u64,
     /// Connections refused because [`MAX_CONNECTIONS`] were already open.
     pub refused_busy: u64,
-    /// Events decoded and published on the bus.
+    /// Events received and decoded.
     pub events: u64,
     /// Connections the sensor closed cleanly, between frames.
     pub closed_clean: u64,
@@ -201,7 +210,7 @@ pub struct Listener {
 pub(crate) struct ListenerView {
     counters: Arc<Counters>,
     connected: Arc<Mutex<Connected>>,
-    parser: Parser,
+    parsers: Parsers,
 }
 
 impl ListenerView {
@@ -210,7 +219,11 @@ impl ListenerView {
     }
 
     pub(crate) fn auth_counts(&self) -> AuthCounts {
-        self.parser.counts()
+        self.parsers.auth.counts()
+    }
+
+    pub(crate) fn web_counts(&self) -> WebCounts {
+        self.parsers.web.counts()
     }
 
     pub(crate) fn sensors(&self) -> Vec<ConnectedSensor> {
@@ -234,14 +247,14 @@ impl Listener {
         let socket = Socket::bind(path, None)?;
         let counters = Arc::new(Counters::default());
         let connected = Arc::new(Mutex::new(Connected::default()));
-        let parser = Parser::default();
+        let parsers = Parsers::default();
         let service = Arc::new(Sensors {
             allowed_uid,
             bus,
             counters: Arc::clone(&counters),
             connected: Arc::clone(&connected),
             drain_until: OnceLock::new(),
-            parser: parser.clone(),
+            parsers: parsers.clone(),
         });
         let server =
             Server::start(socket, service, MAX_CONNECTIONS, "tw-sensor").map_err(|source| {
@@ -257,7 +270,7 @@ impl Listener {
             view: ListenerView {
                 counters,
                 connected,
-                parser,
+                parsers,
             },
         })
     }
@@ -305,7 +318,7 @@ struct Sensors {
     connected: Arc<Mutex<Connected>>,
     /// Set at stop: connections read what is left until then.
     drain_until: OnceLock<Instant>,
-    parser: Parser,
+    parsers: Parsers,
 }
 
 impl Service for Sensors {
@@ -355,7 +368,7 @@ impl Service for Sensors {
         serve(
             &stream,
             &self.bus,
-            &self.parser,
+            &self.parsers,
             &self.counters,
             &self.drain_until,
         );
@@ -390,11 +403,11 @@ impl From<std::io::Error> for Closed {
 fn serve(
     stream: &UnixStream,
     bus: &EventBus,
-    parser: &Parser,
+    parsers: &Parsers,
     counters: &Counters,
     drain_until: &OnceLock<Instant>,
 ) {
-    match read_events(stream, bus, parser, counters, drain_until) {
+    match read_events(stream, bus, parsers, counters, drain_until) {
         Ok(()) => {
             bump(&counters.closed_clean);
             tracing::info!("the sensor connection ended");
@@ -418,7 +431,7 @@ fn serve(
 fn read_events(
     stream: &UnixStream,
     bus: &EventBus,
-    parser: &Parser,
+    parsers: &Parsers,
     counters: &Counters,
     drain_until: &OnceLock<Instant>,
 ) -> Result<(), Closed> {
@@ -427,7 +440,7 @@ fn read_events(
     framing::read_preamble(&mut reader)?;
     // A quiet sensor is normal: once it has identified itself, wait as long as it needs.
     stream.set_read_timeout(None)?;
-    read_frames(&mut reader, bus, parser, counters, drain_until)
+    read_frames(&mut reader, bus, parsers, counters, drain_until)
 }
 
 /// Publishes every frame until the end of the stream, or until the drain deadline once set.
@@ -437,7 +450,7 @@ fn read_events(
 fn read_frames(
     reader: &mut impl std::io::Read,
     bus: &EventBus,
-    parser: &Parser,
+    parsers: &Parsers,
     counters: &Counters,
     drain_until: &OnceLock<Instant>,
 ) -> Result<(), Closed> {
@@ -451,10 +464,17 @@ fn read_frames(
         let Some(event) = framing::read_frame(reader)? else {
             return Ok(());
         };
-        let parsed = parser.parse(&event);
-        // The log event first: the others point back at it.
-        bus.publish(event);
         bump(&counters.events);
+        let parsed = match parsers.web.parse(&event) {
+            // Not the lines themselves: the web server keeps them (ADR 0018).
+            Some(requests) => requests,
+            None => {
+                let logins = parsers.auth.parse(&event);
+                // The log event first: the others point back at it.
+                bus.publish(event);
+                logins
+            }
+        };
         for event in parsed {
             bus.publish(event);
         }
@@ -476,9 +496,9 @@ mod tests {
         Source, Target, Timestamp,
     };
 
+    use super::Parsers;
     use super::{Closed, Counters, read_frames};
     use crate::EventBus;
-    use crate::auth::Parser;
 
     fn frames(count: usize) -> Cursor<Vec<u8>> {
         let event = Event {
@@ -518,7 +538,7 @@ mod tests {
         let result = read_frames(
             &mut frames(3),
             &bus(),
-            &Parser::default(),
+            &Parsers::default(),
             &counters,
             &OnceLock::new(),
         );
@@ -534,7 +554,7 @@ mod tests {
         let result = read_frames(
             &mut frames(3),
             &bus(),
-            &Parser::default(),
+            &Parsers::default(),
             &counters,
             &deadline,
         );
@@ -552,7 +572,7 @@ mod tests {
         let result = read_frames(
             &mut frames(3),
             &bus(),
-            &Parser::default(),
+            &Parsers::default(),
             &counters,
             &deadline,
         );
@@ -577,9 +597,9 @@ mod tests {
         let mut builder = EventBus::builder();
         let events = builder.subscribe("test", NonZeroUsize::new(16).unwrap());
         let bus = builder.build();
-        let (parser, counters) = (Parser::default(), Counters::default());
+        let (parsers, counters) = (Parsers::default(), Counters::default());
         let mut reader = Cursor::new(framing::encode_frame(&log).unwrap());
-        assert!(read_frames(&mut reader, &bus, &parser, &counters, &OnceLock::new()).is_ok());
+        assert!(read_frames(&mut reader, &bus, &parsers, &counters, &OnceLock::new()).is_ok());
         assert_eq!(*events.try_recv().unwrap(), log);
         for _ in 0..2 {
             assert_eq!(events.try_recv().unwrap().caused_by, Some(log.id));
@@ -587,6 +607,35 @@ mod tests {
         assert!(events.try_recv().is_none());
         // Only what the sensor sent counts as received.
         assert_eq!(counters.snapshot().events, 1);
-        assert_eq!(parser.counts().events, 2);
+        assert_eq!(parsers.auth.counts().events, 2);
+    }
+
+    #[test]
+    fn lines_of_a_web_log_are_replaced_by_what_matters_in_them() {
+        let lines = "203.0.113.7 - - [23/Dec/2026:09:55:01 +0000] \"GET / HTTP/1.1\" 200 5\n\
+                     203.0.113.7 - - [23/Dec/2026:09:55:02 +0000] \"GET /.env HTTP/1.1\" 404 5\n";
+        let log = FilePath::new("/var/log/nginx/access.log").unwrap();
+        let block = Event {
+            id: EventId::generate(),
+            time: Timestamp::now(),
+            host: Hostname::new("test-host").unwrap(),
+            source: Source::new("scan.web").unwrap(),
+            action: Action::new("lines").unwrap(),
+            body: Body::Log(LogRecord::truncating(lines).read_from(log)),
+            container: None,
+            caused_by: None,
+        };
+        let mut builder = EventBus::builder();
+        let events = builder.subscribe("test", NonZeroUsize::new(16).unwrap());
+        let bus = builder.build();
+        let (parsers, counters) = (Parsers::default(), Counters::default());
+        let mut reader = Cursor::new(framing::encode_frame(&block).unwrap());
+        assert!(read_frames(&mut reader, &bus, &parsers, &counters, &OnceLock::new()).is_ok());
+        let request = events.try_recv().unwrap();
+        assert_eq!(request.category(), tw_schema::Category::WebRequest);
+        assert!(events.try_recv().is_none(), "nor the block itself");
+        assert_eq!(counters.snapshot().events, 1);
+        assert_eq!(parsers.web.counts().requests, 2);
+        assert_eq!(parsers.auth.counts(), crate::auth::AuthCounts::default());
     }
 }

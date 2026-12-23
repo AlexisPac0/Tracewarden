@@ -54,6 +54,12 @@ fn status() -> Status {
             untrusted: 2,
             malformed: 1,
         },
+        web: tw_api::WebStatus {
+            requests: 900,
+            kept: 30,
+            held_back: 2,
+            unreadable: 1,
+        },
         journal: JournalStatus {
             head: Some(JournalHead {
                 seq: 118,
@@ -139,6 +145,7 @@ bus       120 published, 118 delivered, 2 dropped
             storage: 118 delivered, 2 dropped
 listener  3 accepted, 1 refused (1 peer), 120 events, 1 fault (1 oversized)
 logins    5 attempts read, 40 other records ignored, 3 refused (2 untrusted, 1 malformed)
+web       900 requests read, 30 kept, 2 held back, 1 line unreadable
 journal   head #118 {}, 2 segments
           last open: 1 crash cut
 rules     2 loaded, 1 refused

@@ -44,6 +44,7 @@ fn status() -> Status {
             ..ListenerStatus::default()
         },
         logins: LoginsStatus::default(),
+        web: tw_api::WebStatus::default(),
         journal: JournalStatus {
             head: Some(JournalHead {
                 seq: 11,
