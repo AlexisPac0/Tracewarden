@@ -18,7 +18,7 @@ This starts two services, now and with the machine:
 | Service | Runs as | Does |
 | --- | --- | --- |
 | `tw-core` | `tracewarden`, without any right | detects, keeps the journal, answers `tracewarden` |
-| `tw-sensor` | root, with the right to read files and no other | reads the logins in journald, watches the files that matter |
+| `tw-sensor` | root, with the right to read files and no other | reads the logins in journald and the logs of web servers, watches the files that matter |
 
 Then, for your own user:
 
@@ -39,6 +39,26 @@ each alert on your own machine. The shortest: `sudo -k; sudo true` with three wr
 
 Two commands need no service: `sudo tracewarden audit` checks how well the machine is set up, and
 `sudo tracewarden ports` lists the open ports with their programs.
+
+## Web servers
+
+The access logs of nginx and Apache are read where Fedora, Debian and Ubuntu put them, in their usual format. For a
+log elsewhere:
+
+```sh
+sudo systemctl edit tw-sensor
+```
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/libexec/tracewarden/tw-sensor --web-log /srv/site/access.log
+```
+
+`tracewarden status` says how many requests were read, and how many lines were not of a known format.
+
+**Behind a proxy**, every request seems to come from it. Tell the web server whom to believe, with `set_real_ip_from`
+and `real_ip_header` in nginx, or `mod_remoteip` in Apache.
 
 ## Where things are
 

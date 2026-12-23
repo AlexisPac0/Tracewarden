@@ -18,7 +18,7 @@ pub const MAX_HEARTBEAT_SECS: u64 = 3600;
 /// Help text.
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
-                 [--heartbeat-secs N]
+                 [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
 
@@ -28,6 +28,9 @@ Options:
                        (default /var/lib/tracewarden-sensor)
   --no-journald        do not read the system journal: logins are not watched
   --no-files           do not watch the files that matter
+  --no-web             do not read the access logs of web servers
+  --web-log PATH       an access log to read besides those of nginx and Apache found in
+                       /var/log; may be given again
   --heartbeat-secs N   seconds between heartbeat events, 1 to 3600 (default 5)
   -h, --help           show this help
   -V, --version        show the version";
@@ -56,6 +59,10 @@ pub struct Options {
     pub journald: bool,
     /// Whether to watch files.
     pub files: bool,
+    /// Whether to read the access logs of web servers.
+    pub web: bool,
+    /// Access logs to read besides those in the usual folders, absolute paths.
+    pub web_logs: Vec<PathBuf>,
     /// Interval between heartbeats.
     pub heartbeat: Duration,
 }
@@ -67,6 +74,8 @@ impl Default for Options {
             state_dir: PathBuf::from(DEFAULT_STATE_DIR),
             journald: true,
             files: true,
+            web: true,
+            web_logs: Vec::new(),
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
         }
     }
@@ -98,6 +107,11 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Run, UsageError
             }
             Some("--no-journald") => options.journald = false,
             Some("--no-files") => options.files = false,
+            Some("--no-web") => options.web = false,
+            Some("--web-log") => {
+                let path = absolute_path(&mut args, "--web-log", "a file")?;
+                options.web_logs.push(path);
+            }
             Some("--heartbeat-secs") => {
                 let raw = value(&mut args, "--heartbeat-secs")?;
                 let secs = raw
@@ -115,6 +129,11 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Run, UsageError
             }
             _ => return Err(UsageError(format!("unexpected argument {}", quoted(&arg)))),
         }
+    }
+    if !options.web && !options.web_logs.is_empty() {
+        return Err(UsageError(
+            "--web-log and --no-web cannot go together".to_owned(),
+        ));
     }
     Ok(Run::Sensor(options))
 }
