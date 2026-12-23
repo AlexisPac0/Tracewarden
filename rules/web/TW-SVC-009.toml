@@ -1,0 +1,22 @@
+# `/.env`, `/.git/config`, a dump of the database: the server gave it. Its passwords are known now.
+# `fallback` is a site that answers anything with its home page.
+format = "tw.rule/1"
+id = "TW-SVC-009"
+title = "A secret file was served by the web server"
+severity = "high"
+attack = ["T1552.001", "T1190"]         # Credentials In Files, Exploit Public-Facing Application
+learn = "web-attacks"
+category = "web_request"
+about = ["target.uri", "target.source_ip"]
+
+[[match]]
+field = "target.sign"
+equals = "secret_file"
+
+[[match]]
+field = "target.status"
+in = [200, 206]
+
+[[except]]
+field = "target.fallback"
+present = true

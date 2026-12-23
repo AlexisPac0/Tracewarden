@@ -1,0 +1,28 @@
+# Requests that look like attacks, several from one address. On the internet this is background noise,
+# hence `low`: what matters is whether one worked (TW-SVC-009, TW-SVC-010).
+format = "tw.rule/1"
+id = "TW-SVC-001"
+title = "Several web attacks from one address"
+severity = "low"
+attack = ["T1595.002", "T1190"]         # Vulnerability Scanning, Exploit Public-Facing Application
+learn = "web-attacks"
+category = "web_request"
+
+[[match]]
+field = "target.sign"
+in = [
+    "web_shell",
+    "path_traversal",
+    "secret_file",
+    "code_injection",
+    "file_inclusion",
+    "sql_injection",
+    "cross_site_scripting",
+    "scanner",
+]
+
+[count]
+by = ["target.source_ip"]
+at_least = 5                            # one odd request is not worth a line
+within = "10m"
+collect = ["target.sign", "target.uri"]

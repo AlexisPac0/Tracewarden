@@ -1,0 +1,23 @@
+# Someone who tries names one after the other, to see what is there. Requests with a sign are for
+# TW-SVC-001.
+format = "tw.rule/1"
+id = "TW-SVC-002"
+title = "One address asks for many pages that do not exist"
+severity = "low"
+attack = ["T1595.003"]                  # Wordlist Scanning
+learn = "web-attacks"
+category = "web_request"
+
+[[match]]
+field = "target.status"
+in = [400, 403, 404, 405]
+
+[[except]]
+field = "target.sign"
+present = true
+
+[count]
+by = ["target.source_ip"]
+at_least = 30                           # a broken page can miss a dozen images
+within = "1m"
+collect = ["target.uri"]

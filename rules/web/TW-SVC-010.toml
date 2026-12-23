@@ -1,0 +1,22 @@
+# The signs for which an answer means that something was there. For the others (SQL, scripts), a page
+# answers 200 whether the attack works or not.
+format = "tw.rule/1"
+id = "TW-SVC-010"
+title = "A web attack seems to have worked"
+severity = "high"
+attack = ["T1190", "T1505.003"]         # Exploit Public-Facing Application, Web Shell
+learn = "web-attacks"
+category = "web_request"
+about = ["target.uri", "target.source_ip"]
+
+[[match]]
+field = "target.sign"
+in = ["path_traversal", "web_shell"]
+
+[[match]]
+field = "target.status"
+in = [200, 206]
+
+[[except]]
+field = "target.fallback"
+present = true
