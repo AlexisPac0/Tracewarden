@@ -10,7 +10,8 @@
 //!   checks the rules that involve several fields (category against target and actor,
 //!   truncation) and the rules of the version the event declares.
 //!
-//! Version 2 is version 1 plus the `authentication` and `log` categories and an `actor.ppid`
+//! Version 2 is version 1 plus the `authentication`, `log` and `file_change` categories and an
+//! `actor.ppid`
 //! that may be `null`, so one reader covers both: a version 1 event is refused anything
 //! version 2 added. Journals written by older builds stay readable.
 
@@ -22,9 +23,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Target};
 use crate::{
-    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Event, EventId,
-    FilePath, Hostname, Keyword, LogRecord, Outcome, RawText, Remote, SCHEMA_VERSION, Source,
-    Timestamp, UserName, ValidationError,
+    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, Event,
+    EventId, FileChange, FilePath, FileState, Hostname, Keyword, LogRecord, Outcome, RawText,
+    Remote, SCHEMA_VERSION, Source, Timestamp, UserName, ValidationError,
 };
 
 /// A schema version this build reads.
@@ -144,6 +145,8 @@ struct WireTarget {
     source_port: Option<u16>,
     record: Option<RawText>,
     record_original_bytes: Option<u64>,
+    before: Option<FileState>,
+    after: Option<FileState>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -206,6 +209,7 @@ impl TryFrom<WireEvent> for Event {
         }
         let body = match (category, actor) {
             (Category::Log, None) => Body::Log(target.into_log()?),
+            (Category::FileChange, None) => Body::FileChange(target.into_file_change()?),
             (_, None) => {
                 return Err(ValidationError::MissingField {
                     category,
@@ -259,7 +263,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 15] {
+    fn fields(&self) -> [(&'static str, bool); 17] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -288,6 +292,8 @@ impl WireTarget {
                 "target.record_original_bytes",
                 self.record_original_bytes.is_some(),
             ),
+            ("target.before", self.before.is_some()),
+            ("target.after", self.after.is_some()),
         ]
     }
 
@@ -378,12 +384,29 @@ impl WireTarget {
                     source,
                 }))
             }
-            // A log event without an actor goes to `into_log`: one with an actor ends here.
-            Category::Log => Err(ValidationError::UnexpectedField {
+            // Without an actor, these go to `into_log` and `into_file_change`: with one, here.
+            Category::Log | Category::FileChange => Err(ValidationError::UnexpectedField {
                 category,
                 field: "actor",
             }),
         }
+    }
+
+    /// Builds the change of a file, refusing every other field.
+    fn into_file_change(self) -> Result<FileChange, ValidationError> {
+        let category = Category::FileChange;
+        self.allow_only(category, &["target.path", "target.before", "target.after"])?;
+        let missing = |field| ValidationError::MissingField { category, field };
+        let change = match (self.before, self.after) {
+            (None, Some(after)) => Change::Created { after },
+            (Some(before), None) => Change::Deleted { before },
+            (Some(before), Some(after)) => Change::Modified { before, after },
+            (None, None) => return Err(missing("target.after")),
+        };
+        Ok(FileChange {
+            path: self.path.ok_or_else(|| missing("target.path"))?,
+            change,
+        })
     }
 
     /// Builds the record of a log event, refusing every other field.
@@ -474,6 +497,10 @@ struct WireTargetRef<'a> {
     record: Option<&'a RawText>,
     #[serde(skip_serializing_if = "Option::is_none")]
     record_original_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before: Option<&'a FileState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    after: Option<&'a FileState>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -516,6 +543,12 @@ impl<'a> WireTargetRef<'a> {
             Body::Log(log) => Self {
                 record: Some(log.record()),
                 record_original_bytes: log.original_bytes(),
+                ..Self::default()
+            },
+            Body::FileChange(file) => Self {
+                path: Some(&file.path),
+                before: file.change.before(),
+                after: file.change.after(),
                 ..Self::default()
             },
         }

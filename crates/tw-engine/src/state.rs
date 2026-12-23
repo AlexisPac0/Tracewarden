@@ -89,7 +89,7 @@ pub struct Firing {
     pub rule: RuleId,
     /// How serious it is, after a sequence's `raise`.
     pub severity: Severity,
-    /// The key that fired, field by field; empty for a rule without a window.
+    /// The key that fired, field by field; for a rule without a window, what the event is about.
     pub key: Vec<(&'static str, KeyValue)>,
     /// Time of the first event counted.
     pub first: Timestamp,
@@ -275,7 +275,12 @@ impl RuleState {
             return vec![Signal::Fired(Firing {
                 rule: self.rule.id().clone(),
                 severity: self.rule.severity(),
-                key: Vec::new(),
+                key: self
+                    .rule
+                    .about()
+                    .iter()
+                    .map(|field| (field.name(), key_value(*field, event)))
+                    .collect(),
                 first: event.time,
                 last: event.time,
                 count: 1,

@@ -5,9 +5,9 @@
 
 use serde_json::Value as Json;
 use tw_schema::{
-    Action, Argv, AuthenticationTarget, Body, Category, Container, ContainerId, Event, EventId,
-    FilePath, FileTarget, Hostname, Keyword, Outcome, Process, ProcessTarget, Remote, Source,
-    Target, Timestamp, UserName,
+    Action, Argv, AuthenticationTarget, Body, Category, Change, Container, ContainerId, Event,
+    EventId, FileChange, FileKind, FileMode, FilePath, FileState, FileTarget, Hostname, Keyword,
+    Outcome, Process, ProcessTarget, Remote, Source, Target, Timestamp, UserName,
 };
 
 use super::{Field, Value};
@@ -36,19 +36,32 @@ fn samples() -> Vec<(Category, Event)> {
             source: Some(Remote::new("2001:db8::7".parse().unwrap(), Some(51234))),
         }),
     ];
-    targets
-        .into_iter()
-        .map(|target| {
+    let acts = targets.into_iter().map(|target| Body::Act {
+        actor: actor.clone(),
+        target,
+    });
+    let change = Body::FileChange(FileChange {
+        path: FilePath::new("/etc/passwd").unwrap(),
+        change: Change::Created {
+            after: FileState {
+                kind: FileKind::File,
+                sha256: None,
+                size: 0,
+                mode: FileMode::new(0o644),
+                uid: 0,
+                gid: 0,
+            },
+        },
+    });
+    acts.chain([change])
+        .map(|body| {
             let event = Event {
                 id: EventId::generate(),
                 time: Timestamp::from_unix_nanos(1_796_485_862_000_000_000).unwrap(),
                 host: Hostname::new("srv-01").unwrap(),
                 source: Source::new("test.sample").unwrap(),
                 action: Action::new("sample").unwrap(),
-                body: Body::Act {
-                    actor: actor.clone(),
-                    target,
-                },
+                body,
                 container: Some(Container {
                     id: ContainerId::new("c0ffee").unwrap(),
                 }),

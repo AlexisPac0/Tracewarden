@@ -10,8 +10,8 @@ use std::fmt;
 use std::net::IpAddr;
 
 use tw_schema::{
-    Action, Category, ContainerId, Event, FilePath, Hostname, Keyword, Outcome, Source, Target,
-    UserName,
+    Action, Body, Category, ContainerId, Event, FilePath, Hostname, Keyword, Outcome, Source,
+    Target, UserName,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -121,12 +121,15 @@ impl Field {
         Self::ALL.into_iter().find(|field| field.name() == name)
     }
 
-    /// Whether events of `category` have this field. A rule never reads `log` events, and
-    /// every other category has an actor.
+    /// Whether events of `category` have this field. A rule never reads `log` events; of the
+    /// others, only a `file_change` has no actor.
     pub(crate) fn exists_in(self, category: Category) -> bool {
         match self {
             Self::TargetExe => category == Category::Process,
-            Self::TargetPath => category == Category::File,
+            Self::TargetPath => matches!(category, Category::File | Category::FileChange),
+            Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => {
+                !matches!(category, Category::Log | Category::FileChange)
+            }
             Self::TargetService
             | Self::TargetMethod
             | Self::TargetOutcome
@@ -216,8 +219,12 @@ impl Field {
                 Some(Target::Process(target)) => Some(text(target.exe.as_ref())),
                 _ => None,
             },
-            Self::TargetPath => match event.target() {
-                Some(Target::File(target)) => Some(text(target.path.as_ref())),
+            Self::TargetPath => match &event.body {
+                Body::Act {
+                    target: Target::File(target),
+                    ..
+                } => Some(text(target.path.as_ref())),
+                Body::FileChange(file) => Some(text(file.path.as_ref())),
                 _ => None,
             },
             Self::TargetService => login.map(|t| text(t.service.as_ref())),

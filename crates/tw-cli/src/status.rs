@@ -376,6 +376,8 @@ pub(crate) fn alert_detail(alert: &AlertStatus) -> String {
     let named = |part: &ShownValue| format!("{} {}", escape(&part.field), value(part));
     parts.extend(alert.key.iter().map(named));
     match (alert.count, alert.note.is_empty()) {
+        // One event, once: what it is about says it all.
+        (Some(1), true) if !alert.repeat && !alert.key.is_empty() => {}
         (Some(count), true) => parts.push(plural(count, "event", "events")),
         (Some(count), false) => parts.push(format!("{count} {}", escape(&alert.note))),
         (None, false) => parts.push(escape(&alert.note)),
