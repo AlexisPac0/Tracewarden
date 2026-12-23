@@ -11,7 +11,7 @@ use std::net::IpAddr;
 
 use tw_schema::{
     Action, Body, Category, ContainerId, Event, FileKind, FilePath, Hostname, Keyword, Outcome,
-    Source, Target, UserName,
+    RequestUri, Sign, Source, Target, UserName, WebRequest,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -38,6 +38,10 @@ pub(crate) enum Field {
     TargetUser,
     TargetSourceIp,
     TargetSourcePort,
+    TargetUri,
+    TargetStatus,
+    TargetSign,
+    TargetFallback,
 }
 
 /// The value of a field in one event, borrowed from it.
@@ -49,6 +53,8 @@ pub(crate) enum Value<'e> {
     Integer(u64),
     /// An address, never IPv4-mapped IPv6 (ADR 0011).
     Ip(IpAddr),
+    /// Something that is so; when it is not, the event does not have the field.
+    True,
 }
 
 /// What values a field holds, and so which values a rule may compare it with.
@@ -61,6 +67,8 @@ pub(crate) enum Kind {
     Integer(u64),
     /// An IP address.
     Ip,
+    /// Only there when it is true: a rule can ask whether it is, with `present`.
+    Flag,
 }
 
 /// Whether `prefix` applies to a field; `suffix` applies only to a path.
@@ -76,7 +84,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 17] = [
+    pub(crate) const ALL: [Self; 21] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -94,6 +102,10 @@ impl Field {
         Self::TargetUser,
         Self::TargetSourceIp,
         Self::TargetSourcePort,
+        Self::TargetUri,
+        Self::TargetStatus,
+        Self::TargetSign,
+        Self::TargetFallback,
     ];
 
     /// The field's path in the event's JSON.
@@ -116,6 +128,10 @@ impl Field {
             Self::TargetUser => "target.user",
             Self::TargetSourceIp => "target.source_ip",
             Self::TargetSourcePort => "target.source_port",
+            Self::TargetUri => "target.uri",
+            Self::TargetStatus => "target.status",
+            Self::TargetSign => "target.sign",
+            Self::TargetFallback => "target.fallback",
         }
     }
 
@@ -125,20 +141,26 @@ impl Field {
     }
 
     /// Whether events of `category` have this field. A rule never reads `log` events; of the
-    /// others, only a `file_change` has no actor.
+    /// others, a `file_change` and a `web_request` have no actor.
     pub(crate) fn exists_in(self, category: Category) -> bool {
         match self {
             Self::TargetExe => category == Category::Process,
             Self::TargetPath => matches!(category, Category::File | Category::FileChange),
             Self::TargetAfterKind => category == Category::FileChange,
-            Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => {
-                !matches!(category, Category::Log | Category::FileChange)
+            Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => !matches!(
+                category,
+                Category::Log | Category::FileChange | Category::WebRequest
+            ),
+            Self::TargetSourceIp => {
+                matches!(category, Category::Authentication | Category::WebRequest)
+            }
+            Self::TargetUri | Self::TargetStatus | Self::TargetSign | Self::TargetFallback => {
+                category == Category::WebRequest
             }
             Self::TargetService
             | Self::TargetMethod
             | Self::TargetOutcome
             | Self::TargetUser
-            | Self::TargetSourceIp
             | Self::TargetSourcePort => category == Category::Authentication,
             _ => category != Category::Log,
         }
@@ -154,6 +176,8 @@ impl Field {
                 | Self::TargetMethod
                 | Self::TargetSourceIp
                 | Self::TargetSourcePort
+                | Self::TargetSign
+                | Self::TargetFallback
         )
     }
 
@@ -186,6 +210,23 @@ impl Field {
             Self::ActorPid | Self::ActorPpid | Self::ActorUid => Kind::Integer(u32::MAX.into()),
             Self::TargetSourcePort => Kind::Integer(u16::MAX.into()),
             Self::TargetSourceIp => Kind::Ip,
+            // Any text up to what is kept of it.
+            Self::TargetUri => Kind::Text(|v| {
+                (v.len() <= RequestUri::MAX_LEN)
+                    .then_some(())
+                    .ok_or_else(|| format!("at most {} bytes are kept", RequestUri::MAX_LEN))
+            }),
+            Self::TargetStatus => Kind::Integer(WebRequest::MAX_STATUS.into()),
+            Self::TargetSign => Kind::Text(|v| {
+                let mut names = Sign::ALL.into_iter().map(Sign::as_str);
+                names.any(|name| name == v).then_some(()).ok_or_else(|| {
+                    format!(
+                        "a sign is one of {}",
+                        Sign::ALL.map(Sign::as_str).join(", ")
+                    )
+                })
+            }),
+            Self::TargetFallback => Kind::Flag,
         }
     }
 
@@ -193,13 +234,16 @@ impl Field {
     /// username or connect from any port. An `[[except]]` on such a field must name exact
     /// values, or `prefix = "svc_"` would let an attacker avoid detection by trying `svc_root`.
     pub(crate) fn is_attacker_chosen(self) -> bool {
-        matches!(self, Self::TargetUser | Self::TargetSourcePort)
+        matches!(
+            self,
+            Self::TargetUser | Self::TargetSourcePort | Self::TargetUri
+        )
     }
 
     /// Whether `prefix` applies to the field.
     pub(crate) fn prefix_use(self) -> PrefixUse {
         match self {
-            Self::Source | Self::TargetUser => PrefixUse::Text,
+            Self::Source | Self::TargetUser | Self::TargetUri => PrefixUse::Text,
             Self::ActorExe | Self::TargetExe | Self::TargetPath => PrefixUse::Path,
             _ => PrefixUse::Never,
         }
@@ -213,6 +257,10 @@ impl Field {
         let actor = event.actor();
         let login = match event.target() {
             Some(Target::Authentication(target)) => Some(target),
+            _ => None,
+        };
+        let web = match &event.body {
+            Body::WebRequest(web) => Some(web),
             _ => None,
         };
         match self {
@@ -258,11 +306,18 @@ impl Field {
                 })
             }),
             Self::TargetUser => login.map(|t| Value::Bytes(t.user.name().as_bytes())),
-            Self::TargetSourceIp => login.and_then(|t| t.source).map(|s| Value::Ip(s.ip())),
+            Self::TargetSourceIp => login
+                .and_then(|t| t.source)
+                .or(web.map(|w| w.source))
+                .map(|s| Value::Ip(s.ip())),
             Self::TargetSourcePort => login
                 .and_then(|t| t.source)
                 .and_then(|s| s.port())
                 .map(|port| Value::Integer(port.into())),
+            Self::TargetUri => web.map(|w| Value::Bytes(w.uri.text().as_bytes())),
+            Self::TargetStatus => web.map(|w| Value::Integer(w.status.into())),
+            Self::TargetSign => web.and_then(|w| w.sign).map(|sign| text(sign.as_str())),
+            Self::TargetFallback => web.filter(|w| w.is_fallback).map(|_| Value::True),
         }
     }
 

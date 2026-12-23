@@ -50,7 +50,7 @@ first release; any change after that is `tw.rule/2`, and the engine then reads b
 | `severity` | yes | `info`, `low`, `medium`, `high` or `critical` |
 | `attack` | yes | 1 to 8 MITRE ATT&CK technique IDs, `T1110` or `T1110.001`; only the shape is checked, there is no offline copy of ATT&CK |
 | `learn` | yes | a learning sheet topic: `ssh-bruteforce` is `learn/ssh-bruteforce.md` |
-| `category` | yes | the category of the events the rule reads: `process`, `file`, `authentication` or `file_change` |
+| `category` | yes | the category of the events the rule reads: `process`, `file`, `authentication`, `file_change` or `web_request` |
 | `about` | no | 1 to 4 fields the alert names, such as `target.path`: for a rule on single events, which has no `by` (ADR 0017) |
 | `description` | no | up to 4 KiB, may span lines |
 
@@ -105,9 +105,9 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | --- | --- | --- |
 | `source`, `action`, `host` | all | `equals`, `in`; also `prefix` on `source` |
 | `container.id` | all, optional | `equals`, `in`, `present` |
-| `actor.pid`, `actor.uid` | all but file_change | `equals`, `in` |
-| `actor.ppid` | all but file_change, optional | `equals`, `in`, `present` |
-| `actor.exe` | all but file_change | `equals`, `in`, `prefix`, `suffix`, `under` |
+| `actor.pid`, `actor.uid` | all but file_change and web_request | `equals`, `in` |
+| `actor.ppid` | all but file_change and web_request, optional | `equals`, `in`, `present` |
+| `actor.exe` | all but file_change and web_request | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.exe` | process | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.path` | file, file_change | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.after.kind` | file_change, optional | `equals`, `in`, `present` |
@@ -115,8 +115,12 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `target.method` | authentication, optional | `equals`, `in`, `present` |
 | `target.outcome` | authentication | `equals`, `in` |
 | `target.user` | authentication | `equals`, `in`, `prefix` |
-| `target.source_ip` | authentication, optional | `equals`, `in`, `cidr`, `present` |
+| `target.source_ip` | authentication, optional; web_request | `equals`, `in`, `cidr`, `present` |
 | `target.source_port` | authentication, optional | `equals`, `in`, `present` |
+| `target.uri` | web_request | `equals`, `in`, `prefix` |
+| `target.status` | web_request | `equals`, `in` |
+| `target.sign` | web_request, optional | `equals`, `in`, `present` |
+| `target.fallback` | web_request, optional | `present` |
 
 - `equals` takes one value, `in` a list (any of them), `prefix` the start of the value and `suffix`
   its end, `under` a path and all that is in it (one, or a list for these three), `cidr` a list of address blocks, `present` `true` or `false`. One operator per block; OR across
@@ -136,8 +140,8 @@ A field is named by its path in the event's JSON, as the journal shows it:
 - **An absent field makes the condition false**, whatever the operator, except
   `present = false`. In `[[match]]` the rule does not fire; in `[[except]]` the event is not
   excluded. Exceptions must stay narrow; an absent value must never silence a detection.
-- **`[[except]]` refuses `prefix` on the fields an attacker chooses**, `target.user` and
-  `target.source_port`, or `except target.user prefix "svc_"` would let them avoid detection by
+- **`[[except]]` refuses `prefix` on the fields an attacker chooses**, `target.user`,
+  `target.source_port` and `target.uri`, or `except target.user prefix "svc_"` would let them avoid detection by
   trying `svc_root`; an exact `equals` or `in` stays allowed, as a deliberate choice.
 - **Events the sensor sends about itself never match** (a `source` starting with `tw-sensor.`,
   such as the heartbeat of [ADR 0009](0009-sensor-socket.md)).

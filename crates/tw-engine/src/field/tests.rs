@@ -7,7 +7,8 @@ use serde_json::Value as Json;
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, Category, Change, Container, ContainerId, Event,
     EventId, FileChange, FileKind, FileMode, FilePath, FileState, FileTarget, Hostname, Keyword,
-    Outcome, Process, ProcessTarget, Remote, Source, Target, Timestamp, UserName,
+    Outcome, Process, ProcessTarget, Remote, RequestUri, Sign, Source, Target, Timestamp, UserName,
+    WebRequest,
 };
 
 use super::{Field, Value};
@@ -53,7 +54,18 @@ fn samples() -> Vec<(Category, Event)> {
             },
         },
     });
-    acts.chain([change])
+    let request = Body::WebRequest(WebRequest {
+        log: FilePath::new("/var/log/nginx/access.log").unwrap(),
+        source: Remote::new("203.0.113.7".parse().unwrap(), None),
+        verb: None,
+        uri: RequestUri::truncating("/.env"),
+        status: 200,
+        size: None,
+        user_agent: None,
+        sign: Some(Sign::SecretFile),
+        is_fallback: true,
+    });
+    acts.chain([change, request])
         .map(|body| {
             let event = Event {
                 id: EventId::generate(),
@@ -89,6 +101,7 @@ fn every_name_is_a_json_path_holding_the_same_value() {
                 Value::Bytes(bytes) => Json::from(std::str::from_utf8(bytes).unwrap()),
                 Value::Integer(number) => Json::from(number),
                 Value::Ip(ip) => Json::from(ip.to_string()),
+                Value::True => Json::from(true),
             };
             assert_eq!(found, &expected, "{field} in {category}");
         }
@@ -113,10 +126,13 @@ fn no_field_exists_in_log_events() {
 }
 
 #[test]
-fn the_attacker_chooses_the_username_and_the_source_port() {
+fn the_attacker_chooses_the_username_the_source_port_and_the_path() {
     let chosen: Vec<Field> = Field::ALL
         .into_iter()
         .filter(|field| field.is_attacker_chosen())
         .collect();
-    assert_eq!(chosen, [Field::TargetUser, Field::TargetSourcePort]);
+    assert_eq!(
+        chosen,
+        [Field::TargetUser, Field::TargetSourcePort, Field::TargetUri]
+    );
 }

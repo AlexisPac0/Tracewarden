@@ -159,3 +159,30 @@ fn the_kind_is_the_one_after_the_change() {
         &gone
     ));
 }
+
+#[test]
+fn a_flag_is_not_what_an_alert_is_about() {
+    let rule = |tables: &str| {
+        let text = format!(
+            "format = \"tw.rule/1\"\nid = \"TW-SVC-901\"\ntitle = \"t\"\nseverity = \"low\"\n\
+             attack = [\"T1190\"]\nlearn = \"web\"\ncategory = \"web_request\"\n{tables}"
+        );
+        Rule::from_toml(Path::new("TW-SVC-901.toml"), text.as_bytes())
+    };
+    let matching = "[[match]]\nfield = \"target.status\"\nequals = 200\n";
+    assert!(rule(&format!("about = [\"target.uri\"]\n{matching}")).is_ok());
+    let count = "[count]\nby = [\"target.fallback\"]\nat_least = 2\nwithin = \"1m\"\n";
+    for (tables, key) in [
+        (
+            format!("about = [\"target.fallback\"]\n{matching}"),
+            "`about`",
+        ),
+        (format!("{matching}{count}"), "`by`"),
+    ] {
+        let error = rule(&tables).unwrap_err().to_string();
+        assert!(
+            error.contains(key) && error.contains("is there or not"),
+            "{error}"
+        );
+    }
+}

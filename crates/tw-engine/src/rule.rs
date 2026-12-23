@@ -303,6 +303,7 @@ fn category(word: &Spanned<String>) -> Result<Category, Refusal> {
         "file" => Ok(Category::File),
         "authentication" => Ok(Category::Authentication),
         "file_change" => Ok(Category::FileChange),
+        "web_request" => Ok(Category::WebRequest),
         "log" => Err((
             start(word),
             "category `log` is refused: rules never read log records, only the events parsed \
@@ -313,7 +314,7 @@ fn category(word: &Spanned<String>) -> Result<Category, Refusal> {
             start(word),
             format!(
                 "unknown `category` {}: one of process, file, authentication, \
-                 file_change",
+                 file_change, web_request",
                 quote(other)
             ),
         )),

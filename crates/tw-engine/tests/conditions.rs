@@ -407,3 +407,54 @@ fn under_takes_full_paths() {
     refused("file", &under("target.path", "\"\""), &["can never match"]);
     refused(AUTH, &under("target.user", "\"/x\""), &["only to paths"]);
 }
+
+#[test]
+fn a_web_request_has_its_own_fields() {
+    let web = "web_request";
+    for good in [
+        "field = \"target.sign\"\nin = [\"secret_file\", \"web_shell\"]",
+        "field = \"target.sign\"\npresent = false",
+        "field = \"target.status\"\nin = [200, 206]",
+        "field = \"target.uri\"\nprefix = \"/admin\"",
+        "field = \"target.source_ip\"\ncidr = [\"10.0.0.0/8\"]",
+        "field = \"target.fallback\"\npresent = true",
+    ] {
+        accepted(web, good);
+    }
+    refused(
+        web,
+        "field = \"target.sign\"\nequals = \"sqli\"",
+        &["can never match", "sql_injection"],
+    );
+    refused(
+        web,
+        "field = \"target.status\"\nequals = 1000",
+        &["0 to 999"],
+    );
+    refused(
+        web,
+        "field = \"target.fallback\"\nequals = \"true\"",
+        &["`present`"],
+    );
+    refused(
+        web,
+        "field = \"target.uri\"\nsuffix = \"/x\"",
+        &["only to paths"],
+    );
+    refused(
+        web,
+        "field = \"actor.uid\"\nequals = 0",
+        &["do not have this field"],
+    );
+    refused(
+        AUTH,
+        "field = \"target.uri\"\nequals = \"/\"",
+        &["do not have this field"],
+    );
+    // Anyone can ask for a path that starts as they like.
+    refused(
+        web,
+        "field = \"target.status\"\nequals = 200\n\n[[except]]\nfield = \"target.uri\"\nprefix = \"/api\"",
+        &["`prefix` is refused in [[except]]"],
+    );
+}
