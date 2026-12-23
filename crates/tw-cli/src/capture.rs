@@ -369,6 +369,33 @@ pub fn ask(program: &Path) -> Result<Graph, AskError> {
     Ok(graph)
 }
 
+/// Who uses the webcam and the microphone now.
+#[derive(Debug)]
+pub struct Now {
+    /// The programs.
+    pub users: BTreeSet<User>,
+    /// Why PipeWire did not answer, if it did not: those that go through it are then not known.
+    pub pipewire: Option<AskError>,
+}
+
+/// Looks at who uses them, with the rule and the configuration installed on this machine.
+///
+/// # Errors
+///
+/// Fails if it cannot be said who is expected.
+pub fn now() -> Result<Now, JudgeError> {
+    let mut finder = Finder::new(Judge::load(Path::new(RULE), Path::new(CONFIG))?);
+    let mut users = finder.directly(Path::new("/proc"));
+    let pipewire = match ask(Path::new(PROGRAM)) {
+        Ok(graph) => {
+            users.extend(finder.through_pipewire(&graph));
+            None
+        }
+        Err(error) => Some(error),
+    };
+    Ok(Now { users, pipewire })
+}
+
 /// The users as JSON, ending with a newline.
 #[must_use]
 pub fn render_json(users: &BTreeSet<User>) -> String {

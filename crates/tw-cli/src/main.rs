@@ -13,7 +13,7 @@ use std::time::Instant;
 use clap::{Parser, Subcommand};
 use tw_audit::Machine;
 use tw_cli::capture::follow::Follower;
-use tw_cli::capture::{Finder, Judge};
+use tw_cli::capture::{Finder, Judge, Now};
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
 use tw_cli::{audit, bans, capture, devices, learn, notify, ports, status, verify};
@@ -252,30 +252,24 @@ fn main() -> ExitCode {
 
 /// Says who uses the devices, as far as it can be known: what it cannot see is an error, after what it saw.
 fn capture(json: bool) -> ExitCode {
-    let judge = match Judge::load(Path::new(capture::RULE), Path::new(capture::CONFIG)) {
-        Ok(judge) => judge,
+    let Now { users, pipewire } = match capture::now() {
+        Ok(now) => now,
         Err(error) => {
             eprintln!("tracewarden: {error}");
             return ExitCode::FAILURE;
         }
     };
-    let mut finder = Finder::new(judge);
-    let mut users = finder.directly(Path::new("/proc"));
-    let graph = capture::ask(Path::new(capture::PROGRAM));
-    if let Ok(graph) = &graph {
-        users.extend(finder.through_pipewire(graph));
-    }
     let printed = if json {
         print(&capture::render_json(&users))
-    } else if users.is_empty() && graph.is_err() {
+    } else if users.is_empty() && pipewire.is_some() {
         // "Nothing" is more than what is known.
         ExitCode::SUCCESS
     } else {
         print(&capture::render_text(&users))
     };
-    match graph {
-        Ok(_) => printed,
-        Err(error) => {
+    match pipewire {
+        None => printed,
+        Some(error) => {
             eprintln!("tracewarden: {error}. Programs that go through it are not known");
             ExitCode::FAILURE
         }
