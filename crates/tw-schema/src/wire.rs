@@ -155,6 +155,8 @@ struct WireTarget {
     user_agent: Option<RawText>,
     user_agent_original_bytes: Option<u64>,
     sign: Option<Sign>,
+    size: Option<u64>,
+    fallback: Option<bool>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -272,7 +274,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 25] {
+    fn fields(&self) -> [(&'static str, bool); 27] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -317,6 +319,8 @@ impl WireTarget {
                 self.user_agent_original_bytes.is_some(),
             ),
             ("target.sign", self.sign.is_some()),
+            ("target.size", self.size.is_some()),
+            ("target.fallback", self.fallback.is_some()),
         ]
     }
 
@@ -442,6 +446,8 @@ impl WireTarget {
                 "target.user_agent",
                 "target.user_agent_original_bytes",
                 "target.sign",
+                "target.size",
+                "target.fallback",
             ],
         )?;
         let missing = |field| ValidationError::MissingField { category, field };
@@ -463,6 +469,18 @@ impl WireTarget {
                 .and_then(status)?,
             user_agent,
             sign: self.sign,
+            size: self.size,
+            is_fallback: match self.fallback {
+                None => false,
+                Some(true) => true,
+                // One spelling.
+                Some(false) => {
+                    return Err(ValidationError::InvalidValue {
+                        field: "target.fallback",
+                        reason: "it is left out when it is not one",
+                    });
+                }
+            },
         })
     }
 
@@ -607,6 +625,10 @@ struct WireTargetRef<'a> {
     user_agent_original_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sign: Option<Sign>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fallback: Option<bool>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -671,6 +693,8 @@ impl<'a> WireTargetRef<'a> {
                     .as_ref()
                     .and_then(CutText::original_bytes),
                 sign: web.sign,
+                size: web.size,
+                fallback: web.is_fallback.then_some(true),
                 ..Self::default()
             },
         }

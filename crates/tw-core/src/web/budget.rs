@@ -98,8 +98,10 @@ mod tests {
             verb: None,
             uri: RequestUri::truncating(""),
             status,
+            size: None,
             user_agent: None,
             sign,
+            is_fallback: false,
         }
     }
 

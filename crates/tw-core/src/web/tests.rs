@@ -103,6 +103,34 @@ fn a_flood_is_held_back_and_does_not_hide_what_was_served() {
 }
 
 #[test]
+fn a_site_that_answers_anything_with_its_home_page_serves_no_secret() {
+    let parser = Parser::default();
+    let sized = |uri: &str, size: u32| {
+        line("203.0.113.7", 1, uri, 200).replace("200 5", &format!("200 {size}"))
+    };
+    let lines = [
+        sized("/", 1500),
+        sized("/.env", 1500),
+        sized("/.git/config", 90),
+        // Refused: nothing was served, whatever its length.
+        line("203.0.113.7", 1, "/backup.sql", 404).replace("404 5", "404 1500"),
+    ]
+    .concat();
+    let events = parser.parse(&block(lines)).unwrap();
+    let fallbacks: Vec<_> = events
+        .iter()
+        .map(|event| match &event.body {
+            Body::WebRequest(web) => (web.size, web.is_fallback),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        fallbacks,
+        [(Some(1500), true), (Some(90), false), (Some(1500), false)]
+    );
+}
+
+#[test]
 fn a_record_of_journald_is_not_for_this_module() {
     let mut event = block(line("203.0.113.7", 1, "/.env", 200));
     event.body = Body::Log(LogRecord::truncating(line("203.0.113.7", 1, "/.env", 200)));

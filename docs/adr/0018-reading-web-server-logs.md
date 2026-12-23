@@ -72,6 +72,13 @@ A line whose first word is not an address may start with the name of the site, a
 One request has one sign, the most telling. Words are chosen to be rare in honest requests, not to catch every
 attack: a person who knows how will write one that has none.
 
+### A page for anything is not a file
+
+Many sites answer any path with 200 and their home page, and let a script in it choose what to show. `/.env` would
+seem to be served there, at each probe. The log says how long an answer was: one as long as the home page of the same
+log, or as another secret, is marked `fallback`, and rules leave it out. The first probe after a start can still raise an
+alert, if nobody asked for the home page before.
+
 ### No actor
 
 An access log does not say which process answered. Like `file_change`, the category has no actor.
