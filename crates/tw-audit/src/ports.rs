@@ -1,47 +1,16 @@
 //! TW-NET-001: the open ports of this machine, and the programs behind them.
 //!
-//! The kernel lists its sockets in `/proc/net`, each with a number, and each process shows the
-//! numbers of the sockets it holds in `/proc/PID/fd`: the same source as `ss -p`, without running
-//! it. Only root sees the sockets of other users' processes.
+//! It reads what `ss -p` does, without running it (`tw_program::sockets`).
 
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::IpAddr;
 
 use serde::Serialize;
+use tw_program::sockets::{self, Socket};
+pub use tw_schema::Protocol;
 
 use crate::Machine;
 use crate::machine::Unreadable;
-
-/// A protocol with ports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "lowercase")]
-#[non_exhaustive]
-pub enum Protocol {
-    /// Connections.
-    Tcp,
-    /// Single messages.
-    Udp,
-}
-
-impl Protocol {
-    /// Its name in lowercase.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Tcp => "tcp",
-            Self::Udp => "udp",
-        }
-    }
-
-    /// The state of a socket that waits for others to come, as the kernel writes it: `TCP_LISTEN`,
-    /// and for UDP `TCP_CLOSE`, not connected to anyone.
-    fn waiting(self) -> &'static str {
-        match self {
-            Self::Tcp => "0A",
-            Self::Udp => "07",
-        }
-    }
-}
 
 /// An open port.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -88,7 +57,7 @@ fn list(machine: &Machine) -> Result<Vec<OpenPort>, Unreadable> {
                 protocol,
                 address: socket.on.ip(),
                 local: socket.on.ip().is_loopback(),
-                uid: socket.uid,
+                uid: socket.user,
                 program: programs.get(&socket.inode).cloned(),
             });
         }
@@ -120,7 +89,7 @@ fn programs(machine: &Machine) -> Result<HashMap<u64, Program>, Unreadable> {
         let mut program = None;
         for file in files {
             let path = format!("/proc/{pid}/fd/{}", file.to_string_lossy());
-            let Some(inode) = machine.link(&path).as_deref().and_then(socket_number) else {
+            let Some(inode) = machine.link(&path).as_deref().and_then(sockets::number) else {
                 continue;
             };
             let program = program.get_or_insert_with(|| Program {
@@ -134,14 +103,6 @@ fn programs(machine: &Machine) -> Result<HashMap<u64, Program>, Unreadable> {
     Ok(programs)
 }
 
-/// `123` from `socket:[123]`.
-fn socket_number(link: &str) -> Option<u64> {
-    link.strip_prefix("socket:[")?
-        .strip_suffix(']')?
-        .parse()
-        .ok()
-}
-
 fn name(machine: &Machine, pid: u32) -> String {
     machine
         .link(&format!("/proc/{pid}/exe"))
@@ -152,15 +113,6 @@ fn name(machine: &Machine, pid: u32) -> String {
         })
 }
 
-/// A socket that waits for others.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Socket {
-    pub(crate) on: SocketAddr,
-    uid: u32,
-    /// Its number, shown by the processes that hold it.
-    inode: u64,
-}
-
 /// The sockets of `protocol` that wait for others, IPv4 first.
 pub(crate) fn sockets(machine: &Machine, protocol: Protocol) -> Result<Vec<Socket>, Unreadable> {
     let path = format!("/proc/net/{}", protocol.as_str());
@@ -169,52 +121,8 @@ pub(crate) fn sockets(machine: &Machine, protocol: Protocol) -> Result<Vec<Socke
         .ok_or_else(|| Unreadable::because(format!("there is no {path}")))?;
     // Missing when IPv6 is off.
     let ipv6 = machine.read(&format!("{path}6"))?.unwrap_or_default();
-    let lines = ipv4.lines().chain(ipv6.lines());
-    Ok(lines.filter_map(|line| socket(line, protocol)).collect())
-}
-
-/// The socket of a line of `/proc/net`, if it waits for others:
-///
-/// ```text
-///   sl  local_address rem_address   st tx_queue:rx_queue tr:tm->when retrnsmt   uid  timeout inode
-///    0: 0100007F:0CEA 00000000:0000 0A 00000000:00000000 00:00000000 00000000   999        0 23456 …
-/// ```
-fn socket(line: &str, protocol: Protocol) -> Option<Socket> {
-    let mut fields = line.split_whitespace().skip(1);
-    let local = fields.next()?;
-    let state = fields.nth(1)?;
-    if state != protocol.waiting() {
-        return None;
-    }
-    let uid = fields.nth(3)?.parse().ok()?;
-    let inode = fields.nth(1)?.parse().ok()?;
-    let (ip, port) = local.split_once(':')?;
-    let port = u16::from_str_radix(port, 16).ok()?;
-    Some(Socket {
-        on: SocketAddr::new(address(ip)?, port),
-        uid,
-        inode,
-    })
-}
-
-/// An address as the kernel writes it: each group of 32 bits as a number of this processor.
-fn address(hex: &str) -> Option<IpAddr> {
-    let word = |at: usize| {
-        let number = u32::from_str_radix(hex.get(at..at + 8)?, 16).ok()?;
-        Some(number.to_ne_bytes())
-    };
-    match hex.len() {
-        8 => Some(Ipv4Addr::from(word(0)?).into()),
-        32 => {
-            let mut bytes = [0_u8; 16];
-            for (at, group) in bytes.chunks_exact_mut(4).enumerate() {
-                group.copy_from_slice(&word(8 * at)?);
-            }
-            // `::ffff:127.0.0.1` is the loopback address too.
-            Some(IpAddr::from(Ipv6Addr::from(bytes)).to_canonical())
-        }
-        _ => None,
-    }
+    let found = [&ipv4, &ipv6].map(|text| sockets::waiting(text, protocol).collect::<Vec<_>>());
+    Ok(found.concat())
 }
 
 #[cfg(test)]
@@ -240,29 +148,6 @@ mod tests {
             assert_eq!(program.pid, std::process::id());
             let this = std::env::current_exe().unwrap();
             assert_eq!(program.name, this.to_str().unwrap());
-        }
-    }
-
-    #[test]
-    fn a_line_that_is_not_a_waiting_socket_is_left_out() {
-        let rest = "00000000:00000000 00:00000000 00000000 0 0 1";
-        let read = |start: &str| socket(&format!("   0: {start} {rest}"), Protocol::Tcp);
-        assert!(read("0100007F:0CEA 00000000:0000 0A").is_some());
-        for start in [
-            "0100007F:0CEA 0100007F:9C40 01",
-            "0100007F 00000000:0000 0A",
-            "0100007:0CEA 00000000:0000 0A",
-            "\u{e9}100007F:0CEA 00000000:0000 0A",
-            "0100007F:1FFFF 00000000:0000 0A",
-        ] {
-            assert_eq!(read(start), None, "{start}");
-        }
-        for line in [
-            "",
-            "  sl  local_address rem_address   st tx_queue rx_queue",
-            "   0: 0100007F:0CEA 00000000:0000 0A",
-        ] {
-            assert_eq!(socket(line, Protocol::Tcp), None, "{line}");
         }
     }
 }

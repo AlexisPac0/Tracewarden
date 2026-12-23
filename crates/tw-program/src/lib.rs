@@ -4,6 +4,8 @@
 //! What a process says can be a lie: in a world of its own, any user can put a program at the path of another.
 //! So the file it runs is compared with the one that is really at that path.
 
+pub mod sockets;
+
 use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
