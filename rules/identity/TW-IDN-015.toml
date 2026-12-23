@@ -1,0 +1,20 @@
+# One line here gives root to an account that looks ordinary. Packages seldom touch these files.
+format = "tw.rule/1"
+id = "TW-IDN-015"
+title = "Rules of sudo changed"
+severity = "high"
+attack = ["T1548.003"]                  # Sudo and Sudo Caching
+learn = "accounts-changed"
+category = "file_change"
+about = ["target.path", "action"]
+
+[[match]]
+field = "target.path"
+under = [
+    "/etc/sudoers",
+    "/etc/sudoers.d",
+]
+
+[[match]]
+field = "action"
+in = ["create", "modify", "attributes", "delete"]

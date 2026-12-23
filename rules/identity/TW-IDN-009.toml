@@ -1,0 +1,21 @@
+# PAM decides what a right password is. One line makes it accept any, or keeps a copy of each.
+format = "tw.rule/1"
+id = "TW-IDN-009"
+title = "Login checks changed"
+severity = "medium"                     # updates change them too
+attack = ["T1556.003"]                  # Pluggable Authentication Modules
+learn = "watched-files"
+category = "file_change"
+about = ["target.path", "action"]
+
+[[match]]
+field = "target.path"
+under = [
+    "/etc/pam.d",
+    "/etc/authselect",
+    "/etc/nsswitch.conf",
+]
+
+[[match]]
+field = "action"
+in = ["create", "modify", "attributes", "delete"]

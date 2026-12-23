@@ -1,0 +1,25 @@
+# The settings that no other rule is about: how sshd, SELinux, the linker and kernel modules behave.
+format = "tw.rule/1"
+id = "TW-FIL-001"
+title = "A system setting changed"
+severity = "low"                        # updates change them too
+attack = ["T1562.001", "T1574.006"]     # Disable or Modify Tools, Dynamic Linker Hijacking
+learn = "watched-files"
+category = "file_change"
+about = ["target.path", "action"]
+
+[[match]]
+field = "target.path"
+under = [
+    "/etc/ssh/sshd_config",
+    "/etc/ssh/sshd_config.d",
+    "/etc/selinux/config",
+    "/etc/ld.so.conf",
+    "/etc/ld.so.conf.d",
+    "/etc/modprobe.d",
+    "/etc/gshadow",
+]
+
+[[match]]
+field = "action"
+in = ["create", "modify", "attributes", "delete"]

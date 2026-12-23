@@ -1,0 +1,45 @@
+# What starts by itself: at a time, with the machine, at a login, when a device is plugged in.
+# `attributes` counts: a script in cron.daily starts to run when it becomes executable.
+format = "tw.rule/1"
+id = "TW-EXE-009"
+title = "What starts by itself changed"
+severity = "medium"                     # installing a program does it too
+# Cron, Systemd Service, Unix Shell Configuration Modification, Boot or Logon Autostart Execution
+attack = ["T1053.003", "T1543.002", "T1546.004", "T1547"]
+learn = "persistence"
+category = "file_change"
+about = ["target.path", "action"]
+
+[[match]]
+field = "target.path"
+under = [
+    "/etc/crontab",
+    "/etc/cron.d",
+    "/etc/cron.hourly",
+    "/etc/cron.daily",
+    "/etc/cron.weekly",
+    "/etc/cron.monthly",
+    "/var/spool/cron",
+    "/etc/systemd/system",
+    "/etc/systemd/user",
+    "/etc/udev/rules.d",
+    "/etc/modules-load.d",
+    "/etc/NetworkManager/dispatcher.d",
+    "/etc/update-motd.d",
+    "/etc/xdg/autostart",
+    "/etc/rc.local",
+    "/etc/profile",
+    "/etc/profile.d",
+    "/etc/environment",
+    "/etc/bashrc",
+    "/etc/bash.bashrc",
+]
+
+[[match]]
+field = "action"
+in = ["create", "modify", "attributes"]
+
+# A folder starts nothing. What is put in it is told.
+[[except]]
+field = "target.after.kind"
+equals = "folder"

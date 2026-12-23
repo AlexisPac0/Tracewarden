@@ -1,0 +1,22 @@
+# sshd follows a link, tw-sensor does not: in a home, it could lead anywhere (ADR 0017). Keys behind
+# one are not watched, which would be a way around TW-IDN-004.
+format = "tw.rule/1"
+id = "TW-IDN-014"
+title = "SSH keys of a user are behind a link"
+severity = "medium"                     # some keep their settings this way
+attack = ["T1098.004"]                  # SSH Authorized Keys
+learn = "ssh-keys"
+category = "file_change"
+about = ["target.path", "action"]
+
+[[match]]
+field = "target.path"
+suffix = ["/.ssh", "/.ssh/authorized_keys", "/.ssh/authorized_keys2"]
+
+[[match]]
+field = "target.after.kind"
+equals = "link"
+
+[[match]]
+field = "action"
+in = ["create", "modify"]

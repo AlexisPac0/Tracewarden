@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC0000000000000000031NK","time":"2026-12-01T08:00:00Z","host":"srv-01","source":"scan.files","category":"file_change","action":"create","target":{"path":"/home/alice/.ssh","after":{"kind":"folder","sha256":null,"size":0,"mode":"0700","uid":1000,"gid":1000}},"container":null,"caused_by":null}

@@ -21,14 +21,34 @@ pub struct Sheet {
 /// Every sheet, by topic. The tests check that none is missing.
 pub const SHEETS: &[Sheet] = &[
     Sheet {
+        topic: "accounts-changed",
+        features: &["TW-IDN-003", "TW-IDN-015"],
+        text: include_str!("../../../learn/accounts-changed.md"),
+    },
+    Sheet {
         topic: "local-password-guessing",
         features: &["TW-IDN-012"],
         text: include_str!("../../../learn/local-password-guessing.md"),
     },
     Sheet {
+        topic: "persistence",
+        features: &["TW-EXE-008", "TW-EXE-009"],
+        text: include_str!("../../../learn/persistence.md"),
+    },
+    Sheet {
         topic: "ssh-bruteforce",
         features: &["TW-IDN-001", "TW-IDN-002", "TW-IDN-013"],
         text: include_str!("../../../learn/ssh-bruteforce.md"),
+    },
+    Sheet {
+        topic: "ssh-keys",
+        features: &["TW-IDN-004", "TW-IDN-014"],
+        text: include_str!("../../../learn/ssh-keys.md"),
+    },
+    Sheet {
+        topic: "watched-files",
+        features: &["TW-FIL-001", "TW-IDN-009", "TW-SELF-011"],
+        text: include_str!("../../../learn/watched-files.md"),
     },
 ];
 
