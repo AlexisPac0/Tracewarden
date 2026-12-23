@@ -20,8 +20,8 @@ use tw_core::bus::{Recv, Subscriber};
 use tw_core::listener::{DRAIN_DEADLINE, Listener, ListenerCounts, ListenerError, MAX_CONNECTIONS};
 use tw_schema::framing::{self, PREAMBLE};
 use tw_schema::{
-    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
-    Timestamp,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,
+    Target, Timestamp,
 };
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -50,6 +50,7 @@ fn event(n: usize) -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
                 argv: Argv::truncating(["tw-sensor".to_owned(), n.to_string()]),
+                start: Start::default(),
             }),
         },
         container: None,

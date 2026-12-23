@@ -8,8 +8,8 @@ use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, Category, Change, Container, ContainerId, Device,
     DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState,
     FileTarget, Hostname, Keyword, Outcome, PortTarget, Privilege, Process, ProcessTarget,
-    Protocol, RawText, Remote, RequestUri, Secret, Sign, Source, Target, Timestamp, UserName,
-    WebRequest,
+    Protocol, RawText, Remote, RequestUri, Secret, Sign, Source, Start, Target, Timestamp,
+    UserName, WebRequest,
 };
 
 use super::{Field, Value};
@@ -26,6 +26,13 @@ fn samples() -> Vec<(Category, Event)> {
         Target::Process(ProcessTarget {
             exe: FilePath::new("/bin/sh").unwrap(),
             argv: Argv::truncating(["sh", "-c", "id"]),
+            start: Start {
+                uid: Some(0),
+                script: Some(FilePath::new("/tmp/x.sh").unwrap()),
+                fileless: true,
+                gained_root: true,
+                remote: Some(Remote::new("203.0.113.7".parse().unwrap(), Some(4444))),
+            },
         }),
         Target::File(FileTarget {
             path: FilePath::new("/etc/shadow").unwrap(),

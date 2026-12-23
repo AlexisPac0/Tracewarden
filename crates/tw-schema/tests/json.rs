@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 use tw_schema::{
     Action, Argv, ArgvTruncation, Body, Category, Container, ContainerId, Event, EventId, FilePath,
-    FileTarget, Hostname, Process, ProcessTarget, Secret, Source, Target, Timestamp,
+    FileTarget, Hostname, Process, ProcessTarget, Secret, Source, Start, Target, Timestamp,
 };
 
 /// The example from docs/ARCHITECTURE.md, verbatim.
@@ -64,6 +64,7 @@ fn full_event() -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/bin/sh").unwrap(),
                 argv,
+                start: Start::default(),
             }),
         },
         container: Some(Container {

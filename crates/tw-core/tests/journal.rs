@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use tw_core::journal::{self, Entry, FsyncPolicy, Journal, JournalConfig, JournalError};
 use tw_schema::{
-    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
-    Timestamp,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,
+    Target, Timestamp,
 };
 
 fn event(n: usize) -> Event {
@@ -33,6 +33,7 @@ fn event(n: usize) -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/usr/bin/true").unwrap(),
                 argv: Argv::truncating(["true", n_text.as_str()]),
+                start: Start::default(),
             }),
         },
         container: None,
@@ -161,6 +162,7 @@ fn a_record_larger_than_a_segment_gets_a_segment_of_its_own() {
     *target = Target::Process(ProcessTarget {
         exe: FilePath::new("/usr/bin/true").unwrap(),
         argv: Argv::truncating(["x".repeat(4000), "y".repeat(4000)]),
+        start: Start::default(),
     });
     journal.append(&big).unwrap();
     journal.append(&event(3)).unwrap();

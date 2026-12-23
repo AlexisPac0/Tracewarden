@@ -493,7 +493,7 @@ mod tests {
     use tw_schema::framing;
     use tw_schema::{
         Action, Argv, Body, Event, EventId, FilePath, Hostname, LogRecord, Process, ProcessTarget,
-        Source, Target, Timestamp,
+        Source, Start, Target, Timestamp,
     };
 
     use super::Parsers;
@@ -517,6 +517,7 @@ mod tests {
                 target: Target::Process(ProcessTarget {
                     exe: FilePath::new("/usr/bin/tw-sensor").unwrap(),
                     argv: Argv::truncating(["tw-sensor"]),
+                    start: Start::default(),
                 }),
             },
             container: None,

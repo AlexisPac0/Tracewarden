@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 use tw_schema::{
     Action, Argv, Body, Category, Event, EventId, FilePath, Hostname, LogRecord, Process,
-    ProcessTarget, RawText, SCHEMA_VERSION, Source, Target, Timestamp,
+    ProcessTarget, RawText, SCHEMA_VERSION, Source, Start, Target, Timestamp,
 };
 
 /// A `tw.event/1` event, as written by builds before `tw.event/2`.
@@ -45,6 +45,7 @@ fn exec_without_ppid() -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/bin/sh").unwrap(),
                 argv: Argv::truncating(["/bin/sh"]),
+                start: Start::default(),
             }),
         },
     )

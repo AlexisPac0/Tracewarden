@@ -15,7 +15,7 @@ use tw_core::storage;
 use tw_schema::alert::{Alert, EventsDropped, FeatureId, Severity};
 use tw_schema::{
     Action, Argv, Body, Event, EventId, FilePath, Hostname, PortTarget, Process, ProcessTarget,
-    Protocol, Source, Target, Timestamp,
+    Protocol, Source, Start, Target, Timestamp,
 };
 
 fn event(n: usize) -> Event {
@@ -35,6 +35,7 @@ fn event(n: usize) -> Event {
             target: Target::Process(ProcessTarget {
                 exe: FilePath::new("/usr/bin/true").unwrap(),
                 argv: Argv::truncating(["true".to_owned(), n.to_string()]),
+                start: Start::default(),
             }),
         },
         container: None,

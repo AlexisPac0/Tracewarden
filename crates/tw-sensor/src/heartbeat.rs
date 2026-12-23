@@ -15,8 +15,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use tw_schema::{
-    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Target,
-    Timestamp, ValidationError,
+    Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,
+    Target, Timestamp, ValidationError,
 };
 
 use crate::client::EventSender;
@@ -81,6 +81,7 @@ impl Heartbeat {
                 target: Target::Process(ProcessTarget {
                     argv: Argv::truncating([exe.as_str(), ACTION, &counter.to_string()]),
                     exe,
+                    start: Start::default(),
                 }),
             },
             container: None,

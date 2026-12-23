@@ -55,6 +55,11 @@ pub(crate) enum Field {
     TargetProtocol,
     TargetAddress,
     TargetPortNumber,
+    TargetUid,
+    TargetScript,
+    TargetFileless,
+    TargetGainedRoot,
+    TargetRemoteIp,
 }
 
 /// The value of a field in one event, borrowed from it.
@@ -99,7 +104,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 39] = [
+    pub(crate) const ALL: [Self; 44] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -139,6 +144,11 @@ impl Field {
         Self::TargetProtocol,
         Self::TargetAddress,
         Self::TargetPortNumber,
+        Self::TargetUid,
+        Self::TargetScript,
+        Self::TargetFileless,
+        Self::TargetGainedRoot,
+        Self::TargetRemoteIp,
     ];
 
     /// The field's path in the event's JSON.
@@ -176,6 +186,11 @@ impl Field {
             Self::TargetProtocol => "target.protocol",
             Self::TargetAddress => "target.address",
             Self::TargetPortNumber => "target.port_number",
+            Self::TargetUid => "target.uid",
+            Self::TargetScript => "target.script",
+            Self::TargetFileless => "target.fileless",
+            Self::TargetGainedRoot => "target.gained_root",
+            Self::TargetRemoteIp => "target.remote_ip",
             Self::TargetIs(kind) => match kind {
                 DeviceKind::Keyboard => "target.is.keyboard",
                 DeviceKind::Pointer => "target.is.pointer",
@@ -197,7 +212,12 @@ impl Field {
     /// others, a `file_change`, a `web_request` and a `device` have no actor.
     pub(crate) fn exists_in(self, category: Category) -> bool {
         match self {
-            Self::TargetExe => category == Category::Process,
+            Self::TargetExe
+            | Self::TargetUid
+            | Self::TargetScript
+            | Self::TargetFileless
+            | Self::TargetGainedRoot
+            | Self::TargetRemoteIp => category == Category::Process,
             Self::TargetSecret => category == Category::File,
             Self::TargetPath => matches!(category, Category::File | Category::FileChange),
             Self::TargetAfterKind | Self::TargetPrivilege => category == Category::FileChange,
@@ -249,6 +269,11 @@ impl Field {
                 | Self::TargetSerial
                 | Self::TargetNew
                 | Self::TargetIs(_)
+                | Self::TargetUid
+                | Self::TargetScript
+                | Self::TargetFileless
+                | Self::TargetGainedRoot
+                | Self::TargetRemoteIp
         )
     }
 
@@ -261,7 +286,7 @@ impl Field {
             Self::ContainerId => {
                 Kind::Text(|v| ContainerId::new(v).map(drop).map_err(|e| e.to_string()))
             }
-            Self::ActorExe | Self::TargetExe | Self::TargetPath => {
+            Self::ActorExe | Self::TargetExe | Self::TargetPath | Self::TargetScript => {
                 Kind::Text(|v| FilePath::new(v).map(drop).map_err(|e| e.to_string()))
             }
             Self::TargetAfterKind => Kind::Text(|v| match v {
@@ -285,9 +310,11 @@ impl Field {
             Self::TargetUser => {
                 Kind::Text(|v| UserName::new(v).map(drop).map_err(|e| e.to_string()))
             }
-            Self::ActorPid | Self::ActorPpid | Self::ActorUid => Kind::Integer(u32::MAX.into()),
+            Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::TargetUid => {
+                Kind::Integer(u32::MAX.into())
+            }
             Self::TargetSourcePort | Self::TargetPortNumber => Kind::Integer(u16::MAX.into()),
-            Self::TargetSourceIp | Self::TargetAddress => Kind::Ip,
+            Self::TargetSourceIp | Self::TargetAddress | Self::TargetRemoteIp => Kind::Ip,
             Self::TargetProtocol => Kind::Text(|v| match v {
                 "tcp" | "udp" => Ok(()),
                 _ => Err("a protocol is tcp or udp".to_owned()),
@@ -315,7 +342,11 @@ impl Field {
                     )
                 })
             }),
-            Self::TargetFallback | Self::TargetNew | Self::TargetIs(_) => Kind::Flag,
+            Self::TargetFallback
+            | Self::TargetNew
+            | Self::TargetIs(_)
+            | Self::TargetFileless
+            | Self::TargetGainedRoot => Kind::Flag,
             Self::TargetVendorId | Self::TargetProductId => Kind::Text(|v| {
                 DeviceId::from_hex(v).map(drop).ok_or_else(|| {
                     "a device number is four lowercase hexadecimal digits".to_owned()
@@ -354,7 +385,9 @@ impl Field {
             | Self::TargetVendor
             | Self::TargetProduct
             | Self::TargetSerial => PrefixUse::Text,
-            Self::ActorExe | Self::TargetExe | Self::TargetPath => PrefixUse::Path,
+            Self::ActorExe | Self::TargetExe | Self::TargetPath | Self::TargetScript => {
+                PrefixUse::Path
+            }
             _ => PrefixUse::Never,
         }
     }
@@ -379,6 +412,10 @@ impl Field {
         };
         let port = match event.target() {
             Some(Target::Port(port)) => Some(port),
+            _ => None,
+        };
+        let start = match event.target() {
+            Some(Target::Process(target)) => Some(&target.start),
             _ => None,
         };
         fn said(text: Option<&RawText>) -> Option<Value<'_>> {
@@ -460,6 +497,15 @@ impl Field {
             Self::TargetProtocol => port.map(|p| text(p.protocol.as_str())),
             Self::TargetAddress => port.map(|p| Value::Ip(p.address)),
             Self::TargetPortNumber => port.map(|p| Value::Integer(p.number.into())),
+            Self::TargetUid => start
+                .and_then(|s| s.uid)
+                .map(|uid| Value::Integer(uid.into())),
+            Self::TargetScript => start
+                .and_then(|s| s.script.as_ref())
+                .map(|path| text(path.as_ref())),
+            Self::TargetFileless => start.filter(|s| s.fileless).map(|_| Value::True),
+            Self::TargetGainedRoot => start.filter(|s| s.gained_root).map(|_| Value::True),
+            Self::TargetRemoteIp => start.and_then(|s| s.remote).map(|r| Value::Ip(r.ip())),
             Self::TargetIs(kind) => device
                 .filter(|d| d.kinds.contains(kind))
                 .map(|_| Value::True),

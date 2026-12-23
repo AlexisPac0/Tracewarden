@@ -11,7 +11,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use tw_schema::{
     Action, Arg, Argv, AuthenticationTarget, Body, Container, ContainerId, Event, EventId,
     FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, PortTarget, Process,
-    ProcessTarget, Protocol, RawText, Remote, Source, Target, Timestamp, UserName,
+    ProcessTarget, Protocol, RawText, Remote, Source, Start, Target, Timestamp, UserName,
 };
 
 /// Any text of at most `max` bytes: either any Unicode characters (control characters
@@ -66,12 +66,33 @@ fn budget_boundary() -> impl Strategy<Value = Vec<String>> {
     })
 }
 
+fn start() -> impl Strategy<Value = Start> {
+    let remote = option::of((ip(), option::of(any::<u16>())));
+    (
+        option::of(any::<u32>()),
+        option::of(path()),
+        any::<bool>(),
+        any::<bool>(),
+        remote,
+    )
+        .prop_map(|(uid, script, fileless, gained_root, remote)| Start {
+            uid,
+            script,
+            fileless,
+            gained_root,
+            remote: remote.map(|(ip, port)| Remote::new(ip, port)),
+        })
+}
+
 fn target() -> impl Strategy<Value = Target> {
     prop_oneof![
-        (path(), event_args()).prop_map(|(exe, raw)| Target::Process(ProcessTarget {
-            exe,
-            argv: Argv::truncating(&raw),
-        })),
+        (path(), event_args(), start()).prop_map(|(exe, raw, start)| Target::Process(
+            ProcessTarget {
+                exe,
+                argv: Argv::truncating(&raw),
+                start
+            }
+        )),
         path().prop_map(|path| Target::File(FileTarget { path, secret: None })),
         authentication(),
         port(),

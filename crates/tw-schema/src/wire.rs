@@ -20,7 +20,7 @@ use std::net::IpAddr;
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Target};
+use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Start, Target};
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CutText,
     Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath, FileState, Hostname,
@@ -170,6 +170,12 @@ struct WireTarget {
     protocol: Option<Protocol>,
     address: Option<IpAddr>,
     port_number: Option<u16>,
+    uid: Option<u32>,
+    script: Option<FilePath>,
+    fileless: Option<bool>,
+    gained_root: Option<bool>,
+    remote_ip: Option<IpAddr>,
+    remote_port: Option<u16>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -228,6 +234,12 @@ impl TryFrom<WireEvent> for Event {
             return Err(ValidationError::CategoryNotInVersion {
                 category,
                 schema: version.as_str(),
+            });
+        }
+        if version == Version::V1 && target.says_how_it_started() {
+            return Err(ValidationError::InvalidValue {
+                field: "target.uid",
+                reason: "how a program started is not part of tw.event/1",
             });
         }
         if version == Version::V1 && target.secret.is_some() {
@@ -294,7 +306,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 40] {
+    fn fields(&self) -> [(&'static str, bool); 46] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -354,7 +366,23 @@ impl WireTarget {
             ("target.protocol", self.protocol.is_some()),
             ("target.address", self.address.is_some()),
             ("target.port_number", self.port_number.is_some()),
+            ("target.uid", self.uid.is_some()),
+            ("target.script", self.script.is_some()),
+            ("target.fileless", self.fileless.is_some()),
+            ("target.gained_root", self.gained_root.is_some()),
+            ("target.remote_ip", self.remote_ip.is_some()),
+            ("target.remote_port", self.remote_port.is_some()),
         ]
+    }
+
+    /// Whether a field of [`Start`] is there.
+    fn says_how_it_started(&self) -> bool {
+        self.uid.is_some()
+            || self.script.is_some()
+            || self.fileless.is_some()
+            || self.gained_root.is_some()
+            || self.remote_ip.is_some()
+            || self.remote_port.is_some()
     }
 
     /// Refuses any field present that `category` does not allow.
@@ -382,8 +410,26 @@ impl WireTarget {
                         "target.argv_truncated",
                         "target.argv_original_count",
                         "target.argv_original_bytes",
+                        "target.uid",
+                        "target.script",
+                        "target.fileless",
+                        "target.gained_root",
+                        "target.remote_ip",
+                        "target.remote_port",
                     ],
                 )?;
+                let remote = match (self.remote_ip, self.remote_port) {
+                    (None, None) => None,
+                    (None, Some(_)) => return Err(missing("target.remote_ip")),
+                    (Some(ip), port) => Some(Remote::new(canonical("target.remote_ip", ip)?, port)),
+                };
+                let start = Start {
+                    uid: self.uid,
+                    script: self.script,
+                    fileless: flag("target.fileless", self.fileless)?,
+                    gained_root: flag("target.gained_root", self.gained_root)?,
+                    remote,
+                };
                 let exe = self.exe.ok_or_else(|| missing("target.exe"))?;
                 let WireArgv(args) = self.argv.ok_or_else(|| missing("target.argv"))?;
                 let argv = match (
@@ -403,7 +449,7 @@ impl WireTarget {
                         });
                     }
                 };
-                Ok(Target::Process(ProcessTarget { exe, argv }))
+                Ok(Target::Process(ProcessTarget { exe, argv, start }))
             }
             Category::File => {
                 self.allow_only(category, &["target.path", "target.secret"])?;
@@ -770,6 +816,18 @@ struct WireTargetRef<'a> {
     address: Option<IpAddr>,
     #[serde(skip_serializing_if = "Option::is_none")]
     port_number: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uid: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    script: Option<&'a FilePath>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fileless: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gained_root: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remote_ip: Option<IpAddr>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remote_port: Option<u16>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -786,6 +844,12 @@ impl<'a> WireTargetRef<'a> {
                     argv_truncated: truncation.map(|_| true),
                     argv_original_count: truncation.map(ArgvTruncation::original_count),
                     argv_original_bytes: truncation.map(ArgvTruncation::original_bytes),
+                    uid: process.start.uid,
+                    script: process.start.script.as_ref(),
+                    fileless: process.start.fileless.then_some(true),
+                    gained_root: process.start.gained_root.then_some(true),
+                    remote_ip: process.start.remote.map(|remote| remote.ip()),
+                    remote_port: process.start.remote.and_then(|remote| remote.port()),
                     ..Self::default()
                 }
             }
