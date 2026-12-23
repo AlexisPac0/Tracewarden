@@ -1,13 +1,11 @@
 //! Which files are watched, and one look at all of them.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsStr;
-use std::fmt::Write as _;
 use std::fs;
 use std::io;
-use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
+use tw_program::{homes, readable};
 use tw_schema::FileKind;
 
 use super::known::{Known, Seen};
@@ -218,18 +216,6 @@ pub(super) fn scan(root: &Path, known: &Known) -> Scan {
     scan
 }
 
-/// The homes of people and of root in `/etc/passwd`, which only root writes.
-pub(crate) fn homes(passwd: &str) -> BTreeSet<String> {
-    let home = |line: &str| {
-        let mut fields = line.split(':').skip(2);
-        let uid: u32 = fields.next()?.parse().ok()?;
-        let home = fields.nth(2)?.trim_end_matches('/');
-        let person = uid == 0 || (uid >= 1000 && uid != 65534);
-        (person && home.starts_with('/')).then(|| home.to_owned())
-    };
-    passwd.lines().filter_map(home).collect()
-}
-
 fn in_home(scan: &mut Scan, root: &Path, home: &str, known: &Known) {
     let place = match Place::home(&root.join(home.trim_start_matches('/'))) {
         Ok(place) => place,
@@ -256,52 +242,9 @@ fn in_home(scan: &mut Scan, root: &Path, home: &str, known: &Known) {
     }
 }
 
-/// A file name as text. One that is not UTF-8 has its odd bytes written `\xff`, and its backslashes
-/// doubled, so that two names never read the same.
-pub(crate) fn readable(name: &OsStr) -> String {
-    if let Some(name) = name.to_str() {
-        return name.to_owned();
-    }
-    let mut text = String::new();
-    for chunk in name.as_bytes().utf8_chunks() {
-        text.push_str(&chunk.valid().replace('\\', "\\\\"));
-        for byte in chunk.invalid() {
-            // Writing to a `String` cannot fail.
-            let _ = write!(text, "\\x{byte:02x}");
-        }
-    }
-    text
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_people_and_root_have_a_home_to_watch() {
-        let passwd = "root:x:0:0:root:/root:/bin/bash\n\
-                      daemon:x:1:1::/usr/sbin:/usr/sbin/nologin\n\
-                      alice:x:1000:1000:A,B:/home/alice/:/bin/bash\n\
-                      toor:x:0:0::/root:/bin/sh\n\
-                      nobody:x:65534:65534::/nonexistent:/bin/false\n\
-                      none:x:1001:1001:::/bin/sh\n\
-                      slash:x:1002:1002::/:/bin/sh\n\
-                      odd:x:1003\n\nword\n";
-        assert_eq!(Vec::from_iter(homes(passwd)), ["/home/alice", "/root"]);
-    }
-
-    #[test]
-    fn two_names_never_read_the_same() {
-        let read = |bytes: &[u8]| readable(OsStr::from_bytes(bytes));
-        // As systemd writes them: left alone.
-        assert_eq!(
-            read(br"dev-disk-by\x2duuid.swap"),
-            r"dev-disk-by\x2duuid.swap"
-        );
-        assert_eq!(read(b"a\xffb"), r"a\xffb");
-        assert_eq!(read(b"a\\xff\xff"), r"a\\xff\xff");
-        assert_ne!(read(b"\xff"), read(b"\xfe"));
-    }
 
     #[test]
     fn what_is_under_a_hidden_path_is_hidden() {

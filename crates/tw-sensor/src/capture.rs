@@ -21,13 +21,13 @@ use nix::errno::Errno;
 use nix::fcntl::{AT_FDCWD, OFlag};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use nix::sys::fanotify::{EventFFlags, Fanotify, InitFlags, MarkFlags, MaskFlags};
+use tw_program::{Programs, Running, homes_of};
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
     Timestamp,
 };
 
 use crate::client::EventSender;
-use crate::program::{Programs, Running, homes_of};
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "fanotify.capture";

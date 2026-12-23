@@ -33,6 +33,7 @@ use nix::sys::fanotify::{
     Response,
 };
 use nix::sys::stat::fstat;
+use tw_program::{Programs, Running, homes_of, readable};
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
     Timestamp,
@@ -40,8 +41,6 @@ use tw_schema::{
 
 use crate::client::EventSender;
 use crate::files::Alive;
-use crate::files::list::readable;
-use crate::program::{Programs, Running, homes_of};
 use places::{FileId, Watched};
 
 /// The `source` of every event of this module.

@@ -5,6 +5,7 @@ members = [
     "crates/tw-schema",
     "crates/tw-engine",
     "crates/tw-core",
+    "crates/tw-program",
     "crates/tw-sensor",
     "crates/tw-api",
     "crates/tw-act",
@@ -34,6 +35,7 @@ tw-schema = { path = "crates/tw-schema" }
 tw-api = { path = "crates/tw-api" }
 tw-engine = { path = "crates/tw-engine" }
 tw-audit = { path = "crates/tw-audit" }
+tw-program = { path = "crates/tw-program" }
 # Only as a dev-dependency of tw-cli, for end-to-end tests: the CLI never links the daemon.
 tw-core = { path = "crates/tw-core" }
 # Only as a dev-dependency of tw-core and tw-cli, for end-to-end tests: production tw-core never
