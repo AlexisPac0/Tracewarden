@@ -8,15 +8,16 @@ use std::net::{IpAddr, Ipv6Addr};
 
 use proptest::prelude::*;
 use serde_json::{Value as Json, json};
+use tw_schema::act::Role;
 use tw_schema::alert::{
     ALERT_SCHEMA, Alert, AlertsNotWritten, Ban, Body, Collected, CollectedValue, Detection,
     EventsDropped, FeatureId, HeldField, HeldKey, JournalRestarted, KeyField, MAX_ALERT_JSON_BYTES,
     MAX_COLLECTED_FIELDS, MAX_COLLECTED_TEXT_BYTES, MAX_COLLECTED_VALUES, MAX_EVENTS,
     MAX_FILE_BYTES, MAX_HELD_KEYS, MAX_HELD_TEXT_BYTES, MAX_KEY_FIELDS, MAX_KEY_TEXT_BYTES,
-    MAX_REASON_BYTES, MAX_REFUSED, MAX_TITLE_BYTES, Refused, RuleRef, RulesRefused, SELF_FEATURES,
-    Severity, Sha256, StateFull, Suppressed, Suppression, Value,
+    MAX_REASON_BYTES, MAX_REFUSED, MAX_TITLE_BYTES, Pause, Refused, RuleRef, RulesRefused,
+    SELF_FEATURES, Severity, Sha256, StateFull, Suppressed, Suppression, Value,
 };
-use tw_schema::{EventId, Hostname, RawText, Timestamp};
+use tw_schema::{EventId, FilePath, Hostname, RawText, Timestamp};
 
 const HASH: &str = "9f2c4e6a8b0d1f3e5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a2c4e6b8d0f";
 
@@ -205,7 +206,35 @@ fn every_body() -> Vec<Alert> {
             }),
         ),
         ban(Value::Ipv6Network("2001:db8:0:1::".parse().unwrap())),
+        pause("TW-FIL-007"),
     ]
+}
+
+fn pause(by: &str) -> Alert {
+    let pause = Pause {
+        pid: 4242,
+        uid: 1000,
+        exe: FilePath::new("/tmp/x").unwrap(),
+        role: Role::Writer,
+        by: FeatureId::new(by).unwrap(),
+        simulated: true,
+    };
+    alert("TW-RSP-005", false, Body::Pause(pause))
+}
+
+#[test]
+fn a_pause_says_which_process_and_why() {
+    let value = json_of(&pause("TW-FIL-007"));
+    assert_eq!(
+        value["pause"],
+        json!({"pid": 4242, "uid": 1000, "exe": "/tmp/x", "role": "writer", "by": "TW-FIL-007", "simulated": true})
+    );
+    let mut of_itself = value.clone();
+    of_itself["pause"]["by"] = json!("TW-SELF-008");
+    refused(&of_itself, &["pause.by"]);
+    let mut of_another = value;
+    of_another["feature"] = json!("TW-RSP-001");
+    refused(&of_another, &["pause", "TW-RSP-005"]);
 }
 
 fn ban(address: Value) -> Alert {
@@ -391,11 +420,12 @@ fn the_reserved_ids_are_exactly_those_of_the_self_alert_bodies() {
             Body::AlertsNotWritten(_) => 5,
             Body::JournalRestarted(_) => 6,
             Body::Ban(_) => 7,
+            Body::Pause(_) => 8,
         })
         .collect();
     kinds.sort_unstable();
     kinds.dedup();
-    assert_eq!(kinds, (0..8).collect::<Vec<_>>());
+    assert_eq!(kinds, (0..9).collect::<Vec<_>>());
     let mut used: Vec<&str> = every_body()
         .iter()
         .filter_map(|alert| alert.body.self_feature())

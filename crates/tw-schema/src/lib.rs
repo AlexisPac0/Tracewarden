@@ -19,6 +19,7 @@ pub const SCHEMA_VERSION: &str = "tw.event/2";
 /// before decoding it.
 pub const MAX_EVENT_JSON_BYTES: usize = 512 * 1024;
 
+pub mod act;
 pub mod alert;
 mod argv;
 mod auth;

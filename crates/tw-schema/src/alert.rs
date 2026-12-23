@@ -13,8 +13,9 @@ use std::str::FromStr;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::act::Role;
 use crate::wire::preview;
-use crate::{EventId, Hostname, JsonError, RawText, Timestamp, ValidationError};
+use crate::{EventId, FilePath, Hostname, JsonError, RawText, Timestamp, ValidationError};
 
 /// Identifier of the alert format written by this build.
 pub const ALERT_SCHEMA: &str = "tw.alert/1";
@@ -33,8 +34,9 @@ pub const MAX_FILE_BYTES: usize = 256;
 ///
 /// A new body with its own ID must be added here (ADR 0013); a test checks that
 /// this list holds exactly the IDs of [`Body::self_feature`].
-pub const SELF_FEATURES: [&str; 5] = [
+pub const SELF_FEATURES: [&str; 6] = [
     "TW-RSP-001",
+    "TW-RSP-005",
     "TW-SELF-006",
     "TW-SELF-008",
     "TW-SELF-009",
@@ -288,6 +290,8 @@ pub enum Body {
     JournalRestarted(JournalRestarted),
     /// TW-RSP-001: an address was banned, or would have been.
     Ban(Ban),
+    /// TW-RSP-005: a process was paused, or would have been.
+    Pause(Pause),
 }
 
 impl Body {
@@ -301,6 +305,7 @@ impl Body {
             Self::AlertsNotWritten(_) => Some("TW-SELF-010"),
             Self::JournalRestarted(_) => Some("TW-SELF-006"),
             Self::Ban(_) => Some("TW-RSP-001"),
+            Self::Pause(_) => Some("TW-RSP-005"),
         }
     }
 }
@@ -499,6 +504,24 @@ pub struct Ban {
     pub simulated: bool,
 }
 
+/// A process was paused, or would have been (ADR 0030).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pause {
+    /// The process.
+    pub pid: u32,
+    /// Who runs it.
+    pub uid: u32,
+    /// Its program.
+    pub exe: FilePath,
+    /// What it has to do with what the rule saw.
+    pub role: Role,
+    /// The rule that fired.
+    pub by: FeatureId,
+    /// Whether nothing was paused: this is what would have been done.
+    pub simulated: bool,
+}
+
 impl Alert {
     /// Encodes the alert as one line of JSON, with `schema` first.
     ///
@@ -536,6 +559,7 @@ impl Alert {
                     Body::RulesRefused(_) => "a rules_refused body is for TW-SELF-009",
                     Body::AlertsNotWritten(_) => "an alerts_not_written body is for TW-SELF-010",
                     Body::Ban(_) => "a ban body is for TW-RSP-001",
+                    Body::Pause(_) => "a pause body is for TW-RSP-005",
                     _ => "a journal_restarted body is for TW-SELF-006",
                 },
             });
@@ -553,7 +577,7 @@ impl Alert {
         if expected.is_none() && SELF_FEATURES.contains(&self.feature.as_str()) {
             return Err(invalid(
                 "feature",
-                "TW-SELF-006, 008, 009, 010 and TW-RSP-001 are for Tracewarden's own alerts, \
+                "TW-SELF-006, 008, 009, 010, TW-RSP-001 and 005 are for Tracewarden's own alerts, \
                  not a rule's",
             ));
         }
@@ -563,6 +587,7 @@ impl Alert {
             Body::JournalRestarted(restart) => restart.check(),
             Body::Suppression(suppression) => suppression.check(),
             Body::Ban(ban) => ban.check(),
+            Body::Pause(pause) => pause.check(),
             Body::StateFull(_) | Body::EventsDropped(_) | Body::AlertsNotWritten(_) => Ok(()),
         }
     }
@@ -691,6 +716,18 @@ impl Ban {
     }
 }
 
+impl Pause {
+    fn check(&self) -> Result<(), ValidationError> {
+        if SELF_FEATURES.contains(&self.by.as_str()) {
+            return Err(invalid(
+                "pause.by",
+                "a rule has something paused, not a report",
+            ));
+        }
+        Ok(())
+    }
+}
+
 fn invalid(field: &'static str, reason: &'static str) -> ValidationError {
     ValidationError::InvalidValue { field, reason }
 }
@@ -781,6 +818,8 @@ struct WireAlert {
     journal_restarted: Option<JournalRestarted>,
     #[serde(default)]
     ban: Option<Ban>,
+    #[serde(default)]
+    pause: Option<Pause>,
 }
 
 /// Why a decoded alert was refused; it quotes input only through [`preview`], short and escaped.
@@ -812,6 +851,7 @@ impl TryFrom<WireAlert> for Alert {
             wire.alerts_not_written.map(Body::AlertsNotWritten),
             wire.journal_restarted.map(Body::JournalRestarted),
             wire.ban.map(Body::Ban),
+            wire.pause.map(Body::Pause),
         ];
         let mut bodies = bodies.into_iter().flatten();
         let (Some(body), None) = (bodies.next(), bodies.next()) else {

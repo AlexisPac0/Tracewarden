@@ -34,5 +34,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0027](0027-which-programs-start.md) | Seeing which programs start | Accepted |
 | [0028](0028-tokens-of-developers.md) | The tokens of developers | Accepted |
 | [0029](0029-files-turned-to-noise.md) | Seeing files turned to noise | Accepted |
+| [0030](0030-pausing-ransomware.md) | Pausing ransomware, simulated first | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
