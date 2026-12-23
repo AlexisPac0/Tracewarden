@@ -54,7 +54,12 @@ fn status() -> Status {
             untrusted: 2,
             malformed: 1,
         },
-        pauses: tw_api::PausesStatus::default(),
+        pauses: tw_api::PausesStatus {
+            mode: "simulate".to_owned(),
+            connected: true,
+            total: 1,
+            latest: Vec::new(),
+        },
         bans: tw_api::BansStatus {
             mode: "simulate".to_owned(),
             active: 2,
@@ -167,6 +172,7 @@ rules     2 loaded, 1 refused
             TW-IDN-001 (9f9f9f9f9f9f…): 3 alerts, 40 held back, 1 key tracked
             and 1 more loaded
 bans      simulated, nothing is blocked: 2 now, 5 since start, 3 spared; see `tracewarden bans`
+pauses    simulated, nothing is paused: 1 since start; see `tracewarden pauses`
 devices   4 plugged into USB, 9 known; see `tracewarden devices`
 alerts    4 written, 0 pending, 0 lost
             #117 2025-12-06T05:48:20Z high TW-IDN-001 Failed logins

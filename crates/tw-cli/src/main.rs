@@ -17,7 +17,7 @@ use tw_cli::capture::{Finder, Judge, Now};
 use tw_cli::learn::Language;
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{audit, bans, capture, devices, learn, notify, ports, status, verify};
+use tw_cli::{audit, bans, capture, devices, learn, notify, pauses, ports, status, verify};
 use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
@@ -57,6 +57,15 @@ enum Command {
     /// Nothing is blocked in this version.
     Bans {
         /// Print the bans as JSON.
+        #[arg(long)]
+        json: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
+    /// Show the programs paused because they were encrypting files, or that would have been, and how to resume or end them.
+    Pauses {
+        /// Print the list as JSON.
         #[arg(long)]
         json: bool,
         /// The socket of tw-core's local API.
@@ -140,6 +149,7 @@ impl Command {
             Self::Status { .. } => "P0",
             Self::Audit { .. }
             | Self::Bans { .. }
+            | Self::Pauses { .. }
             | Self::Capture { .. }
             | Self::Devices { .. }
             | Self::Ports { .. }
@@ -223,6 +233,19 @@ fn main() -> ExitCode {
                 bans::render_json(&found.bans)
             } else {
                 bans::render_text(&found.bans, Timestamp::now())
+            }),
+            Err(error) => {
+                eprintln!("tracewarden: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if let Command::Pauses { json, socket } = &cli.command {
+        return match status::fetch(socket) {
+            Ok(found) => print(&if *json {
+                pauses::render_json(&found.pauses)
+            } else {
+                pauses::render_text(&found.pauses, pauses::is_paused)
             }),
             Err(error) => {
                 eprintln!("tracewarden: {error}");

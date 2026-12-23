@@ -194,7 +194,7 @@ const fr: Text = {
   alertsToLookAt: "Alertes à regarder",
   more: (n) => `et ${n} de plus`,
   severity: { info: "Info", low: "Basse", medium: "Moyenne", high: "Haute", critical: "Critique" },
-  title: (feature, title) => frenchTitles[feature] ?? title,
+  title: (feature, title) => frenchTitles[feature] ?? frenchTitles[title] ?? title,
   port: (n) => `port ${n}`,
 
   day: "Tes dernières 24 heures",

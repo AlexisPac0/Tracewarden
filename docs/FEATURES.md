@@ -75,7 +75,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022) |
-| TW-FIL-007 | Ransomware | P1 | Photos and documents that are noise under their own name, five in a minute (ADR 0029). Stopping it comes later |
+| TW-FIL-007 | Ransomware | P1 | Photos and documents that are noise under their own name, five in a minute (ADR 0029). TW-RSP-005 pauses it |
 | TW-FIL-014 | Private SSH key read | P1 | It opens every machine it is for |
 | TW-FIL-015 | Keyring or GnuPG key read | P1 | Stolen, their password can be guessed at leisure |
 | TW-FIL-016 | Token that publishes packages read | P1 | npm, PyPI, crates.io: how the worms of npm publish themselves (ADR 0028) |
@@ -96,6 +96,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-RSP-001 | Bans | P1 | Shuts out the address of an attacker, longer each time. Simulated for now: `tracewarden bans` (ADR 0019) |
 | TW-RSP-002 | Addresses never banned | P1 | This machine, private networks, those the owner allows, and where a key logs in from |
 | TW-RSP-004 | Simulation | P1 | What would have been blocked, and who would have been locked out, before anything is |
+| TW-RSP-005 | Ransomware is paused | P1 | The program that encrypts files gets `SIGSTOP`: it keeps its memory, and a mistake is undone by one command. Simulated until the owner says otherwise: `tracewarden pauses` (ADR 0030) |
 | TW-SELF-008 | Detection state saturation | P1 | A rule that drops tracked keys, or an engine that drops events, under load says so, since an attacker can flood it to hide (ADR 0012, ADR 0013) |
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |

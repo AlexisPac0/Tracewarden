@@ -104,8 +104,18 @@ See `tracewarden learn developer-tokens`.
 
 ## Ransomware
 
-An alert says when photos, documents or text files turn to noise, five in a minute. It comes too late for those five, and stops nothing yet:
-`tracewarden learn ransomware` says what to do, and is worth reading before it happens. For a backup that encrypts file by file:
+An alert says when photos, documents or text files turn to noise, five in a minute. It comes too late for those five:
+`tracewarden learn ransomware` says what to do, and is worth reading before it happens.
+
+Tracewarden can also pause the program, and with it the damage. At first it only says what it would have paused: `tracewarden pauses`. After two
+weeks without a mistake:
+
+```toml
+[ransomware]
+mode = "pause"
+```
+
+For a backup that encrypts file by file:
 
 ```toml
 [encryption]
@@ -178,7 +188,7 @@ After a change to the rules or the configuration: `sudo systemctl restart tw-cor
 ```sh
 tracewarden status
 systemctl status tw-core tw-sensor
-journalctl -u tw-core -u tw-sensor -n 50
+journalctl -u tw-core -u tw-sensor -u tw-act -n 50
 ```
 
 ## Remove

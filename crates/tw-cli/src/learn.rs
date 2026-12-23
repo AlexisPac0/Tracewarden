@@ -65,7 +65,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("local-password-guessing": "TW-IDN-012"),
     sheet!("open-ports": "TW-NET-002", "TW-NET-017"),
     sheet!("persistence": "TW-EXE-008", "TW-EXE-009"),
-    sheet!("ransomware": "TW-FIL-007"),
+    sheet!("ransomware": "TW-FIL-007", "TW-RSP-005"),
     sheet!("setuid-programs": "TW-EXE-010", "TW-EXE-018"),
     sheet!("ssh-bruteforce": "TW-IDN-001", "TW-IDN-002", "TW-IDN-013"),
     sheet!("ssh-keys": "TW-IDN-004", "TW-IDN-014"),

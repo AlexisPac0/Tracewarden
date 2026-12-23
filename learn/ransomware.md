@@ -1,6 +1,6 @@
 # Ransomware
 
-For the alert TW-FIL-007.
+For the alerts TW-FIL-007 and TW-RSP-005.
 
 ## What happened
 
@@ -9,7 +9,8 @@ encrypted them, or wrote over them. The alert names the programs and the files.
 
 **Did you do it?** Encrypting a folder with `gpg` or `openssl` looks the same. If you did, there is nothing to do.
 
-**If you did not, each second counts:**
+**If you did not, each second counts.** If TW-RSP-005 says that a program was paused, the worst is stopped: `tracewarden pauses` shows it, and you
+have time to read. Then, or if nothing was paused:
 
 1. **Hold the power button until the machine is off.** A normal shutdown takes too long, and files are lost meanwhile.
 2. Unplug the backup disk, and take the machine off the network: what is shared on it is encrypted too.
@@ -59,11 +60,22 @@ For a backup that encrypts files one by one each night, in `/etc/tracewarden/con
 allow = ["/usr/bin/gpg"]
 ```
 
+**Have the program paused.** At first Tracewarden only says what it would have paused: `tracewarden pauses`. Leave it so for two weeks. If it named nothing of
+yours, in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`:
+
+```toml
+[ransomware]
+mode = "pause"
+```
+
+A paused program keeps all it has in memory, the key too. Nothing is lost if it was a mistake: `kill -CONT PID` makes it go on, `kill -KILL PID` ends it.
+
 **What Tracewarden does:** the kernel tells it after each file that is written. It looks at the first 4096 bytes of those whose name says what they are, and
-keeps nothing of them. The alert comes within a second of the fifth file. It stops nothing yet.
+keeps nothing of them. The alert comes within a second of the fifth file. Then `tw-act`, which runs as
+root and does nothing else, pauses the program that wrote them, or the script that started it. Never the system, nor your desktop.
 
 **What it does not see:** `7z` archives with a password, such as those of Qlocker; ransomware that leaves the start of each file as it was; files whose
-whole name was changed; a USB disk, or a home that is mounted when you log in.
+whole name was changed; a USB disk, or a home that is mounted when you log in. A service of the system is not paused, only told.
 
 ## Try it in a lab
 
@@ -78,7 +90,9 @@ On your own machine, with files made for this:
    ```
 
    TW-FIL-007 at once. Nothing was encrypted: noise is all it takes.
-3. `cd && rm -r ~/tw-test`.
+3. `tracewarden pauses`: it would have paused your own shell, which started `head` five times. With `mode = "pause"`, this terminal freezes: from another, `kill -CONT` and the
+   number shown.
+4. `cd && rm -r ~/tw-test`.
 
 ## Go further
 
@@ -86,3 +100,4 @@ On your own machine, with files made for this:
 - [MITRE ATT&CK T1486](https://attack.mitre.org/techniques/T1486/)
 - [How Qlocker made 350 000 dollars in a month](https://www.bleepingcomputer.com/news/security/qlocker-ransomware-shuts-down-after-extorting-hundreds-of-qnap-users/)
 - `docs/adr/0029-files-turned-to-noise.md`: how noise is measured, and how to get around it
+- `docs/adr/0030-pausing-ransomware.md`: who is paused, and who never is
