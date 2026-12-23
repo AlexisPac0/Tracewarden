@@ -1,0 +1,63 @@
+# Each browser reads its own passwords and cookies, and nothing else has a reason to. The programs below are
+# in folders only root can write, and tw-sensor checks that the file is really there (ADR 0022).
+# To add one of your own: [secrets] allow, in /etc/tracewarden/config.toml. This file is replaced by updates.
+format = "tw.rule/1"
+id = "TW-FIL-004"
+title = "A program read the passwords or cookies of a browser"
+severity = "high"
+attack = ["T1555.003", "T1539"]         # Credentials from Web Browsers, Steal Web Session Cookie
+learn = "stolen-secrets"
+category = "file"
+about = ["actor.exe", "target.path"]
+
+[[match]]
+field = "target.secret"
+equals = "browser"
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Firefox and its family, Thunderbird: Fedora, then Debian, Ubuntu and Arch.
+    "/usr/lib64/firefox",
+    "/usr/lib/firefox",
+    "/usr/lib/firefox-esr",
+    "/usr/lib64/thunderbird",
+    "/usr/lib/thunderbird",
+    "/usr/share/librewolf",
+    "/usr/lib/librewolf",
+    # Chrome and its family.
+    "/opt/google/chrome",
+    "/opt/google/chrome-beta",
+    "/opt/google/chrome-unstable",
+    "/usr/lib64/chromium-browser",
+    "/usr/lib/chromium-browser",
+    "/usr/lib64/chromium",
+    "/usr/lib/chromium",
+    "/opt/brave.com",
+    "/opt/microsoft/msedge",
+    "/opt/vivaldi",
+    "/usr/lib64/opera",
+    "/usr/lib/x86_64-linux-gnu/opera",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    "/var/lib/flatpak/app/org.mozilla.firefox",
+    "/var/lib/flatpak/app/org.mozilla.Thunderbird",
+    "/var/lib/flatpak/app/org.mozilla.thunderbird",
+    "/var/lib/flatpak/app/io.gitlab.librewolf-community",
+    "/var/lib/flatpak/app/app.zen_browser.zen",
+    "/var/lib/flatpak/app/net.waterfox.waterfox",
+    "/var/lib/flatpak/app/com.google.Chrome",
+    "/var/lib/flatpak/app/org.chromium.Chromium",
+    "/var/lib/flatpak/app/com.brave.Browser",
+    "/var/lib/flatpak/app/com.microsoft.Edge",
+    "/var/lib/flatpak/app/com.vivaldi.Vivaldi",
+    "/var/lib/flatpak/app/com.opera.Opera",
+    "/snap/firefox",
+    "/snap/thunderbird",
+    "/snap/chromium",
+    "/snap/brave",
+    "/snap/opera",
+]

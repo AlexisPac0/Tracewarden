@@ -56,6 +56,11 @@ pub const SHEETS: &[Sheet] = &[
         text: include_str!("../../../learn/ssh-keys.md"),
     },
     Sheet {
+        topic: "stolen-secrets",
+        features: &["TW-FIL-004", "TW-FIL-014", "TW-FIL-015"],
+        text: include_str!("../../../learn/stolen-secrets.md"),
+    },
+    Sheet {
         topic: "usb-devices",
         features: &["TW-PHY-001", "TW-PHY-013", "TW-PHY-014"],
         text: include_str!("../../../learn/usb-devices.md"),

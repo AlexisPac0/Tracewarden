@@ -155,6 +155,7 @@ fn setup(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>) -> EngineSetup {
         host: Hostname::new("tw-host").unwrap(),
         tampered: None,
         bans: bans(Mode::Off),
+        secrets: tw_core::config::SecretsConfig::default(),
     }
 }
 
@@ -896,4 +897,45 @@ fn what_a_ban_would_stop_is_counted_and_written_when_the_engine_stops() {
     let written = std::fs::read_to_string(&config.file).unwrap();
     assert!(written.contains("\"203.0.113.7\""), "{written}");
     assert!(written.contains("\"events\":3"), "{written}");
+}
+
+#[test]
+fn a_program_the_owner_allows_raises_nothing() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/files/TW-FIL-014.toml");
+    let text = std::fs::read(&file).unwrap();
+    let rule = LoadedRule {
+        rule: Rule::from_toml(&file, &text).unwrap(),
+        file: PathBuf::from(format!("{DIR}/files/TW-FIL-014.toml")),
+        sha256: Sha256::from_bytes([7; 32]),
+    };
+    let mut secrets = tw_core::config::SecretsConfig::default();
+    secrets.allow = vec![PathBuf::from("/opt/backup")];
+    let setup = EngineSetup {
+        secrets,
+        ..setup(vec![rule], Vec::new())
+    };
+    let running = start_with(setup, 64);
+    for exe in ["/opt/backup/bin/run", "/usr/bin/node"] {
+        let mut event = failure(b"x", "203.0.113.7");
+        event.body = tw_schema::Body::Act {
+            actor: Process {
+                pid: 4242,
+                ppid: Some(1),
+                uid: 1000,
+                exe: FilePath::new(exe).unwrap(),
+            },
+            target: Target::File(tw_schema::FileTarget {
+                path: FilePath::new("/home/alice/.ssh/id_rsa").unwrap(),
+                secret: Some(tw_schema::Secret::SshKey),
+            }),
+        };
+        running.bus.publish(event);
+    }
+    let (alerts, report) = running.finish();
+    assert_eq!((report.events, alerts.len()), (2, 1));
+    let Body::Detection(detection) = &alerts[0].body else {
+        panic!("{:?}", alerts[0]);
+    };
+    let node = tw_schema::RawText::new("/usr/bin/node").unwrap();
+    assert_eq!(detection.key[0].value, Value::Text(node));
 }

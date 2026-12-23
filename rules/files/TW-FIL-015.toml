@@ -1,0 +1,25 @@
+# The passwords the desktop keeps, and the keys that sign and decrypt. Both are locked, usually with a password that
+# can be guessed at leisure once the file is stolen.
+format = "tw.rule/1"
+id = "TW-FIL-015"
+title = "A program read the keyring or a GnuPG key"
+severity = "medium"
+attack = ["T1555", "T1552.004"]         # Credentials from Password Stores, Private Keys
+learn = "stolen-secrets"
+category = "file"
+about = ["actor.exe", "target.path"]
+
+[[match]]
+field = "target.secret"
+in = ["keyring", "gpg_key"]
+
+[[except]]
+field = "actor.exe"
+in = [
+    "/usr/bin/gnome-keyring-daemon",
+    "/usr/bin/seahorse",
+    "/usr/bin/kwalletd5",
+    "/usr/bin/kwalletd6",
+    "/usr/bin/ksecretd",
+    "/usr/bin/gpg-agent",
+]

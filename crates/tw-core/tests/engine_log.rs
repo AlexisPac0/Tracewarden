@@ -69,6 +69,7 @@ fn each_alert_is_one_escaped_warn_line() {
         host: Hostname::new("tw-host").unwrap(),
         tampered: None,
         bans: Bans::without_memory(&BansConfig::default()),
+        secrets: tw_core::config::SecretsConfig::default(),
     };
     let engine = engine::spawn(events, setup, sender).unwrap();
 

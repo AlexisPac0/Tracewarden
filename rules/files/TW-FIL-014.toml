@@ -1,0 +1,27 @@
+# A key without a passphrase opens every machine it is for. Tools that speak SSH without `ssh`, and backups, read
+# them too: see [secrets] allow in /etc/tracewarden/config.toml.
+format = "tw.rule/1"
+id = "TW-FIL-014"
+title = "A program read a private SSH key"
+severity = "medium"
+attack = ["T1552.004"]                  # Unsecured Credentials: Private Keys
+learn = "stolen-secrets"
+category = "file"
+about = ["actor.exe", "target.path"]
+
+[[match]]
+field = "target.secret"
+equals = "ssh_key"
+
+[[except]]
+field = "actor.exe"
+in = [
+    "/usr/bin/ssh",
+    "/usr/bin/ssh-add",
+    "/usr/bin/ssh-agent",
+    "/usr/bin/ssh-keygen",
+    "/usr/bin/gnome-keyring-daemon",
+    "/usr/libexec/gcr-ssh-agent",
+    "/usr/libexec/gcr4-ssh-agent",
+    "/usr/bin/seahorse",
+]
