@@ -192,3 +192,35 @@ fn secure_boot_is_read_from_the_firmware() {
         Outcome::Unknown { .. }
     ));
 }
+
+#[test]
+fn a_system_without_updates_any_more_is_found() {
+    let (feature, check) = ("TW-AUD-003", "supported_system");
+    let files = Files::new();
+    assert!(does_not_apply(&files, feature, check));
+    files.write("/usr/lib/os-release", "SUPPORT_END=2020-01-01\n");
+    assert!(files.found(feature, check).contains("2020-01-01"));
+    let release = |end: &str| {
+        let text = format!(
+            "NAME=\"Fedora Linux\"\nPRETTY_NAME=\"Fedora Linux 40 (Workstation Edition)\"\n{end}\n"
+        );
+        files.write("/etc/os-release", &text);
+    };
+    release("SUPPORT_END=2025-05-13");
+    assert_eq!(
+        files.found(feature, check),
+        "Fedora Linux 40 (Workstation Edition) has had no updates since 2025-05-13"
+    );
+    release("SUPPORT_END=\"9999-12-31\"");
+    assert!(passes(&files, feature, check));
+    // Debian and Ubuntu say nothing, and what is not a date is no answer.
+    for nothing in [
+        "",
+        "SUPPORT_END=",
+        "SUPPORT_END=soon",
+        "SUPPORT_END=2020/01/01",
+    ] {
+        release(nothing);
+        assert!(does_not_apply(&files, feature, check), "{nothing}");
+    }
+}

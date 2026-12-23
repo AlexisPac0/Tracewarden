@@ -8,6 +8,10 @@ export const checks: Record<string, { goal: string; why: string }> = {
     goal: "Le noyau le plus récent est celui qui tourne",
     why: "Les failles corrigées par la mise à jour restent ouvertes jusqu’au redémarrage.",
   },
+  "TW-AUD-003 supported_system": {
+    goal: "Le système reçoit encore des mises à jour de sécurité",
+    why: "Chaque faille trouvée depuis est publique, et reste ouverte ici.",
+  },
   "TW-AUD-004 disk_encryption": {
     goal: "Le disque est chiffré",
     why: "Celui qui prend la machine ou son disque lit tout, avec ou sans mot de passe.",
