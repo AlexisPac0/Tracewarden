@@ -153,6 +153,9 @@ pub struct Status {
     /// as zeros.
     #[serde(default)]
     pub logins: LoginsStatus,
+    /// What was read of the logs of web servers. Absent from older `tw-core` versions, read as zeros.
+    #[serde(default)]
+    pub web: WebStatus,
     /// The event journal.
     pub journal: JournalStatus,
     /// The detection rules. Absent from older `tw-core` versions, read as none.
@@ -346,6 +349,19 @@ pub struct LoginsStatus {
     pub untrusted: u64,
     /// Records that are not what journald writes.
     pub malformed: u64,
+}
+
+/// What `tw-core` read of the access logs of web servers (ADR 0018).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebStatus {
+    /// Requests read, whatever became of them.
+    pub requests: u64,
+    /// Those kept as events: refused, or looking like an attack.
+    pub kept: u64,
+    /// Those that would have been kept, past what one minute may hold.
+    pub held_back: u64,
+    /// Lines that are not of a known format.
+    pub unreadable: u64,
 }
 
 /// The journal.

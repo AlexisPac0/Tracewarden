@@ -19,7 +19,7 @@ use std::time::Duration;
 use nix::fcntl::{Flock, FlockArg};
 use tw_api::{
     AlertStatus, AlertsStatus, ApiError, LastOpen, ListenerStatus, LoginsStatus, Request, Response,
-    RuleStatus, RulesStatus, SensorConnection, ShownValue, Status,
+    RuleStatus, RulesStatus, SensorConnection, ShownValue, Status, WebStatus,
 };
 use tw_schema::alert::Value;
 use tw_schema::escape::{escaped, is_printable, quoted};
@@ -270,6 +270,7 @@ fn write_text(out: &mut String, status: &Status) -> fmt::Result {
     }
     writeln!(out, "listener  {}", listener(&status.listener))?;
     writeln!(out, "logins    {}", logins(&status.logins))?;
+    writeln!(out, "web       {}", web(&status.web))?;
 
     let journal = &status.journal;
     let segments = plural(journal.segments, "segment", "segments");
@@ -465,6 +466,16 @@ fn listener(counts: &ListenerStatus) -> String {
         counts.events,
         plural(fault_total, "fault", "faults"),
         detail(&faults),
+    )
+}
+
+fn web(counts: &WebStatus) -> String {
+    format!(
+        "{} read, {} kept, {} held back, {} unreadable",
+        plural(counts.requests, "request", "requests"),
+        counts.kept,
+        counts.held_back,
+        plural(counts.unreadable, "line", "lines"),
     )
 }
 
