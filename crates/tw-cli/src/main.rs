@@ -14,6 +14,7 @@ use clap::{Parser, Subcommand};
 use tw_audit::Machine;
 use tw_cli::capture::follow::Follower;
 use tw_cli::capture::{Finder, Judge, Now};
+use tw_cli::learn::Language;
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
 use tw_cli::{audit, bans, capture, devices, learn, notify, ports, status, verify};
@@ -115,9 +116,21 @@ enum Command {
     Learn {
         /// A topic such as `ssh-bruteforce`, or the ID an alert shows, such as `TW-IDN-002`.
         topic: Option<String>,
+        /// The language: by default, the one of your session if the sheets have it.
+        #[arg(long, value_enum)]
+        lang: Option<Lang>,
     },
     /// Run safe attack simulations against allowed lab targets.
     Lab,
+}
+
+/// The languages of the sheets.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum Lang {
+    /// English
+    En,
+    /// Français
+    Fr,
 }
 
 impl Command {
@@ -141,12 +154,17 @@ impl Command {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if let Command::Learn { topic } = &cli.command {
+    if let Command::Learn { topic, lang } = &cli.command {
+        let language = match lang {
+            Some(Lang::En) => Language::English,
+            Some(Lang::Fr) => Language::French,
+            None => Language::of_session(|name| std::env::var(name).ok()),
+        };
         return match topic.as_deref().map(learn::find).transpose() {
-            Ok(None) => print(&learn::list()),
+            Ok(None) => print(&learn::list(language)),
             Ok(Some(sheet)) => {
                 let bold = io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
-                print(&learn::render(sheet, bold))
+                print(&learn::render(sheet, language, bold))
             }
             Err(error) => {
                 eprintln!("tracewarden: {error}");

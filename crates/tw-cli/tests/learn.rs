@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use tw_cli::learn::{self, SHEETS};
+use tw_cli::learn::{self, Language, SHEETS};
 use tw_engine::{TreeKind, load_tree};
 
 fn repository(folder: &str) -> PathBuf {
@@ -23,6 +23,9 @@ fn repository(folder: &str) -> PathBuf {
 fn tracewarden(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_tracewarden"))
         .args(args)
+        .env_remove("LC_ALL")
+        .env_remove("LC_MESSAGES")
+        .env("LANG", "en_US.UTF-8")
         .output()
         .unwrap()
 }
@@ -36,7 +39,7 @@ fn every_sheet_of_the_repository_is_in_the_program() {
     let files: BTreeSet<String> = std::fs::read_dir(repository("learn"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
-        .filter(|path| !path.ends_with("README.md"))
+        .filter(|path| path.is_file() && !path.ends_with("README.md"))
         .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
         .collect();
     let topics: Vec<&str> = SHEETS.iter().map(|sheet| sheet.topic).collect();
@@ -83,7 +86,7 @@ fn a_sheet_is_found_by_topic_or_by_alert_whatever_the_case() {
         assert!(sheet.contains("## How to defend"));
         // Not a terminal: no colour codes.
         assert!(!sheet.contains('\u{1b}'));
-        assert_eq!(sheet, learn::find(name).unwrap().text);
+        assert_eq!(sheet, learn::find(name).unwrap().english);
     }
 }
 
@@ -119,12 +122,133 @@ fn headings_are_bold_on_a_terminal_but_not_comments_in_code() {
     let sheet = learn::Sheet {
         topic: "t",
         features: &[],
-        text: "# Title\n\ntext # no\n\n   ```sh\n# comment\n   ```\n\n## Next\n",
+        french: "",
+        english: "# Title\n\ntext # no\n\n   ```sh\n# comment\n   ```\n\n## Next\n",
     };
     assert_eq!(
-        learn::render(&sheet, true),
+        learn::render(&sheet, Language::English, true),
         "\u{1b}[1m# Title\u{1b}[0m\n\ntext # no\n\n   ```sh\n# comment\n   ```\n\n\
          \u{1b}[1m## Next\u{1b}[0m\n"
     );
-    assert_eq!(learn::render(&sheet, false), sheet.text);
+    assert_eq!(
+        learn::render(&sheet, Language::English, false),
+        sheet.english
+    );
+}
+
+/// What must be the same in both languages: how it is built, what is typed, where links go.
+fn skeleton(sheet: &str) -> Vec<String> {
+    let mut in_code = false;
+    let mut found = Vec::new();
+    for line in sheet.lines() {
+        let line = line.trim();
+        if line.starts_with("```") {
+            in_code = !in_code;
+            found.push(line.to_owned());
+        } else if in_code {
+            // The comments are translated.
+            let code = line.split(" # ").next().unwrap_or(line);
+            let code = code.split("  # ").next().unwrap_or(code);
+            found.push(code.trim_end().to_owned());
+        } else if line.starts_with('#') {
+            found.push(line.split(' ').next().unwrap_or(line).to_owned());
+        } else if line.starts_with('|') {
+            found.push(format!("row of {}", line.split(" | ").count()));
+        }
+        if !in_code {
+            let links = line
+                .split("](")
+                .skip(1)
+                .filter_map(|rest| rest.split(')').next());
+            found.extend(links.map(str::to_owned));
+        }
+    }
+    found
+}
+
+/// What is written as code in the sentences, wherever the lines are cut.
+fn in_sentences(sheet: &str) -> BTreeSet<String> {
+    let mut in_code = false;
+    let mut words = Vec::new();
+    for line in sheet.lines() {
+        if line.trim().starts_with("```") {
+            in_code = !in_code;
+        } else if !in_code {
+            words.extend(line.split_ascii_whitespace());
+        }
+    }
+    let text = words.join(" ");
+    let code = text.split('`').skip(1).step_by(2);
+    code.map(str::to_owned).collect()
+}
+
+#[test]
+fn both_languages_say_the_same_commands_and_the_same_links() {
+    for sheet in SHEETS {
+        let (english, french) = (skeleton(sheet.english), skeleton(sheet.french));
+        for (one, other) in english.iter().zip(&french) {
+            assert_eq!(one, other, "{}", sheet.topic);
+        }
+        assert_eq!(english.len(), french.len(), "{}", sheet.topic);
+        for feature in sheet.features {
+            assert_eq!(
+                sheet.english.contains(feature),
+                sheet.french.contains(feature),
+                "{feature} in {}",
+                sheet.topic
+            );
+        }
+        assert_eq!(
+            in_sentences(sheet.english),
+            in_sentences(sheet.french),
+            "{}",
+            sheet.topic
+        );
+    }
+}
+
+#[test]
+fn every_french_sheet_has_the_five_sections() {
+    for sheet in SHEETS {
+        let headings: Vec<&str> = sheet
+            .french
+            .lines()
+            .filter(|l| l.starts_with("## "))
+            .collect();
+        assert_eq!(
+            headings,
+            [
+                "## Ce qui s'est passé",
+                "## Comment marche l'attaque",
+                "## Comment se défendre",
+                "## Essayer chez soi",
+                "## Pour aller plus loin"
+            ],
+            "{}",
+            sheet.topic
+        );
+    }
+}
+
+#[test]
+fn a_sheet_is_in_the_language_of_the_session_or_the_one_asked() {
+    let session = |values: &'static [(&str, &str)]| {
+        Language::of_session(|name| {
+            let found = values.iter().find(|(key, _)| *key == name);
+            found.map(|(_, value)| (*value).to_owned())
+        })
+    };
+    assert_eq!(session(&[]), Language::English);
+    assert_eq!(session(&[("LANG", "fr_FR.UTF-8")]), Language::French);
+    assert_eq!(session(&[("LANG", "fy_NL.UTF-8")]), Language::English);
+    assert_eq!(session(&[("LC_ALL", ""), ("LANG", "fr")]), Language::French);
+    assert_eq!(
+        session(&[("LC_ALL", "C.UTF-8"), ("LANG", "fr_FR")]),
+        Language::English
+    );
+
+    let french = tracewarden(&["learn", "--lang", "fr", "open-ports"]);
+    assert!(text(&french.stdout).starts_with("# Ports ouverts\n"));
+    let list = tracewarden(&["learn", "--lang", "fr"]);
+    assert!(text(&list.stdout).contains("Clés SSH (TW-IDN-004"));
 }

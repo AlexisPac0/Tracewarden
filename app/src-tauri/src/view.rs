@@ -7,7 +7,7 @@ use serde::Serialize;
 use tw_api::{Activity, AlertStatus, DeviceStatus, History, ShownValue, Status};
 use tw_audit::{Finding, OpenPort, Outcome, Report};
 use tw_cli::capture::{Now, User};
-use tw_cli::learn::Sheet;
+use tw_cli::learn::{Language, Sheet};
 use tw_cli::status::StatusError;
 use tw_schema::Timestamp;
 use tw_schema::alert::Value;
@@ -337,9 +337,9 @@ impl From<&Sheet> for SheetView {
     fn from(sheet: &Sheet) -> Self {
         Self {
             topic: sheet.topic,
-            title: sheet.title(),
+            title: sheet.title(Language::English),
             features: sheet.features,
-            text: sheet.text,
+            text: sheet.english,
         }
     }
 }
