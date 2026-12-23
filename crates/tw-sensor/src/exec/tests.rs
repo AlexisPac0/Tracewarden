@@ -140,3 +140,30 @@ fn arguments_that_did_not_fit_say_how_much_there_was() {
     let cut = argv(&args, 9000).truncation().unwrap();
     assert_eq!((cut.original_count(), cut.original_bytes()), (2, 8998));
 }
+
+#[test]
+fn what_a_process_ran_is_known_after_its_end_until_many_others_started() {
+    let mut teller = teller();
+    let recent = Recent::default();
+    teller.recent = recent.clone();
+    assert!(recent.is_empty());
+    let start = |teller: &mut Teller, pid: u32, path: &str| {
+        let mut record = started(path, &[]);
+        record.pid = pid;
+        teller.event(record, Instant::now());
+    };
+    start(&mut teller, 7, "/usr/bin/bash");
+    // The same process, another program.
+    start(&mut teller, 7, "/usr/bin/openssl");
+    let was = recent.get(7).unwrap();
+    assert_eq!((was.exe.as_str(), was.uid), ("/usr/bin/openssl", 1000));
+    assert_eq!((was.pid, was.ppid), (7, Some(u32::MAX)));
+    assert_eq!(recent.get(8), None);
+    // Told or not: what repeats is remembered all the same.
+    for pid in 0..u32::try_from(MAX_RECENT).unwrap() {
+        start(&mut teller, 100 + pid, "/usr/bin/true");
+    }
+    assert_eq!(recent.get(7), None);
+    assert!(recent.get(100).is_some());
+    assert_eq!(recent.lock().programs.len(), MAX_RECENT);
+}

@@ -24,7 +24,7 @@ use std::time::Duration;
 use nix::sys::memfd::{MFdFlags, memfd_create};
 use tw_schema::{Body, Process, ProcessTarget, Target, framing};
 use tw_sensor::client::{Client, ClientConfig};
-use tw_sensor::exec::{Exec, Probes, SOURCE};
+use tw_sensor::exec::{Exec, Probes, Recent, SOURCE};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -47,7 +47,7 @@ impl Bench {
         let mut conn = BufReader::new(stream);
         framing::read_preamble(&mut conn).unwrap();
         let probes = Probes::load().expect("the kernel takes our programs");
-        let exec = Exec::start(probes, client.sender()).unwrap();
+        let exec = Exec::start(probes, client.sender(), Recent::default()).unwrap();
         Self {
             dir,
             conn,
