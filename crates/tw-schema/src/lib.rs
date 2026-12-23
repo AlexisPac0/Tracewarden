@@ -40,7 +40,9 @@ pub use argv::{Argv, ArgvTruncation};
 pub use auth::{AUTH_PROGRAMS, AuthenticationTarget, Outcome, Remote, UserName};
 pub use device::{Device, DeviceId, DeviceKind, DeviceKinds};
 pub use error::{JsonError, ValidationError};
-pub use event::{Body, Category, Container, Event, FileTarget, Process, ProcessTarget, Target};
+pub use event::{
+    Body, Category, Container, Event, FileTarget, Process, ProcessTarget, Secret, Target,
+};
 pub use file_change::{Change, FileChange, FileKind, FileMode, FileState};
 pub use id::EventId;
 pub use log_record::LogRecord;

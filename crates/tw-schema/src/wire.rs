@@ -20,7 +20,7 @@ use std::net::IpAddr;
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::event::{Container, FileTarget, Process, ProcessTarget, Target};
+use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Target};
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CutText,
     Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath, FileState, Hostname,
@@ -165,6 +165,7 @@ struct WireTarget {
     is: Option<DeviceKinds>,
     new: Option<bool>,
     port: Option<Keyword>,
+    secret: Option<Secret>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -225,6 +226,12 @@ impl TryFrom<WireEvent> for Event {
                 schema: version.as_str(),
             });
         }
+        if version == Version::V1 && target.secret.is_some() {
+            return Err(ValidationError::InvalidValue {
+                field: "target.secret",
+                reason: "it is not part of tw.event/1",
+            });
+        }
         let body = match (category, actor) {
             (Category::Log, None) => Body::Log(target.into_log()?),
             (Category::FileChange, None) => Body::FileChange(target.into_file_change()?),
@@ -283,7 +290,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 35] {
+    fn fields(&self) -> [(&'static str, bool); 36] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -338,6 +345,7 @@ impl WireTarget {
             ("target.is", self.is.is_some()),
             ("target.new", self.new.is_some()),
             ("target.port", self.port.is_some()),
+            ("target.secret", self.secret.is_some()),
         ]
     }
 
@@ -390,9 +398,11 @@ impl WireTarget {
                 Ok(Target::Process(ProcessTarget { exe, argv }))
             }
             Category::File => {
-                self.allow_only(category, &["target.path"])?;
-                let path = self.path.ok_or_else(|| missing("target.path"))?;
-                Ok(Target::File(FileTarget { path }))
+                self.allow_only(category, &["target.path", "target.secret"])?;
+                Ok(Target::File(FileTarget {
+                    path: self.path.ok_or_else(|| missing("target.path"))?,
+                    secret: self.secret,
+                }))
             }
             Category::Authentication => {
                 self.allow_only(
@@ -708,6 +718,8 @@ struct WireTargetRef<'a> {
     new: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     port: Option<&'a Keyword>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    secret: Option<Secret>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -732,6 +744,7 @@ impl<'a> WireTargetRef<'a> {
                 ..
             } => Self {
                 path: Some(&file.path),
+                secret: file.secret,
                 ..Self::default()
             },
             Body::Act {

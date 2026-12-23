@@ -72,7 +72,7 @@ fn target() -> impl Strategy<Value = Target> {
             exe,
             argv: Argv::truncating(&raw),
         })),
-        path().prop_map(|path| Target::File(FileTarget { path })),
+        path().prop_map(|path| Target::File(FileTarget { path, secret: None })),
         authentication(),
     ]
 }

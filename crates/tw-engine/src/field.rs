@@ -11,7 +11,8 @@ use std::net::IpAddr;
 
 use tw_schema::{
     Action, Body, Category, ContainerId, Device, DeviceId, DeviceKind, Event, FileKind, FilePath,
-    Hostname, Keyword, Outcome, RawText, RequestUri, Sign, Source, Target, UserName, WebRequest,
+    Hostname, Keyword, Outcome, RawText, RequestUri, Secret, Sign, Source, Target, UserName,
+    WebRequest,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -31,6 +32,7 @@ pub(crate) enum Field {
     ActorExe,
     TargetExe,
     TargetPath,
+    TargetSecret,
     TargetAfterKind,
     TargetService,
     TargetMethod,
@@ -93,7 +95,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 34] = [
+    pub(crate) const ALL: [Self; 35] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -104,6 +106,7 @@ impl Field {
         Self::ActorExe,
         Self::TargetExe,
         Self::TargetPath,
+        Self::TargetSecret,
         Self::TargetAfterKind,
         Self::TargetService,
         Self::TargetMethod,
@@ -143,6 +146,7 @@ impl Field {
             Self::ActorExe => "actor.exe",
             Self::TargetExe => "target.exe",
             Self::TargetPath => "target.path",
+            Self::TargetSecret => "target.secret",
             Self::TargetAfterKind => "target.after.kind",
             Self::TargetService => "target.service",
             Self::TargetMethod => "target.method",
@@ -182,6 +186,7 @@ impl Field {
     pub(crate) fn exists_in(self, category: Category) -> bool {
         match self {
             Self::TargetExe => category == Category::Process,
+            Self::TargetSecret => category == Category::File,
             Self::TargetPath => matches!(category, Category::File | Category::FileChange),
             Self::TargetAfterKind => category == Category::FileChange,
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => !matches!(
@@ -217,6 +222,7 @@ impl Field {
             Self::ContainerId
                 | Self::ActorPpid
                 | Self::TargetAfterKind
+                | Self::TargetSecret
                 | Self::TargetMethod
                 | Self::TargetSourceIp
                 | Self::TargetSourcePort
@@ -266,6 +272,13 @@ impl Field {
                     .ok_or_else(|| format!("at most {} bytes are kept", RequestUri::MAX_LEN))
             }),
             Self::TargetStatus => Kind::Integer(WebRequest::MAX_STATUS.into()),
+            Self::TargetSecret => Kind::Text(|v| {
+                let mut names = Secret::ALL.into_iter().map(Secret::as_str);
+                names.any(|name| name == v).then_some(()).ok_or_else(|| {
+                    let names = Secret::ALL.map(Secret::as_str).join(", ");
+                    format!("a secret is one of {names}")
+                })
+            }),
             Self::TargetSign => Kind::Text(|v| {
                 let mut names = Sign::ALL.into_iter().map(Sign::as_str);
                 names.any(|name| name == v).then_some(()).ok_or_else(|| {
@@ -358,6 +371,10 @@ impl Field {
                     ..
                 } => Some(text(target.path.as_ref())),
                 Body::FileChange(file) => Some(text(file.path.as_ref())),
+                _ => None,
+            },
+            Self::TargetSecret => match event.target() {
+                Some(Target::File(target)) => target.secret.map(|secret| text(secret.as_str())),
                 _ => None,
             },
             Self::TargetAfterKind => match &event.body {

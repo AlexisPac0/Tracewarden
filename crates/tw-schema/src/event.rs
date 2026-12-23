@@ -228,6 +228,39 @@ pub struct ProcessTarget {
 pub struct FileTarget {
     /// Path of the file.
     pub path: FilePath,
+    /// What the file holds that is worth stealing, if the sensor watches it for that (ADR 0022).
+    pub secret: Option<Secret>,
+}
+
+/// What a file holds that a thief would read. Each has programs that read it every day, and no other
+/// has a reason to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Secret {
+    /// The passwords or the cookies of a browser. A cookie opens an account without its password.
+    Browser,
+    /// A private key of SSH.
+    SshKey,
+    /// The passwords the desktop keeps: GNOME Keyring, KWallet.
+    Keyring,
+    /// A private key of GnuPG.
+    GpgKey,
+}
+
+impl Secret {
+    /// Every kind.
+    pub const ALL: [Self; 4] = [Self::Browser, Self::SshKey, Self::Keyring, Self::GpgKey];
+
+    /// Its name, as written in JSON.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Browser => "browser",
+            Self::SshKey => "ssh_key",
+            Self::Keyring => "keyring",
+            Self::GpgKey => "gpg_key",
+        }
+    }
 }
 
 /// The container an actor runs in.

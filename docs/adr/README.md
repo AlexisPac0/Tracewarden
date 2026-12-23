@@ -26,5 +26,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0019](0019-bans-simulated-first.md) | Bans, simulated first | Accepted |
 | [0020](0020-usb-devices.md) | Seeing what is plugged into USB | Accepted |
 | [0021](0021-files-and-their-packages.md) | Comparing installed files with their packages | Accepted |
+| [0022](0022-who-reads-secrets.md) | Knowing who reads secrets | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
