@@ -1,0 +1,32 @@
+# No package puts one in these folders, and each of these tools gives a command line, or any file, to whoever runs it.
+# TW-EXE-010 leaves them to this rule: keep the two lists the same.
+format = "tw.rule/1"
+id = "TW-EXE-018"
+title = "A way to become root was left on this machine"
+severity = "high"
+attack = ["T1548.001"]                  # Setuid and Setgid
+learn = "setuid-programs"
+category = "file_change"
+about = ["target.path", "target.privilege"]
+
+[[match]]
+field = "target.privilege"
+present = true
+
+[[match]]
+field = "action"
+equals = "create"
+
+[[match]]
+field = "target.path"
+under = [
+    "/home", "/var/home", "/root", "/tmp", "/var", "/dev/shm", "/run", "/etc", "/srv", "/mnt", "/media",
+    "/usr/bin/bash", "/usr/bin/dash", "/usr/bin/sh", "/usr/bin/zsh", "/usr/bin/fish", "/usr/bin/ksh",
+    "/usr/bin/busybox", "/usr/bin/python3", "/usr/bin/python3.9", "/usr/bin/python3.10", "/usr/bin/python3.11",
+    "/usr/bin/python3.12", "/usr/bin/python3.13", "/usr/bin/python3.14", "/usr/bin/python3.15", "/usr/bin/perl",
+    "/usr/bin/ruby", "/usr/bin/node", "/usr/bin/php", "/usr/bin/lua", "/usr/bin/tclsh", "/usr/bin/find",
+    "/usr/bin/vi", "/usr/bin/vim", "/usr/bin/vim.basic", "/usr/bin/nano", "/usr/bin/less", "/usr/bin/more",
+    "/usr/bin/awk", "/usr/bin/gawk", "/usr/bin/mawk", "/usr/bin/env", "/usr/bin/cp", "/usr/bin/mv", "/usr/bin/dd",
+    "/usr/bin/tee", "/usr/bin/tar", "/usr/bin/sed", "/usr/bin/gdb", "/usr/bin/strace", "/usr/bin/make",
+    "/usr/bin/git", "/usr/bin/docker", "/usr/bin/systemctl", "/usr/bin/nmap", "/usr/bin/ncat", "/usr/bin/socat",
+]

@@ -51,6 +51,11 @@ pub const SHEETS: &[Sheet] = &[
         text: include_str!("../../../learn/persistence.md"),
     },
     Sheet {
+        topic: "setuid-programs",
+        features: &["TW-EXE-010", "TW-EXE-018"],
+        text: include_str!("../../../learn/setuid-programs.md"),
+    },
+    Sheet {
         topic: "ssh-bruteforce",
         features: &["TW-IDN-001", "TW-IDN-002", "TW-IDN-013"],
         text: include_str!("../../../learn/ssh-bruteforce.md"),
