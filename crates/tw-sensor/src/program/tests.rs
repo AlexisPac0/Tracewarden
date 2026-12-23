@@ -24,6 +24,8 @@ impl Machine {
             pid: 42,
             says: PathBuf::from(says),
             program,
+            parent: 1,
+            user: 1000,
         };
         programs.path(&running, self.0.path(), &["/home/alice".to_owned()])
     }

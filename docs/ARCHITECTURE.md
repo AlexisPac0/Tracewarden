@@ -64,7 +64,8 @@ with what it was and what it is, but not what it holds. It has no actor either: 
 does not see who did it.
 
 A `file` event ([ADR 0022](adr/0022-who-reads-secrets.md)) says that a process opened a file worth stealing, with the kind
-of secret in it (`secret`), such as the passwords of a browser.
+of secret in it (`secret`), such as the passwords of a browser. A webcam or a microphone is one too
+([ADR 0023](adr/0023-webcams-and-microphones.md)): its path is that of the device.
 
 A `web_request` event ([ADR 0018](adr/0018-reading-web-server-logs.md)) is a request read from the access log of a
 web server that was refused or looks like an attack: its address, path, status, and what it looks like (`sign`).
