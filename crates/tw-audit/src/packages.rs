@@ -6,6 +6,8 @@
 
 mod compare;
 mod dpkg;
+mod rpm;
+mod sqlite;
 mod tree;
 
 use std::io;
@@ -32,10 +34,14 @@ struct Expected {
     /// Its absolute path.
     path: Vec<u8>,
     content: Content,
-    /// Its kind and permissions, as in `st_mode`; `None` if the package manager does not keep them.
-    mode: Option<u32>,
+    /// Its kind, as in `st_mode`.
+    kind: u32,
+    /// Its permissions, as in `st_mode`; `None` if the package manager does not keep them.
+    permissions: Option<u32>,
     /// Whether it must belong to root.
     of_root: bool,
+    /// Whether the package says that it may not be there.
+    may_be_missing: bool,
     role: Role,
 }
 
@@ -43,6 +49,12 @@ struct Expected {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Content {
     Md5([u8; 16]),
+    Sha256([u8; 32]),
+    Sha512(Box<[u8; 64]>),
+    /// The path a link leads to.
+    Link(Vec<u8>),
+    /// Nothing to compare with.
+    Unknown,
 }
 
 /// What a file is for, which says what a difference means.
@@ -116,8 +128,11 @@ pub struct Comparison {
 #[non_exhaustive]
 pub enum PackagesError {
     /// This machine has no database of packages that is known here.
-    #[error("no package database found: this command knows those of Debian and Ubuntu")]
+    #[error("no package database found: only those of RPM and dpkg are known")]
     NoDatabase,
+    /// Files moved under the comparison: what it found would be false.
+    #[error("packages were installed or removed in the meantime: run it again")]
+    Moved,
     /// Something could not be read.
     #[error("cannot read {path}: {source}")]
     Read {
@@ -145,9 +160,15 @@ impl PackagesError {
 /// Fails if there is no known database of packages, or if it cannot be read.
 pub fn compare_packages(machine: &Machine, done: &AtomicU64) -> Result<Comparison, PackagesError> {
     let tree = Tree::open(machine.root()).map_err(|error| PackagesError::read("/", error))?;
-    if !dpkg::is_there(&tree) {
+    let (has_dpkg, rpm) = (dpkg::is_there(&tree), rpm::place(&tree));
+    if !has_dpkg && rpm.is_none() {
         return Err(PackagesError::NoDatabase);
     }
+    let stamps = || {
+        let rpm = rpm.map(|place| [tree.stamp(place), tree.stamp(&rpm::log(place))]);
+        (tree.stamp(dpkg::STATUS), rpm)
+    };
+    let before = stamps();
     let threads = thread::available_parallelism().map_or(1, |n| n.get().min(MAX_THREADS));
     let (packages, queue) = mpsc::sync_channel::<Package>(QUEUE);
     let queue = Mutex::new(queue);
@@ -166,7 +187,18 @@ pub fn compare_packages(machine: &Machine, done: &AtomicU64) -> Result<Compariso
         };
         let workers: Vec<_> = (0..threads).map(|_| scope.spawn(compare)).collect();
         // A thread that is gone panicked, and is reported below.
-        let read = dpkg::packages(&tree, |package| drop(packages.send(package)));
+        let mut each = |package| drop(packages.send(package));
+        let mut read = || {
+            if let Some(place) = rpm {
+                rpm::packages(&tree, place, &mut each)?;
+            }
+            if has_dpkg {
+                dpkg::packages(&tree, &mut each)
+            } else {
+                Ok(0)
+            }
+        };
+        let read = read();
         drop(packages);
         let mut found = Comparison::default();
         for worker in workers {
@@ -178,6 +210,9 @@ pub fn compare_packages(machine: &Machine, done: &AtomicU64) -> Result<Compariso
         (read, found)
     });
     found.silent_packages = read?;
+    if stamps() != before {
+        return Err(PackagesError::Moved);
+    }
     for list in [&mut found.changed, &mut found.settings, &mut found.missing] {
         list.sort_by(|a, b| (&a.path, &a.package).cmp(&(&b.path, &b.package)));
     }
@@ -209,6 +244,7 @@ impl Comparison {
                     self.unreadable += 1;
                     continue;
                 }
+                (Seen::Missing, _) if file.may_be_missing => continue,
                 (Seen::Missing, Role::Documentation) => {
                     self.missing_documentation += 1;
                     continue;

@@ -5,10 +5,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::compare::FILE;
 use super::tree::Tree;
 use super::{Content, Expected, Package, PackagesError, Role};
 
 const INFO: &str = "/var/lib/dpkg/info";
+
+/// Written again each time a package comes or goes.
+pub(super) const STATUS: &str = "/var/lib/dpkg/status";
 
 /// Files of packages that were given another name, so that a file of another package or of the owner can take
 /// their place: three lines for each, the path, the new one, and who asked.
@@ -88,8 +92,11 @@ fn files(
             Some(Expected {
                 content: Content::Md5(super::hexadecimal(sum)?),
                 path: elsewhere.map_or(path, |by| by.to.clone()),
-                mode: None,
+                // Links are not in the list.
+                kind: FILE,
+                permissions: None,
                 of_root: false,
+                may_be_missing: false,
                 role,
             })
         })

@@ -206,8 +206,10 @@ fn permissions_and_owner_are_compared_when_they_are_known() {
         let expected = Expected {
             path: b"/usr/bin/tool".to_vec(),
             content: Content::Md5(Md5::digest("tool").into()),
-            mode: Some(0o100_000 | mode),
+            kind: compare::FILE,
+            permissions: Some(0o100_000 | mode),
             of_root: true,
+            may_be_missing: false,
             role: Role::Other,
         };
         match compare::look(&tree, &expected, root) {
@@ -253,4 +255,134 @@ fn many_packages_are_all_compared_and_counted() {
     assert_eq!(done.load(Ordering::Relaxed), 200);
     assert_eq!((found.packages, found.changed.len()), (200, 200));
     assert!(found.changed.is_sorted_by_key(|d| d.path.clone()));
+}
+
+/// A database of RPM with one package: page 1 says where the table is, and page 2 is the table.
+fn rpm_database(header: &[u8]) -> Vec<u8> {
+    const PAGE: usize = 4096;
+    let varint = |n: usize| {
+        let low = u8::try_from(n & 0x7f).unwrap();
+        vec![u8::try_from(n >> 7).unwrap() | 0x80, low]
+    };
+    let mut db = vec![0; 2 * PAGE];
+    db[..16].copy_from_slice(b"SQLite format 3\0");
+    db[16..18].copy_from_slice(&4096_u16.to_be_bytes());
+    let mut cell = |page: usize, start: usize, row: &[u8]| {
+        let at = PAGE - row.len();
+        let base = page * PAGE;
+        db[base + start] = 0x0d;
+        db[base + start + 4] = 1;
+        db[base + start + 8..base + start + 10]
+            .copy_from_slice(&u16::try_from(at).unwrap().to_be_bytes());
+        db[base + at..base + PAGE].copy_from_slice(row);
+    };
+    // type, name, table, root page, SQL.
+    let tables = [&[6, 23, 29, 29, 1, 13][..], b"tablePackagesPackages\x02"].concat();
+    cell(0, 100, &[&[28, 1][..], &tables].concat());
+    let types = [&[4, 0][..], &varint(header.len() * 2 + 12)].concat();
+    let row = [&types[..], header].concat();
+    cell(1, 0, &[&varint(row.len())[..], &[1], &row].concat());
+    db
+}
+
+#[test]
+fn an_rpm_system_is_compared_from_its_database() {
+    let fake = Fake::new();
+    let header = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/packages/tw-demo.header"
+    );
+    let database = rpm_database(&fs::read(header).unwrap());
+    let place = fake.path("/usr/lib/sysimage/rpm/rpmdb.sqlite");
+    fs::create_dir_all(place.parent().unwrap()).unwrap();
+    fs::write(place, database).unwrap();
+    let set = |path: &str, mode: u32| {
+        fs::set_permissions(fake.path(path), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    for (path, text, mode) in [
+        ("/usr/bin/tw-demo", "#!/bin/sh\n", 0o755),
+        ("/etc/tw-demo.conf", "a=1\n", 0o644),
+        ("/usr/share/doc/tw-demo/README", "doc\n", 0o644),
+        ("/usr/lib/tw-demo/lib.so", "lib\n", 0o4755),
+    ] {
+        fake.write(path, text);
+        set(path, mode);
+    }
+    symlink("tw-demo", fake.path("/usr/bin/tw-link")).unwrap();
+    assert_eq!(
+        fake.compare(),
+        Comparison {
+            packages: 1,
+            files: 5,
+            ..Comparison::default()
+        }
+    );
+    fake.write("/etc/tw-demo.conf", "a=2\n");
+    set("/usr/bin/tw-demo", 0o4777);
+    fake.remove("/usr/bin/tw-link");
+    symlink("/tmp/evil", fake.path("/usr/bin/tw-link")).unwrap();
+    fake.remove("/usr/lib/tw-demo/lib.so");
+    let found = fake.compare();
+    assert_eq!(paths(&found.settings), ["/etc/tw-demo.conf"]);
+    assert_eq!(
+        paths(&found.changed),
+        ["/usr/bin/tw-demo", "/usr/bin/tw-link"]
+    );
+    assert_eq!(
+        found.changed[0].changes,
+        [Change::Setuid, Change::WritableByAll]
+    );
+    assert_eq!(found.changed[1].changes, [Change::Content]);
+    assert_eq!(paths(&found.missing), ["/usr/lib/tw-demo/lib.so"]);
+    assert_eq!(found.missing[0].package, "tw-demo-1.2-3.noarch");
+}
+
+#[test]
+fn a_damaged_rpm_database_is_an_error_not_a_clean_machine() {
+    let fake = Fake::new();
+    fake.write("/var/lib/rpm/rpmdb.sqlite", &"not a database".repeat(20));
+    let error = compare_packages(&Machine::at(fake.0.path()), &AtomicU64::new(0)).unwrap_err();
+    assert!(
+        error.to_string().contains("/var/lib/rpm/rpmdb.sqlite"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_database_written_meanwhile_is_noticed() {
+    let fake = Fake::new();
+    let tree = Tree::open(fake.0.path()).unwrap();
+    assert_eq!(tree.stamp(dpkg::STATUS), None);
+    fake.write(dpkg::STATUS, "one");
+    let before = tree.stamp(dpkg::STATUS);
+    assert!(before.is_some());
+    assert_eq!(tree.stamp(dpkg::STATUS), before);
+    fake.write(dpkg::STATUS, "other");
+    assert_ne!(tree.stamp(dpkg::STATUS), before);
+}
+
+#[test]
+fn what_may_be_missing_is_not_told_but_is_compared_when_it_is_there() {
+    let fake = Fake::new();
+    let tree = Tree::open(fake.0.path()).unwrap();
+    let package = Package {
+        name: "p".to_owned(),
+        files: vec![Expected {
+            path: b"/usr/lib/x".to_vec(),
+            content: Content::Md5([0; 16]),
+            kind: compare::FILE,
+            permissions: None,
+            of_root: false,
+            may_be_missing: true,
+            role: Role::Other,
+        }],
+    };
+    let compared = || {
+        let mut found = Comparison::default();
+        found.add(&tree, &package, 0);
+        (found.missing.len(), found.changed.len())
+    };
+    assert_eq!(compared(), (0, 0));
+    fake.write("/usr/lib/x", "x");
+    assert_eq!(compared(), (0, 1));
 }

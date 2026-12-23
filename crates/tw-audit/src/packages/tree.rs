@@ -6,7 +6,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::Path;
 
 use nix::errno::Errno;
@@ -49,6 +49,13 @@ impl Tree {
             return Err(io::Error::other("it is larger than expected"));
         }
         Ok(Some(bytes))
+    }
+
+    /// What moves when the file at `path` is written: its size, and when it was changed.
+    pub(super) fn stamp(&self, path: &str) -> Option<(u64, u64, i64, i64)> {
+        let file = self.at(path.as_bytes(), OFlag::O_PATH).ok()?;
+        let meta = file.metadata().ok()?;
+        Some((meta.ino(), meta.len(), meta.ctime(), meta.ctime_nsec()))
     }
 
     /// The names in the folder at `path`; `None` if there is no such folder.

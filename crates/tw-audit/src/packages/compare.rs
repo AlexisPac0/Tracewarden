@@ -1,19 +1,21 @@
 //! One file, and what its package said of it.
 
 use std::io::{self, Read as _};
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::MetadataExt as _;
 
 use md5::Md5;
 use nix::errno::Errno;
-use nix::fcntl::OFlag;
-use sha2::Digest;
+use nix::fcntl::{OFlag, readlinkat};
+use sha2::{Digest, Sha256, Sha512};
 
 use super::tree::Tree;
 use super::{Change, Content, Expected};
 
-/// The kind of a file, in `st_mode`, and the ordinary one.
-const KIND: u32 = 0o170_000;
-const FILE: u32 = 0o100_000;
+/// The kind of a file, in `st_mode`, and those that matter here.
+pub(super) const KIND: u32 = 0o170_000;
+pub(super) const FILE: u32 = 0o100_000;
+pub(super) const LINK: u32 = 0o120_000;
 
 /// To run with the rights of the owner, or of the group.
 const SETUID: u32 = 0o6000;
@@ -40,20 +42,25 @@ pub(super) fn look(tree: &Tree, expected: &Expected, root_uid: u32) -> Seen {
         return Seen::Unreadable;
     };
     let mut changes = Vec::new();
-    let kind = expected.mode.map_or(FILE, |mode| mode & KIND);
-    if meta.mode() & KIND != kind {
+    if meta.mode() & KIND != expected.kind {
         // What follows would compare a link with a file.
         return Seen::Changed(vec![Change::Kind]);
     }
     let is_same = match &expected.content {
+        Content::Unknown => Ok(true),
+        Content::Link(target) => readlinkat(&held, "")
+            .map(|found| found.as_bytes() == target)
+            .map_err(io::Error::from),
         Content::Md5(sum) => hash::<Md5>(tree, &expected.path).map(|found| found == sum),
+        Content::Sha256(sum) => hash::<Sha256>(tree, &expected.path).map(|found| found == sum),
+        Content::Sha512(sum) => hash::<Sha512>(tree, &expected.path).map(|found| found == sum[..]),
     };
     match is_same {
         Ok(true) => {}
         Ok(false) => changes.push(Change::Content),
         Err(_) => return Seen::Unreadable,
     }
-    if let Some(mode) = expected.mode {
+    if let Some(mode) = expected.permissions {
         let added = meta.mode() & !mode;
         if added & SETUID != 0 {
             changes.push(Change::Setuid);
