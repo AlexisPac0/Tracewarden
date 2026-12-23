@@ -33,6 +33,7 @@ pub(crate) enum Field {
     TargetExe,
     TargetPath,
     TargetSecret,
+    TargetScrambled,
     TargetAfterKind,
     TargetPrivilege,
     TargetService,
@@ -104,7 +105,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 44] = [
+    pub(crate) const ALL: [Self; 45] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -116,6 +117,7 @@ impl Field {
         Self::TargetExe,
         Self::TargetPath,
         Self::TargetSecret,
+        Self::TargetScrambled,
         Self::TargetAfterKind,
         Self::TargetPrivilege,
         Self::TargetService,
@@ -165,6 +167,7 @@ impl Field {
             Self::TargetExe => "target.exe",
             Self::TargetPath => "target.path",
             Self::TargetSecret => "target.secret",
+            Self::TargetScrambled => "target.scrambled",
             Self::TargetAfterKind => "target.after.kind",
             Self::TargetPrivilege => "target.privilege",
             Self::TargetService => "target.service",
@@ -218,7 +221,7 @@ impl Field {
             | Self::TargetFileless
             | Self::TargetGainedRoot
             | Self::TargetRemoteIp => category == Category::Process,
-            Self::TargetSecret => category == Category::File,
+            Self::TargetSecret | Self::TargetScrambled => category == Category::File,
             Self::TargetPath => matches!(category, Category::File | Category::FileChange),
             Self::TargetAfterKind | Self::TargetPrivilege => category == Category::FileChange,
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => !matches!(
@@ -259,6 +262,7 @@ impl Field {
                 | Self::TargetAfterKind
                 | Self::TargetPrivilege
                 | Self::TargetSecret
+                | Self::TargetScrambled
                 | Self::TargetMethod
                 | Self::TargetSourceIp
                 | Self::TargetSourcePort
@@ -345,6 +349,7 @@ impl Field {
             Self::TargetFallback
             | Self::TargetNew
             | Self::TargetIs(_)
+            | Self::TargetScrambled
             | Self::TargetFileless
             | Self::TargetGainedRoot => Kind::Flag,
             Self::TargetVendorId | Self::TargetProductId => Kind::Text(|v| {
@@ -444,6 +449,10 @@ impl Field {
             },
             Self::TargetSecret => match event.target() {
                 Some(Target::File(target)) => target.secret.map(|secret| text(secret.as_str())),
+                _ => None,
+            },
+            Self::TargetScrambled => match event.target() {
+                Some(Target::File(target)) => target.scrambled.then_some(Value::True),
                 _ => None,
             },
             Self::TargetAfterKind => match &event.body {

@@ -37,7 +37,11 @@ fn event() -> impl Strategy<Value = Event> {
                 start: Start::default()
             }
         )),
-        path().prop_map(|path| Target::File(FileTarget { path, secret: None })),
+        path().prop_map(|path| Target::File(FileTarget {
+            path,
+            secret: None,
+            scrambled: false
+        })),
     ];
     (
         any::<u128>(),

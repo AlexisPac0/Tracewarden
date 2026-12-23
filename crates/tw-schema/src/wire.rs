@@ -166,6 +166,7 @@ struct WireTarget {
     new: Option<bool>,
     port: Option<Keyword>,
     secret: Option<Secret>,
+    scrambled: Option<bool>,
     privilege: Option<Privilege>,
     protocol: Option<Protocol>,
     address: Option<IpAddr>,
@@ -248,6 +249,12 @@ impl TryFrom<WireEvent> for Event {
                 reason: "it is not part of tw.event/1",
             });
         }
+        if version == Version::V1 && target.scrambled.is_some() {
+            return Err(ValidationError::InvalidValue {
+                field: "target.scrambled",
+                reason: "it is not part of tw.event/1",
+            });
+        }
         let body = match (category, actor) {
             (Category::Log, None) => Body::Log(target.into_log()?),
             (Category::FileChange, None) => Body::FileChange(target.into_file_change()?),
@@ -306,7 +313,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 46] {
+    fn fields(&self) -> [(&'static str, bool); 47] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -362,6 +369,7 @@ impl WireTarget {
             ("target.new", self.new.is_some()),
             ("target.port", self.port.is_some()),
             ("target.secret", self.secret.is_some()),
+            ("target.scrambled", self.scrambled.is_some()),
             ("target.privilege", self.privilege.is_some()),
             ("target.protocol", self.protocol.is_some()),
             ("target.address", self.address.is_some()),
@@ -452,10 +460,14 @@ impl WireTarget {
                 Ok(Target::Process(ProcessTarget { exe, argv, start }))
             }
             Category::File => {
-                self.allow_only(category, &["target.path", "target.secret"])?;
+                self.allow_only(
+                    category,
+                    &["target.path", "target.secret", "target.scrambled"],
+                )?;
                 Ok(Target::File(FileTarget {
                     path: self.path.ok_or_else(|| missing("target.path"))?,
                     secret: self.secret,
+                    scrambled: flag("target.scrambled", self.scrambled)?,
                 }))
             }
             Category::Authentication => {
@@ -809,6 +821,8 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     secret: Option<Secret>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    scrambled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     privilege: Option<Privilege>,
     #[serde(skip_serializing_if = "Option::is_none")]
     protocol: Option<Protocol>,
@@ -859,6 +873,7 @@ impl<'a> WireTargetRef<'a> {
             } => Self {
                 path: Some(&file.path),
                 secret: file.secret,
+                scrambled: file.scrambled.then_some(true),
                 ..Self::default()
             },
             Body::Act {

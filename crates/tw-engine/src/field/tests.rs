@@ -37,6 +37,7 @@ fn samples() -> Vec<(Category, Event)> {
         Target::File(FileTarget {
             path: FilePath::new("/etc/shadow").unwrap(),
             secret: Some(Secret::Browser),
+            scrambled: true,
         }),
         Target::Authentication(AuthenticationTarget {
             service: Keyword::new("sshd").unwrap(),

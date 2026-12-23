@@ -928,6 +928,7 @@ fn a_program_the_owner_allows_raises_nothing() {
             target: Target::File(tw_schema::FileTarget {
                 path: FilePath::new("/home/alice/.ssh/id_rsa").unwrap(),
                 secret: Some(tw_schema::Secret::SshKey),
+                scrambled: false,
             }),
         };
         running.bus.publish(event);

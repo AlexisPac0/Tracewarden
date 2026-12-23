@@ -147,6 +147,7 @@ fn file_event_round_trips() {
         Target::File(FileTarget {
             path: FilePath::new("/etc/shadow").unwrap(),
             secret: None,
+            scrambled: false,
         }),
     );
     assert_eq!(event.category(), Category::File);
@@ -167,6 +168,7 @@ fn a_file_says_what_it_holds_since_version_2() {
             Target::File(FileTarget {
                 path: FilePath::new("/home/alice/x").unwrap(),
                 secret: Some(secret),
+                scrambled: false,
             }),
         );
         let json = event.to_json().unwrap();
@@ -187,6 +189,33 @@ fn a_file_says_what_it_holds_since_version_2() {
 }
 
 #[test]
+fn a_scrambled_file_says_so_and_any_other_says_nothing() {
+    let mut event = full_event();
+    set_target(
+        &mut event,
+        Target::File(FileTarget {
+            path: FilePath::new("/home/alice/photo.jpg").unwrap(),
+            secret: None,
+            scrambled: true,
+        }),
+    );
+    let json = event.to_json().unwrap();
+    let mut encoded: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        encoded["target"],
+        json!({ "path": "/home/alice/photo.jpg", "scrambled": true })
+    );
+    assert_eq!(Event::from_json(json.as_bytes()).unwrap(), event);
+    // One way to say each thing.
+    encoded["target"]["scrambled"] = json!(false);
+    let error = Event::from_json(encoded.to_string().as_bytes()).unwrap_err();
+    assert!(error.to_string().contains("target.scrambled"), "{error}");
+    encoded["target"]["scrambled"] = json!(true);
+    encoded["schema"] = json!("tw.event/1");
+    assert!(Event::from_json(encoded.to_string().as_bytes()).is_err());
+}
+
+#[test]
 fn hostile_text_survives_a_round_trip_unchanged() {
     let mut event = full_event();
     let name = "/tmp/a\nb\u{1b}[31m\u{0}\u{202e}c";
@@ -195,6 +224,7 @@ fn hostile_text_survives_a_round_trip_unchanged() {
         Target::File(FileTarget {
             path: FilePath::new(name).unwrap(),
             secret: None,
+            scrambled: false,
         }),
     );
     let json = event.to_json().unwrap();

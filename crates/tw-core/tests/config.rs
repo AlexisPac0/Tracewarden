@@ -234,6 +234,7 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
             target: Target::File(FileTarget {
                 path: FilePath::new("/home/a/.ssh/id_rsa").unwrap(),
                 secret,
+                scrambled: false,
             }),
         };
         Event {

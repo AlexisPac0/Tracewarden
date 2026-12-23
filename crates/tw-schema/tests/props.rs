@@ -93,7 +93,11 @@ fn target() -> impl Strategy<Value = Target> {
                 start
             }
         )),
-        path().prop_map(|path| Target::File(FileTarget { path, secret: None })),
+        (path(), any::<bool>()).prop_map(|(path, scrambled)| Target::File(FileTarget {
+            path,
+            secret: None,
+            scrambled,
+        })),
         authentication(),
         port(),
     ]

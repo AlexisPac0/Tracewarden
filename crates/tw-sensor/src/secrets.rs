@@ -403,6 +403,7 @@ impl Teller {
                 target: Target::File(FileTarget {
                     path,
                     secret: Some(secret),
+                    scrambled: false,
                 }),
             },
             container: None,

@@ -149,6 +149,7 @@ impl Judge {
                 target: Target::File(FileTarget {
                     path: FilePath::new("/dev").ok()?,
                     secret: Some(kind),
+                    scrambled: false,
                 }),
             },
             container: None,

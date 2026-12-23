@@ -331,6 +331,7 @@ impl Watcher {
                 target: Target::File(FileTarget {
                     path,
                     secret: Some(kind),
+                    scrambled: false,
                 }),
             },
             container: None,
