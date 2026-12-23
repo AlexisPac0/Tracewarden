@@ -62,6 +62,8 @@ fn every_rule_and_what_tw_core_bans_lead_to_a_sheet_and_nothing_else_does() {
     for id in bans {
         assert_eq!(learn::find(id).unwrap().topic, "bans");
     }
+    // What `tracewarden verify` finds.
+    features.insert("TW-FIL-002");
     let listed: BTreeSet<&str> = SHEETS.iter().flat_map(|s| s.features).copied().collect();
     assert_eq!(listed, features);
 }
