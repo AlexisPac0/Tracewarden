@@ -1,0 +1,18 @@
+# Many passwords tried on a page: 401, or what WordPress answers to a wrong one.
+format = "tw.rule/1"
+id = "TW-SVC-011"
+title = "Many failed logins on a web site from one address"
+severity = "medium"
+attack = ["T1110.001", "T1110.004"]     # Password Guessing, Credential Stuffing
+learn = "web-login-guessing"
+category = "web_request"
+
+[[match]]
+field = "target.sign"
+equals = "login_refused"
+
+[count]
+by = ["target.source_ip"]
+at_least = 10                           # a program with an old password also insists, but less
+within = "2m"
+collect = ["target.uri"]

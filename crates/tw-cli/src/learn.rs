@@ -50,6 +50,16 @@ pub const SHEETS: &[Sheet] = &[
         features: &["TW-FIL-001", "TW-IDN-009", "TW-SELF-011"],
         text: include_str!("../../../learn/watched-files.md"),
     },
+    Sheet {
+        topic: "web-attacks",
+        features: &["TW-SVC-001", "TW-SVC-002", "TW-SVC-009", "TW-SVC-010"],
+        text: include_str!("../../../learn/web-attacks.md"),
+    },
+    Sheet {
+        topic: "web-login-guessing",
+        features: &["TW-SVC-011"],
+        text: include_str!("../../../learn/web-login-guessing.md"),
+    },
 ];
 
 impl Sheet {

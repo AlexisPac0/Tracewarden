@@ -65,6 +65,11 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-008 | Library loaded into every program | P1 | `/etc/ld.so.preload`, used by rootkits and by almost nobody else |
 | TW-EXE-009 | What starts by itself changed | P1 | Cron, systemd, udev, shell profiles: how an intruder comes back after a restart |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
+| TW-SVC-001 | Web attacks | P1 | Requests in the logs of nginx and Apache that look like attacks, several from one address (ADR 0018) |
+| TW-SVC-002 | Probing of a site | P1 | Many pages that do not exist asked for by one address |
+| TW-SVC-009 | Secret file served | P1 | `/.env` or a dump was given: its passwords are known |
+| TW-SVC-010 | Web attack that seems to have worked | P1 | A path out of the site, or a web shell, answered with 200 |
+| TW-SVC-011 | Guessing the password of a site | P1 | Many failed logins on web pages from one address |
 | TW-SELF-008 | Detection state saturation | P1 | A rule that drops tracked keys, or an engine that drops events, under load says so, since an attacker can flood it to hide (ADR 0012, ADR 0013) |
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
