@@ -298,6 +298,7 @@ fn integers_and_keywords_match_exactly() {
     assert!(shells.matches(&exec("ebpf.exec", "/bin/bash")));
     let file = FileTarget {
         path: FilePath::new("/etc/shadow").unwrap(),
+        secret: None,
     };
     let read = event(
         "ebpf.file",

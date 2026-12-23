@@ -33,7 +33,8 @@ field.
 
 Version 2 stays open during P1: P1 tasks may still add to it without a new version, as
 [ADR 0017](0017-watching-files.md) adds `file_change`, [ADR 0018](0018-reading-web-server-logs.md)
-`web_request` and [ADR 0020](0020-usb-devices.md) `device`, which have no actor either. It is frozen
+`web_request` and [ADR 0020](0020-usb-devices.md) `device`, which have no actor either, and
+[ADR 0022](0022-who-reads-secrets.md) says what secret a `file` holds. It is frozen
 at the first release; any change after that is `tw.event/3`.
 
 ### The actor is absent only for log events, by type

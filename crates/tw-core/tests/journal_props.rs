@@ -35,7 +35,7 @@ fn event() -> impl Strategy<Value = Event> {
                 argv: Argv::truncating(&args),
             }
         )),
-        path().prop_map(|path| Target::File(FileTarget { path })),
+        path().prop_map(|path| Target::File(FileTarget { path, secret: None })),
     ];
     (
         any::<u128>(),

@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 use tw_schema::{
     Action, Argv, ArgvTruncation, Body, Category, Container, ContainerId, Event, EventId, FilePath,
-    FileTarget, Hostname, Process, ProcessTarget, Source, Target, Timestamp,
+    FileTarget, Hostname, Process, ProcessTarget, Secret, Source, Target, Timestamp,
 };
 
 /// The example from docs/ARCHITECTURE.md, verbatim.
@@ -145,6 +145,7 @@ fn file_event_round_trips() {
         &mut event,
         Target::File(FileTarget {
             path: FilePath::new("/etc/shadow").unwrap(),
+            secret: None,
         }),
     );
     assert_eq!(event.category(), Category::File);
@@ -157,6 +158,34 @@ fn file_event_round_trips() {
 }
 
 #[test]
+fn a_file_says_what_it_holds_since_version_2() {
+    let mut event = full_event();
+    for secret in Secret::ALL {
+        set_target(
+            &mut event,
+            Target::File(FileTarget {
+                path: FilePath::new("/home/alice/x").unwrap(),
+                secret: Some(secret),
+            }),
+        );
+        let json = event.to_json().unwrap();
+        let mut encoded: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(encoded["target"]["secret"], json!(secret.as_str()));
+        assert_eq!(Event::from_json(json.as_bytes()).unwrap(), event);
+        encoded["schema"] = json!("tw.event/1");
+        let error = Event::from_json(encoded.to_string().as_bytes()).unwrap_err();
+        assert!(error.to_string().contains("target.secret"), "{error}");
+    }
+    let mut unknown = example();
+    unknown["target"]["secret"] = json!("browser");
+    let error = Event::from_json(unknown.to_string().as_bytes()).unwrap_err();
+    assert!(
+        error.to_string().contains("target.secret"),
+        "of a process: {error}"
+    );
+}
+
+#[test]
 fn hostile_text_survives_a_round_trip_unchanged() {
     let mut event = full_event();
     let name = "/tmp/a\nb\u{1b}[31m\u{0}\u{202e}c";
@@ -164,6 +193,7 @@ fn hostile_text_survives_a_round_trip_unchanged() {
         &mut event,
         Target::File(FileTarget {
             path: FilePath::new(name).unwrap(),
+            secret: None,
         }),
     );
     let json = event.to_json().unwrap();

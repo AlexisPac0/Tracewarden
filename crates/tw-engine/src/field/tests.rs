@@ -8,7 +8,7 @@ use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, Category, Change, Container, ContainerId, Device,
     DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState,
     FileTarget, Hostname, Keyword, Outcome, Process, ProcessTarget, RawText, Remote, RequestUri,
-    Sign, Source, Target, Timestamp, UserName, WebRequest,
+    Secret, Sign, Source, Target, Timestamp, UserName, WebRequest,
 };
 
 use super::{Field, Value};
@@ -28,6 +28,7 @@ fn samples() -> Vec<(Category, Event)> {
         }),
         Target::File(FileTarget {
             path: FilePath::new("/etc/shadow").unwrap(),
+            secret: Some(Secret::Browser),
         }),
         Target::Authentication(AuthenticationTarget {
             service: Keyword::new("sshd").unwrap(),

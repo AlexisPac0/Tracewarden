@@ -495,3 +495,26 @@ fn a_device_has_its_own_fields() {
         &["`prefix` is refused in [[except]]"],
     );
 }
+
+#[test]
+fn a_file_may_hold_a_secret() {
+    for good in [
+        "field = \"target.secret\"\nequals = \"browser\"",
+        "field = \"target.secret\"\nin = [\"keyring\", \"gpg_key\"]",
+        "field = \"target.secret\"\npresent = true",
+        // Who may read it, by programs that only root can write.
+        "field = \"target.secret\"\npresent = true\n\n[[except]]\nfield = \"actor.exe\"\nunder = \"/snap/firefox\"",
+    ] {
+        accepted("file", good);
+    }
+    refused(
+        "file",
+        "field = \"target.secret\"\nequals = \"cookies\"",
+        &["can never match", "browser, ssh_key"],
+    );
+    refused(
+        "file_change",
+        "field = \"target.secret\"\npresent = true",
+        &["do not have this field"],
+    );
+}

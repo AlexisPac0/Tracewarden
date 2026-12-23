@@ -110,6 +110,7 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `actor.exe` | all but file_change, web_request and device | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.exe` | process | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.path` | file, file_change | `equals`, `in`, `prefix`, `suffix`, `under` |
+| `target.secret` | file, optional | `equals`, `in`, `present` |
 | `target.after.kind` | file_change, optional | `equals`, `in`, `present` |
 | `target.service` | authentication | `equals`, `in` |
 | `target.method` | authentication, optional | `equals`, `in`, `present` |
