@@ -22,7 +22,8 @@ The bit is on the file, and the file can be anywhere, so every file must be look
 - **Every 30 seconds**, the folders where such programs are, and where anyone can write: `/usr/bin`, `/usr/local`, `/var/tmp` and a few
   more. A few thousand `stat` calls, in memory.
 - **Every 4 hours, and a while after each start**, the whole disk, with pauses. `updatedb` has done the same every day on most
-  machines for decades.
+  machines for decades. Half a million files take 5 seconds of one
+  processor, spread over 35.
 
 Nothing is opened but folders, from one to the next by their handle: a user who swaps a folder for a link while it is looked at leads
 nowhere. Only a program that has such rights is read, to have its hash.
@@ -50,8 +51,8 @@ The event is a `file_change` ([ADR 0017](0017-watching-files.md)), as nobody is 
 `create` when no file of this path had these rights, even if the file was there.
 
 - The first time through, everything is known, in silence.
-- **A copy of a known one is known**: the same content, owner and mode. A snapshot of the disk or a second copy of `sudo` gives nothing
-  that was not there.
+- **A copy of one that was there from the start is known**: the same content, owner and mode. A snapshot of the disk or a second copy of
+  `sudo` gives nothing that was not there. A copy of one that was told is told: an intruder can leave several.
 - A known one with another content is `modify`: an update, nearly always. Whether it is what its package installed is for
   `tracewarden verify` (TW-FIL-002).
 

@@ -77,7 +77,8 @@ fn every_flag_is_read() {
     assert_eq!((read.journald, read.files), (true, false));
     assert!(!options(parse(&["--no-web"]).unwrap()).web);
     let all = options(parse(&[]).unwrap());
-    assert!(all.secrets && all.capture && all.ports);
+    assert!(all.secrets && all.capture && all.ports && all.privileged);
+    assert!(!options(parse(&["--no-privileged"]).unwrap()).privileged);
     assert!(!options(parse(&["--no-ports"]).unwrap()).ports);
     assert!(!options(parse(&["--no-capture"]).unwrap()).capture);
     assert!(!options(parse(&["--no-secrets"]).unwrap()).secrets);
@@ -158,6 +159,7 @@ fn the_binary_sends_heartbeats_and_stops_cleanly_on_sigterm() {
                 "--no-secrets",
                 "--no-capture",
                 "--no-ports",
+                "--no-privileged",
                 "--no-web",
             ])
             .stderr(Stdio::null())
