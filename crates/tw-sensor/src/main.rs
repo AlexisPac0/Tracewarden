@@ -1,7 +1,7 @@
 //! `tw-sensor`: the privileged Tracewarden collector (see the library documentation).
 //!
 //! Its sources are the system journal, for logins (ADR 0014), the files that matter (ADR 0017), who
-//! opens secrets (ADR 0022), who opens the webcams (ADR 0023), which programs start (ADR 0027), who waits on a port
+//! opens secrets (ADR 0022), files turned to noise (ADR 0029), who opens the webcams (ADR 0023), which programs start (ADR 0027), who waits on a port
 //! (ADR 0024), programs with more rights (ADR 0025), the access logs of web servers (ADR 0018) and a heartbeat (ADR 0009).
 //! It connects to `tw-core`, keeps reconnecting, reports dropped events at most every 10 seconds,
 //! and stops on SIGTERM or SIGINT. Logs go to stderr without colours; they carry only the
@@ -16,7 +16,7 @@ use signal_hook::iterator::Signals;
 use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::{self, Options, Run, USAGE};
 use tw_sensor::client::{Client, ClientConfig};
-use tw_sensor::exec::{Exec, Probes};
+use tw_sensor::exec::{Exec, Probes, Recent};
 use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::journald::{Journald, JournaldConfig};
@@ -27,6 +27,7 @@ use tw_sensor::secrets::{Gate, Secrets, SecretsConfig};
 use tw_sensor::store::Store;
 use tw_sensor::watchdog::Watchdog;
 use tw_sensor::web::{Web, WebConfig};
+use tw_sensor::writes::{Closings, Writes, WritesConfig};
 
 /// How often the main thread checks for signals and dropped events.
 const TICK: Duration = Duration::from_millis(200);
@@ -71,6 +72,7 @@ fn run(options: Options) -> ExitCode {
 fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     // Before any thread starts: the calls that take nearly all of root, then the end of that right.
     let gate = options.secrets.then(Gate::open);
+    let closings = options.writes.then(Closings::of_homes);
     let lines = options.capture.then(Lines::open);
     let probes = options.exec.then(Probes::load);
     rights::give_up_those_of_the_start()
@@ -79,6 +81,13 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         Ok(gate) => gate,
         Err(error) => {
             tracing::error!(%error, "who opens passwords and private keys is NOT WATCHED");
+            None
+        }
+    };
+    let closings = match closings.transpose() {
+        Ok(closings) => closings,
+        Err(error) => {
+            tracing::error!(%error, "files turned to noise are NOT WATCHED");
             None
         }
     };
@@ -112,6 +121,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         journald = options.journald,
         files = options.files,
         secrets = gate.is_some(),
+        writes = closings.is_some(),
         capture = lines.is_some(),
         exec = probes.is_some(),
         ports = options.ports,
@@ -149,8 +159,12 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let capture = lines
         .map(|lines| Capture::start(CaptureConfig::default(), lines, client.sender()))
         .transpose()?;
+    let recent = Recent::default();
     let exec = probes
-        .map(|probes| Exec::start(probes, client.sender()))
+        .map(|probes| Exec::start(probes, client.sender(), recent.clone()))
+        .transpose()?;
+    let writes = closings
+        .map(|closings| Writes::start(WritesConfig::default(), closings, recent, client.sender()))
         .transpose()?;
     let journald = store
         .filter(|_| options.journald)
@@ -206,6 +220,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(capture) = capture {
         capture.stop();
+    }
+    if let Some(writes) = writes {
+        writes.stop();
     }
     if let Some(exec) = exec {
         exec.stop();

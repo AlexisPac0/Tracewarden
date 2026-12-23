@@ -18,8 +18,8 @@ pub const MAX_HEARTBEAT_SECS: u64 = 3600;
 /// Help text.
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
-                 [--no-secrets] [--no-capture] [--no-exec] [--no-ports] [--no-privileged]
-                 [--no-web | --web-log PATH …] [--heartbeat-secs N]
+                 [--no-secrets] [--no-writes] [--no-capture] [--no-exec] [--no-ports]
+                 [--no-privileged] [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
 
@@ -30,6 +30,7 @@ Options:
   --no-journald        do not read the system journal: logins are not watched
   --no-files           do not watch the files that matter
   --no-secrets         do not watch who opens passwords and private keys
+  --no-writes          do not watch for files turned to noise, as ransomware does
   --no-capture         do not watch who opens the webcams and the microphones
   --no-exec            do not watch which programs start
   --no-ports           do not watch which programs wait on a port
@@ -67,6 +68,8 @@ pub struct Options {
     pub files: bool,
     /// Whether to watch who opens passwords and private keys.
     pub secrets: bool,
+    /// Whether to watch for files turned to noise.
+    pub writes: bool,
     /// Whether to watch who opens the webcams and the microphones.
     pub capture: bool,
     /// Whether to watch which programs start (default: yes).
@@ -91,6 +94,7 @@ impl Default for Options {
             journald: true,
             files: true,
             secrets: true,
+            writes: true,
             capture: true,
             exec: true,
             ports: true,
@@ -129,6 +133,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Run, UsageError
             Some("--no-journald") => options.journald = false,
             Some("--no-files") => options.files = false,
             Some("--no-secrets") => options.secrets = false,
+            Some("--no-writes") => options.writes = false,
             Some("--no-capture") => options.capture = false,
             Some("--no-exec") => options.exec = false,
             Some("--no-ports") => options.ports = false,

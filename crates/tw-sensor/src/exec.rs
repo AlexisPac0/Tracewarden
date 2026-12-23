@@ -10,14 +10,14 @@
 
 mod record;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -151,6 +151,54 @@ fn with_causes(error: &dyn std::error::Error) -> String {
     lines[lines.len().saturating_sub(MAX_LINES)..].join(" / ")
 }
 
+/// Most processes remembered in [`Recent`]: a build starts a few thousand a minute.
+const MAX_RECENT: usize = 8192;
+
+/// The processes that started lately, for another source that meets one after its end (ADR 0029). Empty when this
+/// source does not run.
+#[derive(Debug, Clone, Default)]
+pub struct Recent(Arc<Mutex<Started>>);
+
+#[derive(Debug, Default)]
+struct Started {
+    /// What each process runs.
+    programs: HashMap<u32, Process>,
+    /// In the order they started.
+    order: VecDeque<u32>,
+}
+
+impl Recent {
+    /// What the process `pid` ran, if it started lately. A number is used again after a long time: it is the last one.
+    #[must_use]
+    pub fn get(&self, pid: u32) -> Option<Process> {
+        self.lock().programs.get(&pid).cloned()
+    }
+
+    /// Whether no start was ever seen.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.lock().order.is_empty()
+    }
+
+    fn add(&self, process: Process) {
+        let mut started = self.lock();
+        let pid = process.pid;
+        if started.programs.insert(pid, process).is_none() {
+            started.order.push_back(pid);
+        }
+        if started.order.len() > MAX_RECENT {
+            if let Some(oldest) = started.order.pop_front() {
+                started.programs.remove(&oldest);
+            }
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Started> {
+        // Each change is whole, so it is valid even if a thread panicked while holding the lock.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// The running source. Stop it with [`Exec::stop`]; dropping it stops it too.
 #[derive(Debug)]
 pub struct Exec {
@@ -159,14 +207,15 @@ pub struct Exec {
 }
 
 impl Exec {
-    /// Starts telling what `probes` see, from a new thread.
+    /// Starts telling what `probes` see, from a new thread. Each start is written in `recent` too.
     ///
     /// # Errors
     ///
     /// Fails if the thread cannot be started.
-    pub fn start(probes: Probes, sender: EventSender) -> io::Result<Self> {
+    pub fn start(probes: Probes, sender: EventSender, recent: Recent) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
-        let teller = Teller::new(crate::host::this_host().map_err(io::Error::other)?)?;
+        let mut teller = Teller::new(crate::host::this_host().map_err(io::Error::other)?)?;
+        teller.recent = recent;
         let stopping = Arc::clone(&stop);
         let thread = thread::Builder::new()
             .name("tw-sensor-exec".to_owned())
@@ -235,6 +284,7 @@ struct Teller {
     names: HashMap<u64, FilePath>,
     /// When each different start was told, by its hash.
     told: HashMap<u64, Instant>,
+    recent: Recent,
 }
 
 impl Teller {
@@ -246,6 +296,7 @@ impl Teller {
             unknown: FilePath::new(UNKNOWN).map_err(io::Error::other)?,
             names: HashMap::new(),
             told: HashMap::new(),
+            recent: Recent::default(),
         })
     }
 
@@ -267,6 +318,12 @@ impl Teller {
             self.names.insert(record.inode, exe.clone());
         }
         let exe = exe.unwrap_or_else(|| self.unknown.clone());
+        self.recent.add(Process {
+            pid: record.pid,
+            ppid: Some(record.ppid),
+            uid: record.uid,
+            exe: exe.clone(),
+        });
         let script = record.script.as_deref().and_then(|script| {
             let folder = || std::fs::read_link(format!("/proc/{}/cwd", record.pid)).ok();
             whole(script, folder).and_then(|path| FilePath::new(path).ok())

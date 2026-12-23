@@ -65,7 +65,8 @@ does not see who did it. One about a program that runs with more rights than who
 (`privilege`, [ADR 0025](adr/0025-programs-with-more-rights.md)).
 
 A `file` event ([ADR 0022](adr/0022-who-reads-secrets.md)) says that a process opened a file worth stealing, with the kind
-of secret in it (`secret`), such as the passwords of a browser or a token of GitHub ([ADR 0028](adr/0028-tokens-of-developers.md)). A webcam or a microphone is one too
+of secret in it (`secret`), such as the passwords of a browser or a token of GitHub ([ADR 0028](adr/0028-tokens-of-developers.md)). Or it says that a process wrote a file whose content now looks like chance (`scrambled`), as
+ransomware does ([ADR 0029](adr/0029-files-turned-to-noise.md)). A webcam or a microphone is one too
 ([ADR 0023](adr/0023-webcams-and-microphones.md)): its path is that of the device.
 
 A `web_request` event ([ADR 0018](adr/0018-reading-web-server-logs.md)) is a request read from the access log of a
@@ -115,10 +116,11 @@ then reads what each sensor already wrote, within 1 s; the sensor resends the on
 connection interrupted, so a clean restart of `tw-core` loses no event. A crash still can, until
 acknowledgements come. Design and limits: [ADR 0009](adr/0009-sensor-socket.md).
 
-`tw-sensor` has eight sources today: the system journal (`tw_sensor::journald`), for the records of
+`tw-sensor` has ten sources today: the system journal (`tw_sensor::journald`), for the records of
 the programs that check logins, the files that matter (`tw_sensor::files`), the access logs of web servers
 (`tw_sensor::web`), who opens secrets (`tw_sensor::secrets`) and webcams (`tw_sensor::capture`), who waits on a port
-(`tw_sensor::ports`), new programs with more rights (`tw_sensor::privileged`), and a heartbeat (`tw-sensor.heartbeat`), which rules must ignore. The first runs `journalctl` as a child process
+(`tw_sensor::ports`), new programs with more rights (`tw_sensor::privileged`), which programs start (`tw_sensor::exec`), files turned to
+noise (`tw_sensor::writes`, [ADR 0029](adr/0029-files-turned-to-noise.md)), and a heartbeat (`tw-sensor.heartbeat`), which rules must ignore. The first runs `journalctl` as a child process
 ([ADR 0014](adr/0014-authentication-from-journald.md)); the second compares about a hundred files
 with what they were, every 10 seconds ([ADR 0017](adr/0017-watching-files.md)); the third follows the logs of nginx and Apache
 from file to file as they are renamed, and sends their new lines by the block

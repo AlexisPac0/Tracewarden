@@ -77,12 +77,13 @@ fn every_flag_is_read() {
     assert_eq!((read.journald, read.files), (true, false));
     assert!(!options(parse(&["--no-web"]).unwrap()).web);
     let all = options(parse(&[]).unwrap());
-    assert!(all.secrets && all.capture && all.exec && all.ports && all.privileged);
+    assert!(all.secrets && all.writes && all.capture && all.exec && all.ports && all.privileged);
     assert!(!options(parse(&["--no-privileged"]).unwrap()).privileged);
     assert!(!options(parse(&["--no-ports"]).unwrap()).ports);
     assert!(!options(parse(&["--no-capture"]).unwrap()).capture);
     assert!(!options(parse(&["--no-exec"]).unwrap()).exec);
     assert!(!options(parse(&["--no-secrets"]).unwrap()).secrets);
+    assert!(!options(parse(&["--no-writes"]).unwrap()).writes);
     let read = options(parse(&["--web-log", "/a", "--web-log", "/b"]).unwrap());
     assert_eq!(read.web_logs, [PathBuf::from("/a"), PathBuf::from("/b")]);
     for bad in [
@@ -158,6 +159,7 @@ fn the_binary_sends_heartbeats_and_stops_cleanly_on_sigterm() {
                 "--no-journald",
                 "--no-files",
                 "--no-secrets",
+                "--no-writes",
                 "--no-capture",
                 "--no-exec",
                 "--no-ports",

@@ -24,3 +24,4 @@ pub mod store;
 mod thread;
 pub mod watchdog;
 pub mod web;
+pub mod writes;
