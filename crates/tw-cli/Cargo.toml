@@ -20,12 +20,13 @@ serde.workspace = true
 serde_json.workspace = true
 tw-api.workspace = true
 tw-audit.workspace = true
+tw-engine.workspace = true
+tw-program.workspace = true
 tw-schema.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 tw-core.workspace = true
-tw-engine.workspace = true
 tw-sensor.workspace = true
 
 [lints]

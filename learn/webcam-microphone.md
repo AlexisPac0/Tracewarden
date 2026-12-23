@@ -25,7 +25,8 @@ allow = ["/home/alice/apps/obs"]
 **If you do not know**, cover the webcam, take the machine off the network, then look at who it is:
 
 ```sh
-sudo fuser -v /dev/video* /dev/snd/pcm*c     # who has them open now
+tracewarden capture                          # who uses them now, in your session and without sudo
+sudo fuser -v /dev/video* /dev/snd/pcm*c     # who has them open, for every user
 ps -fp PID                                   # its command, with the number of the alert
 tracewarden watch                            # what else happened at that time
 crontab -l; ls ~/.config/autostart ~/.config/systemd/user
@@ -61,8 +62,10 @@ in ten minutes.
 
 **What it does not see:**
 
-- **Programs that go through PipeWire**, for now: Firefox on Fedora, and nearly all that record sound. PipeWire opens the device for
-  them, and it is expected.
+- **Programs that go through PipeWire** raise no alert, for now: Firefox on Fedora, and nearly all that record sound. PipeWire opens
+  the device for them, and it is expected. `tracewarden capture` names them, when you ask.
+- Who is behind the PulseAudio side of PipeWire, for sure: it only knows what the program says of itself. `tracewarden capture`
+  writes "by its own word", and a spy can give the number of your browser.
 - What an expected program does: a site you gave the webcam to is the browser.
 - Whether it films, or only looks at what the webcam can do: opening is all that is known.
 
@@ -74,7 +77,8 @@ On your own machine, with a webcam:
 2. `python3 -c 'import time; f = open("/dev/video0"); time.sleep(1)'` in another: TW-PHY-006 at once, with `python3` and `camera`.
    This opens the webcam and takes no picture.
 3. `arecord -d 1 -D hw:0 /dev/null` records one second of sound for nobody. If it says that the device is busy, PipeWire has it.
-4. A video call in your browser: nothing, as browsers are expected.
+4. `parecord /dev/null` in one terminal and `tracewarden capture` in another: `/usr/bin/pacat`, through PipeWire, NOT EXPECTED.
+5. A video call in your browser: no alert, as browsers are expected, and `tracewarden capture` lists it.
 
 ## Go further
 

@@ -12,9 +12,10 @@ use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use tw_audit::Machine;
+use tw_cli::capture::{Finder, Judge};
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{audit, bans, devices, learn, notify, ports, status, verify};
+use tw_cli::{audit, bans, capture, devices, learn, notify, ports, status, verify};
 use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
@@ -69,6 +70,13 @@ enum Command {
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
     },
+    /// Show which programs use the webcam and the microphone now, PipeWire included. Run it in your own session,
+    /// without sudo.
+    Capture {
+        /// Print the list as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Check this machine and print a security score out of 100, with what to fix. Only reads
     /// files; run it as root to check everything.
     Audit {
@@ -118,6 +126,7 @@ impl Command {
             Self::Status { .. } => "P0",
             Self::Audit { .. }
             | Self::Bans { .. }
+            | Self::Capture { .. }
             | Self::Devices { .. }
             | Self::Ports { .. }
             | Self::Verify { .. }
@@ -151,6 +160,9 @@ fn main() -> ExitCode {
         } else {
             audit::render_text(&report, *all)
         });
+    }
+    if let Command::Capture { json } = &cli.command {
+        return capture(*json);
     }
     if let Command::Ports { json } = &cli.command {
         return match tw_audit::open_ports(&Machine::this()) {
@@ -235,6 +247,38 @@ fn main() -> ExitCode {
         cli.command.phase()
     );
     ExitCode::FAILURE
+}
+
+/// Says who uses the devices, as far as it can be known: what it cannot see is an error, after what it saw.
+fn capture(json: bool) -> ExitCode {
+    let judge = match Judge::load(Path::new(capture::RULE), Path::new(capture::CONFIG)) {
+        Ok(judge) => judge,
+        Err(error) => {
+            eprintln!("tracewarden: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut finder = Finder::new(judge);
+    let mut users = finder.directly(Path::new("/proc"));
+    let graph = capture::ask(Path::new(capture::PROGRAM));
+    if let Ok(graph) = &graph {
+        users.extend(finder.through_pipewire(graph));
+    }
+    let printed = if json {
+        print(&capture::render_json(&users))
+    } else if users.is_empty() && graph.is_err() {
+        // "Nothing" is more than what is known.
+        ExitCode::SUCCESS
+    } else {
+        print(&capture::render_text(&users))
+    };
+    match graph {
+        Ok(_) => printed,
+        Err(error) => {
+            eprintln!("tracewarden: {error}. Programs that go through it are not known");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn severity(name: &str) -> Result<Severity, String> {

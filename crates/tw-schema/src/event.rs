@@ -234,7 +234,9 @@ pub struct FileTarget {
 
 /// What a file holds that a thief would read. Each has programs that read it every day, and no other
 /// has a reason to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Secret {
     /// The passwords or the cookies of a browser. A cookie opens an account without its password.

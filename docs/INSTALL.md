@@ -72,7 +72,10 @@ allow = ["/home/alice/firefox"]
 
 Never put `python`, `node`, `bash` or `cat` there. See `tracewarden learn stolen-secrets`.
 
-The webcam and the microphone have a list of their own, `[capture]`, written the same way: see
+## Webcam and microphone
+
+`tracewarden capture` shows which programs use them now. Run it in your own session, without sudo. An alert says when a program
+that is not made for it opens one. For one of your own, there is a list as above, under `[capture]`: see
 `tracewarden learn webcam-microphone`.
 
 ## Web servers
