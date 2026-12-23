@@ -300,6 +300,7 @@ fn integers_and_keywords_match_exactly() {
     let file = FileTarget {
         path: FilePath::new("/etc/shadow").unwrap(),
         secret: None,
+        scrambled: false,
     };
     let read = event(
         "ebpf.file",

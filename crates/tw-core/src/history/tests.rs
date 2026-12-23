@@ -44,6 +44,7 @@ fn opened(secret: Secret) -> Event {
     act(Target::File(FileTarget {
         path: FilePath::new("/dev/video0").unwrap(),
         secret: Some(secret),
+        scrambled: false,
     }))
 }
 

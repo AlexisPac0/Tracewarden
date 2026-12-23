@@ -253,6 +253,9 @@ pub struct FileTarget {
     pub path: FilePath,
     /// What the file holds that is worth stealing, if the sensor watches it for that (ADR 0022).
     pub secret: Option<Secret>,
+    /// Whether what is in it looks like chance, under a name that says otherwise: `photo.jpg` was encrypted, or
+    /// overwritten (ADR 0029). In JSON, only written when it is.
+    pub scrambled: bool,
 }
 
 /// What a file holds that a thief would read. Each has programs that read it every day, and no other

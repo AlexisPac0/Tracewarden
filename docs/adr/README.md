@@ -33,5 +33,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0026](0026-a-desktop-application.md) | A desktop application next to the command line | Accepted |
 | [0027](0027-which-programs-start.md) | Seeing which programs start | Accepted |
 | [0028](0028-tokens-of-developers.md) | The tokens of developers | Accepted |
+| [0029](0029-files-turned-to-noise.md) | Seeing files turned to noise | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

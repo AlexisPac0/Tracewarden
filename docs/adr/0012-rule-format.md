@@ -111,6 +111,7 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `target.exe` | process | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.path` | file, file_change | `equals`, `in`, `prefix`, `suffix`, `under` |
 | `target.secret` | file, optional | `equals`, `in`, `present` |
+| `target.scrambled` | file, optional | `present` |
 | `target.after.kind` | file_change, optional | `equals`, `in`, `present` |
 | `target.privilege` | file_change, optional | `equals`, `in`, `present` |
 | `target.service` | authentication | `equals`, `in` |
