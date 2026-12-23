@@ -66,6 +66,9 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-009 | What starts by itself changed | P1 | Cron, systemd, udev, shell profiles: how an intruder comes back after a restart |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
+| TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022) |
+| TW-FIL-014 | Private SSH key read | P1 | It opens every machine it is for |
+| TW-FIL-015 | Keyring or GnuPG key read | P1 | Stolen, their password can be guessed at leisure |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020) |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
 | TW-PHY-014 | USB stick that can also type | P1 | Attack tools do both, and very few honest devices |

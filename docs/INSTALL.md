@@ -60,6 +60,18 @@ allow = ["203.0.113.10"]
 known; anything new after that is an alert, once. If a USB stick shows as a keyboard, unplug it, then read
 `tracewarden learn usb-devices`.
 
+## Passwords and keys
+
+An alert says when a program that is not your browser opens its passwords or cookies, or when something reads your SSH keys. For a
+browser of your own, or a backup, in `/etc/tracewarden/config.toml`:
+
+```toml
+[secrets]
+allow = ["/home/alice/firefox"]
+```
+
+Never put `python`, `node`, `bash` or `cat` there. See `tracewarden learn stolen-secrets`.
+
 ## Web servers
 
 The access logs of nginx and Apache are read where Fedora, Debian and Ubuntu put them, in their usual format. For a

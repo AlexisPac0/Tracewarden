@@ -9,6 +9,10 @@ use std::time::Duration;
 
 use tw_core::bans::Mode;
 use tw_core::config::{ConfigError, CoreConfig};
+use tw_schema::{
+    Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
+    Timestamp,
+};
 
 fn write(dir: &Path, text: &str) -> PathBuf {
     let path = dir.join("config.toml");
@@ -209,4 +213,55 @@ fn devices_are_looked_at_unless_told_otherwise() {
         let error = load(&format!("[devices]\n{text}\n")).unwrap_err();
         assert!(error.to_string().contains(expected), "{text}: {error}");
     }
+}
+
+#[test]
+fn the_owner_says_who_else_may_open_secrets() {
+    let dir = tempfile::tempdir().unwrap();
+    let load = |text: &str| CoreConfig::load(&write(dir.path(), text));
+    assert!(load("").unwrap().secrets.allow.is_empty());
+    let secrets = load("[secrets]\nallow = [\"/home/a/firefox\", \"/opt/x/y\"]\n")
+        .unwrap()
+        .secrets;
+    let event = |exe: &str, secret: Option<Secret>| {
+        let body = Body::Act {
+            actor: Process {
+                pid: 1,
+                ppid: None,
+                uid: 1000,
+                exe: FilePath::new(exe).unwrap(),
+            },
+            target: Target::File(FileTarget {
+                path: FilePath::new("/home/a/.ssh/id_rsa").unwrap(),
+                secret,
+            }),
+        };
+        Event {
+            id: EventId::generate(),
+            time: Timestamp::now(),
+            host: Hostname::new("pc").unwrap(),
+            source: Source::new("fanotify.secrets").unwrap(),
+            action: Action::new("open").unwrap(),
+            body,
+            container: None,
+            caused_by: None,
+        }
+    };
+    let key = Some(Secret::SshKey);
+    for (exe, secret, allowed) in [
+        ("/home/a/firefox", key, true),
+        ("/home/a/firefox/firefox", key, true),
+        ("/opt/x/y", key, true),
+        ("/home/a/firefox-evil", key, false),
+        ("/opt/x", key, false),
+        ("/proc/7/root/home/a/firefox", key, false),
+        ("/home/a/firefox", None, false),
+    ] {
+        assert_eq!(secrets.allows(&event(exe, secret)), allowed, "{exe}");
+    }
+    for bad in ["\"firefox\"", "\"/\"", "\"\""] {
+        let error = load(&format!("[secrets]\nallow = [{bad}]\n")).unwrap_err();
+        assert!(error.to_string().contains("absolute"), "{bad}: {error}");
+    }
+    assert!(load("[secrets]\nalow = []\n").is_err());
 }

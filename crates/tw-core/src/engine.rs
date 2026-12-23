@@ -39,6 +39,7 @@ use tw_schema::{Event, Hostname, Timestamp};
 
 use crate::bans::{Bans, BansView};
 use crate::bus::{Recv, Subscriber};
+use crate::config::SecretsConfig;
 use crate::rules::RulesLoad;
 use alerts::RuleInfo;
 use drops::DropReporter;
@@ -61,6 +62,8 @@ pub struct EngineSetup {
     pub tampered: Option<JournalRestarted>,
     /// Whom to ban.
     pub bans: Bans,
+    /// Who may open passwords and private keys.
+    pub secrets: SecretsConfig,
 }
 
 /// What the engine did, returned when it stops.
@@ -233,6 +236,7 @@ struct Engine {
     limits: Limits,
     drops: DropReporter,
     bans: Bans,
+    secrets: SecretsConfig,
     alerts: SyncSender<Alert>,
     report: EngineReport,
 }
@@ -245,6 +249,7 @@ impl Engine {
             host,
             tampered,
             bans,
+            secrets,
         } = setup;
         let loaded: Vec<Running> = rules
             .rules
@@ -270,6 +275,7 @@ impl Engine {
             host,
             drops: DropReporter::default(),
             bans,
+            secrets,
             alerts,
             report: EngineReport::default(),
         };
@@ -294,6 +300,9 @@ impl Engine {
     fn observe(&mut self, event: &Event, now: Instant, wall: Timestamp) {
         self.report.events += 1;
         self.bans.observe(event, wall);
+        if self.secrets.allows(event) {
+            return;
+        }
         let mut raised = Vec::new();
         let mut banned = Vec::new();
         for (position, rule) in self.rules.iter_mut().enumerate() {

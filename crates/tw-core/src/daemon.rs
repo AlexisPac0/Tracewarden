@@ -144,6 +144,7 @@ impl Daemon {
                 .as_ref()
                 .map(|tampering| restarted(tampering, &config.journal.dir)),
             bans: Bans::open(&config.bans),
+            secrets: config.secrets.clone(),
         };
         let engine = match engine::spawn(engine_events, setup, alerts) {
             Ok(engine) => engine,

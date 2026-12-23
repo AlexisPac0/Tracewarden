@@ -30,12 +30,16 @@
 //! [devices]
 //! usb = true
 //! file = "/var/lib/tracewarden/devices.json"
+//!
+//! [secrets]
+//! allow = ["/home/alice/firefox"]
 //! ```
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use tw_schema::{Body, Event, Target};
 
 use crate::bans::BansConfig;
 use crate::devices::DevicesConfig;
@@ -82,6 +86,8 @@ pub struct CoreConfig {
     pub bans: BansConfig,
     /// What is plugged into this machine (ADR 0020).
     pub devices: DevicesConfig,
+    /// Who may open passwords and private keys (ADR 0022).
+    pub secrets: SecretsConfig,
 }
 
 /// `[sensor]`: the socket between `tw-sensor` and `tw-core`.
@@ -163,6 +169,35 @@ impl Default for RulesSection {
     }
 }
 
+/// `[secrets]`: the programs that may open passwords and private keys, besides those the rules know.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SecretsConfig {
+    /// Programs, or folders of programs. Whoever can write there can read the secrets unseen.
+    pub allow: Vec<PathBuf>,
+}
+
+impl SecretsConfig {
+    /// Whether the owner allows this opening: no rule sees it then. It is in the journal all the same.
+    #[must_use]
+    pub fn allows(&self, event: &Event) -> bool {
+        let Body::Act {
+            actor,
+            target: Target::File(file),
+        } = &event.body
+        else {
+            return false;
+        };
+        let program = Path::new(actor.exe.as_ref() as &str);
+        file.secret.is_some()
+            && self
+                .allow
+                .iter()
+                .any(|allowed| program.starts_with(allowed))
+    }
+}
+
 impl CoreConfig {
     /// Loads the configuration from `path`; a missing file gives the defaults.
     ///
@@ -219,6 +254,7 @@ impl CoreConfig {
             rules: RulesSection::default(),
             bans,
             devices,
+            secrets: SecretsConfig::default(),
         }
     }
 
@@ -241,6 +277,11 @@ impl CoreConfig {
         }
         if !self.devices.file.is_absolute() || self.devices.file.file_name().is_none() {
             return Err("devices.file must be an absolute path to a file");
+        }
+        // `/` would allow everyone.
+        let is_place = |path: &PathBuf| path.is_absolute() && path.file_name().is_some();
+        if !self.secrets.allow.iter().all(is_place) {
+            return Err("secrets.allow must be absolute paths to programs or their folders");
         }
         if self.api.group.is_empty() || self.api.group.chars().any(char::is_control) {
             return Err("api.group must be a group name");
