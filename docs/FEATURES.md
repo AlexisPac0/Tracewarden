@@ -64,6 +64,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-IDN-015 | Rules of sudo changed | P1 | One line gives root to an ordinary account |
 | TW-EXE-008 | Library loaded into every program | P1 | `/etc/ld.so.preload`, used by rootkits and by almost nobody else |
 | TW-EXE-009 | What starts by itself changed | P1 | Cron, systemd, udev, shell profiles: how an intruder comes back after a restart |
+| TW-EXE-010 | New program with more rights | P1 | The setuid or setgid bit, or a capability, anywhere on the disk (ADR 0025) |
+| TW-EXE-018 | Way to become root | P1 | The same in a home or a folder anyone can write, or on a shell or a tool that gives one |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022) |
