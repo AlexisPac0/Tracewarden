@@ -81,6 +81,11 @@ impl Machine {
         }
     }
 
+    /// The folder its files are in.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// The uid of root on the machine: who owns `/`. In a test, whoever runs it.
     pub(crate) fn root_uid(&self) -> u32 {
         self.root_uid

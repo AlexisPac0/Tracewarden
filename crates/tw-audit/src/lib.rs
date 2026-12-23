@@ -10,6 +10,7 @@
 
 mod checks;
 mod machine;
+mod packages;
 mod ports;
 mod score;
 
@@ -17,6 +18,7 @@ use serde::Serialize;
 use tw_schema::alert::Severity;
 
 pub use machine::Machine;
+pub use packages::{Change, Comparison, Difference, PackagesError, compare_packages};
 pub use ports::{OpenPort, Program, Protocol, open_ports};
 pub use score::Score;
 
