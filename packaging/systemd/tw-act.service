@@ -1,0 +1,45 @@
+[Unit]
+Description=Tracewarden: pauses ransomware when tw-core asks
+Documentation=https://github.com/AlexisPac0/Tracewarden
+After=tw-core.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/tracewarden/tw-act
+# root, with two rights only: to signal the processes of others, and to see which program they run (ADR 0030). The group
+# is for the socket of tw-core.
+User=root
+Group=root
+SupplementaryGroups=tracewarden
+Restart=always
+RestartSec=2
+
+CapabilityBoundingSet=CAP_KILL CAP_SYS_PTRACE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/dev/shm -/dev/mqueue
+UMask=0077
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @debug @raw-io
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target
