@@ -185,6 +185,16 @@ export const words: Record<string, Record<Language, Words>> = {
       you: "Seulement si tu étais en train de sauvegarder ou de fouiller tout ton dossier personnel.",
     },
   },
+  "TW-RSP-005": {
+    en: {
+      what: "This program was encrypting files. Paused, it does no more harm and loses nothing. In a simulation, it was only named.",
+      you: "If so, let it go on: “tracewarden pauses”, in a terminal, gives the command. If not, it gives the one to end it.",
+    },
+    fr: {
+      what: "Ce programme chiffrait des fichiers. En pause, il ne fait plus de mal et ne perd rien. En simulation, il a seulement été nommé.",
+      you: "Si oui, laisse-le continuer : « tracewarden pauses », dans un terminal, donne la commande. Sinon, il donne celle pour y mettre fin.",
+    },
+  },
   "TW-IDN-001": {
     en: {
       what: "A machine tries passwords one after the other. It did not get in.",

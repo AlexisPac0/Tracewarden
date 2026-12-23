@@ -1,6 +1,6 @@
 # Rançongiciels
 
-Pour l'alerte TW-FIL-007.
+Pour les alertes TW-FIL-007 et TW-RSP-005.
 
 ## Ce qui s'est passé
 
@@ -9,7 +9,8 @@ qu'on ne peut pas distinguer du hasard. Quelqu'un les a chiffrés, ou a écrit p
 
 **Était-ce toi ?** Chiffrer un dossier avec `gpg` ou `openssl` y ressemble en tout point. Si c'est toi, il n'y a rien à faire.
 
-**Si ce n'est pas toi, chaque seconde compte :**
+**Si ce n'est pas toi, chaque seconde compte.** Si TW-RSP-005 dit qu'un programme a été mis en pause, le pire est arrêté : `tracewarden pauses` le montre, et tu as le
+temps de lire. Ensuite, ou si rien n'a été mis en pause :
 
 1. **Garde le bouton d'alimentation appuyé jusqu'à ce que la machine soit éteinte.** Un arrêt normal est trop long, et des fichiers sont perdus pendant ce temps.
 2. Débranche le disque de sauvegarde, et coupe la machine du réseau : ce qui y est partagé est chiffré aussi.
@@ -59,11 +60,22 @@ Pour une sauvegarde qui chiffre les fichiers un par un chaque nuit, dans `/etc/t
 allow = ["/usr/bin/gpg"]
 ```
 
+**Fais mettre le programme en pause.** Au début, Tracewarden dit seulement ce qu'il aurait mis en pause : `tracewarden pauses`. Laisse-le ainsi deux semaines. S'il n'a rien nommé qui
+soit à toi, dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core` :
+
+```toml
+[ransomware]
+mode = "pause"
+```
+
+Un programme en pause garde tout ce qu'il a en mémoire, la clé aussi. Rien n'est perdu si c'était une erreur : `kill -CONT PID` le fait continuer, `kill -KILL PID` y met fin.
+
 **Ce que fait Tracewarden :** le noyau le prévient après chaque fichier écrit. Il regarde les 4096 premiers octets de ceux dont le nom dit ce qu'ils sont, et n'en
-garde rien. L'alerte arrive moins d'une seconde après le cinquième fichier. Il n'arrête encore rien.
+garde rien. L'alerte arrive moins d'une seconde après le cinquième fichier. Ensuite `tw-act`, qui tourne en
+root et ne fait rien d'autre, met en pause le programme qui les a écrits, ou le script qui l'a lancé. Jamais le système, ni ton bureau.
 
 **Ce qu'il ne voit pas :** les archives `7z` avec un mot de passe, comme celles de Qlocker ; un rançongiciel qui laisse le début de chaque fichier intact ; les fichiers dont
-tout le nom a changé ; un disque USB, ou un dossier personnel monté à l'ouverture de ta session.
+tout le nom a changé ; un disque USB, ou un dossier personnel monté à l'ouverture de ta session. Un service du système n'est pas mis en pause, seulement signalé.
 
 ## Essayer chez soi
 
@@ -78,7 +90,9 @@ Sur ta propre machine, avec des fichiers faits pour ça :
    ```
 
    TW-FIL-007 tout de suite. Rien n'a été chiffré : du bruit suffit.
-3. `cd && rm -r ~/tw-test`.
+3. `tracewarden pauses` : il aurait mis en pause ton propre shell, qui a lancé `head` cinq fois. Avec `mode = "pause"`, ce terminal se fige : depuis un autre, `kill -CONT` et le
+   numéro affiché.
+4. `cd && rm -r ~/tw-test`.
 
 ## Pour aller plus loin
 
@@ -86,3 +100,4 @@ Sur ta propre machine, avec des fichiers faits pour ça :
 - [MITRE ATT&CK T1486](https://attack.mitre.org/techniques/T1486/)
 - [Comment Qlocker a gagné 350 000 dollars en un mois](https://www.bleepingcomputer.com/news/security/qlocker-ransomware-shuts-down-after-extorting-hundreds-of-qnap-users/)
 - `docs/adr/0029-files-turned-to-noise.md` : comment le bruit est mesuré, et comment le contourner
+- `docs/adr/0030-pausing-ransomware.md` : qui est mis en pause, et qui ne l'est jamais

@@ -8,6 +8,7 @@ pub mod capture;
 pub mod devices;
 pub mod learn;
 pub mod notify;
+pub mod pauses;
 pub mod ports;
 pub mod status;
 pub mod verify;

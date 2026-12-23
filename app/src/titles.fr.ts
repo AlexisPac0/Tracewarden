@@ -42,4 +42,9 @@ export const titles: Record<string, string> = {
   "TW-SVC-009": "Le serveur web a donné un fichier secret",
   "TW-SVC-010": "Une attaque web semble avoir réussi",
   "TW-SVC-011": "Beaucoup de connexions ratées sur un site depuis une adresse",
+  // What was done, or would have been: one feature, two titles.
+  "A program was paused": "Un programme a été mis en pause",
+  "A program would have been paused (simulation)": "Un programme aurait été mis en pause (simulation)",
+  "An address was banned": "Une adresse a été bannie",
+  "An address would have been banned (simulation)": "Une adresse aurait été bannie (simulation)",
 };

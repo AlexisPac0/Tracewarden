@@ -63,7 +63,7 @@ The rule needs 5. The rest would only fill the journal.
   ransomware that exists, not the one written against it. False files to open (TW-FIL-005) and copies that cannot be erased
   (TW-FIL-013) will add to it.
 - **Encrypting on purpose looks the same**: `gpg` on a folder raises an alert. `[encryption] allow` is for backups that do it every night.
-- Nothing is stopped yet: the sheet says how to do it by hand. Stopping the process waits for `tw-act`.
+- Nothing is stopped here: [ADR 0030](0030-pausing-ransomware.md) does it.
 - Files under 256 bytes are not looked at: there is too little to tell.
 
 ## Alternatives considered
