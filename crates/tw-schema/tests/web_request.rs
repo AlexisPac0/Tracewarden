@@ -31,6 +31,8 @@ fn request() -> WebRequest {
         status: 404,
         user_agent: Some(UserAgent::truncating("curl/8")),
         sign: Some(Sign::SecretFile),
+        size: Some(153),
+        is_fallback: false,
     }
 }
 
@@ -57,6 +59,7 @@ fn a_request_names_no_process() {
         json!({
             "log": "/var/log/nginx/access.log", "source_ip": "203.0.113.7", "verb": "GET",
             "uri": "/.env", "status": 404, "user_agent": "curl/8", "sign": "secret_file",
+            "size": 153,
         })
     );
     assert_eq!(
@@ -71,6 +74,7 @@ fn what_is_not_known_is_left_out_and_what_is_long_is_cut() {
     request.verb = None;
     request.user_agent = None;
     request.sign = None;
+    request.size = None;
     request.uri = RequestUri::truncating([0x16, 0x03, 0xff].repeat(1000));
     let event = event_of(Body::WebRequest(request));
     let json = json_of(&event);
@@ -87,6 +91,21 @@ fn what_is_not_known_is_left_out_and_what_is_long_is_cut() {
         Event::from_json(json.to_string().as_bytes()).unwrap(),
         event
     );
+}
+
+#[test]
+fn a_fallback_page_is_said_and_only_then() {
+    let mut request = request();
+    request.is_fallback = true;
+    let event = event_of(Body::WebRequest(request));
+    let mut json = json_of(&event);
+    assert_eq!(json["target"]["fallback"], json!(true));
+    assert_eq!(
+        Event::from_json(json.to_string().as_bytes()).unwrap(),
+        event
+    );
+    json["target"]["fallback"] = json!(false);
+    assert_refused(&json, "it is left out when it is not one");
 }
 
 #[test]

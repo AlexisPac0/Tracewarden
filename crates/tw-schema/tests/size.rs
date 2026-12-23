@@ -152,6 +152,8 @@ fn the_largest_web_request_fits_far_below_the_bound() {
         status: WebRequest::MAX_STATUS,
         user_agent: Some(cut() as UserAgent),
         sign: Some(Sign::CrossSiteScripting),
+        size: Some(u64::MAX),
+        is_fallback: true,
     }));
     assert_fits(&event);
     assert!(event.to_json().unwrap().len() < 64 * 1024);

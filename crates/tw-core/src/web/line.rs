@@ -20,6 +20,8 @@ pub(super) struct Line {
     pub(super) time: Timestamp,
     pub(super) request: Vec<u8>,
     pub(super) status: u16,
+    /// How long the answer was; Apache writes `-` for an empty one.
+    pub(super) size: Option<u64>,
     pub(super) referrer: Vec<u8>,
     pub(super) user_agent: Vec<u8>,
 }
@@ -31,12 +33,14 @@ impl Line {
         let (request, rest) = split_at_quote(rest)?;
         let mut after = rest.strip_prefix(b" ")?.splitn(2, |byte| *byte == b' ');
         let status = number(after.next()?, 3)?;
-        let (referrer, user_agent) = quoted_pair(after.next().unwrap_or_default());
+        let after = after.next().unwrap_or_default();
+        let (referrer, user_agent) = quoted_pair(after);
         Some(Self {
             ip: address(before)?,
             time: time(before)?,
             request: unescaped(request),
             status: status.try_into().ok()?,
+            size: size(after),
             referrer: unescaped(referrer),
             user_agent: unescaped(user_agent),
         })
@@ -98,6 +102,14 @@ fn quoted_pair(text: &[u8]) -> (&[u8], &[u8]) {
 fn address(before: &[u8]) -> Option<IpAddr> {
     let mut words = before.split(|byte| *byte == b' ').take(2);
     words.find_map(|word| std::str::from_utf8(word).ok()?.parse().ok())
+}
+
+/// The number that `after` starts with.
+fn size(after: &[u8]) -> Option<u64> {
+    let digits = after.split(|byte| *byte == b' ').next()?;
+    // `parse` would take a sign.
+    let is_number = digits.iter().all(u8::is_ascii_digit);
+    is_number.then(|| std::str::from_utf8(digits).ok()?.parse().ok())?
 }
 
 /// The time between brackets at the end of `before`: `[23/Dec/2026:09:55:01 +0100] `.
@@ -222,6 +234,7 @@ mod tests {
             time: Timestamp::from_unix_nanos(1_798_016_101_000_000_000).unwrap(),
             request: b"GET /a?b=1 HTTP/1.1".to_vec(),
             status: 404,
+            size: Some(153),
             referrer: b"http://x/".to_vec(),
             user_agent: b"curl/8.5".to_vec(),
         };
@@ -238,6 +251,9 @@ mod tests {
         // Debian's `vhost_combined`: the site first.
         let line = with("203.0.113.7", "example.org:443 2001:db8::7").unwrap();
         assert_eq!(line.ip.to_string(), "2001:db8::7");
+        for (written, size) in [("-", None), ("+5", None), ("0", Some(0))] {
+            assert_eq!(with("153", written).unwrap().size, size);
+        }
         // More at the end.
         assert!(read(&format!("{NGINX} \"-\" rt=0.1")).is_some());
         // Nothing was sent.

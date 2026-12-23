@@ -22,10 +22,15 @@ pub struct WebRequest {
     /// The status of the answer, from 0 to [`WebRequest::MAX_STATUS`]. Some servers write one of
     /// their own when nothing was answered, such as 499.
     pub status: u16,
+    /// How long the answer was, in bytes, as the server counts it.
+    pub size: Option<u64>,
     /// What the client says it is.
     pub user_agent: Option<UserAgent>,
     /// What the request looks like, if it looks like an attack.
     pub sign: Option<Sign>,
+    /// Whether the answer is probably the page the site gives for anything, by its length: what was
+    /// asked for was not there, whatever the status says.
+    pub is_fallback: bool,
 }
 
 impl WebRequest {

@@ -1,16 +1,18 @@
 //! Web requests (TW-SVC-001, TW-SVC-002), read from the access logs the sensor forwards by the block
 //! (ADR 0018).
 //!
-//! Each line goes through four steps:
+//! Each line goes through five steps:
 //!
 //! 1. `line` reads it: who, when, what, and the answer. A client wrote most of it, so each part is
 //!    looked for where the client cannot write.
 //! 2. `plain` undoes the ways a request can be spelled, and `signs` says what it looks like.
-//! 3. A request that was answered and looks like nothing is counted, and forgotten.
-//! 4. `budget` holds back what is too much for one minute: an attacker chooses how many requests
+//! 3. `fallback` tells a file that was served from the page a site gives for anything.
+//! 4. A request that was answered and looks like nothing is counted, and forgotten.
+//! 5. `budget` holds back what is too much for one minute: an attacker chooses how many requests
 //!    there are, not how much Tracewarden writes.
 
 mod budget;
+mod fallback;
 mod line;
 mod plain;
 mod signs;
@@ -23,6 +25,7 @@ use tw_schema::{
 };
 
 use budget::Budget;
+use fallback::Fallbacks;
 use line::Line;
 use plain::Plain;
 
@@ -47,7 +50,14 @@ pub struct WebCounts {
 #[derive(Debug, Clone, Default)]
 pub struct Parser {
     counters: Arc<Counters>,
-    budget: Arc<Mutex<Budget>>,
+    state: Arc<Mutex<State>>,
+}
+
+/// What is remembered from one line to the next.
+#[derive(Debug, Default)]
+struct State {
+    budget: Budget,
+    fallbacks: Fallbacks,
 }
 
 #[derive(Debug, Default)]
@@ -86,7 +96,7 @@ impl Parser {
         let mut counts = WebCounts::default();
         let mut events = Vec::new();
         // The state is valid at any time, even if a thread panicked while it held it.
-        let mut budget = self.budget.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let lines = record.record().as_bytes().split(|byte| *byte == b'\n');
         for line in lines.filter(|line| !line.is_empty()) {
             let Some(line) = Line::read(line) else {
@@ -95,10 +105,10 @@ impl Parser {
             };
             counts.requests += 1;
             let time = line.time;
-            let Some(request) = request(line, log) else {
+            let Some(request) = request(line, log, &mut state.fallbacks) else {
                 continue;
             };
-            if !budget.takes(&request, time) {
+            if !state.budget.takes(&request, time) {
                 counts.held_back += 1;
                 continue;
             }
@@ -114,7 +124,7 @@ impl Parser {
                 caused_by: None,
             });
         }
-        drop(budget);
+        drop(state);
         let add = |counter: &AtomicU64, count| counter.fetch_add(count, Ordering::Relaxed);
         add(&self.counters.requests, counts.requests);
         add(&self.counters.events, events.len() as u64);
@@ -125,15 +135,21 @@ impl Parser {
 }
 
 /// The request of `line` if it matters: it was refused, or looks like an attack.
-fn request(line: Line, log: &FilePath) -> Option<WebRequest> {
+fn request(line: Line, log: &FilePath, fallbacks: &mut Fallbacks) -> Option<WebRequest> {
     let (verb, uri) = line.verb_and_uri();
+    let plain = Plain::of(uri);
     let sign = signs::sign(&signs::Request {
         verb: verb.as_ref(),
-        uri: &Plain::of(uri),
+        uri: &plain,
         status: line.status,
         referrer: &line.referrer,
         user_agent: &line.user_agent,
     });
+    let is_served = matches!(line.status, 200 | 206);
+    let is_fallback = is_served
+        && line
+            .size
+            .is_some_and(|size| fallbacks.is_one(log, &plain, sign, size));
     if sign.is_none() && !is_refused(line.status) {
         return None;
     }
@@ -143,8 +159,10 @@ fn request(line: Line, log: &FilePath) -> Option<WebRequest> {
         uri: RequestUri::truncating(uri),
         verb,
         status: line.status,
+        size: line.size,
         user_agent: (!line.user_agent.is_empty()).then(|| UserAgent::truncating(line.user_agent)),
         sign,
+        is_fallback,
     })
 }
 
