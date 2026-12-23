@@ -1,6 +1,6 @@
 [package]
 name = "tw-program"
-description = "Names the program a process runs, whatever the process says."
+description = "Names the program a process runs, whatever the process says, and lists the ports open."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 nix.workspace = true
+tw-schema.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
