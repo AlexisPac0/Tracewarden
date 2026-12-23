@@ -1,7 +1,7 @@
 [Unit]
 Description=Tracewarden: detection, journal and local API
 Documentation=https://github.com/AlexisPac0/Tracewarden
-Wants=tw-sensor.service
+Wants=tw-sensor.service tw-act.service
 # Keep trying: a security agent that gave up is silent.
 StartLimitIntervalSec=0
 

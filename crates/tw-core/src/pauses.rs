@@ -1,0 +1,374 @@
+//! Pausing ransomware (TW-RSP-005, ADR 0030): which processes `tw-core` asks `tw-act` to pause, or to say that it would.
+//!
+//! The engine thread owns a [`Pauses`]. It shows it every file turned to noise, and every firing. Once TW-FIL-007 fired for a user, and
+//! for ten minutes after the last such file, each process of that user is asked for that turned two files to noise, and so is
+//! the parent of two processes that did. `tw-act` checks, and answers.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use serde::Deserialize;
+use tw_api::{PauseStatus, PausesStatus};
+use tw_engine::KeyValue;
+use tw_schema::act::{Answer, Ask, Outcome, Role};
+use tw_schema::alert::{FeatureId, Pause};
+use tw_schema::{Body, Event, FilePath, Target, Timestamp};
+
+use crate::actor::ActorLink;
+
+/// The only rule that has something paused.
+const RULE: &str = "TW-FIL-007";
+
+/// The field of its key that names a user.
+const USER: &str = "actor.uid";
+
+/// How long a file counts.
+const WINDOW: Duration = Duration::from_secs(60);
+
+/// How long a user is watched closely after the last file.
+const ALARM: Duration = Duration::from_secs(600);
+
+/// How many files make a process a writer, and how many writers make their parent one.
+const LEAST: usize = 2;
+
+/// Most files remembered for a user, users, and requests without an answer yet.
+const MAX_FILES: usize = 256;
+const MAX_USERS: usize = 256;
+const MAX_WAITING: usize = 256;
+
+/// Most shown.
+const MAX_SHOWN: usize = 32;
+
+/// `mode` in `[ransomware]`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum PauseMode {
+    /// Nothing.
+    Off,
+    /// Finds whom to pause, and says so.
+    #[default]
+    Simulate,
+    /// Pauses them.
+    Pause,
+}
+
+impl PauseMode {
+    /// Its name, as in the configuration.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Simulate => "simulate",
+            Self::Pause => "pause",
+        }
+    }
+}
+
+/// `[ransomware]`: what to do when files are being encrypted (ADR 0030).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct RansomwareSection {
+    /// What to do (default: simulate).
+    pub mode: PauseMode,
+    /// The socket `tw-act` connects to (default `/run/tracewarden/act.sock`).
+    pub socket: PathBuf,
+    /// The only user it may be (default 0: it runs as root).
+    pub allowed_uid: u32,
+}
+
+impl Default for RansomwareSection {
+    fn default() -> Self {
+        Self {
+            mode: PauseMode::default(),
+            socket: PathBuf::from("/run/tracewarden/act.sock"),
+            allowed_uid: 0,
+        }
+    }
+}
+
+/// A file turned to noise.
+#[derive(Debug, Clone)]
+struct Wrote {
+    time: Timestamp,
+    path: FilePath,
+    pid: u32,
+    parent: Option<u32>,
+}
+
+/// What a user's processes did lately.
+#[derive(Debug, Default)]
+struct Trail {
+    files: VecDeque<Wrote>,
+    /// Until when each process is asked for.
+    alarm: Option<Timestamp>,
+    asked: HashSet<(u32, Role)>,
+    /// Those that could not be asked for, as `tw-act` was not there: said once, tried at each file.
+    missed: HashSet<(u32, Role)>,
+}
+
+/// A request without an answer yet.
+#[derive(Debug)]
+struct Waiting {
+    pid: u32,
+    uid: u32,
+    role: Role,
+}
+
+/// Whom `tw-core` has paused, or would have.
+#[derive(Debug)]
+pub struct Pauses {
+    mode: PauseMode,
+    /// The way to `tw-act` and its answers; `None` when the socket could not be set up.
+    actor: Option<(ActorLink, Receiver<Answer>)>,
+    users: HashMap<u32, Trail>,
+    waiting: HashMap<u64, Waiting>,
+    next_id: u64,
+    total: u64,
+    /// The last ones, newest last.
+    latest: VecDeque<PauseStatus>,
+}
+
+impl Pauses {
+    /// As `mode` says, through `actor`.
+    #[must_use]
+    pub fn new(mode: PauseMode, actor: Option<(ActorLink, Receiver<Answer>)>) -> Self {
+        Self {
+            mode,
+            actor,
+            users: HashMap::new(),
+            waiting: HashMap::new(),
+            next_id: 0,
+            total: 0,
+            latest: VecDeque::new(),
+        }
+    }
+
+    /// Takes a file turned to noise into account.
+    pub fn observe(&mut self, event: &Event, now: Timestamp) {
+        let Body::Act {
+            actor,
+            target: Target::File(file),
+        } = &event.body
+        else {
+            return;
+        };
+        if !file.scrambled || self.mode == PauseMode::Off {
+            return;
+        }
+        if self.users.len() >= MAX_USERS && !self.users.contains_key(&actor.uid) {
+            self.users
+                .retain(|_, trail| trail.alarm.is_some_and(|until| now < until));
+            if self.users.len() >= MAX_USERS {
+                return;
+            }
+        }
+        let trail = self.users.entry(actor.uid).or_default();
+        let is_over = trail.alarm.is_some_and(|until| now >= until);
+        if is_over {
+            *trail = Trail::default();
+        }
+        let oldest = before(now, WINDOW);
+        trail.files.retain(|file| file.time >= oldest);
+        if trail.files.len() >= MAX_FILES {
+            trail.files.pop_front();
+        }
+        trail.files.push_back(Wrote {
+            time: event.time,
+            path: file.path.clone(),
+            pid: actor.pid,
+            parent: actor.ppid,
+        });
+        if trail.alarm.is_some() {
+            trail.alarm = Some(after(now, ALARM));
+            self.ask(actor.uid, now);
+        }
+    }
+
+    /// Takes a firing into account: that of TW-FIL-007 raises the alarm for its user.
+    pub fn fired(&mut self, rule: &FeatureId, key: &[(&'static str, KeyValue)], now: Timestamp) {
+        if self.mode == PauseMode::Off || rule.as_str() != RULE {
+            return;
+        }
+        let user = key.iter().find_map(|(field, value)| match value {
+            KeyValue::Integer(user) if *field == USER => u32::try_from(*user).ok(),
+            _ => None,
+        });
+        if let Some(trail) = user.and_then(|user| self.users.get_mut(&user)) {
+            trail.alarm = Some(after(now, ALARM));
+        }
+        if let Some(user) = user {
+            self.ask(user, now);
+        }
+    }
+
+    /// Asks for each process of `user` that has to be paused and was not asked for yet.
+    fn ask(&mut self, user: u32, now: Timestamp) {
+        let Some(trail) = self.users.get_mut(&user) else {
+            return;
+        };
+        for (pid, role, seen) in culprits(&trail.files) {
+            if trail.asked.contains(&(pid, role)) {
+                continue;
+            }
+            let ask = Ask {
+                id: self.next_id,
+                pid,
+                seen,
+                role,
+                simulate: self.mode != PauseMode::Pause,
+            };
+            self.next_id += 1;
+            let left = self.waiting.len() < MAX_WAITING
+                && self.actor.as_ref().is_some_and(|(link, _)| link.ask(&ask));
+            let waiting = Waiting {
+                pid,
+                uid: user,
+                role,
+            };
+            if left {
+                trail.asked.insert((pid, role));
+                self.waiting.insert(ask.id, waiting);
+            } else if trail.missed.insert((pid, role)) {
+                tracing::error!(pid, "tw-act is not there: this process goes on encrypting");
+                let shown = status(&waiting, now, None, "tw-act is not there");
+                show(&mut self.latest, shown);
+            }
+        }
+    }
+
+    /// The pauses that `tw-act` answered about since the last time, those that were made or would have been.
+    pub fn answers(&mut self, now: Timestamp) -> Vec<Pause> {
+        let Some((_, answers)) = &self.actor else {
+            return Vec::new();
+        };
+        let mut paused = Vec::new();
+        for answer in answers.try_iter() {
+            // One that was not asked is not told.
+            let Some(asked) = self.waiting.remove(&answer.id) else {
+                continue;
+            };
+            let exe = answer.process.as_ref().map(|process| &process.exe);
+            let mut shown = status(&asked, now, exe, answer.outcome.reason());
+            shown.paused = answer.outcome == Outcome::Paused;
+            show(&mut self.latest, shown);
+            let is_done = matches!(answer.outcome, Outcome::Paused | Outcome::WouldPause);
+            if let (true, Some(process), Ok(by)) = (is_done, answer.process, FeatureId::new(RULE)) {
+                self.total += 1;
+                paused.push(Pause {
+                    pid: asked.pid,
+                    uid: process.uid,
+                    exe: process.exe,
+                    role: asked.role,
+                    by,
+                    simulated: answer.outcome == Outcome::WouldPause,
+                });
+            }
+        }
+        paused
+    }
+
+    /// What status shows, the latest first.
+    pub(crate) fn status(&self) -> PausesStatus {
+        PausesStatus {
+            mode: self.mode.as_str().to_owned(),
+            connected: self
+                .actor
+                .as_ref()
+                .is_some_and(|(link, _)| link.is_connected()),
+            total: self.total,
+            latest: self.latest.iter().rev().cloned().collect(),
+        }
+    }
+}
+
+/// The processes to pause, with when each was first seen at work: those that wrote [`LEAST`] files, then the parents of as many writers.
+fn culprits(files: &VecDeque<Wrote>) -> Vec<(u32, Role, Timestamp)> {
+    let mut found = Vec::new();
+    let mut known = HashSet::new();
+    for file in files {
+        if known.insert((file.pid, Role::Writer)) {
+            let paths: HashSet<&str> = files
+                .iter()
+                .filter(|other| other.pid == file.pid)
+                .map(|other| other.path.as_str())
+                .collect();
+            if paths.len() >= LEAST {
+                found.push((file.pid, Role::Writer, file.time));
+            }
+        }
+        let Some(parent) = file.parent else {
+            continue;
+        };
+        if known.insert((parent, Role::Parent)) {
+            let children: HashSet<u32> = files
+                .iter()
+                .filter(|other| other.parent == Some(parent))
+                .map(|other| other.pid)
+                .collect();
+            if children.len() >= LEAST {
+                found.push((parent, Role::Parent, file.time));
+            }
+        }
+    }
+    found
+}
+
+fn status(asked: &Waiting, now: Timestamp, exe: Option<&FilePath>, outcome: &str) -> PauseStatus {
+    PauseStatus {
+        time: now,
+        pid: asked.pid,
+        uid: asked.uid,
+        exe: exe.cloned(),
+        role: asked.role.as_str().to_owned(),
+        rule: RULE.to_owned(),
+        paused: false,
+        outcome: outcome.to_owned(),
+    }
+}
+
+fn show(latest: &mut VecDeque<PauseStatus>, pause: PauseStatus) {
+    if latest.len() >= MAX_SHOWN {
+        latest.pop_front();
+    }
+    latest.push_back(pause);
+}
+
+fn after(time: Timestamp, duration: Duration) -> Timestamp {
+    shifted(time, i128::try_from(duration.as_nanos()).unwrap_or(0))
+}
+
+fn before(time: Timestamp, duration: Duration) -> Timestamp {
+    shifted(time, -i128::try_from(duration.as_nanos()).unwrap_or(0))
+}
+
+fn shifted(time: Timestamp, by: i128) -> Timestamp {
+    Timestamp::from_unix_nanos(time.as_unix_nanos().saturating_add(by)).unwrap_or(time)
+}
+
+/// The pauses as the engine thread last showed them, for status.
+#[derive(Debug, Clone, Default)]
+pub struct PausesView(Arc<Mutex<PausesStatus>>);
+
+impl PausesView {
+    /// The latest state.
+    #[must_use]
+    pub fn read(&self) -> PausesStatus {
+        // Replaced as a whole, so valid even if a writer panicked while holding the lock.
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn show(&self, pauses: PausesStatus) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = pauses;
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -4,6 +4,7 @@
 //! `cargo test` as an ordinary user, without the daemon running and without any privilege.
 //! The binary only wires these pieces together. See `docs/ARCHITECTURE.md`.
 
+pub mod actor;
 pub mod api;
 pub mod auth;
 pub mod bans;
@@ -18,6 +19,7 @@ pub mod journal;
 mod keep;
 pub mod listener;
 pub mod logging;
+pub mod pauses;
 pub mod rules;
 pub mod socket;
 mod status;

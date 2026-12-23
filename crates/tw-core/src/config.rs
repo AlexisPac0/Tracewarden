@@ -40,6 +40,9 @@
 //! [encryption]
 //! allow = ["/usr/bin/gpg"]
 //!
+//! [ransomware]
+//! mode = "simulate"          # or "pause", or "off"
+//!
 //! [capture]
 //! allow = ["/home/alice/apps/obs"]
 //!
@@ -55,6 +58,7 @@ pub use tw_engine::allow::{AllowSection, Allowed};
 
 use crate::bans::BansConfig;
 use crate::devices::DevicesConfig;
+use crate::pauses::RansomwareSection;
 
 /// Default path of the configuration file.
 pub const DEFAULT_CONFIG_PATH: &str = "/etc/tracewarden/config.toml";
@@ -96,6 +100,8 @@ pub struct CoreConfig {
     pub rules: RulesSection,
     /// Whom to ban (ADR 0019).
     pub bans: BansConfig,
+    /// What to do when files are being encrypted (ADR 0030).
+    pub ransomware: RansomwareSection,
     /// What is plugged into this machine (ADR 0020).
     pub devices: DevicesConfig,
     /// Who may open passwords and private keys (ADR 0022).
@@ -238,6 +244,11 @@ impl CoreConfig {
             socket: socket.with_file_name("api.sock"),
             ..ApiSection::default()
         };
+        let ransomware = RansomwareSection {
+            socket: socket.with_file_name("act.sock"),
+            allowed_uid,
+            ..RansomwareSection::default()
+        };
         let bans = BansConfig {
             file: journal_dir.with_file_name("bans.json"),
             ..BansConfig::default()
@@ -256,6 +267,7 @@ impl CoreConfig {
             api,
             rules: RulesSection::default(),
             bans,
+            ransomware,
             devices,
             secrets: AllowSection::default(),
             tokens: AllowSection::default(),
@@ -284,6 +296,13 @@ impl CoreConfig {
         }
         if !self.devices.file.is_absolute() || self.devices.file.file_name().is_none() {
             return Err("devices.file must be an absolute path to a file");
+        }
+        let socket = &self.ransomware.socket;
+        if !socket.is_absolute() || socket.file_name().is_none() {
+            return Err("ransomware.socket must be an absolute path to a file");
+        }
+        if *socket == self.sensor.socket || *socket == self.api.socket {
+            return Err("ransomware.socket must differ from sensor.socket and api.socket");
         }
         self.allowed().validate()?;
         if self.api.group.is_empty() || self.api.group.chars().any(char::is_control) {

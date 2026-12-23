@@ -9,6 +9,9 @@
 //! The reader of USB devices (ADR 0020) starts next, and publishes on the same bus. If its thread
 //! cannot start, `tw-core` runs without it, and says so in its log.
 //!
+//! The socket of `tw-act` (ADR 0030) is set up before the engine, which asks it to pause processes. If it cannot be, `tw-core` runs
+//! without it, and says so: it can still warn.
+//!
 //! The local API (ADR 0010) starts last. If it cannot, `tw-core` runs without it: an
 //! installation mistake on a read-only status socket must never switch off detection and the
 //! journal. The reason is logged at error level and written next to the API socket, where
@@ -33,6 +36,7 @@ use tw_schema::alert::{JournalRestarted, Sha256};
 use tw_schema::{Hostname, Timestamp, ValidationError};
 
 use crate::EventBus;
+use crate::actor::ActorSocket;
 use crate::api::ApiServer;
 use crate::bans::Bans;
 use crate::config::CoreConfig;
@@ -41,6 +45,7 @@ use crate::engine::{self, EngineHandle, EngineSetup};
 use crate::history::HistoryKeeper;
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
+use crate::pauses::{PauseMode, Pauses};
 use crate::rules;
 use crate::socket::check_directory;
 use crate::status::{self, Refused, StatusSource};
@@ -90,6 +95,8 @@ pub struct Daemon {
     /// `None` when it is off, or could not start.
     devices: Option<Devices>,
     engine: EngineHandle,
+    /// `None` when nothing is to be paused, or when its socket could not be set up.
+    actor: Option<ActorSocket>,
     storage: StorageHandle,
     status: StatusSource,
     /// `None` when the API could not start.
@@ -140,6 +147,18 @@ impl Daemon {
                 return Err(DaemonError::Storage(error));
             }
         };
+        let ransomware = &config.ransomware;
+        let (actor, link) = match (ransomware.mode != PauseMode::Off)
+            .then(|| ActorSocket::start(&ransomware.socket, ransomware.allowed_uid))
+            .transpose()
+        {
+            Ok(Some((socket, link, answers))) => (Some(socket), Some((link, answers))),
+            Ok(None) => (None, None),
+            Err(error) => {
+                tracing::error!(%error, "no socket for tw-act: ransomware will NOT BE PAUSED");
+                (None, None)
+            }
+        };
         let refused = Refused::of(&rules, &config.rules.dir);
         let setup = EngineSetup {
             rules,
@@ -150,6 +169,7 @@ impl Daemon {
                 .as_ref()
                 .map(|tampering| restarted(tampering, &config.journal.dir)),
             bans: Bans::open(&config.bans),
+            pauses: Pauses::new(ransomware.mode, link),
             allowed: config.allowed(),
         };
         let engine = match engine::spawn(engine_events, setup, alerts) {
@@ -183,6 +203,7 @@ impl Daemon {
             refused,
             alerts: storage.alerts(),
             bans: engine.bans(),
+            pauses: engine.pauses(),
             devices: devices_view,
         };
         let source = status.clone();
@@ -216,6 +237,7 @@ impl Daemon {
             listener,
             devices,
             engine,
+            actor,
             storage,
             status,
             api,
@@ -273,6 +295,9 @@ impl Daemon {
                 "engine stopped"
             ),
             Err(error) => tracing::error!(%error, "engine stopped"),
+        }
+        if let Some(actor) = self.actor {
+            actor.stop();
         }
         (counts, self.storage.join())
     }
