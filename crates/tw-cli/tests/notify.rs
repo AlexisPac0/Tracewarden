@@ -12,9 +12,11 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use tw_api::{AlertStatus, ShownValue};
+use tw_cli::capture::User;
+use tw_cli::capture::follow::Spotted;
 use tw_cli::notify::{MAX_PER_PERIOD, Notification, Notifier, NotifyError, PERIOD, Urgency};
 use tw_cli::watch::News;
-use tw_schema::alert::Value;
+use tw_schema::alert::{Severity, Value};
 use tw_schema::{RawText, Timestamp};
 
 fn alert(severity: &str, user: &[u8]) -> News {
@@ -69,6 +71,42 @@ impl Desktop {
             .map(|args| args[4].clone())
             .collect()
     }
+}
+
+fn spotted(program: &str) -> News {
+    News::Spotted(Box::new(Spotted {
+        time: Timestamp::now(),
+        feature: "TW-PHY-006".to_owned(),
+        severity: Severity::Medium,
+        title: "A program opened the webcam or the microphone".to_owned(),
+        user: User {
+            device: "microphone",
+            program: program.to_owned(),
+            pid: Some(7),
+            through_pipewire: true,
+            by_its_word: true,
+            expected: false,
+        },
+    }))
+}
+
+#[test]
+fn a_program_seen_in_this_session_is_told_as_an_alert_is() {
+    let mut desktop = Desktop::new();
+    // Without PipeWire, there would be one at each login.
+    let news = [News::Deaf("x".to_owned()), spotted("/tmp/<b>\u{7}")];
+    desktop.notifier.show(&news, Instant::now()).unwrap();
+    assert_eq!(
+        desktop.shown(),
+        [[
+            "--app-name=Tracewarden",
+            "--icon=security-high",
+            "--urgency=normal",
+            "--",
+            "A program opened the webcam or the microphone",
+            "microphone: /tmp/&lt;b&gt;\\\\u{7} (process 7), through PipeWire, by its own word\nmedium · tracewarden learn TW-PHY-006",
+        ]]
+    );
 }
 
 #[test]

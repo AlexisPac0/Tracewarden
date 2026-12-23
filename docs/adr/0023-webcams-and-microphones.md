@@ -47,7 +47,7 @@ demand, and the desktop notifications all the time.
   speakers play is not to listen.
 - **The same rule decides**, with the same exceptions: TW-PHY-006 is read by `tracewarden` too.
 
-Such an alert is a notification and is **not in the journal**: `tw-core` takes events from root only. A program of the user could
+Such an alert is shown by `tracewarden watch` and its notifications, and is **not in the journal**: `tw-core` takes events from root only. A program of the user could
 make them up, or stop the one that tells.
 
 ### The service sees the devices

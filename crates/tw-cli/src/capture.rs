@@ -24,6 +24,7 @@ use tw_schema::{
 
 use crate::status::{escape, to_json};
 
+pub mod follow;
 pub mod graph;
 
 use graph::{Change, Client, Graph};
@@ -394,7 +395,17 @@ pub fn render_text(users: &BTreeSet<User>) -> String {
 }
 
 fn write_user(out: &mut String, user: &User) -> fmt::Result {
-    write!(out, "  {:<10}  {}", user.device, escape(&user.program))?;
+    write!(out, "  {:<10}  ", user.device)?;
+    write_who(out, user)?;
+    if !user.expected {
+        out.push_str("  NOT EXPECTED");
+    }
+    writeln!(out)
+}
+
+/// The program, and how it is known.
+fn write_who(out: &mut String, user: &User) -> fmt::Result {
+    out.push_str(&escape(&user.program));
     if let Some(pid) = user.pid {
         write!(out, " (process {pid})")?;
     }
@@ -404,10 +415,15 @@ fn write_user(out: &mut String, user: &User) -> fmt::Result {
     if user.by_its_word {
         out.push_str(", by its own word");
     }
-    if !user.expected {
-        out.push_str("  NOT EXPECTED");
-    }
-    writeln!(out)
+    Ok(())
+}
+
+/// What an alert says of a user, in one line.
+pub(crate) fn detail(user: &User) -> String {
+    let mut out = format!("{}: ", user.device);
+    // Writing to a `String` cannot fail.
+    let _ = write_who(&mut out, user);
+    out
 }
 
 #[cfg(test)]

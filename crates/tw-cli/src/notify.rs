@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use tw_schema::alert::Severity;
 
+use crate::capture;
 use crate::status;
 use crate::watch::{self, News};
 
@@ -82,7 +83,8 @@ impl Notification {
     #[must_use]
     pub fn of(news: &News) -> Option<Self> {
         match news {
-            News::Started { .. } => None,
+            // A session without PipeWire is not worth a notification at each login: it is in the log.
+            News::Started { .. } | News::Deaf(_) => None,
             News::Alert(alert) => Some(Self {
                 summary: status::escape(&alert.title),
                 body: format!(
@@ -92,6 +94,16 @@ impl Notification {
                     status::escape(&alert.feature)
                 ),
                 urgency: Urgency::of(watch::severity(alert)),
+            }),
+            News::Spotted(spotted) => Some(Self {
+                summary: status::escape(&spotted.title),
+                body: format!(
+                    "{}\n{} · tracewarden learn {}",
+                    capture::detail(&spotted.user),
+                    spotted.severity,
+                    status::escape(&spotted.feature)
+                ),
+                urgency: Urgency::of(Some(spotted.severity)),
             }),
             News::Missed(count) => Some(Self::more(*count)),
             News::Silent(reason) => Some(Self {
