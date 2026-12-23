@@ -285,6 +285,7 @@ fn write_text(out: &mut String, status: &Status) -> fmt::Result {
     }
     writeln!(out, "          last open: {}", last_open(journal.last_open))?;
     write_rules(out, &status.rules)?;
+    writeln!(out, "bans      {}", crate::bans::summary(&status.bans))?;
     write_alerts(out, &status.alerts)
 }
 

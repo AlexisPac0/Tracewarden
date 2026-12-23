@@ -24,7 +24,7 @@ reuses the engine and the checks in a single process, without any daemon.
 3. `tw-sensor` enriches it (path, user, container, parent process) and normalises it.
 4. `tw-core` appends it to the journal, updates the provenance graph and evaluates the rules.
 5. An alert is correlated with earlier ones and gets a confidence score, its ATT&CK technique and its learning sheet.
-6. If a response is configured, `tw-core` sends a signed request to `tw-act`, or only simulates it when the rule is in dry-run mode.
+6. If a response is configured, `tw-core` sends a signed request to `tw-act`, or only simulates it when the rule is in dry-run mode. Today everything is simulated ([ADR 0019](adr/0019-bans-simulated-first.md)): `tw_core::bans` decides whom to ban, and `tracewarden bans` shows it.
 7. The notification goes out and the alert shows in the interfaces.
 
 ## Event schema

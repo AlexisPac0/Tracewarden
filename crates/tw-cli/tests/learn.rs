@@ -44,7 +44,7 @@ fn every_sheet_of_the_repository_is_in_the_program() {
 }
 
 #[test]
-fn every_rule_leads_to_its_sheet_and_no_other_feature_does() {
+fn every_rule_and_what_tw_core_bans_lead_to_a_sheet_and_nothing_else_does() {
     let rules = load_tree(&repository("rules"), TreeKind::Rules).unwrap();
     let mut features = BTreeSet::new();
     for loaded in &rules {
@@ -55,6 +55,12 @@ fn every_rule_leads_to_its_sheet_and_no_other_feature_does() {
             "{id}"
         );
         features.insert(id);
+    }
+    // Not rules: what `tracewarden bans` shows.
+    let bans = ["TW-RSP-001", "TW-RSP-002", "TW-RSP-004"];
+    features.extend(bans);
+    for id in bans {
+        assert_eq!(learn::find(id).unwrap().topic, "bans");
     }
     let listed: BTreeSet<&str> = SHEETS.iter().flat_map(|s| s.features).copied().collect();
     assert_eq!(listed, features);

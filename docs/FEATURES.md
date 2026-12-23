@@ -70,6 +70,9 @@ Entries the code needed before the detailed tables were imported.
 | TW-SVC-009 | Secret file served | P1 | `/.env` or a dump was given: its passwords are known |
 | TW-SVC-010 | Web attack that seems to have worked | P1 | A path out of the site, or a web shell, answered with 200 |
 | TW-SVC-011 | Guessing the password of a site | P1 | Many failed logins on web pages from one address |
+| TW-RSP-001 | Bans | P1 | Shuts out the address of an attacker, longer each time. Simulated for now: `tracewarden bans` (ADR 0019) |
+| TW-RSP-002 | Addresses never banned | P1 | This machine, private networks, those the owner allows, and where a key logs in from |
+| TW-RSP-004 | Simulation | P1 | What would have been blocked, and who would have been locked out, before anything is |
 | TW-SELF-008 | Detection state saturation | P1 | A rule that drops tracked keys, or an engine that drops events, under load says so, since an attacker can flood it to hide (ADR 0012, ADR 0013) |
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
