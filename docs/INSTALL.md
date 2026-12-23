@@ -40,6 +40,17 @@ each alert on your own machine. The shortest: `sudo -k; sudo true` with three wr
 Two commands need no service: `sudo tracewarden audit` checks how well the machine is set up, and
 `sudo tracewarden ports` lists the open ports with their programs.
 
+## Bans, simulated
+
+`tracewarden bans` shows the addresses Tracewarden would have blocked, and the logins that would have been locked out.
+**Nothing is blocked in this version.** Let it run for two weeks, and see `tracewarden learn bans`. To leave out an address of
+yours, in `/etc/tracewarden/config.toml`:
+
+```toml
+[bans]
+allow = ["203.0.113.10"]
+```
+
 ## Web servers
 
 The access logs of nginx and Apache are read where Fedora, Debian and Ubuntu put them, in their usual format. For a
@@ -68,6 +79,7 @@ and `real_ip_header` in nginx, or `mod_remoteip` in Apache.
 | `/etc/tracewarden/rules.old/` | rules you had changed, before an update replaced them |
 | `/etc/tracewarden/config.toml` | the configuration, if you need one: the defaults work without it |
 | `/var/lib/tracewarden/journal/` | the journal, where changes show |
+| `/var/lib/tracewarden/bans.json` | the bans of the last 30 days |
 | `/var/lib/tracewarden-sensor/` | how far the sensor read |
 
 After a change to the rules or the configuration: `sudo systemctl restart tw-core`.

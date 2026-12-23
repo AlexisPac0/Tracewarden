@@ -14,7 +14,8 @@ use clap::{Parser, Subcommand};
 use tw_audit::Machine;
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{audit, learn, notify, ports, status};
+use tw_cli::{audit, bans, learn, notify, ports, status};
+use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
 /// See every access, trace every attack.
@@ -45,6 +46,16 @@ enum Command {
         /// Only alerts at least this serious.
         #[arg(long, value_name = "SEVERITY", default_value = "info", value_parser = severity)]
         min_severity: Severity,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
+    /// Show whom bans would block, what that would have stopped, and whom it would have locked out.
+    /// Nothing is blocked in this version.
+    Bans {
+        /// Print the bans as JSON.
+        #[arg(long)]
+        json: bool,
         /// The socket of tw-core's local API.
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
@@ -83,9 +94,11 @@ impl Command {
     const fn phase(&self) -> &'static str {
         match self {
             Self::Status { .. } => "P0",
-            Self::Audit { .. } | Self::Ports { .. } | Self::Learn { .. } | Self::Watch { .. } => {
-                "P1"
-            }
+            Self::Audit { .. }
+            | Self::Bans { .. }
+            | Self::Ports { .. }
+            | Self::Learn { .. }
+            | Self::Watch { .. } => "P1",
             Self::Hunt => "P2",
             Self::Lab => "P3",
         }
@@ -135,6 +148,19 @@ fn main() -> ExitCode {
     } = &cli.command
     {
         return watch(socket, *min_severity, *notify);
+    }
+    if let Command::Bans { json, socket } = &cli.command {
+        return match status::fetch(socket) {
+            Ok(found) => print(&if *json {
+                bans::render_json(&found.bans)
+            } else {
+                bans::render_text(&found.bans, Timestamp::now())
+            }),
+            Err(error) => {
+                eprintln!("tracewarden: {error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if let Command::Status { json, socket } = &cli.command {
         return match status::fetch(socket) {
