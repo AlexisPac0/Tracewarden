@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -146,4 +146,37 @@ it("starts with nothing seen when what it remembered is broken", async () => {
   localStorage.setItem("seen", "{broken");
   render(<App api={demo} />);
   expect(await screen.findByRole("button", { name: "Alerts 3" })).toBeTruthy();
+});
+
+it("takes the alerts of one act for one thing, and shows them all", async () => {
+  const user = userEvent.setup();
+  const now = Date.now();
+  const [first] = stateAt(now).alerts;
+  if (!first) throw new Error("no alert in the fixture");
+  const files = ["/etc/group", "/etc/shadow", "/etc/passwd"].map((value, index) => ({
+    ...first,
+    seq: 200 - index,
+    time: now - index,
+    feature: "TW-IDN-003",
+    severity: "medium" as const,
+    title: "User accounts changed",
+    facts: [{ field: "target.path", value }],
+  }));
+  render(<App api={answering({ alerts: [...files, first] })} />);
+  const rows = await screen.findAllByRole("button", { name: /^(High|Medium)/ });
+  // The most serious first, though it is older.
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringContaining("A way to become root"),
+    expect.stringContaining("/etc/group and 2 more"),
+  ]);
+  await user.click(rows[1] as HTMLElement);
+  // The sheet names these files too.
+  const others = (await heading("And at the same time")).parentElement as HTMLElement;
+  expect(
+    within(others)
+      .getAllByRole("listitem")
+      .map((item) => item.firstChild?.textContent),
+  ).toEqual(["/etc/shadow", "/etc/passwd"]);
+  await user.click(menu(/^Mark as seen/));
+  expect(menu(/^Alerts 1/)).toBeTruthy();
 });

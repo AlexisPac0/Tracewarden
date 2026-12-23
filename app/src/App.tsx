@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alerts } from "./Alerts";
-import { toLookAt } from "./alerts";
+import { grouped, toLookAt } from "./alerts";
 import type { Api } from "./api";
 import { Home, Trouble } from "./Home";
 import { useOnce, usePoll, useStored } from "./hooks";
@@ -47,7 +47,8 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
   // It reads many files, and changes when someone fixes something.
   const score = usePoll(api.score, 600_000);
   const sheets = useOnce(api.sheets) ?? [];
-  const waiting = state.data ? toLookAt(state.data.alerts, seen).length : 0;
+  const groups = grouped(state.data?.alerts ?? []);
+  const waiting = toLookAt(groups, seen);
   const now = Date.now();
 
   const mark = (keys: readonly string[], isSeen: boolean) => {
@@ -70,14 +71,21 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
     if (state.failure) return <Trouble failure={state.failure} />;
     if (!state.data) return <main className="home quiet">{text.loading}</main>;
     if (screen === "alerts") {
-      const props = { sheets, seen, setSeen: mark, picked, pick: look, read, now };
-      return <Alerts state={state.data} {...props} />;
+      const props = { groups, waiting, sheets, seen, setSeen: mark, picked, pick: look, read, now };
+      return <Alerts older={state.data.alerts_more} {...props} />;
     }
     if (screen === "machine") {
       return <MachineNow state={state.data} machine={machine.data} score={score.data} now={now} />;
     }
     return (
-      <Home state={state.data} machine={machine.data} score={score.data} seen={seen} look={look} now={now} />
+      <Home
+        state={state.data}
+        machine={machine.data}
+        score={score.data}
+        waiting={waiting}
+        look={look}
+        now={now}
+      />
     );
   };
   return (
@@ -95,7 +103,7 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
             onClick={() => setScreen(name)}
           >
             {text[name]}
-            {name === "alerts" && waiting > 0 && <span className="badge">{waiting}</span>}
+            {name === "alerts" && waiting.length > 0 && <span className="badge">{waiting.length}</span>}
           </button>
         ))}
         <LanguagePicker setLang={setLang} />
