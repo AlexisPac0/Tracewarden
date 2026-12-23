@@ -18,7 +18,7 @@ pub const MAX_HEARTBEAT_SECS: u64 = 3600;
 /// Help text.
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
-                 [--no-secrets] [--no-capture]
+                 [--no-secrets] [--no-capture] [--no-ports]
                  [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
@@ -31,6 +31,7 @@ Options:
   --no-files           do not watch the files that matter
   --no-secrets         do not watch who opens passwords and private keys
   --no-capture         do not watch who opens the webcams and the microphones
+  --no-ports           do not watch which programs wait on a port
   --no-web             do not read the access logs of web servers
   --web-log PATH       an access log to read besides those of nginx and Apache found in
                        /var/log; may be given again
@@ -66,6 +67,8 @@ pub struct Options {
     pub secrets: bool,
     /// Whether to watch who opens the webcams and the microphones.
     pub capture: bool,
+    /// Whether to watch which programs wait on a port.
+    pub ports: bool,
     /// Whether to read the access logs of web servers.
     pub web: bool,
     /// Access logs to read besides those in the usual folders, absolute paths.
@@ -83,6 +86,7 @@ impl Default for Options {
             files: true,
             secrets: true,
             capture: true,
+            ports: true,
             web: true,
             web_logs: Vec::new(),
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
@@ -118,6 +122,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Run, UsageError
             Some("--no-files") => options.files = false,
             Some("--no-secrets") => options.secrets = false,
             Some("--no-capture") => options.capture = false,
+            Some("--no-ports") => options.ports = false,
             Some("--no-web") => options.web = false,
             Some("--web-log") => {
                 let path = absolute_path(&mut args, "--web-log", "a file")?;

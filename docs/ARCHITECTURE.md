@@ -109,10 +109,10 @@ then reads what each sensor already wrote, within 1 s; the sensor resends the on
 connection interrupted, so a clean restart of `tw-core` loses no event. A crash still can, until
 acknowledgements come. Design and limits: [ADR 0009](adr/0009-sensor-socket.md).
 
-`tw-sensor` has four sources today: the system journal (`tw_sensor::journald`), for the records of
+`tw-sensor` has seven sources today: the system journal (`tw_sensor::journald`), for the records of
 the programs that check logins, the files that matter (`tw_sensor::files`), the access logs of web servers
-(`tw_sensor::web`), and a heartbeat
-(`tw-sensor.heartbeat`), which rules must ignore. The first runs `journalctl` as a child process
+(`tw_sensor::web`), who opens secrets (`tw_sensor::secrets`) and webcams (`tw_sensor::capture`), who waits on a port
+(`tw_sensor::ports`), and a heartbeat (`tw-sensor.heartbeat`), which rules must ignore. The first runs `journalctl` as a child process
 ([ADR 0014](adr/0014-authentication-from-journald.md)); the second compares about a hundred files
 with what they were, every 10 seconds ([ADR 0017](adr/0017-watching-files.md)); the third follows the logs of nginx and Apache
 from file to file as they are renamed, and sends their new lines by the block

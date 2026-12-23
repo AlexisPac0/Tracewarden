@@ -4,8 +4,8 @@
 //! events and forwards them to `tw-core` over a Unix socket. It keeps as little logic as
 //! possible: parsing and analysis belong to the unprivileged `tw-core`.
 //!
-//! Status: the connection to `tw-core` ([`client`]) and the journald, files, secrets, webcam and
-//! web sources ([`journald`], [`files`], [`secrets`], [`capture`], [`web`]) are in place. eBPF probes land in phase P2.
+//! Status: the connection to `tw-core` ([`client`]) and the journald, files, secrets, webcam,
+//! ports and web sources ([`journald`], [`files`], [`secrets`], [`capture`], [`ports`], [`web`]) are in place. eBPF probes land in phase P2.
 
 pub mod capture;
 pub mod cli;
@@ -14,6 +14,7 @@ pub mod files;
 pub mod heartbeat;
 mod host;
 pub mod journald;
+pub mod ports;
 pub mod rights;
 pub mod secrets;
 pub mod store;

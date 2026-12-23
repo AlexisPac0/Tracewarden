@@ -40,7 +40,7 @@ or for others. `tw-sensor` keeps the list, 2000 at most, once `tw-core` has the 
 
 - At the first look of the first run, everything is known. It is written in the journal all the same (`action = "found"`).
 - **So each is one alert, once**, and there is no list of allowed programs to keep.
-- Ports that the system picks (32768 to 60999, unless set otherwise) count as one: a program that takes another each time is not new
+- Ports that the system picks (32768 to 60999) count as one: a program that takes another each time is not new
   each time.
 - An update puts a Flatpak or a snap in another folder: what changes in its path does not count.
 
