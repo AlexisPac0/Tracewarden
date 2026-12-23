@@ -18,17 +18,26 @@ export function stateAt(now: number): State {
   };
 }
 
-const sheets: Sheet[] = Object.entries(
-  import.meta.glob<string>("../../learn/*.md", { query: "?raw", import: "default", eager: true }),
-)
-  .filter(([path]) => !path.endsWith("README.md"))
-  .map(([path, text]) => ({
-    topic: path.replace(/^.*\/|\.md$/g, ""),
-    title: text.split("\n", 1)[0]?.replace("# ", "") ?? "",
+const files = import.meta.glob<string>("../../learn/**/*.md", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+const inLanguage = (path: string) => {
+  const text = files[path] ?? "";
+  return { title: text.split("\n", 1)[0]?.replace("# ", "") ?? "", text };
+};
+
+const sheets: Sheet[] = Object.keys(files)
+  .map((path) => /^\.\.\/\.\.\/learn\/([a-z-]+)\.md$/.exec(path)?.[1])
+  .filter((topic) => topic !== undefined)
+  .map((topic) => {
+    const en = inLanguage(`../../learn/${topic}.md`);
     // The first lines name the alerts that a sheet is for.
-    features: text.split("\n## ", 1)[0]?.match(/TW-[A-Z]+-\d+/g) ?? [],
-    text,
-  }));
+    const features = en.text.split("\n## ", 1)[0]?.match(/TW-[A-Z]+-\d+/g) ?? [];
+    return { topic, features, en, fr: inLanguage(`../../learn/fr/${topic}.md`) };
+  });
 
 const opened = Date.now();
 

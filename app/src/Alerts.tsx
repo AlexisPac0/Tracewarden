@@ -158,10 +158,7 @@ function Detail({ group, sheet, seen, setSeen, read, now }: DetailProps) {
       {sheet && (
         <section className="prose">
           <h3>{text.whatToDo}</h3>
-          {text.sheetLanguage && <p className="quiet">{text.sheetLanguage}</p>}
-          <div className="prose" lang="en">
-            <Markdown blocks={section(parse(sheet.text), "What happened")} />
-          </div>
+          <Markdown blocks={section(parse(sheet[text.lang].text), text.sheetStart)} />
         </section>
       )}
     </article>

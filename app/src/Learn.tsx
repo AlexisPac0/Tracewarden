@@ -13,7 +13,6 @@ export function Learn({ sheets, topic, read }: Props) {
     <main className="split">
       <section className="list" aria-label={text.learn}>
         <h1>{text.learn}</h1>
-        {text.sheetLanguage && <p className="quiet note">{text.sheetLanguage}</p>}
         {sheets.map((one) => (
           <button
             type="button"
@@ -22,15 +21,13 @@ export function Learn({ sheets, topic, read }: Props) {
             aria-current={one === sheet ? "true" : undefined}
             onClick={() => read(one.topic)}
           >
-            <span className="item-title" lang="en">
-              {one.title}
-            </span>
+            <span className="item-title">{one[text.lang].title}</span>
           </button>
         ))}
       </section>
       {sheet && (
-        <article className="detail prose" lang="en" key={sheet.topic}>
-          <Markdown blocks={parse(sheet.text)} />
+        <article className="detail prose" key={sheet.topic}>
+          <Markdown blocks={parse(sheet[text.lang].text)} />
         </article>
       )}
     </main>

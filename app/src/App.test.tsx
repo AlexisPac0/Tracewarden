@@ -106,6 +106,24 @@ it("goes from the home screen to an alert, then to its sheet", async () => {
   await heading("How to defend");
 });
 
+it("gives the sheets in French to a French session", async () => {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(["fr-FR"]);
+  try {
+    const user = userEvent.setup();
+    render(<App api={demo} />);
+    await user.click(
+      await screen.findByRole("button", { name: /Un nouveau programme accepte des connexions/ }),
+    );
+    // The start of the sheet, in the alert itself.
+    expect(screen.getByText(/Un programme s'est mis à attendre/)).toBeTruthy();
+    await user.click(menu(/Lire la fiche entière/));
+    await heading("Ports ouverts");
+    await heading("Comment se défendre");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 it("counts what is left to look at, and remembers what was seen", async () => {
   const user = userEvent.setup();
   // The same moment both times: an alert is known by its time too.

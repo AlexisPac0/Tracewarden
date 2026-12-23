@@ -63,7 +63,9 @@ export type ToFix = {
 
 export type Score = { value: number | null; unknown: number; passed: number; failed: ToFix[] };
 
-export type Sheet = { topic: string; title: string; features: string[]; text: string };
+type SheetText = { title: string; text: string };
+/** A sheet, in each language. */
+export type Sheet = { topic: string; features: string[]; en: SheetText; fr: SheetText };
 
 /** The four things the page may ask. */
 export type Api = {

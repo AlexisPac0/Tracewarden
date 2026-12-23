@@ -326,20 +326,31 @@ impl ToFix {
 #[derive(Debug, Serialize)]
 pub struct SheetView {
     topic: &'static str,
-    title: &'static str,
     /// The alerts it explains.
     features: &'static [&'static str],
+    en: SheetText,
+    fr: SheetText,
+}
+
+/// A sheet in one language.
+#[derive(Debug, Serialize)]
+struct SheetText {
+    title: &'static str,
     /// In Markdown.
     text: &'static str,
 }
 
 impl From<&Sheet> for SheetView {
     fn from(sheet: &Sheet) -> Self {
+        let text = |language| SheetText {
+            title: sheet.title(language),
+            text: sheet.text(language),
+        };
         Self {
             topic: sheet.topic,
-            title: sheet.title(Language::English),
             features: sheet.features,
-            text: sheet.english,
+            en: text(Language::English),
+            fr: text(Language::French),
         }
     }
 }

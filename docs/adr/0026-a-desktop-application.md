@@ -50,7 +50,8 @@ list starts again.
 
 ### English and French
 
-The application is in English, or in French when the session is. The sheets of `tracewarden learn` are in English only for now.
+The application is in English, or in French when the session is. The sheets of `tracewarden learn` have
+both languages too, and a test keeps them in step.
 
 ## Consequences
 
