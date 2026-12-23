@@ -76,6 +76,8 @@ fn every_flag_is_read() {
     let read = options(parse(&["--no-files"]).unwrap());
     assert_eq!((read.journald, read.files), (true, false));
     assert!(!options(parse(&["--no-web"]).unwrap()).web);
+    assert!(options(parse(&[]).unwrap()).secrets);
+    assert!(!options(parse(&["--no-secrets"]).unwrap()).secrets);
     let read = options(parse(&["--web-log", "/a", "--web-log", "/b"]).unwrap());
     assert_eq!(read.web_logs, [PathBuf::from("/a"), PathBuf::from("/b")]);
     for bad in [
@@ -147,7 +149,7 @@ fn the_binary_sends_heartbeats_and_stops_cleanly_on_sigterm() {
     let mut child = KillOnDrop(
         Command::new(env!("CARGO_BIN_EXE_tw-sensor"))
             .args(["--socket", path.to_str().unwrap(), "--heartbeat-secs", "1"])
-            .args(["--no-journald", "--no-files", "--no-web"])
+            .args(["--no-journald", "--no-files", "--no-secrets", "--no-web"])
             .stderr(Stdio::null())
             .spawn()
             .unwrap(),

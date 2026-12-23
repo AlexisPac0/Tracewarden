@@ -13,6 +13,11 @@ Group=root
 SupplementaryGroups=tracewarden
 Restart=always
 RestartSec=2
+# Programs that open a password file wait for its answer (ADR 0022). Frozen, it is ended, and they go on.
+WatchdogSec=10
+TimeoutAbortSec=1
+# The kernel opens each of these files for it too, and refuses it to the program if there is no room.
+LimitNOFILE=8192
 
 # Where it remembers what it saw. Not in tw-core's directory (ADR 0014).
 StateDirectory=tracewarden-sensor
@@ -20,8 +25,9 @@ StateDirectoryMode=0700
 UMask=0077
 
 # Root to read, and nothing else: /etc/shadow has no reader on Fedora, and homes are closed to all
-# but their owner (ADR 0017). eBPF, in P2, will need CAP_BPF and CAP_PERFMON.
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+# but their owner (ADR 0017). CAP_SYS_PTRACE says which program a process runs. CAP_SYS_ADMIN, nearly
+# all of root, is for one call at the start, and the process gives it up at once (ADR 0022).
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_SYS_ADMIN
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
@@ -42,7 +48,9 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
+SystemCallFilter=~@privileged @resources @debug
+# To be asked who opens a secret, then to give up the right to.
+SystemCallFilter=fanotify_init fanotify_mark capset
 MemoryMax=200M
 
 [Install]

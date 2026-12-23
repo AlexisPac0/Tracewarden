@@ -14,8 +14,8 @@
 //! is followed and no other file system is entered (see `files/look.rs`).
 
 mod known;
-mod list;
-mod look;
+pub(crate) mod list;
+pub(crate) mod look;
 
 use std::io;
 use std::path::PathBuf;
@@ -136,26 +136,26 @@ impl Drop for Files {
 
 /// When the thread last showed that it was not stuck.
 #[derive(Debug, Clone)]
-struct Alive {
+pub(crate) struct Alive {
     start: Instant,
     /// Milliseconds after `start`.
     last: Arc<AtomicU64>,
 }
 
 impl Alive {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             start: Instant::now(),
             last: Arc::default(),
         }
     }
 
-    fn mark(&self) {
+    pub(crate) fn mark(&self) {
         let now = u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX);
         self.last.store(now, Ordering::SeqCst);
     }
 
-    fn silence(&self) -> Duration {
+    pub(crate) fn silence(&self) -> Duration {
         let last = Duration::from_millis(self.last.load(Ordering::SeqCst));
         self.start.elapsed().saturating_sub(last)
     }

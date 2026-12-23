@@ -18,7 +18,7 @@ pub const MAX_HEARTBEAT_SECS: u64 = 3600;
 /// Help text.
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
-                 [--no-web | --web-log PATH …] [--heartbeat-secs N]
+                 [--no-secrets] [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
 
@@ -28,6 +28,7 @@ Options:
                        (default /var/lib/tracewarden-sensor)
   --no-journald        do not read the system journal: logins are not watched
   --no-files           do not watch the files that matter
+  --no-secrets         do not watch who opens passwords and private keys
   --no-web             do not read the access logs of web servers
   --web-log PATH       an access log to read besides those of nginx and Apache found in
                        /var/log; may be given again
@@ -59,6 +60,8 @@ pub struct Options {
     pub journald: bool,
     /// Whether to watch files.
     pub files: bool,
+    /// Whether to watch who opens passwords and private keys.
+    pub secrets: bool,
     /// Whether to read the access logs of web servers.
     pub web: bool,
     /// Access logs to read besides those in the usual folders, absolute paths.
@@ -74,6 +77,7 @@ impl Default for Options {
             state_dir: PathBuf::from(DEFAULT_STATE_DIR),
             journald: true,
             files: true,
+            secrets: true,
             web: true,
             web_logs: Vec::new(),
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
@@ -107,6 +111,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Run, UsageError
             }
             Some("--no-journald") => options.journald = false,
             Some("--no-files") => options.files = false,
+            Some("--no-secrets") => options.secrets = false,
             Some("--no-web") => options.web = false,
             Some("--web-log") => {
                 let path = absolute_path(&mut args, "--web-log", "a file")?;
