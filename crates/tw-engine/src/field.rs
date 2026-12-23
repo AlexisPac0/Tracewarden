@@ -10,8 +10,8 @@ use std::fmt;
 use std::net::IpAddr;
 
 use tw_schema::{
-    Action, Body, Category, ContainerId, Event, FilePath, Hostname, Keyword, Outcome, Source,
-    Target, UserName,
+    Action, Body, Category, ContainerId, Event, FileKind, FilePath, Hostname, Keyword, Outcome,
+    Source, Target, UserName,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -31,6 +31,7 @@ pub(crate) enum Field {
     ActorExe,
     TargetExe,
     TargetPath,
+    TargetAfterKind,
     TargetService,
     TargetMethod,
     TargetOutcome,
@@ -62,7 +63,7 @@ pub(crate) enum Kind {
     Ip,
 }
 
-/// Whether `prefix` applies to a field.
+/// Whether `prefix` applies to a field; `suffix` applies only to a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PrefixUse {
     /// No `prefix` on this field.
@@ -75,7 +76,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -86,6 +87,7 @@ impl Field {
         Self::ActorExe,
         Self::TargetExe,
         Self::TargetPath,
+        Self::TargetAfterKind,
         Self::TargetService,
         Self::TargetMethod,
         Self::TargetOutcome,
@@ -107,6 +109,7 @@ impl Field {
             Self::ActorExe => "actor.exe",
             Self::TargetExe => "target.exe",
             Self::TargetPath => "target.path",
+            Self::TargetAfterKind => "target.after.kind",
             Self::TargetService => "target.service",
             Self::TargetMethod => "target.method",
             Self::TargetOutcome => "target.outcome",
@@ -127,6 +130,7 @@ impl Field {
         match self {
             Self::TargetExe => category == Category::Process,
             Self::TargetPath => matches!(category, Category::File | Category::FileChange),
+            Self::TargetAfterKind => category == Category::FileChange,
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => {
                 !matches!(category, Category::Log | Category::FileChange)
             }
@@ -146,6 +150,7 @@ impl Field {
             self,
             Self::ContainerId
                 | Self::ActorPpid
+                | Self::TargetAfterKind
                 | Self::TargetMethod
                 | Self::TargetSourceIp
                 | Self::TargetSourcePort
@@ -164,6 +169,10 @@ impl Field {
             Self::ActorExe | Self::TargetExe | Self::TargetPath => {
                 Kind::Text(|v| FilePath::new(v).map(drop).map_err(|e| e.to_string()))
             }
+            Self::TargetAfterKind => Kind::Text(|v| match v {
+                "file" | "folder" | "link" | "other" => Ok(()),
+                _ => Err("a kind of file is file, folder, link or other".to_owned()),
+            }),
             Self::TargetService | Self::TargetMethod => {
                 Kind::Text(|v| Keyword::new(v).map(drop).map_err(|e| e.to_string()))
             }
@@ -225,6 +234,17 @@ impl Field {
                     ..
                 } => Some(text(target.path.as_ref())),
                 Body::FileChange(file) => Some(text(file.path.as_ref())),
+                _ => None,
+            },
+            Self::TargetAfterKind => match &event.body {
+                Body::FileChange(file) => file.change.after().map(|state| {
+                    text(match state.kind {
+                        FileKind::File => "file",
+                        FileKind::Folder => "folder",
+                        FileKind::Link => "link",
+                        FileKind::Other => "other",
+                    })
+                }),
                 _ => None,
             },
             Self::TargetService => login.map(|t| text(t.service.as_ref())),

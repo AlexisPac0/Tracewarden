@@ -4,14 +4,15 @@
 //! A condition on a field the event does not have is false, whatever the operator (except
 //! `present = false`). In `[[match]]` the rule then does not fire; in `[[except]]` the event is
 //! not excluded: an absent value never silences a detection. For the same reason, an
-//! `[[except]]` on a field the attacker chooses must name exact values, never a `prefix`.
+//! `[[except]]` on a field the attacker chooses must name exact values, never a `prefix`, and no
+//! `[[except]]` takes a `suffix`.
 
 use std::collections::HashSet;
 use std::fmt;
 use std::net::IpAddr;
 
 use serde::Deserialize;
-use serde::de::{self, Deserializer, Visitor};
+use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use toml::Spanned;
 use tw_schema::{Category, Event};
 
@@ -27,7 +28,8 @@ pub(crate) struct RawCondition {
     equals: Option<Scalar>,
     #[serde(rename = "in")]
     one_of: Option<Vec<Scalar>>,
-    prefix: Option<String>,
+    prefix: Option<Texts>,
+    suffix: Option<Texts>,
     cidr: Option<Vec<String>>,
     present: Option<bool>,
 }
@@ -57,6 +59,32 @@ impl<'de> Deserialize<'de> for Scalar {
     }
 }
 
+/// One text, or a list where any of them will do.
+pub(crate) struct Texts(Vec<String>);
+
+impl<'de> Deserialize<'de> for Texts {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct TextsVisitor;
+        impl<'de> Visitor<'de> for TextsVisitor {
+            type Value = Texts;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a string or a list of strings")
+            }
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<Texts, E> {
+                Ok(Texts(vec![value.to_owned()]))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> Result<Texts, A::Error> {
+                let mut texts = Vec::new();
+                while let Some(text) = list.next_element()? {
+                    texts.push(text);
+                }
+                Ok(Texts(texts))
+            }
+        }
+        deserializer.deserialize_any(TextsVisitor)
+    }
+}
+
 /// A condition checked against the schema: what to read, and how to test it.
 #[derive(Debug, Clone)]
 pub(crate) struct Condition {
@@ -72,8 +100,10 @@ enum Test {
     Integers(HashSet<u64>),
     /// `equals` or `in` on an address.
     Ips(HashSet<IpAddr>),
-    /// The bytes start with these.
-    Prefix(Vec<u8>),
+    /// The bytes start with one of these.
+    Prefix(Vec<Vec<u8>>),
+    /// The path ends with one of these.
+    Suffix(Vec<Vec<u8>>),
     /// The address is in one of these blocks.
     Cidr(Vec<Cidr>),
     /// The field is there (`true`) or not (`false`).
@@ -89,7 +119,12 @@ impl Condition {
             (Test::Bytes(set), Some(Value::Bytes(bytes))) => set.contains(bytes),
             (Test::Integers(set), Some(Value::Integer(number))) => set.contains(&number),
             (Test::Ips(set), Some(Value::Ip(ip))) => set.contains(&ip),
-            (Test::Prefix(prefix), Some(Value::Bytes(bytes))) => bytes.starts_with(prefix),
+            (Test::Prefix(starts), Some(Value::Bytes(bytes))) => {
+                starts.iter().any(|start| bytes.starts_with(start))
+            }
+            (Test::Suffix(ends), Some(Value::Bytes(bytes))) => {
+                ends.iter().any(|end| bytes.ends_with(end))
+            }
             (Test::Cidr(blocks), Some(Value::Ip(ip))) => blocks.iter().any(|b| b.contains(ip)),
             _ => false,
         }
@@ -192,19 +227,25 @@ impl fmt::Display for Block {
     }
 }
 
+/// What is wrong with a block that has no operator, or several.
+const ONE_OPERATOR: &str = "give exactly one of equals, in, prefix, suffix, cidr or present";
+
 fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condition, String> {
     let operators = [
         raw.equals.is_some(),
         raw.one_of.is_some(),
         raw.prefix.is_some(),
+        raw.suffix.is_some(),
         raw.cidr.is_some(),
         raw.present.is_some(),
     ];
     if operators.iter().filter(|&&set| set).count() != 1 {
-        return Err("give exactly one of equals, in, prefix, cidr or present".to_owned());
+        return Err(ONE_OPERATOR.to_owned());
     }
     for (operator, length) in [
         ("in", raw.one_of.as_ref().map(Vec::len)),
+        ("prefix", raw.prefix.as_ref().map(|texts| texts.0.len())),
+        ("suffix", raw.suffix.as_ref().map(|texts| texts.0.len())),
         ("cidr", raw.cidr.as_ref().map(Vec::len)),
     ] {
         match length {
@@ -233,9 +274,13 @@ fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condi
         one_of(field, std::slice::from_ref(value))?
     } else if let Some(values) = &raw.one_of {
         one_of(field, values)?
-    } else if let Some(prefix) = &raw.prefix {
-        let bytes = prefix_of(field, prefix)?;
-        if block == Block::Except && field.is_attacker_chosen() {
+    } else if let Some(Texts(prefixes)) = &raw.prefix {
+        let starts = prefixes.iter().map(|prefix| prefix_of(field, prefix));
+        let starts = starts.collect::<Result<_, _>>()?;
+        if let Some(prefix) = prefixes
+            .first()
+            .filter(|_| block == Block::Except && field.is_attacker_chosen())
+        {
             return Err(format!(
                 "`prefix` is refused in [[except]] on {field}: the attacker chooses its value, so \
                  excepting names that start with {} would let them avoid detection by trying \
@@ -244,7 +289,18 @@ fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condi
                 quote(&format!("{prefix}root"))
             ));
         }
-        Test::Prefix(bytes)
+        Test::Prefix(starts)
+    } else if let Some(Texts(suffixes)) = &raw.suffix {
+        let ends = suffixes.iter().map(|suffix| suffix_of(field, suffix));
+        let ends = ends.collect::<Result<_, _>>()?;
+        if let Some(suffix) = suffixes.first().filter(|_| block == Block::Except) {
+            return Err(format!(
+                "`suffix` is refused in [[except]]: anyone can make {}; list exact values with \
+                 equals or in, or a folder with prefix",
+                quote(&format!("/tmp{suffix}"))
+            ));
+        }
+        Test::Suffix(ends)
     } else if let Some(blocks) = &raw.cidr {
         let Kind::Ip = field.kind() else {
             return Err("`cidr` applies only to IP address fields".to_owned());
@@ -263,7 +319,7 @@ fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condi
         }
         Test::Present(wanted)
     } else {
-        return Err("give exactly one of equals, in, prefix, cidr or present".to_owned());
+        return Err(ONE_OPERATOR.to_owned());
     };
     Ok(Condition { field, test })
 }
@@ -332,6 +388,26 @@ fn prefix_of(field: Field, prefix: &str) -> Result<Vec<u8>, String> {
         ));
     }
     Ok(prefix.as_bytes().to_vec())
+}
+
+/// The bytes of a `suffix`, checked as the schema checks the field.
+fn suffix_of(field: Field, suffix: &str) -> Result<Vec<u8>, String> {
+    let (PrefixUse::Path, Kind::Text(check)) = (field.prefix_use(), field.kind()) else {
+        return Err(format!("`suffix` applies only to paths, not to {field}"));
+    };
+    check(suffix).map_err(|reason| never(suffix, &reason))?;
+    if !suffix.starts_with('/') {
+        return Err(format!(
+            "a path suffix must start with '/': {} would also match {}, so write {}",
+            quote(suffix),
+            quote(&format!("/tmp/not-{suffix}")),
+            quote(&format!("/{suffix}"))
+        ));
+    }
+    if suffix.ends_with('/') {
+        return Err(never(suffix, "a path never ends with '/'"));
+    }
+    Ok(suffix.as_bytes().to_vec())
 }
 
 /// An address as events hold it: never IPv4-mapped IPv6.

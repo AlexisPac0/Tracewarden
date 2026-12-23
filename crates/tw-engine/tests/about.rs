@@ -22,8 +22,12 @@ fn decode(extra: &str, tables: &str) -> Result<Rule, RuleError> {
 }
 
 fn created(path: &str) -> Event {
+    created_as(path, FileKind::File)
+}
+
+fn created_as(path: &str, kind: FileKind) -> Event {
     let after = FileState {
-        kind: FileKind::File,
+        kind,
         sha256: None,
         size: 0,
         mode: FileMode::new(0o644),
@@ -85,4 +89,73 @@ fn about_is_checked_when_the_rule_is_loaded() {
         count,
         "`about` is for a rule on single events",
     );
+}
+
+/// Whether a rule with this one condition fires.
+fn fires(condition: &str, event: &Event) -> bool {
+    let rule = decode("", "").unwrap();
+    assert!(
+        !rule.matches(&created("/home/a/x")),
+        "the base rule is about /etc"
+    );
+    let text = format!(
+        "format = \"tw.rule/1\"\nid = \"TW-FIL-901\"\ntitle = \"t\"\nseverity = \"low\"\n\
+         attack = [\"T1098\"]\nlearn = \"files\"\ncategory = \"file_change\"\n[[match]]\n{condition}"
+    );
+    Rule::from_toml(Path::new("TW-FIL-901.toml"), text.as_bytes())
+        .unwrap()
+        .matches(event)
+}
+
+#[test]
+fn a_suffix_finds_a_file_in_any_home() {
+    let keys = "field = \"target.path\"\nsuffix = [\"/.ssh/rc\", \"/.ssh/authorized_keys\"]";
+    for (path, expected) in [
+        ("/home/a/.ssh/authorized_keys", true),
+        ("/root/.ssh/rc", true),
+        ("/home/a/.ssh/authorized_keys2", false),
+        ("/home/a/x.ssh/authorized_keys", false),
+        ("/home/a/.ssh", false),
+    ] {
+        assert_eq!(fires(keys, &created(path)), expected, "{path}");
+    }
+}
+
+#[test]
+fn a_list_of_prefixes_is_any_of_them() {
+    let folders = "field = \"target.path\"\nprefix = [\"/etc/cron.d/\", \"/etc/udev/\"]";
+    for (path, expected) in [
+        ("/etc/cron.d/x", true),
+        ("/etc/udev/rules.d/x", true),
+        ("/etc/cron.daily/x", false),
+    ] {
+        assert_eq!(fires(folders, &created(path)), expected, "{path}");
+    }
+}
+
+#[test]
+fn the_kind_is_the_one_after_the_change() {
+    let link = "field = \"target.after.kind\"\nequals = \"link\"";
+    for (kind, expected) in [
+        (FileKind::Link, true),
+        (FileKind::File, false),
+        (FileKind::Folder, false),
+        (FileKind::Other, false),
+    ] {
+        assert_eq!(
+            fires(link, &created_as("/etc/x", kind)),
+            expected,
+            "{kind:?}"
+        );
+    }
+    let mut gone = created_as("/etc/x", FileKind::Link);
+    if let Body::FileChange(file) = &mut gone.body {
+        let before = *file.change.after().unwrap();
+        file.change = Change::Deleted { before };
+    }
+    assert!(!fires(link, &gone));
+    assert!(fires(
+        "field = \"target.after.kind\"\npresent = false",
+        &gone
+    ));
 }
