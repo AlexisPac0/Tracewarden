@@ -4,6 +4,8 @@ import type { Text } from "./text";
 
 const RANK: Record<Severity, number> = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
 
+export const isHigh = (alert: Alert) => RANK[alert.severity] >= RANK.high;
+
 /** An alert of `tw-core`, whatever happens to its history: numbers start again if the journal does. */
 export const keyOf = (alert: Alert) => `${alert.seq}@${alert.time}`;
 

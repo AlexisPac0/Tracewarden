@@ -90,3 +90,60 @@ it("asks again by itself, and not while nobody sees the window", async () => {
     vi.useRealTimers();
   }
 });
+
+const menu = (name: RegExp) => screen.getByRole("button", { name });
+const heading = (name: string) => screen.findByRole("heading", { name });
+
+it("goes from the home screen to an alert, then to its sheet", async () => {
+  const user = userEvent.setup();
+  render(<App api={demo} />);
+  await user.click(await screen.findByRole("button", { name: /A new program lets others connect/ }));
+  await heading("A new program lets others connect to this machine");
+  expect(screen.getByText("/usr/bin/python3.14")).toBeTruthy();
+  expect(screen.getByText(/if you just started a small server/)).toBeTruthy();
+  await user.click(menu(/Read the whole sheet/));
+  await heading("Open ports");
+  await heading("How to defend");
+});
+
+it("counts what is left to look at, and remembers what was seen", async () => {
+  const user = userEvent.setup();
+  // The same moment both times: an alert is known by its time too.
+  const state = stateAt(Date.now());
+  const api = { ...demo, state: async () => state };
+  const first = render(<App api={api} />);
+  await user.click(await screen.findByRole("button", { name: "Alerts 3" }));
+  await user.click(menu(/^Mark as seen/));
+  expect(menu(/^Alerts 2/)).toBeTruthy();
+  await user.click(menu(/^To look at/));
+  expect(screen.queryByRole("button", { name: /A way to become root/ })).toBeNull();
+  first.unmount();
+
+  render(<App api={api} />);
+  await user.click(await screen.findByRole("button", { name: "Alerts 2" }));
+  await user.click(menu(/Mark all as seen/));
+  expect(menu(/^Alerts$/)).toBeTruthy();
+  await user.click(menu(/Look at it again/));
+  expect(menu(/^Alerts 1/)).toBeTruthy();
+});
+
+it("shows how often, and how much more there is", async () => {
+  const user = userEvent.setup();
+  render(<App api={demo} />);
+  await user.click(await screen.findByRole("button", { name: /Many failed sudo/ }));
+  expect(screen.getByText("7 events, again")).toBeTruthy();
+  expect(screen.getByText("\\u{202e}<b>root</b> and 2 more")).toBeTruthy();
+});
+
+it("keeps the sheets at hand when tw-core does not answer", async () => {
+  const user = userEvent.setup();
+  render(<App api={failing({ kind: "other", message: "" })} />);
+  await user.click(menu(/Sheets to learn/));
+  expect(await heading("Accounts and sudo")).toBeTruthy();
+});
+
+it("starts with nothing seen when what it remembered is broken", async () => {
+  localStorage.setItem("seen", "{broken");
+  render(<App api={demo} />);
+  expect(await screen.findByRole("button", { name: "Alerts 3" })).toBeTruthy();
+});

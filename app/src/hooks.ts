@@ -30,6 +30,15 @@ export function usePoll<T>(ask: () => Promise<T>, ms: number): Answer<T> {
   return answer;
 }
 
+/** Asks once. */
+export function useOnce<T>(ask: () => Promise<T>): T | undefined {
+  const [data, setData] = useState<T>();
+  useEffect(() => {
+    ask().then(setData, () => {});
+  }, [ask]);
+  return data;
+}
+
 /** A small value this browser remembers. If it cannot, it lasts as long as the window. */
 export function useStored<T>(
   name: string,

@@ -4,6 +4,7 @@ import { about, keyOf, laneOf, lastDay, toLookAt } from "./alerts";
 import type { Alert } from "./api";
 import { FIXTURES_NOW, stateAt } from "./demo";
 import { titles } from "./titles.fr";
+import { words } from "./words";
 
 const state = stateAt(FIXTURES_NOW);
 const alert = (change: Partial<Alert>): Alert => ({ ...(state.alerts[0] as Alert), ...change });
@@ -68,6 +69,13 @@ describe("each rule", () => {
 
   it.each(rules)("$feature has a title in French", ({ feature }) => {
     expect(titles[feature]).toBeTruthy();
+  });
+
+  it.each(rules)("$feature is explained in both languages", ({ feature }) => {
+    for (const lang of ["en", "fr"] as const) {
+      expect(words[feature]?.[lang].what).toMatch(/\.$/);
+      expect(words[feature]?.[lang].you).toMatch(/\.$/);
+    }
   });
 
   // As `Topic::of` in crates/tw-core/src/history.rs.
