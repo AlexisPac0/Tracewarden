@@ -7,8 +7,8 @@ use serde_json::Value as Json;
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, Category, Change, Container, ContainerId, Device,
     DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState,
-    FileTarget, Hostname, Keyword, Outcome, Process, ProcessTarget, RawText, Remote, RequestUri,
-    Secret, Sign, Source, Target, Timestamp, UserName, WebRequest,
+    FileTarget, Hostname, Keyword, Outcome, PortTarget, Process, ProcessTarget, Protocol, RawText,
+    Remote, RequestUri, Secret, Sign, Source, Target, Timestamp, UserName, WebRequest,
 };
 
 use super::{Field, Value};
@@ -36,6 +36,12 @@ fn samples() -> Vec<(Category, Event)> {
             user: UserName::new("root").unwrap(),
             method: Some(Keyword::new("password").unwrap()),
             source: Some(Remote::new("2001:db8::7".parse().unwrap(), Some(51234))),
+        }),
+        Target::Port(PortTarget {
+            protocol: Protocol::Udp,
+            address: "2001:db8::1".parse().unwrap(),
+            number: 5353,
+            is_new: true,
         }),
     ];
     let acts = targets.into_iter().map(|target| Body::Act {
@@ -153,6 +159,7 @@ fn the_attacker_chooses_what_is_said_and_never_what_is_seen() {
             Field::TargetVendor,
             Field::TargetProduct,
             Field::TargetSerial,
+            Field::TargetPortNumber,
         ]
     );
 }

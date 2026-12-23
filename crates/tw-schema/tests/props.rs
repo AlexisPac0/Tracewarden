@@ -10,8 +10,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use tw_schema::{
     Action, Arg, Argv, AuthenticationTarget, Body, Container, ContainerId, Event, EventId,
-    FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, Process, ProcessTarget, RawText,
-    Remote, Source, Target, Timestamp, UserName,
+    FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, PortTarget, Process,
+    ProcessTarget, Protocol, RawText, Remote, Source, Target, Timestamp, UserName,
 };
 
 /// Any text of at most `max` bytes: either any Unicode characters (control characters
@@ -74,15 +74,31 @@ fn target() -> impl Strategy<Value = Target> {
         })),
         path().prop_map(|path| Target::File(FileTarget { path, secret: None })),
         authentication(),
+        port(),
     ]
+}
+
+fn ip() -> impl Strategy<Value = IpAddr> {
+    prop_oneof![
+        any::<u32>().prop_map(|v4| IpAddr::V4(Ipv4Addr::from(v4))),
+        any::<u128>().prop_map(|v6| IpAddr::V6(Ipv6Addr::from(v6))),
+    ]
+}
+
+fn port() -> impl Strategy<Value = Target> {
+    (any::<bool>(), ip(), any::<u16>(), any::<bool>()).prop_map(|(tcp, address, number, is_new)| {
+        Target::Port(PortTarget {
+            protocol: if tcp { Protocol::Tcp } else { Protocol::Udp },
+            // As whoever builds one must.
+            address: address.to_canonical(),
+            number,
+            is_new,
+        })
+    })
 }
 
 fn authentication() -> impl Strategy<Value = Target> {
     let keyword = "[a-z0-9._/-]{1,64}".prop_map(|word| Keyword::new(word).unwrap());
-    let ip = prop_oneof![
-        any::<u32>().prop_map(|v4| IpAddr::V4(Ipv4Addr::from(v4))),
-        any::<u128>().prop_map(|v6| IpAddr::V6(Ipv6Addr::from(v6))),
-    ];
     // Names of any bytes, some past the limit so they are cut.
     let user = prop_oneof![
         text(64).prop_map(UserName::truncating),
@@ -94,7 +110,7 @@ fn authentication() -> impl Strategy<Value = Target> {
         any::<bool>(),
         user,
         option::of(keyword),
-        option::of((ip, option::of(any::<u16>()))),
+        option::of((ip(), option::of(any::<u16>()))),
     )
         .prop_map(|(service, success, user, method, source)| {
             Target::Authentication(AuthenticationTarget {

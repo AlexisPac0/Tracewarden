@@ -125,7 +125,10 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `target.vendor_id`, `target.product_id` | device | `equals`, `in` |
 | `target.vendor`, `target.product`, `target.serial` | device, optional | `equals`, `in`, `prefix`, `present` |
 | `target.is.keyboard`, and the other kinds (ADR 0020) | device, optional | `present` |
-| `target.new` | device, optional | `present` |
+| `target.new` | device, port, optional | `present` |
+| `target.protocol` | port | `equals`, `in` |
+| `target.address` | port | `equals`, `in`, `cidr` |
+| `target.port_number` | port | `equals`, `in` |
 
 - `equals` takes one value, `in` a list (any of them), `prefix` the start of the value and `suffix`
   its end, `under` a path and all that is in it (one, or a list for these three), `cidr` a list of address blocks, `present` `true` or `false`. One operator per block; OR across

@@ -51,6 +51,9 @@ pub(crate) enum Field {
     TargetSerial,
     TargetNew,
     TargetIs(DeviceKind),
+    TargetProtocol,
+    TargetAddress,
+    TargetPortNumber,
 }
 
 /// The value of a field in one event, borrowed from it.
@@ -95,7 +98,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 35] = [
+    pub(crate) const ALL: [Self; 38] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -131,6 +134,9 @@ impl Field {
         Self::TargetIs(DeviceKind::Audio),
         Self::TargetIs(DeviceKind::Video),
         Self::TargetIs(DeviceKind::Hub),
+        Self::TargetProtocol,
+        Self::TargetAddress,
+        Self::TargetPortNumber,
     ];
 
     /// The field's path in the event's JSON.
@@ -164,6 +170,9 @@ impl Field {
             Self::TargetProduct => "target.product",
             Self::TargetSerial => "target.serial",
             Self::TargetNew => "target.new",
+            Self::TargetProtocol => "target.protocol",
+            Self::TargetAddress => "target.address",
+            Self::TargetPortNumber => "target.port_number",
             Self::TargetIs(kind) => match kind {
                 DeviceKind::Keyboard => "target.is.keyboard",
                 DeviceKind::Pointer => "target.is.pointer",
@@ -204,8 +213,11 @@ impl Field {
             | Self::TargetVendor
             | Self::TargetProduct
             | Self::TargetSerial
-            | Self::TargetNew
             | Self::TargetIs(_) => category == Category::Device,
+            Self::TargetNew => matches!(category, Category::Device | Category::Port),
+            Self::TargetProtocol | Self::TargetAddress | Self::TargetPortNumber => {
+                category == Category::Port
+            }
             Self::TargetService
             | Self::TargetMethod
             | Self::TargetOutcome
@@ -263,8 +275,12 @@ impl Field {
                 Kind::Text(|v| UserName::new(v).map(drop).map_err(|e| e.to_string()))
             }
             Self::ActorPid | Self::ActorPpid | Self::ActorUid => Kind::Integer(u32::MAX.into()),
-            Self::TargetSourcePort => Kind::Integer(u16::MAX.into()),
-            Self::TargetSourceIp => Kind::Ip,
+            Self::TargetSourcePort | Self::TargetPortNumber => Kind::Integer(u16::MAX.into()),
+            Self::TargetSourceIp | Self::TargetAddress => Kind::Ip,
+            Self::TargetProtocol => Kind::Text(|v| match v {
+                "tcp" | "udp" => Ok(()),
+                _ => Err("a protocol is tcp or udp".to_owned()),
+            }),
             // Any text up to what is kept of it.
             Self::TargetUri => Kind::Text(|v| {
                 (v.len() <= RequestUri::MAX_LEN)
@@ -310,6 +326,7 @@ impl Field {
             self,
             Self::TargetUser
                 | Self::TargetSourcePort
+                | Self::TargetPortNumber
                 | Self::TargetUri
                 | Self::TargetVendor
                 | Self::TargetProduct
@@ -347,6 +364,10 @@ impl Field {
         };
         let device = match &event.body {
             Body::Device(device) => Some(device),
+            _ => None,
+        };
+        let port = match event.target() {
+            Some(Target::Port(port)) => Some(port),
             _ => None,
         };
         fn said(text: Option<&RawText>) -> Option<Value<'_>> {
@@ -416,7 +437,14 @@ impl Field {
             Self::TargetVendor => said(device.and_then(|d| d.vendor.as_ref())),
             Self::TargetProduct => said(device.and_then(|d| d.product.as_ref())),
             Self::TargetSerial => said(device.and_then(|d| d.serial.as_ref())),
-            Self::TargetNew => device.filter(|d| d.is_new).map(|_| Value::True),
+            Self::TargetNew => device
+                .map(|d| d.is_new)
+                .or(port.map(|p| p.is_new))
+                .filter(|is_new| *is_new)
+                .map(|_| Value::True),
+            Self::TargetProtocol => port.map(|p| text(p.protocol.as_str())),
+            Self::TargetAddress => port.map(|p| Value::Ip(p.address)),
+            Self::TargetPortNumber => port.map(|p| Value::Integer(p.number.into())),
             Self::TargetIs(kind) => device
                 .filter(|d| d.kinds.contains(kind))
                 .map(|_| Value::True),

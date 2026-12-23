@@ -11,7 +11,7 @@
 //!   truncation) and the rules of the version the event declares.
 //!
 //! Version 2 is version 1 plus the `authentication`, `log`, `file_change`, `web_request`
-//! and `device` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
+//! `device` and `port` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
 //! version 2 added. Journals written by older builds stay readable.
 
 use std::fmt;
@@ -24,8 +24,8 @@ use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Target
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CutText,
     Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath, FileState, Hostname,
-    Keyword, LogRecord, Outcome, RawText, Remote, SCHEMA_VERSION, Sign, Source, Timestamp,
-    UserName, ValidationError, Verb, WebRequest,
+    Keyword, LogRecord, Outcome, PortTarget, Protocol, RawText, Remote, SCHEMA_VERSION, Sign,
+    Source, Timestamp, UserName, ValidationError, Verb, WebRequest,
 };
 
 /// A schema version this build reads.
@@ -166,6 +166,9 @@ struct WireTarget {
     new: Option<bool>,
     port: Option<Keyword>,
     secret: Option<Secret>,
+    protocol: Option<Protocol>,
+    address: Option<IpAddr>,
+    port_number: Option<u16>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -290,7 +293,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 36] {
+    fn fields(&self) -> [(&'static str, bool); 39] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -346,6 +349,9 @@ impl WireTarget {
             ("target.new", self.new.is_some()),
             ("target.port", self.port.is_some()),
             ("target.secret", self.secret.is_some()),
+            ("target.protocol", self.protocol.is_some()),
+            ("target.address", self.address.is_some()),
+            ("target.port_number", self.port_number.is_some()),
         ]
     }
 
@@ -429,6 +435,26 @@ impl WireTarget {
                     user: UserName::decoded(user, self.user_original_bytes)?,
                     method: self.method,
                     source,
+                }))
+            }
+            Category::Port => {
+                self.allow_only(
+                    category,
+                    &[
+                        "target.protocol",
+                        "target.address",
+                        "target.port_number",
+                        "target.new",
+                    ],
+                )?;
+                let address = self.address.ok_or_else(|| missing("target.address"))?;
+                Ok(Target::Port(PortTarget {
+                    protocol: self.protocol.ok_or_else(|| missing("target.protocol"))?,
+                    address: canonical("target.address", address)?,
+                    number: self
+                        .port_number
+                        .ok_or_else(|| missing("target.port_number"))?,
+                    is_new: flag("target.new", self.new)?,
                 }))
             }
             // Without an actor, these have a function of their own: with one, they come here.
@@ -577,15 +603,20 @@ impl WireTarget {
     }
 }
 
-/// The network end at `ip`. One host, one spelling: the IPv4-mapped form is refused on input.
+/// The network end at `ip`.
 fn remote(ip: IpAddr, port: Option<u16>) -> Result<Remote, ValidationError> {
+    Ok(Remote::new(canonical("target.source_ip", ip)?, port))
+}
+
+/// One host, one spelling: the IPv4-mapped form is refused on input.
+fn canonical(field: &'static str, ip: IpAddr) -> Result<IpAddr, ValidationError> {
     if ip.to_canonical() != ip {
         return Err(ValidationError::InvalidValue {
-            field: "target.source_ip",
+            field,
             reason: "an IPv4-mapped address must be written as IPv4",
         });
     }
-    Ok(Remote::new(ip, port))
+    Ok(ip)
 }
 
 /// Something that is so, or is left out: it has one spelling.
@@ -720,6 +751,12 @@ struct WireTargetRef<'a> {
     port: Option<&'a Keyword>,
     #[serde(skip_serializing_if = "Option::is_none")]
     secret: Option<Secret>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    protocol: Option<Protocol>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    address: Option<IpAddr>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    port_number: Option<u16>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -758,6 +795,16 @@ impl<'a> WireTargetRef<'a> {
                 method: auth.method.as_ref(),
                 source_ip: auth.source.map(|source| source.ip()),
                 source_port: auth.source.and_then(|source| source.port()),
+                ..Self::default()
+            },
+            Body::Act {
+                target: Target::Port(port),
+                ..
+            } => Self {
+                protocol: Some(port.protocol),
+                address: Some(port.address),
+                port_number: Some(port.number),
+                new: port.is_new.then_some(true),
                 ..Self::default()
             },
             Body::Log(log) => Self {
