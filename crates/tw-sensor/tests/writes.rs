@@ -120,8 +120,15 @@ fn a_file_turned_to_noise_is_told_and_no_other() {
         ("small.txt", &noise(100)),
         ("app.js.br", &noise(8000)),
     ] {
-        fs::write(bench.path(name), content).unwrap();
+        // By another process: the sensor never looks at what it writes, and here we are the sensor.
+        fs::write(bench.path("source"), content).unwrap();
+        let status = Command::new("cp")
+            .arg(bench.path("source"))
+            .arg(bench.path(name))
+            .status();
+        assert!(status.unwrap().success());
     }
+    assert_eq!(bench.next(Duration::from_millis(300)), None);
     // In place, then under another name: both by a program that is still there.
     let script = "import os, sys, time\n\
                   for name in sys.argv[1:]:\n\
