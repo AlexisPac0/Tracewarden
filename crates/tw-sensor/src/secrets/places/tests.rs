@@ -192,3 +192,67 @@ fn without_the_list_of_accounts_what_was_watched_still_is() {
     let (again, _, hidden) = machine.look(&watched);
     assert_eq!((again, hidden), (watched, vec!["/etc/passwd".to_owned()]));
 }
+
+#[test]
+fn the_tokens_of_a_developer_are_found_and_the_settings_beside_them_left_out() {
+    let machine = Machine::new();
+    let found = [
+        ("git_token", "/home/alice/.config/gh/hosts.yml"),
+        ("git_token", "/home/alice/.config/git/credentials"),
+        ("git_token", "/home/alice/.config/glab-cli/config.yml"),
+        ("git_token", "/home/alice/.git-credentials"),
+        ("package_token", "/home/alice/.cargo/credentials.toml"),
+        ("package_token", "/home/alice/.config/pnpm/auth.ini"),
+        ("package_token", "/home/alice/.npmrc"),
+        ("package_token", "/home/alice/.pypirc"),
+        ("package_token", "/root/.npmrc"),
+        ("server_key", "/home/alice/.aws/credentials"),
+        ("server_key", "/home/alice/.aws/sso/cache/0a1b.json"),
+        ("server_key", "/home/alice/.azure/msal_token_cache.json"),
+        ("server_key", "/home/alice/.config/containers/auth.json"),
+        (
+            "server_key",
+            "/home/alice/.config/gcloud/application_default_credentials.json",
+        ),
+        ("server_key", "/home/alice/.docker/config.json"),
+        ("server_key", "/home/alice/.kube/config"),
+        (
+            "server_key",
+            "/home/alice/.terraform.d/credentials.tfrc.json",
+        ),
+    ];
+    let left_out = [
+        "/home/alice/.bashrc",
+        "/home/alice/.gitconfig",
+        "/home/alice/.aws/config",
+        "/home/alice/.cargo/config.toml",
+        "/home/alice/.config/gh/config.yml",
+        "/home/alice/.config/git/config",
+        "/home/alice/.docker/daemon.json",
+        "/home/alice/.kube/cache/discovery.json",
+        "/home/alice/project/.npmrc",
+    ];
+    for path in found.iter().map(|(_, path)| path).chain(&left_out) {
+        machine.write(path);
+    }
+    let (watched, _, hidden) = machine.look(&Watched::default());
+    assert_eq!(paths(&watched), found);
+    assert_eq!(hidden, [] as [&str; 0]);
+    // The home is not: each shell would wait when it reads its settings.
+    for home in ["/home/alice", "/home/alice/.", "/root", "/root/."] {
+        assert!(!watched.folders.contains_key(home), "{home}");
+    }
+    assert!(watched.folders.contains_key("/home/alice/.aws"));
+}
+
+#[test]
+fn a_name_is_whole_unless_a_star_says_otherwise() {
+    let has = |names, name| {
+        let secret = Secret::SshKey;
+        Kind { secret, names }.has(name)
+    };
+    assert!(has(&["config"], "config") && !has(&["config"], "config.d"));
+    assert!(has(&["*.json"], "a.json") && !has(&["*.json"], "a.json.bak"));
+    assert!(has(SSH, "id_work") && !has(SSH, "my_id_work") && !has(SSH, "id_work.pub"));
+    assert!(may_be_named(".npmrc") && may_be_named("id_x") && !may_be_named(".bashrc"));
+}

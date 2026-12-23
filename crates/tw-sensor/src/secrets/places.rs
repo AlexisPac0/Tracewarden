@@ -59,28 +59,114 @@ const CHROME_PROFILES: &[&str] = &[
 const MAX_NAMES: usize = 256;
 const MAX_FILES: usize = 4096;
 
-/// Whether a file of this name, in a folder that holds this kind of secret, is one.
-pub(super) fn is_named(secret: Secret, name: &str) -> bool {
-    match secret {
-        Secret::Browser => FIREFOX.contains(&name) || CHROME.contains(&name),
-        Secret::SshKey => name.starts_with("id_") && !name.ends_with(".pub"),
-        Secret::Keyring => [".keyring", ".keystore", ".kwl"]
-            .iter()
-            .any(|end| name.ends_with(end)),
-        Secret::GpgKey => name.ends_with(".key"),
-        // Devices, not files of a home: see `capture`.
-        Secret::Camera | Secret::Microphone => false,
+/// A private key of SSH: its public half ends in `.pub`, which [`Kind::has`] leaves out.
+const SSH: &[&str] = &["id_*"];
+
+/// GNOME Keyring and KWallet.
+const KEYRINGS: &[&str] = &["*.keyring", "*.keystore", "*.kwl"];
+
+const GNUPG: &[&str] = &["*.key"];
+
+/// Where the tools of a developer leave what opens their accounts: the folder in a home, and the files there.
+const TOKENS: &[(Secret, &str, &[&str])] = &[
+    (
+        Secret::PackageToken,
+        ".",
+        &[".npmrc", ".yarnrc.yml", ".pypirc"],
+    ),
+    (Secret::PackageToken, ".config/pnpm", &["auth.ini"]),
+    (
+        Secret::PackageToken,
+        ".cargo",
+        &["credentials.toml", "credentials"],
+    ),
+    (Secret::GitToken, ".", &[".git-credentials"]),
+    (Secret::GitToken, ".config/git", &["credentials"]),
+    (Secret::GitToken, ".config/gh", &["hosts.yml"]),
+    (Secret::GitToken, ".config/glab-cli", &["config.yml"]),
+    (Secret::ServerKey, ".aws", &["credentials"]),
+    (Secret::ServerKey, ".aws/sso/cache", &["*.json"]),
+    (Secret::ServerKey, ".aws/cli/cache", &["*.json"]),
+    (
+        Secret::ServerKey,
+        ".config/gcloud",
+        &[
+            "credentials.db",
+            "access_tokens.db",
+            "application_default_credentials.json",
+        ],
+    ),
+    (
+        Secret::ServerKey,
+        ".azure",
+        &[
+            "msal_token_cache.json",
+            "msal_token_cache.bin",
+            "service_principal_entries.json",
+        ],
+    ),
+    (
+        Secret::ServerKey,
+        ".terraform.d",
+        &["credentials.tfrc.json"],
+    ),
+    (Secret::ServerKey, ".kube", &["config"]),
+    (Secret::ServerKey, ".docker", &["config.json"]),
+    (Secret::ServerKey, ".config/containers", &["auth.json"]),
+];
+
+/// The home itself, as a folder to look in.
+const HOME: &str = ".";
+
+/// What a folder holds: a kind of secret, and the names it goes by there. A name starts or ends with `*` for
+/// anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Kind {
+    secret: Secret,
+    names: &'static [&'static str],
+}
+
+impl Kind {
+    pub(super) fn secret(self) -> Secret {
+        self.secret
     }
+
+    /// Whether a file of this name, in such a folder, is a secret.
+    pub(super) fn has(self, name: &str) -> bool {
+        is_one_of(self.names, name)
+    }
+}
+
+fn is_one_of(names: &[&str], name: &str) -> bool {
+    !name.ends_with(".pub")
+        && names.iter().any(
+            |known| match (known.strip_prefix('*'), known.strip_suffix('*')) {
+                (Some(end), _) => name.ends_with(end),
+                (_, Some(start)) => name.starts_with(start),
+                _ => *known == name,
+            },
+        )
 }
 
 /// Whether a file of this name may be a secret, whatever its folder.
 pub(super) fn may_be_named(name: &str) -> bool {
-    Secret::ALL.into_iter().any(|secret| is_named(secret, name))
+    [FIREFOX, CHROME, SSH, KEYRINGS, GNUPG]
+        .into_iter()
+        .chain(TOKENS.iter().map(|(_, _, names)| *names))
+        .any(|names| is_one_of(names, name))
 }
 
 /// The folders to look in, in a home. A `*` stands for each name there is.
-fn folders() -> Vec<(Secret, String)> {
+fn folders() -> Vec<(Kind, String)> {
     let mut all = Vec::new();
+    let firefox = Kind {
+        secret: Secret::Browser,
+        names: FIREFOX,
+    };
+    let chrome = Kind {
+        secret: Secret::Browser,
+        names: CHROME,
+    };
     // Flatpak gives each program a home of its own, and so does Snap.
     for (home, settings) in [
         ("", ".config/"),
@@ -89,24 +175,31 @@ fn folders() -> Vec<(Secret, String)> {
         ("snap/*/*/", "snap/*/*/.config/"),
     ] {
         for profiles in FIREFOX_PROFILES {
-            all.push((Secret::Browser, format!("{home}{profiles}/*")));
+            all.push((firefox, format!("{home}{profiles}/*")));
         }
         if !home.is_empty() {
             // Where Flatpak puts what is in `~/.config` elsewhere.
-            all.push((Secret::Browser, format!("{settings}mozilla/firefox/*")));
+            all.push((firefox, format!("{settings}mozilla/firefox/*")));
         }
         for profiles in CHROME_PROFILES {
             for inside in ["", "/*", "/*/Network"] {
-                all.push((Secret::Browser, format!("{settings}{profiles}{inside}")));
+                all.push((chrome, format!("{settings}{profiles}{inside}")));
             }
         }
     }
-    all.extend([
-        (Secret::SshKey, ".ssh".to_owned()),
-        (Secret::Keyring, ".local/share/keyrings".to_owned()),
-        (Secret::Keyring, ".local/share/kwalletd".to_owned()),
-        (Secret::GpgKey, ".gnupg/private-keys-v1.d".to_owned()),
-    ]);
+    let others = [
+        (Secret::SshKey, ".ssh", SSH),
+        (Secret::Keyring, ".local/share/keyrings", KEYRINGS),
+        (Secret::Keyring, ".local/share/kwalletd", KEYRINGS),
+        (Secret::GpgKey, ".gnupg/private-keys-v1.d", GNUPG),
+    ];
+    for (secret, folder, names) in others.iter().chain(TOKENS) {
+        let kind = Kind {
+            secret: *secret,
+            names,
+        };
+        all.push((kind, (*folder).to_owned()));
+    }
     all
 }
 
@@ -119,7 +212,7 @@ pub(super) struct Watched {
     /// The secrets, by what they are: a name can change.
     pub(super) files: HashMap<FileId, (Secret, String)>,
     /// The folders they are in, which are watched for those to come.
-    pub(super) folders: BTreeMap<String, (Secret, FileId)>,
+    pub(super) folders: BTreeMap<String, (Kind, FileId)>,
 }
 
 /// Looks for every secret of the machine at `root`. `mark` is given each file and folder that `before` did not
@@ -155,7 +248,7 @@ pub(super) fn look(
                 continue;
             }
         };
-        for (secret, pattern) in &folders {
+        for (kind, pattern) in &folders {
             for folder in expand(&place, pattern) {
                 let mut look = Look {
                     place: &place,
@@ -165,7 +258,7 @@ pub(super) fn look(
                     mark,
                     hidden,
                 };
-                look.folder(*secret, &folder);
+                look.folder(*kind, &folder);
             }
         }
     }
@@ -183,7 +276,7 @@ struct Look<'a> {
 
 impl Look<'_> {
     /// Watches the secrets of a folder, and the folder if it has any.
-    fn folder(&mut self, secret: Secret, folder: &str) {
+    fn folder(&mut self, kind: Kind, folder: &str) {
         // Two patterns can lead to it.
         if self
             .watched
@@ -198,14 +291,19 @@ impl Look<'_> {
             Err(error) => return self.hide(folder, &error.into()),
         };
         let mut found = false;
-        for name in names.iter().filter(|name| is_named(secret, name)) {
-            let path = format!("{folder}/{name}");
-            match self.secret(secret, &path) {
+        for name in names.iter().filter(|name| kind.has(name)) {
+            let path = match folder {
+                HOME => name.clone(),
+                _ => format!("{folder}/{name}"),
+            };
+            match self.secret(kind.secret, &path) {
                 Ok(is_there) => found |= is_there,
                 Err(error) => self.hide(&path, &error),
             }
         }
-        if !found {
+        // Not the home itself: each program that starts reads its settings there, and would wait for us. A secret
+        // written anew there is found at the next look.
+        if !found || folder == HOME {
             return;
         }
         let watched = self.open(folder).and_then(|opened| {
@@ -214,7 +312,7 @@ impl Look<'_> {
             };
             self.watch(&file, id, true)?;
             let path = format!("{}/{folder}", self.home);
-            self.watched.folders.insert(path, (secret, id));
+            self.watched.folders.insert(path, (kind, id));
             Ok(())
         });
         if let Err(error) = watched {

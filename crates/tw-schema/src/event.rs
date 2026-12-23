@@ -270,6 +270,12 @@ pub enum Secret {
     Keyring,
     /// A private key of GnuPG.
     GpgKey,
+    /// What publishes a package, and may be asked to fetch one: npm, PyPI, crates.io (ADR 0028).
+    PackageToken,
+    /// What opens the repositories of an account: Git, GitHub, GitLab.
+    GitToken,
+    /// What commands servers: AWS, Google Cloud, Azure, Kubernetes, and the registries of images.
+    ServerKey,
     /// What a webcam sees: the file is the device (ADR 0023).
     Camera,
     /// What a microphone hears.
@@ -278,11 +284,14 @@ pub enum Secret {
 
 impl Secret {
     /// Every kind.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Browser,
         Self::SshKey,
         Self::Keyring,
         Self::GpgKey,
+        Self::PackageToken,
+        Self::GitToken,
+        Self::ServerKey,
         Self::Camera,
         Self::Microphone,
     ];
@@ -295,6 +304,9 @@ impl Secret {
             Self::SshKey => "ssh_key",
             Self::Keyring => "keyring",
             Self::GpgKey => "gpg_key",
+            Self::PackageToken => "package_token",
+            Self::GitToken => "git_token",
+            Self::ServerKey => "server_key",
             Self::Camera => "camera",
             Self::Microphone => "microphone",
         }

@@ -53,7 +53,7 @@ impl Bench {
         };
         fs::create_dir_all(bench.path("etc")).unwrap();
         fs::write(bench.path("etc/passwd"), "a:x:1000:1000::/home/a:/bin/sh\n").unwrap();
-        for file in [KEY, LOGINS] {
+        for file in [KEY, LOGINS, TOKEN] {
             fs::create_dir_all(bench.path(file).parent().unwrap()).unwrap();
             fs::write(bench.path(file), "secret").unwrap();
         }
@@ -126,6 +126,7 @@ impl Bench {
 
 const KEY: &str = "home/a/.ssh/id_ed25519";
 const LOGINS: &str = "home/a/.mozilla/firefox/x.default/logins.json";
+const TOKEN: &str = "home/a/.npmrc";
 
 #[test]
 fn a_reader_is_named_however_short_its_life() {
@@ -148,6 +149,8 @@ fn a_reader_is_named_however_short_its_life() {
     }
     bench.cat(LOGINS);
     bench.expect(Secret::Browser, LOGINS);
+    bench.cat(TOKEN);
+    bench.expect(Secret::PackageToken, TOKEN);
     // What is beside is nobody's business, and neither is what this process opens itself: here, the test.
     bench.cat("home/a/.ssh/config");
     File::open(bench.path(KEY)).unwrap();
