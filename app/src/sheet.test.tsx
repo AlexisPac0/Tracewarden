@@ -65,10 +65,16 @@ const sheets = await demo.sheets();
 describe("each sheet", () => {
   it("is there", () => expect(sheets.length).toBeGreaterThan(14));
 
-  it.each(sheets)("$topic is read whole, with no mark left", ({ text }) => {
+  const texts = sheets.flatMap(({ topic, en, fr }) => [
+    { topic, lang: "en", start: "What happened", ...en },
+    { topic, lang: "fr", start: "Ce qui s'est passé", ...fr },
+  ]);
+
+  it.each(texts)("$topic is read whole in $lang, with no mark left", ({ title, text, start }) => {
+    expect(title).not.toBe("");
     const { container } = render(<Markdown blocks={parse(text)} />);
     for (const code of container.querySelectorAll("code")) code.remove();
     expect(container.textContent).not.toMatch(/\*\*|\]\(|`|^\s*\||^#/m);
-    expect(section(parse(text), "What happened").length).toBeGreaterThan(0);
+    expect(section(parse(text), start).length).toBeGreaterThan(0);
   });
 });

@@ -79,7 +79,8 @@ const en = {
   olderAlerts: (n: number) => `${some(n, "older alert", "older alerts")} in the journal`,
   wasItYou: "Was it you?",
   whatToDo: "To look into it",
-  sheetLanguage: "",
+  /** The first section of a sheet, as it is written there. */
+  sheetStart: "What happened",
   markSeen: "Mark as seen",
   markNotSeen: "Look at it again",
   markAllSeen: "Mark all as seen",
@@ -233,7 +234,7 @@ const fr: Text = {
   olderAlerts: (n) => `${some(n, "alerte plus ancienne", "alertes plus anciennes")} dans le journal`,
   wasItYou: "C’était toi ?",
   whatToDo: "Pour y regarder de plus près",
-  sheetLanguage: "Les fiches sont en anglais pour l’instant.",
+  sheetStart: "Ce qui s'est passé",
   markSeen: "Marquer comme vue",
   markNotSeen: "Remettre à regarder",
   markAllSeen: "Tout marquer comme vu",
