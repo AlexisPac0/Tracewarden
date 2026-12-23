@@ -406,3 +406,35 @@ fn ip_bits(ip: IpAddr) -> u128 {
         IpAddr::V4(ip) => u128::from(ip.to_ipv6_mapped()),
     }
 }
+
+#[test]
+fn under_is_a_path_and_what_is_in_it() {
+    let rule = one(
+        "process",
+        "actor.exe",
+        "under = [\"/tmp\", \"/usr/bin/nc\"]",
+    );
+    for (path, expected) in [
+        ("/tmp/x", true),
+        ("/tmp/a/b", true),
+        ("/tmp", true),
+        ("/usr/bin/nc", true),
+        ("/usr/bin/ncat", false),
+        ("/tmpfs/x", false),
+        ("/var/tmp/x", false),
+    ] {
+        assert_eq!(rule.matches(&exec("ebpf.exec", path)), expected, "{path}");
+    }
+}
+
+#[test]
+fn an_exception_under_a_folder_does_not_trust_a_path_that_leaves_it() {
+    let rule = rule(
+        "process",
+        "[[match]]\nfield = \"actor.uid\"\nequals = 0\n\
+         [[except]]\nfield = \"actor.exe\"\nunder = \"/usr/bin\"",
+    );
+    assert!(!rule.matches(&exec("ebpf.exec", "/usr/bin/ssh")));
+    assert!(rule.matches(&exec("ebpf.exec", "/usr/bin/../../tmp/x")));
+    assert!(rule.matches(&exec("ebpf.exec", "/usr/bin-evil/x")));
+}
