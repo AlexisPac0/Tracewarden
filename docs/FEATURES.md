@@ -89,5 +89,6 @@ Entries the code needed before the detailed tables were imported.
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
 | TW-SELF-011 | Settings of Tracewarden changed | P1 | Removing a rule is simpler than hiding from it |
+| TW-UI-006 | Desktop application | P1 | A window for whoever does not live in a terminal: what is to look at, what it means, what to do. It opens no port (ADR 0026) |
 
 The detailed tables, one per domain, will be imported into `docs/catalogue/` as the work starts.

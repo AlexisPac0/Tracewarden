@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Tracewarden
+GenericName=Security monitor
+GenericName[fr]=Surveillance de sécurité
+Comment=See whether this PC is watched, and what happened
+Comment[fr]=Voir si ce PC est surveillé, et ce qui s'est passé
+Exec=/usr/bin/tracewarden-app
+Icon=tracewarden
+Terminal=false
+Categories=System;Security;
+Keywords=security;alerts;webcam;ports;
+Keywords[fr]=sécurité;alertes;webcam;ports;
+StartupWMClass=tracewarden-app

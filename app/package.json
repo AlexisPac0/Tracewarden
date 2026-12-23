@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "app": "vite build && cargo build --release --locked --features custom-protocol --manifest-path src-tauri/Cargo.toml",
     "check": "tsc && biome ci . && vitest run",
     "fix": "biome check --write ."
   },
