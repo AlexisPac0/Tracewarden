@@ -61,8 +61,8 @@ old cron line already runs.
 
 On your own machine, with files that do nothing:
 
-1. `echo "# test of Tracewarden" | sudo tee /etc/cron.d/tw-test`: a comment, cron runs nothing.
-2. Within 10 seconds, `tracewarden watch` shows TW-EXE-009. Then `sudo rm /etc/cron.d/tw-test`.
+1. `echo "# test of Tracewarden" | sudo tee /etc/profile.d/tw-test.sh`: a comment, a login runs nothing.
+2. Within 10 seconds, `tracewarden watch` shows TW-EXE-009. Then `sudo rm /etc/profile.d/tw-test.sh`.
 3. `sudo touch /etc/ld.so.preload`: empty, it loads nothing. TW-EXE-008, critical. **Check first that the
    file does not exist**, then remove it with `sudo rm /etc/ld.so.preload`. Never write to it: a wrong line
    can disturb every program.

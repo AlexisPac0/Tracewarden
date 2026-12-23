@@ -55,8 +55,8 @@ de `/usr/lib/systemd/system`, les tâches `at`, et un script changé sur place q
 
 Sur ta propre machine, avec des fichiers qui ne font rien :
 
-1. `echo "# test of Tracewarden" | sudo tee /etc/cron.d/tw-test` : un commentaire, cron ne lance rien.
-2. En moins de 10 secondes, `tracewarden watch` montre TW-EXE-009. Ensuite `sudo rm /etc/cron.d/tw-test`.
+1. `echo "# test of Tracewarden" | sudo tee /etc/profile.d/tw-test.sh` : un commentaire, une connexion ne lance rien.
+2. En moins de 10 secondes, `tracewarden watch` montre TW-EXE-009. Ensuite `sudo rm /etc/profile.d/tw-test.sh`.
 3. `sudo touch /etc/ld.so.preload` : vide, il ne charge rien. TW-EXE-008, critique. **Vérifie d'abord que le fichier n'existe pas**, puis
    enlève-le avec `sudo rm /etc/ld.so.preload`. N'écris jamais dedans : une mauvaise ligne peut perturber tous les programmes.
 

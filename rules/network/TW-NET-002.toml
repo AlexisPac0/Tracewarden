@@ -1,4 +1,4 @@
-# Each program is told once for each port (ADR 0024), so there is nothing to allow here. UDP is left out: too many honest programs
+# Each program is told once for each port (ADR 0024), so there is little to allow here. UDP is left out: too many honest programs
 # look for the devices of a home that way.
 format = "tw.rule/1"
 id = "TW-NET-002"
@@ -20,6 +20,11 @@ equals = "tcp"
 [[except]]
 field = "target.address"
 cidr = ["127.0.0.0/8", "::1/128"]
+
+# Looks for televisions and speakers. GNOME starts it by itself, on Fedora and others: nobody chose it, so asking its owner helps nobody.
+[[except]]
+field = "actor.exe"
+in = ["/usr/libexec/dleyna-renderer-service", "/usr/libexec/dleyna-server-service"]
 
 # TW-NET-017 is about these.
 [[except]]
