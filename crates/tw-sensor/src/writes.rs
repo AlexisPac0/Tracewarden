@@ -43,12 +43,17 @@ pub const ACTION: &str = "write";
 /// Longest wait before looking at whether to stop, in milliseconds.
 const TICK: u16 = 500;
 
-/// Most files told for one user in [`MINUTE`]. The rule needs far fewer, and there may be a hundred thousand.
-const MOST_TOLD: u32 = 32;
+/// Files that can be told at once for one user. There may be a hundred thousand.
+const RESERVE: u32 = 256;
 
-const MINUTE: Duration = Duration::from_secs(60);
+/// How long the reserve takes to grow by one. It always does: were it empty until some moment, a second program would encrypt
+/// unseen until then.
+const REFILL: Duration = Duration::from_millis(250);
 
-/// Most users counted. Past it, those whose minute is over are forgotten.
+/// Least time between two warnings about files that were missed.
+const WARN_INTERVAL: Duration = Duration::from_secs(60);
+
+/// Most users counted. Past it, those whose reserve is full are forgotten.
 const MAX_USERS: usize = 1024;
 
 /// How long to wait for the programs source to say what a process was, when it is gone already: both hear of it from
@@ -154,7 +159,7 @@ impl Writes {
             programs: Programs::default(),
             recent,
             sender,
-            told: HashMap::new(),
+            reserves: HashMap::new(),
             warned: None,
         };
         let stopping = Arc::clone(&stop);
@@ -190,6 +195,42 @@ impl Drop for Writes {
     }
 }
 
+/// How many files can still be told for a user.
+#[derive(Debug, Clone, Copy)]
+struct Reserve {
+    left: u32,
+    /// When it last grew.
+    since: Instant,
+}
+
+impl Reserve {
+    fn full(now: Instant) -> Self {
+        Self {
+            left: RESERVE,
+            since: now,
+        }
+    }
+
+    /// Takes one, if there is any at `now`.
+    fn take(&mut self, now: Instant) -> bool {
+        self.grow(now);
+        let is_there = self.left > 0;
+        self.left = self.left.saturating_sub(1);
+        is_there
+    }
+
+    fn grow(&mut self, now: Instant) {
+        let passed = now.saturating_duration_since(self.since).as_nanos() / REFILL.as_nanos();
+        let grown = u32::try_from(passed).unwrap_or(u32::MAX);
+        if self.left.saturating_add(grown) >= RESERVE {
+            *self = Self::full(now);
+        } else {
+            self.left += grown;
+            self.since += REFILL * grown;
+        }
+    }
+}
+
 struct Teller {
     host: Hostname,
     source: Source,
@@ -199,8 +240,8 @@ struct Teller {
     programs: Programs,
     recent: Recent,
     sender: EventSender,
-    /// For each user, when their minute began and how many files were told since.
-    told: HashMap<u32, (Instant, u32)>,
+    /// What is left to each user.
+    reserves: HashMap<u32, Reserve>,
     /// When it was last said that some were missed.
     warned: Option<Instant>,
 }
@@ -314,22 +355,24 @@ impl Teller {
         })
     }
 
-    /// Whether this user was told of fewer than [`MOST_TOLD`] files in their minute; counts one more.
+    /// Whether one more file can be told for this user.
     fn may_tell(&mut self, user: u32) -> bool {
         let now = Instant::now();
-        if self.told.len() >= MAX_USERS && !self.told.contains_key(&user) {
-            self.told.retain(|_, (began, _)| now - *began < MINUTE);
+        if self.reserves.len() >= MAX_USERS && !self.reserves.contains_key(&user) {
+            self.reserves.retain(|_, reserve| {
+                reserve.grow(now);
+                reserve.left < RESERVE
+            });
         }
-        let (began, count) = self.told.entry(user).or_insert((now, 0));
-        if now - *began >= MINUTE {
-            (*began, *count) = (now, 0);
-        }
-        *count += 1;
-        *count <= MOST_TOLD
+        let reserve = self.reserves.entry(user).or_insert(Reserve::full(now));
+        reserve.take(now)
     }
 
     fn warn(&mut self) {
-        if self.warned.is_none_or(|last| last.elapsed() >= MINUTE) {
+        if self
+            .warned
+            .is_none_or(|last| last.elapsed() >= WARN_INTERVAL)
+        {
             self.warned = Some(Instant::now());
             tracing::warn!("files are written faster than they can be looked at: some were not");
         }
@@ -345,4 +388,25 @@ fn is_scrambled(file: BorrowedFd<'_>) -> bool {
     let mut start = [0; noise::START];
     // On a disk, a read gives all there is, up to what was asked.
     pread(file, &mut start, 0).is_ok_and(|size| noise::is_scrambled(&start[..size]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reserve_is_large_at_first_and_never_dry_for_long() {
+        let start = Instant::now();
+        let mut reserve = Reserve::full(start);
+        let taken = |reserve: &mut Reserve, at: Duration, tries: u32| {
+            (0..tries).filter(|_| reserve.take(start + at)).count()
+        };
+        assert_eq!(taken(&mut reserve, Duration::ZERO, 1000), 256);
+        assert_eq!(taken(&mut reserve, Duration::from_millis(249), 10), 0);
+        // A second program, a second later: the rule and the pause need no more.
+        assert_eq!(taken(&mut reserve, Duration::from_secs(1), 1000), 4);
+        assert_eq!(taken(&mut reserve, Duration::from_millis(1100), 10), 0);
+        assert_eq!(taken(&mut reserve, Duration::from_millis(1250), 10), 1);
+        assert_eq!(taken(&mut reserve, Duration::from_secs(3600), 1000), 256);
+    }
 }
