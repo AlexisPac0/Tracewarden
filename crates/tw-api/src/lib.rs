@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tw_schema::alert::Value;
 use tw_schema::framing::{self, FrameError};
-use tw_schema::{JsonError, RawText, Timestamp};
+use tw_schema::{FilePath, JsonError, RawText, Timestamp};
 
 /// First bytes of every connection: `TWLOCAL` and the protocol version, 1.
 pub const PREAMBLE: [u8; 8] = *b"TWLOCAL\x01";
@@ -210,6 +210,9 @@ pub struct Status {
     /// The bans. Absent from older `tw-core` versions, read as none.
     #[serde(default)]
     pub bans: BansStatus,
+    /// What was paused. Absent from older `tw-core` versions, read as nothing.
+    #[serde(default)]
+    pub pauses: PausesStatus,
     /// What is plugged in. Absent from older `tw-core` versions, read as nothing.
     #[serde(default)]
     pub devices: DevicesStatus,
@@ -365,6 +368,40 @@ pub struct SparedStatus {
     pub rule: String,
     /// Why it was spared.
     pub reason: String,
+}
+
+/// The programs that `tw-core` had paused, or would have (ADR 0030).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PausesStatus {
+    /// `simulate`: nothing is paused; `pause`; `off`. Empty from an older `tw-core`, which pauses nothing.
+    pub mode: String,
+    /// Whether `tw-act` is there: without it, nothing can be paused.
+    pub connected: bool,
+    /// How many were paused, or would have been, since `tw-core` started.
+    pub total: u64,
+    /// The last processes looked at, those spared included, the latest first: as many as fit in the answer.
+    pub latest: Vec<PauseStatus>,
+}
+
+/// A process that `tw-act` was asked to pause.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PauseStatus {
+    /// When.
+    pub time: Timestamp,
+    /// The process.
+    pub pid: u32,
+    /// Who runs it.
+    pub uid: u32,
+    /// Its program, if it was still there.
+    pub exe: Option<FilePath>,
+    /// `writer`: it turned files to noise; `parent`: it started what did.
+    pub role: String,
+    /// The rule that fired.
+    pub rule: String,
+    /// Whether it was paused.
+    pub paused: bool,
+    /// What was done, or why it was not, in a few words.
+    pub outcome: String,
 }
 
 /// What is plugged into USB now (ADR 0020).

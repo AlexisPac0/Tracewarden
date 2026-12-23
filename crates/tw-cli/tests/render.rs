@@ -54,6 +54,7 @@ fn status() -> Status {
             untrusted: 2,
             malformed: 1,
         },
+        pauses: tw_api::PausesStatus::default(),
         bans: tw_api::BansStatus {
             mode: "simulate".to_owned(),
             active: 2,

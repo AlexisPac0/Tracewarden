@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use tw_core::bans::Mode;
 use tw_core::config::{Allowed, ConfigError, CoreConfig};
+use tw_core::pauses::PauseMode;
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
     Timestamp,
@@ -307,4 +308,26 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
         }
     }
     assert!(load("[secrets]\nalow = []\n").is_err());
+}
+
+#[test]
+fn ransomware_is_simulated_until_the_owner_says_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let load = |text: &str| CoreConfig::load(&write(dir.path(), text));
+    let default = load("").unwrap().ransomware;
+    assert_eq!(default.mode, PauseMode::Simulate);
+    assert_eq!(default.allowed_uid, 0);
+    for (text, mode) in [("pause", PauseMode::Pause), ("off", PauseMode::Off)] {
+        let read = load(&format!("[ransomware]\nmode = \"{text}\"\n")).unwrap();
+        assert_eq!(read.ransomware.mode, mode);
+    }
+    for bad in [
+        "mode = \"kill\"",
+        "mode = true",
+        "socket = \"act.sock\"",
+        "socket = \"/run/tracewarden/sensor.sock\"",
+        "kill = true",
+    ] {
+        assert!(load(&format!("[ransomware]\n{bad}\n")).is_err(), "{bad}");
+    }
 }

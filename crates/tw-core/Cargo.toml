@@ -26,6 +26,7 @@ tw-schema.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 tempfile.workspace = true
+tw-act.workspace = true
 tw-sensor.workspace = true
 
 [lints]

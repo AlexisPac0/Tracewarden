@@ -9,7 +9,7 @@ use tw_schema::act::Role;
 use tw_schema::alert::{
     Alert, AlertsNotWritten, Ban, Body, Collected, CollectedValue, Detection, EventsDropped,
     FeatureId, HeldField, HeldKey, JournalRestarted, KeyField, MAX_COLLECTED_TEXT_BYTES,
-    MAX_FILE_BYTES, MAX_HELD_TEXT_BYTES, MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED,
+    MAX_FILE_BYTES, MAX_HELD_TEXT_BYTES, MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED, Pause,
     Refused, RuleRef, RulesRefused, Severity, StateFull, Value,
 };
 use tw_schema::{EventId, Hostname, RawText, Timestamp};
@@ -297,6 +297,28 @@ pub(crate) fn ban(host: &Hostname, time: Timestamp, ban: Ban) -> Option<Alert> {
         Severity::Info,
         title,
         Body::Ban(ban),
+    ))
+}
+
+/// TW-RSP-005: a process was paused, or would have been.
+pub(crate) fn pause(host: &Hostname, time: Timestamp, pause: Pause) -> Option<Alert> {
+    let (severity, title) = if pause.simulated {
+        (
+            Severity::Info,
+            "A program would have been paused (simulation)",
+        )
+    } else {
+        // Someone has to decide what comes next.
+        (Severity::High, "A program was paused")
+    };
+    let feature = self_feature("TW-RSP-005")?;
+    Some(alert(
+        host,
+        time,
+        feature,
+        severity,
+        title,
+        Body::Pause(pause),
     ))
 }
 

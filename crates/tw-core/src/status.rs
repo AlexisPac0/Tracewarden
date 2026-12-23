@@ -10,8 +10,8 @@ use std::time::Instant;
 use serde::Serialize;
 use tw_api::{
     AlertStatus, AlertsStatus, BansStatus, BusStatus, DevicesStatus, JournalHead, JournalStatus,
-    LastOpen, ListenerStatus, LoginsStatus, RefusedRule, RuleStatus, RulesStatus, SensorConnection,
-    SensorStatus, ShownValue, Status, SubscriberStatus, WebStatus,
+    LastOpen, ListenerStatus, LoginsStatus, PausesStatus, RefusedRule, RuleStatus, RulesStatus,
+    SensorConnection, SensorStatus, ShownValue, Status, SubscriberStatus, WebStatus,
 };
 use tw_schema::alert::{Alert, Body, HeldKey, Value};
 use tw_schema::{Event, RawText, Timestamp};
@@ -23,6 +23,7 @@ use crate::devices::DevicesView;
 use crate::engine::{RulesView, alerts};
 use crate::journal::OpenReport;
 use crate::listener::{ListenerCounts, ListenerView};
+use crate::pauses::PausesView;
 use crate::rules::RulesLoad;
 use crate::storage::{AlertsView, JournalStateView};
 use crate::web::WebCounts;
@@ -34,6 +35,7 @@ const MAX_REFUSED_BYTES: usize = 6 * 1024;
 const MAX_ALERTS_BYTES: usize = 26 * 1024;
 const MAX_BANS_BYTES: usize = 4 * 1024;
 const MAX_SPARED_BYTES: usize = 2 * 1024;
+const MAX_PAUSES_BYTES: usize = 4 * 1024;
 const MAX_DEVICES_BYTES: usize = 5 * 1024;
 
 /// Most of a text value shown, in bytes.
@@ -59,6 +61,8 @@ pub(crate) struct StatusSource {
     pub(crate) alerts: AlertsView,
     /// Whom the engine bans.
     pub(crate) bans: BansView,
+    /// What the engine has paused.
+    pub(crate) pauses: PausesView,
     /// What is plugged in.
     pub(crate) devices: DevicesView,
 }
@@ -108,6 +112,13 @@ impl StatusSource {
                     latest: fit(bans.latest, MAX_BANS_BYTES),
                     latest_spared: fit(bans.latest_spared, MAX_SPARED_BYTES),
                     ..bans
+                }
+            },
+            pauses: {
+                let pauses = self.pauses.read();
+                PausesStatus {
+                    latest: fit(pauses.latest, MAX_PAUSES_BYTES),
+                    ..pauses
                 }
             },
             devices: {

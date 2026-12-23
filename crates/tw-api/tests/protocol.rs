@@ -46,6 +46,7 @@ fn status() -> Status {
         logins: LoginsStatus::default(),
         web: tw_api::WebStatus::default(),
         bans: tw_api::BansStatus::default(),
+        pauses: tw_api::PausesStatus::default(),
         devices: tw_api::DevicesStatus::default(),
         journal: JournalStatus {
             head: Some(JournalHead {

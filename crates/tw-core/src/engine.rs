@@ -7,6 +7,7 @@
 //!   names a sample of their keys.
 //! - A firing that names an address may have it banned ([`crate::bans`]), for now in words only: a
 //!   `ban` alert follows the one that says why.
+//! - A firing of TW-FIL-007 may have a process paused ([`crate::pauses`]): a `pause` alert follows once `tw-act` answered.
 //! - Refused rule files raise TW-SELF-009 at start; a rule that drops keys, and events the bus
 //!   dropped for the engine (checked every second, reported at most once an hour, and when the
 //!   engine stops), raise TW-SELF-008. A journal found tampered with at start raises
@@ -40,6 +41,7 @@ use tw_schema::{Event, Hostname, Timestamp};
 use crate::bans::{Bans, BansView};
 use crate::bus::{Recv, Subscriber};
 use crate::config::Allowed;
+use crate::pauses::{Pauses, PausesView};
 use crate::rules::RulesLoad;
 use alerts::RuleInfo;
 use drops::DropReporter;
@@ -62,6 +64,8 @@ pub struct EngineSetup {
     pub tampered: Option<JournalRestarted>,
     /// Whom to ban.
     pub bans: Bans,
+    /// Which processes to pause.
+    pub pauses: Pauses,
     /// Who may open secrets, the webcam and the microphone, besides those the rules know.
     pub allowed: Allowed,
 }
@@ -113,6 +117,7 @@ pub struct EngineHandle {
     thread: JoinHandle<EngineReport>,
     rules: RulesView,
     bans: BansView,
+    pauses: PausesView,
 }
 
 impl EngineHandle {
@@ -126,6 +131,12 @@ impl EngineHandle {
     #[must_use]
     pub fn bans(&self) -> BansView {
         self.bans.clone()
+    }
+
+    /// A view of the pauses, kept up to date by the thread.
+    #[must_use]
+    pub fn pauses(&self) -> PausesView {
+        self.pauses.clone()
     }
 
     /// Whether the thread has stopped.
@@ -170,7 +181,8 @@ pub fn spawn_with_clock(
     clock: impl Clock,
 ) -> io::Result<EngineHandle> {
     let (rules, bans) = (RulesView::default(), BansView::default());
-    let shown = (rules.clone(), bans.clone());
+    let pauses = PausesView::default();
+    let shown = (rules.clone(), bans.clone(), pauses.clone());
     let thread = thread::Builder::new()
         .name("tw-engine".to_owned())
         .spawn(move || run(&events, setup, alerts, &clock, &shown))?;
@@ -178,6 +190,7 @@ pub fn spawn_with_clock(
         thread,
         rules,
         bans,
+        pauses,
     })
 }
 
@@ -186,18 +199,20 @@ fn run(
     setup: EngineSetup,
     alerts: SyncSender<Alert>,
     clock: &dyn Clock,
-    (shown, shown_bans): &(RulesView, BansView),
+    (shown, shown_bans, shown_pauses): &(RulesView, BansView, PausesView),
 ) -> EngineReport {
     let mut next_check = clock.monotonic();
     let mut engine = Engine::new(setup, alerts, next_check, clock.wall());
     shown.show(engine.status());
     shown_bans.show(engine.bans.status(clock.wall()));
+    shown_pauses.show(engine.pauses.status());
     loop {
         match events.recv_timeout(TICK) {
             Recv::Message(event) => engine.observe(&event, clock.monotonic(), clock.wall()),
             Recv::Timeout => {}
             Recv::Closed => break,
         }
+        engine.report_pauses(clock.wall());
         let now = clock.monotonic();
         if now >= next_check {
             let missed = engine.drops.check(events.dropped(), now);
@@ -207,6 +222,7 @@ fn run(
             engine.bans.save_from_time_to_time(now, clock.wall());
             shown.show(engine.status());
             shown_bans.show(engine.bans.status(clock.wall()));
+            shown_pauses.show(engine.pauses.status());
             next_check = now + TICK;
         }
     }
@@ -218,6 +234,7 @@ fn run(
     engine.bans.save(clock.wall());
     shown.show(engine.status());
     shown_bans.show(engine.bans.status(clock.wall()));
+    shown_pauses.show(engine.pauses.status());
     engine.report
 }
 
@@ -236,6 +253,7 @@ struct Engine {
     limits: Limits,
     drops: DropReporter,
     bans: Bans,
+    pauses: Pauses,
     allowed: Allowed,
     alerts: SyncSender<Alert>,
     report: EngineReport,
@@ -249,6 +267,7 @@ impl Engine {
             host,
             tampered,
             bans,
+            pauses,
             allowed,
         } = setup;
         let loaded: Vec<Running> = rules
@@ -275,6 +294,7 @@ impl Engine {
             host,
             drops: DropReporter::default(),
             bans,
+            pauses,
             allowed,
             alerts,
             report: EngineReport::default(),
@@ -303,6 +323,7 @@ impl Engine {
         if self.allowed.allows(event) {
             return;
         }
+        self.pauses.observe(event, wall);
         let mut raised = Vec::new();
         let mut banned = Vec::new();
         for (position, rule) in self.rules.iter_mut().enumerate() {
@@ -311,6 +332,7 @@ impl Engine {
                     Signal::Fired(firing) => {
                         // Whatever the limits say: they are about how much is said.
                         banned.extend(self.bans.decide(&rule.info.feature, &firing.key, wall));
+                        self.pauses.fired(&rule.info.feature, &firing.key, wall);
                         match self
                             .limits
                             .admit(position, firing.severity, &firing.key, now, wall)
@@ -377,6 +399,14 @@ impl Engine {
     fn report_missed(&mut self, missed: Option<EventsDropped>, wall: Timestamp) {
         if let Some(missed) = missed {
             let alert = alerts::events_dropped(&self.host, wall, missed);
+            self.raise(alert);
+        }
+    }
+
+    /// Raises an alert for each process that was paused, or would have been.
+    fn report_pauses(&mut self, wall: Timestamp) {
+        for pause in self.pauses.answers(wall) {
+            let alert = alerts::pause(&self.host, wall, pause);
             self.raise(alert);
         }
     }

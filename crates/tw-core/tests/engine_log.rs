@@ -16,6 +16,7 @@ use std::time::Duration;
 use tw_core::EventBus;
 use tw_core::bans::{Bans, BansConfig};
 use tw_core::engine::{self, EngineSetup};
+use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::RulesLoad;
 use tw_engine::{LoadedRule, Rule};
 use tw_schema::alert::Sha256;
@@ -69,6 +70,7 @@ fn each_alert_is_one_escaped_warn_line() {
         host: Hostname::new("tw-host").unwrap(),
         tampered: None,
         bans: Bans::without_memory(&BansConfig::default()),
+        pauses: Pauses::new(PauseMode::Off, None),
         allowed: tw_core::config::Allowed::default(),
     };
     let engine = engine::spawn(events, setup, sender).unwrap();
