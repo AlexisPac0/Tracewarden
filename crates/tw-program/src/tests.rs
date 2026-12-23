@@ -144,3 +144,29 @@ fn the_parent_and_the_user_are_read_past_the_name() {
     let user = nix::unistd::getuid().as_raw();
     assert_eq!(parent_and_user(&ours).unwrap(), (parent, user));
 }
+
+#[test]
+fn only_people_and_root_have_a_home_to_watch() {
+    let passwd = "root:x:0:0:root:/root:/bin/bash\n\
+                  daemon:x:1:1::/usr/sbin:/usr/sbin/nologin\n\
+                  alice:x:1000:1000:A,B:/home/alice/:/bin/bash\n\
+                  toor:x:0:0::/root:/bin/sh\n\
+                  nobody:x:65534:65534::/nonexistent:/bin/false\n\
+                  none:x:1001:1001:::/bin/sh\n\
+                  slash:x:1002:1002::/:/bin/sh\n\
+                  odd:x:1003\n\nword\n";
+    assert_eq!(Vec::from_iter(homes(passwd)), ["/home/alice", "/root"]);
+}
+
+#[test]
+fn two_names_never_read_the_same() {
+    let read = |bytes: &[u8]| readable(OsStr::from_bytes(bytes));
+    // As systemd writes them: left alone.
+    assert_eq!(
+        read(br"dev-disk-by\x2duuid.swap"),
+        r"dev-disk-by\x2duuid.swap"
+    );
+    assert_eq!(read(b"a\xffb"), r"a\xffb");
+    assert_eq!(read(b"a\\xff\xff"), r"a\\xff\xff");
+    assert_ne!(read(b"\xff"), read(b"\xfe"));
+}

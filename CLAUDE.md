@@ -8,7 +8,7 @@ Feature overview: docs/FEATURES.md. Design: docs/ARCHITECTURE.md. Threats: docs/
 - tw-sensor: privileged; loads eBPF and collects events. Keep it small.
 - tw-core: unprivileged; event bus, engine, storage, API. Most code lives here.
 - tw-act: privileged; closed list of actions, signed requests only.
-- tw-engine, tw-audit, tw-schema: libraries, testable without privileges.
+- tw-engine, tw-audit, tw-program, tw-schema: libraries, testable without privileges.
 - Never move parsing or analysis into a privileged process.
 
 ## Commands
