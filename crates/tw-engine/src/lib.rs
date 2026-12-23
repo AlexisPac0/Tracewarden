@@ -9,6 +9,7 @@
 //! [`RuleState`] runs a rule over events in arrival order, with windows for count rules.
 //! Correlation and the provenance graph arrive in P3.
 
+pub mod allow;
 mod cidr;
 mod condition;
 mod count;
