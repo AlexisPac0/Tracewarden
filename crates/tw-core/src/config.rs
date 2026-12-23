@@ -26,6 +26,10 @@
 //! first = "10m"
 //! longest = "7d"
 //! file = "/var/lib/tracewarden/bans.json"
+//!
+//! [devices]
+//! usb = true
+//! file = "/var/lib/tracewarden/devices.json"
 //! ```
 
 use std::io;
@@ -34,6 +38,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::bans::BansConfig;
+use crate::devices::DevicesConfig;
 
 /// Default path of the configuration file.
 pub const DEFAULT_CONFIG_PATH: &str = "/etc/tracewarden/config.toml";
@@ -75,6 +80,8 @@ pub struct CoreConfig {
     pub rules: RulesSection,
     /// Whom to ban (ADR 0019).
     pub bans: BansConfig,
+    /// What is plugged into this machine (ADR 0020).
+    pub devices: DevicesConfig,
 }
 
 /// `[sensor]`: the socket between `tw-sensor` and `tw-core`.
@@ -185,7 +192,8 @@ impl CoreConfig {
     }
 
     /// Builds a configuration in code, for tests and embedding. The API socket is `api.sock`
-    /// next to the sensor socket, for the default group.
+    /// next to the sensor socket, for the default group. It does not look at the devices of this
+    /// machine: set `devices.usb` for that.
     #[must_use]
     pub fn new(socket: PathBuf, allowed_uid: u32, journal_dir: PathBuf) -> Self {
         let api = ApiSection {
@@ -196,6 +204,11 @@ impl CoreConfig {
             file: journal_dir.with_file_name("bans.json"),
             ..BansConfig::default()
         };
+        let devices = DevicesConfig {
+            usb: false,
+            file: journal_dir.with_file_name("devices.json"),
+            ..DevicesConfig::default()
+        };
         Self {
             sensor: SensorSection {
                 socket,
@@ -205,6 +218,7 @@ impl CoreConfig {
             api,
             rules: RulesSection::default(),
             bans,
+            devices,
         }
     }
 
@@ -224,6 +238,9 @@ impl CoreConfig {
         }
         if self.api.socket == self.sensor.socket {
             return Err("api.socket and sensor.socket must differ");
+        }
+        if !self.devices.file.is_absolute() || self.devices.file.file_name().is_none() {
+            return Err("devices.file must be an absolute path to a file");
         }
         if self.api.group.is_empty() || self.api.group.chars().any(char::is_control) {
             return Err("api.group must be a group name");

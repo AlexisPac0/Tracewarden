@@ -186,3 +186,27 @@ fn the_bans_are_simulated_unless_told_otherwise() {
         assert!(error.contains(expected), "{text}: {error}");
     }
 }
+
+#[test]
+fn devices_are_looked_at_unless_told_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let load = |text: &str| CoreConfig::load(&write(dir.path(), text));
+    let default = load("").unwrap().devices;
+    assert!(default.usb);
+    assert_eq!(default.file, Path::new("/var/lib/tracewarden/devices.json"));
+    assert_eq!(default.sys, Path::new("/sys/bus/usb/devices"));
+    assert_eq!(load("[devices]\n").unwrap().devices, default);
+    let off = load("[devices]\nusb = false\nfile = \"/x/y\"\n").unwrap();
+    assert_eq!(
+        (off.devices.usb, off.devices.file.as_path()),
+        (false, Path::new("/x/y"))
+    );
+    for (text, expected) in [
+        ("file = \"devices.json\"", "absolute"),
+        ("sys = \"/tmp\"", "sys"),
+        ("interval = 5", "interval"),
+    ] {
+        let error = load(&format!("[devices]\n{text}\n")).unwrap_err();
+        assert!(error.to_string().contains(expected), "{text}: {error}");
+    }
+}
