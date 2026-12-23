@@ -32,6 +32,27 @@ Notifications need `notify-send`: `libnotify` on Fedora, `libnotify-bin` on Debi
 
 **Membership of the group is a right**: its members see the alerts, with the names and addresses in them.
 
+## The application
+
+A window shows what `tracewarden` tells in the terminal: whether the PC is watched, what is to look at, what each alert means and what to
+do. A server does without it.
+
+![The home screen: three things to look at, the last 24 hours, and what the machine does now](images/app-home.png)
+
+It needs [Node.js](https://nodejs.org) 22 or later to build, and WebKitGTK, the web engine of GNOME, to run:
+
+```sh
+sudo dnf install nodejs webkit2gtk4.1-devel              # Debian, Ubuntu: nodejs npm libwebkit2gtk-4.1-dev
+npm --prefix app ci
+npm --prefix app run app                                 # a few minutes the first time
+sudo packaging/install.sh
+```
+
+Then open **Tracewarden** among your applications, or type `tracewarden-app`. It is in English, or in French when your session is. It
+runs as you, opens no port and changes nothing: what only root sees, it says so, with the command that shows it.
+
+A blank window is a known trouble between WebKitGTK and some NVIDIA drivers. Try `WEBKIT_DISABLE_DMABUF_RENDERER=1 tracewarden-app`.
+
 ## Try it
 
 `tracewarden learn ssh-bruteforce` and `tracewarden learn local-password-guessing` say how to set off

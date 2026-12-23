@@ -7,7 +7,9 @@ Tracewarden is an open-source, local-first defense agent for Linux, with Windows
 [![CI](https://github.com/AlexisPac0/Tracewarden/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexisPac0/Tracewarden/actions/workflows/ci.yml)
 ![License: Apache-2.0 OR MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue)
 
-> **Status: pre-alpha.** The foundations are being laid. Nothing is ready to install yet; follow the roadmap below.
+![The desktop application: "Your PC is watched. Three things to look at.", the last 24 hours, the webcam, the ports, USB and a score](docs/images/app-home.png)
+
+> **Status: pre-alpha.** It watches and warns, and blocks nothing yet. It is built from source: see [Install](#install).
 
 ## Why Tracewarden
 
@@ -36,7 +38,7 @@ The full catalogue holds about 200 features, each with a stable ID such as `TW-E
  sources (eBPF, journald,       tw-sensor            tw-core (unprivileged)          tw-act
  fanotify, udev, network) ───▶  root, minimal  ───▶  bus · rules · correlation  ───▶ root, closed list
                                 collect, normalise   provenance graph · storage       of actions, signed
-                                                     local API ◀──▶ CLI, TUI, web     requests only
+                                                     local API ◀──▶ terminal, app     requests only
 ```
 
 Only two small processes run with privileges; all parsing and analysis run without any. Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
@@ -46,7 +48,7 @@ Only two small processes run with privileges; all parsing and analysis run witho
 | Phase | Content | Exit gate |
 | --- | --- | --- |
 | P0 Foundations | Workspace, CI, event schema, bus, storage, `status` | CI green on 3 kernels, one event flows from sensor to journal |
-| P1 Level 1 (v0.1) | SSH and web logs, brute force, file integrity, bans, notifications, score out of 100, profiles, RPM package | Runs two weeks on real machines with no blocking false positive |
+| P1 Level 1 (v0.1) | SSH and web logs, brute force, file integrity, bans, notifications, score out of 100, profiles, RPM package, desktop application | Runs two weeks on real machines with no blocking false positive |
 | P2 Kernel sensors | eBPF: exec, network per process, privilege escalation, persistence, secret reads, `hunt` | 15 ATT&CK techniques detected by automated tests |
 | P3 Engine and graph | Correlation, Sigma rules, provenance graph, training mode, web dashboard | A simulated attack rebuilt end to end in the graph |
 | P4 Deep | Memory, rootkits, TPM attestation, supply chain, active defense, multi-host, profile hub | – |
@@ -55,7 +57,7 @@ Only two small processes run with privileges; all parsing and analysis run witho
 
 ## Install
 
-From source for now: [docs/INSTALL.md](docs/INSTALL.md). `tracewarden audit` works without installing
+From source for now: [docs/INSTALL.md](docs/INSTALL.md), with or without the desktop application. `tracewarden audit` works without installing
 anything: `cargo run --release -p tw-cli -- audit`.
 
 ## Building from source

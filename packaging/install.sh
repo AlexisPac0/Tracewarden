@@ -10,11 +10,14 @@ set -eu
 cd "$(dirname "$0")/.."
 dest=${DESTDIR:-}
 built=${BUILD_DIR:-target/release}
+app=${APP_BUILD_DIR:-app/src-tauri/target/release}/tracewarden-app
 libexec=$dest/usr/libexec/tracewarden
 units=$dest/usr/lib/systemd/system
 user_units=$dest/usr/lib/systemd/user
 sysusers=$dest/usr/lib/sysusers.d
 rules=$dest/etc/tracewarden/rules
+entries=$dest/usr/share/applications
+icons=$dest/usr/share/icons/hicolor/scalable/apps
 
 fail() {
     echo "install.sh: $*" >&2
@@ -27,7 +30,8 @@ if [ "${1:-}" = --remove ]; then
     [ -n "$dest" ] || systemctl disable --now tw-sensor.service tw-core.service || true
     rm -f "$libexec/tw-core" "$libexec/tw-sensor" "$dest/usr/bin/tracewarden" \
         "$units/tw-core.service" "$units/tw-sensor.service" \
-        "$user_units/tracewarden-notify.service" "$sysusers/tracewarden.conf"
+        "$user_units/tracewarden-notify.service" "$sysusers/tracewarden.conf" \
+        "$dest/usr/bin/tracewarden-app" "$entries/tracewarden-app.desktop" "$icons/tracewarden.svg"
     rmdir "$libexec" 2>/dev/null || true
     [ -n "$dest" ] || systemctl daemon-reload
     echo "Removed. Kept: /etc/tracewarden, /var/lib/tracewarden, /var/lib/tracewarden-sensor,"
@@ -46,6 +50,16 @@ install -m 755 "$built/tracewarden" "$dest/usr/bin/"
 install -m 644 packaging/systemd/tw-core.service packaging/systemd/tw-sensor.service "$units/"
 install -m 644 packaging/systemd/tracewarden-notify.service "$user_units/"
 install -m 644 packaging/systemd/tracewarden.sysusers "$sysusers/tracewarden.conf"
+
+# The application is built apart, and a server does without it.
+if [ -x "$app" ]; then
+    install -d -m 755 "$entries" "$icons"
+    install -m 755 "$app" "$dest/usr/bin/"
+    install -m 644 packaging/desktop/tracewarden-app.desktop "$entries/"
+    install -m 644 app/src-tauri/icons/icon.svg "$icons/tracewarden.svg"
+elif [ -e "$dest/usr/bin/tracewarden-app" ]; then
+    echo "The application was not built this time: the one installed before is kept."
+fi
 
 # The rules of this version. One that was changed by hand is kept beside, not lost; rules under
 # other names are not touched. tw-core refuses rules that others than root can write.
@@ -69,6 +83,7 @@ systemd-sysusers "$sysusers/tracewarden.conf"
 # On SELinux, give the new files the labels of their folders.
 if command -v restorecon >/dev/null; then
     restorecon -R "$libexec" /usr/bin/tracewarden /etc/tracewarden
+    [ ! -e /usr/bin/tracewarden-app ] || restorecon /usr/bin/tracewarden-app
 fi
 systemctl daemon-reload
 systemctl enable tw-core.service tw-sensor.service
@@ -79,3 +94,4 @@ echo "  sudo usermod -aG tracewarden ${SUDO_USER:-YOU}      # then log out and i
 echo "  tracewarden status"
 echo "  systemctl --user enable --now tracewarden-notify"
 echo "  sudo tracewarden audit"
+[ ! -e /usr/bin/tracewarden-app ] || echo "  tracewarden-app                                # or Tracewarden, among your applications"
