@@ -5,10 +5,12 @@
 
 use std::net::{IpAddr, Ipv6Addr};
 
+use tw_schema::alert::Sha256;
 use tw_schema::{
-    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Container, ContainerId, Event,
-    EventId, FilePath, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Process,
-    ProcessTarget, RawText, Remote, Source, Target, Timestamp, UserName,
+    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Change, Container, ContainerId,
+    Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState, Hostname, Keyword,
+    LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Process, ProcessTarget, RawText, Remote, Source,
+    Target, Timestamp, UserName,
 };
 
 /// `\u{1}` is written `\u0001` in JSON: 6 bytes for 1, the worst expansion there is.
@@ -80,7 +82,7 @@ fn worst_with(body: Body) -> Event {
     };
     event.body = match body {
         Body::Act { target, .. } => Body::Act { actor, target },
-        log @ Body::Log(_) => log,
+        other => other,
     };
     event
 }
@@ -111,6 +113,29 @@ fn worst_log() -> Event {
     let mut record = worst(RawText::MAX_LEN).into_bytes();
     record.push(b'x');
     worst_with(Body::Log(LogRecord::truncating(record)))
+}
+
+fn worst_file_change() -> Event {
+    let state = FileState {
+        kind: FileKind::Folder,
+        sha256: Some(Sha256::from_bytes([0xff; 32])),
+        size: u64::MAX,
+        mode: FileMode::new(u32::MAX),
+        uid: u32::MAX,
+        gid: u32::MAX,
+    };
+    worst_with(Body::FileChange(FileChange {
+        path: FilePath::new(worst(FilePath::MAX_LEN)).unwrap(),
+        change: Change::Modified {
+            before: state,
+            after: state,
+        },
+    }))
+}
+
+#[test]
+fn the_largest_file_change_fits_in_the_bound() {
+    assert_fits(&worst_file_change());
 }
 
 /// The event encodes within the bound and decodes back unchanged.

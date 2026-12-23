@@ -13,8 +13,9 @@ use toml::Spanned;
 use tw_schema::{Category, Event};
 
 use crate::condition::{Condition, RawCondition, compile_all};
-use crate::count::{Count, RawCount};
+use crate::count::{Count, RawCount, fields};
 use crate::error::{Refusal, RuleError, escape_message, quote};
+use crate::field::Field;
 use crate::field::SENSOR_SOURCE_PREFIX;
 use crate::meta::{LearnTopic, RuleId, Severity, Technique, check_description, check_title};
 use crate::sequence::{RawSequence, Sequence};
@@ -43,6 +44,8 @@ pub struct Rule {
     category: Category,
     matches: Vec<Condition>,
     excepts: Vec<Condition>,
+    /// Without `count` or `sequence`: the fields that say what an alert is about.
+    about: Vec<Field>,
     count: Option<Count>,
     sequence: Option<Sequence>,
 }
@@ -70,6 +73,7 @@ struct RawRule {
     matches: Vec<Spanned<RawCondition>>,
     #[serde(default, rename = "except")]
     excepts: Vec<Spanned<RawCondition>>,
+    about: Option<Spanned<Vec<Spanned<String>>>>,
     count: Option<RawCount>,
     sequence: Option<Spanned<RawSequence>>,
 }
@@ -117,6 +121,12 @@ impl Rule {
             let message = "a rule has `count` or `sequence`, not both".to_owned();
             return Err((start(table), message));
         }
+        if let (Some(about), true) = (&raw.about, raw.count.is_some() || raw.sequence.is_some()) {
+            let message = "`about` is for a rule on single events: with `count` or `sequence`, \
+                           `by` says what an alert is about"
+                .to_owned();
+            return Err((start(about), message));
+        }
         check_title(raw.title.get_ref()).map_err(|message| (start(&raw.title), message))?;
         let description = match raw.description {
             Some(description) => {
@@ -130,6 +140,10 @@ impl Rule {
             LearnTopic::new(raw.learn.get_ref()).map_err(|message| (start(&raw.learn), message))?;
         let category = category(&raw.category)?;
         let (matches, excepts) = compile_all(category, &raw.matches, &raw.excepts)?;
+        let about = match &raw.about {
+            Some(list) => fields(category, "about", list)?,
+            None => Vec::new(),
+        };
         let count = match &raw.count {
             Some(count) => Some(Count::from_raw(category, count)?),
             None => None,
@@ -149,9 +163,15 @@ impl Rule {
             category,
             matches,
             excepts,
+            about,
             count,
             sequence,
         })
+    }
+
+    /// The fields whose values an alert on a single event names.
+    pub(crate) fn about(&self) -> &[Field] {
+        &self.about
     }
 
     /// The rule's catalogue ID.
@@ -282,6 +302,7 @@ fn category(word: &Spanned<String>) -> Result<Category, Refusal> {
         "process" => Ok(Category::Process),
         "file" => Ok(Category::File),
         "authentication" => Ok(Category::Authentication),
+        "file_change" => Ok(Category::FileChange),
         "log" => Err((
             start(word),
             "category `log` is refused: rules never read log records, only the events parsed \
@@ -291,7 +312,8 @@ fn category(word: &Spanned<String>) -> Result<Category, Refusal> {
         other => Err((
             start(word),
             format!(
-                "unknown `category` {}: one of process, file, authentication",
+                "unknown `category` {}: one of process, file, authentication, \
+                 file_change",
                 quote(other)
             ),
         )),

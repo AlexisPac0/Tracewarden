@@ -92,7 +92,7 @@ impl Count {
     }
 }
 
-/// The fields of `by` or `collect`: 1 to [`MAX_KEY_FIELDS`], distinct, each existing in
+/// The fields of `by`, `collect` or `about`: 1 to [`MAX_KEY_FIELDS`], distinct, each existing in
 /// `category` events.
 pub(crate) fn fields(
     category: Category,

@@ -4,8 +4,8 @@ use std::fmt;
 
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
-    Action, Argv, AuthenticationTarget, ContainerId, EventId, FilePath, Hostname, JsonError,
-    LogRecord, Source, Timestamp,
+    Action, Argv, AuthenticationTarget, ContainerId, EventId, FileChange, FilePath, Hostname,
+    JsonError, LogRecord, Source, Timestamp,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -41,21 +41,21 @@ impl Event {
         self.body.category()
     }
 
-    /// Process that performed the action; `None` for a log event.
+    /// Process that performed the action; `None` for a log event or a file change.
     #[must_use]
     pub fn actor(&self) -> Option<&Process> {
         match &self.body {
             Body::Act { actor, .. } => Some(actor),
-            Body::Log(_) => None,
+            Body::Log(_) | Body::FileChange(_) => None,
         }
     }
 
-    /// What the action was performed on; `None` for a log event.
+    /// What the action was performed on; `None` for a log event or a file change.
     #[must_use]
     pub fn target(&self) -> Option<&Target> {
         match &self.body {
             Body::Act { target, .. } => Some(target),
-            Body::Log(_) => None,
+            Body::Log(_) | Body::FileChange(_) => None,
         }
     }
 
@@ -94,7 +94,8 @@ impl serde::Serialize for Event {
 /// What an event is about.
 ///
 /// A log event has no actor, by construction: the sensor forwards the record unread, so who
-/// wrote it is only known once `tw-core` parses it. Every other event has one.
+/// wrote it is only known once `tw-core` parses it. Neither has a file change: a sensor found the
+/// file changed, and did not see who did it. Every other event has one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Body {
     /// A process performed the action on a target; the target decides the category.
@@ -106,6 +107,8 @@ pub enum Body {
     },
     /// A log record, not parsed yet: category `log`.
     Log(LogRecord),
+    /// A watched file found changed: category `file_change`.
+    FileChange(FileChange),
 }
 
 impl Body {
@@ -115,6 +118,7 @@ impl Body {
         match self {
             Self::Act { target, .. } => target.category(),
             Self::Log(_) => Category::Log,
+            Self::FileChange(_) => Category::FileChange,
         }
     }
 }
@@ -133,6 +137,9 @@ pub enum Category {
     Authentication,
     /// A log record not parsed yet, a [`LogRecord`], without an actor. Since `tw.event/2`.
     Log,
+    /// A watched file is not as it was, by an unknown hand; a [`FileChange`], without an actor.
+    /// Since `tw.event/2`.
+    FileChange,
 }
 
 impl Category {
@@ -144,6 +151,7 @@ impl Category {
             Self::File => "file",
             Self::Authentication => "authentication",
             Self::Log => "log",
+            Self::FileChange => "file_change",
         }
     }
 }

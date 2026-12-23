@@ -300,7 +300,8 @@ impl Body {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Detection {
-    /// The key that fired, field by field; empty for a rule without a window.
+    /// The key that fired, field by field; for a rule without a window, what the event is about,
+    /// if the rule says so.
     pub key: Vec<KeyField>,
     /// Time of the first event counted.
     pub first: Timestamp,
