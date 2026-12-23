@@ -1,0 +1,7 @@
+{
+  "identifier": "main",
+  "description": "What the page may call: these four, which only read. Nothing of Tauri itself.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": ["allow-state", "allow-machine", "allow-score", "allow-sheets"]
+}

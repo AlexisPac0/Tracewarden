@@ -1,0 +1,50 @@
+# Its own workspace (ADR 0026): what the window needs never reaches the crates that run on every machine.
+[workspace]
+
+[package]
+name = "tw-app"
+description = "The desktop application of Tracewarden."
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+authors = ["Alexis Pacaud"]
+repository = "https://github.com/AlexisPac0/Tracewarden"
+publish = false
+
+[[bin]]
+name = "tracewarden-app"
+path = "src/main.rs"
+
+[features]
+# With it, the pages are inside the program. Without it, they come from `npm run dev`.
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# Without its plugins, its updater or its shell: the page only calls the commands of `commands.rs`.
+tauri = { version = "2.11", default-features = false, features = ["compression", "wry", "x11"] }
+tw-api = { path = "../../crates/tw-api" }
+tw-audit = { path = "../../crates/tw-audit" }
+tw-cli = { path = "../../crates/tw-cli" }
+tw-schema = { path = "../../crates/tw-schema" }
+
+[build-dependencies]
+tauri-build = { version = "2.6", default-features = false }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

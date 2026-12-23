@@ -1,0 +1,234 @@
+#![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value as Json, json};
+use tw_audit::{Outcome, Score};
+use tw_schema::alert::Severity;
+
+use super::*;
+
+/// The page is tested with these, so both sides agree on every name. `UPDATE_FIXTURES=1 cargo test` writes them again.
+#[track_caller]
+fn assert_fixture(name: &str, view: &impl Serialize) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../src/fixtures/{name}.json"));
+    let now = serde_json::to_string_pretty(view).unwrap() + "\n";
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &now).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), now, "{name}");
+}
+
+fn alert(seq: u64, time: &str, feature: &str, severity: &str, title: &str, key: &Json) -> Json {
+    json!({
+        "seq": seq, "time": time, "feature": feature, "severity": severity, "title": title, "key": key,
+        "count": 1, "repeat": false, "values": [], "values_more": 0, "note": "",
+    })
+}
+
+fn fact(field: &str, value: &Json) -> Json {
+    json!({ "field": field, "value": value, "cut": false })
+}
+
+fn history() -> History {
+    let mut many = alert(
+        90,
+        "2026-12-22T20:18:00Z",
+        "TW-IDN-012",
+        "medium",
+        "Many failed sudo, su or console logins",
+        &json!([fact("target.service", &json!({ "text": "sudo" }))]),
+    );
+    many["count"] = json!(7);
+    many["repeat"] = json!(true);
+    // What someone typed instead of a name: it turns the text around, and tries to be HTML.
+    many["values"] = json!([fact(
+        "target.user",
+        &json!({ "text": "\u{202e}<b>root</b>" })
+    )]);
+    many["values_more"] = json!(2);
+    let suid = alert(
+        140,
+        "2026-12-23T13:42:10.5Z",
+        "TW-EXE-018",
+        "high",
+        "A way to become root was left on this machine",
+        &json!([fact("target.path", &json!({ "text": "/var/tmp/.x" }))]),
+    );
+    let port = alert(
+        120,
+        "2026-12-23T10:06:00Z",
+        "TW-NET-002",
+        "medium",
+        "A new program lets others connect to this machine",
+        &json!([
+            fact("actor.exe", &json!({ "text": "/usr/bin/python3.14" })),
+            fact("target.port", &json!({ "integer": 8765 })),
+        ]),
+    );
+    let slice = |from: &str, logins, programs, files, network, devices| {
+        json!({
+            "from": from, "logins": logins, "programs": programs, "files": files, "network": network,
+            "devices": devices,
+        })
+    };
+    serde_json::from_value(json!({
+        "alerts": [suid, port, many],
+        "alerts_more": 0,
+        "activity": [
+            slice("2026-12-22T20:10:00Z", 7, 0, 0, 0, 0),
+            slice("2026-12-23T07:10:00Z", 1, 2, 3, 1, 2),
+            slice("2026-12-23T09:00:00Z", 0, 1, 12, 0, 0),
+            slice("2026-12-23T10:00:00Z", 0, 0, 0, 1, 0),
+            slice("2026-12-23T13:40:00Z", 1, 1, 0, 0, 1),
+        ],
+    }))
+    .unwrap()
+}
+
+fn status() -> Status {
+    let device = |vendor: Json, product: Json, kinds: &[&str], new: bool, since: Json| {
+        json!({
+            "port": "1-1", "vendor_id": "046d", "product_id": "000a", "vendor": vendor, "product": product,
+            "kinds": kinds, "new": new, "since": since,
+        })
+    };
+    serde_json::from_value(json!({
+        "version": "0.1.0",
+        "started_at": "2026-12-17T08:00:00Z",
+        "uptime_secs": 540_000,
+        "sensor": { "connections": [{ "pid": 812, "since": "2026-12-17T08:00:01Z" }] },
+        "bus": { "published": 0, "delivered": 0, "dropped": 0, "subscribers": [] },
+        "listener": tw_api::ListenerStatus::default(),
+        "journal": { "head": null, "segments": 1, "last_open": { "state": "clean" } },
+        "devices": {
+            "mode": "on",
+            "known": 4,
+            "present": [
+                device(json!("Logitech"), json!("K120"), &["keyboard"], false, Json::Null),
+                device(json!("SanDisk"), json!("Ultra"), &["storage"], true, json!("2026-12-23T12:54:00Z")),
+                device(Json::Null, Json::Null, &[], false, Json::Null),
+            ],
+            "present_more": 0,
+        },
+    }))
+    .unwrap()
+}
+
+#[test]
+fn the_page_gets_the_state_it_is_tested_with() {
+    let state = State::new(&status(), &history());
+    assert_fixture("state", &state);
+
+    // The character that turns text around is shown; the rest is only text to the page.
+    let user = state.alerts[2].facts[1].value.as_deref();
+    assert_eq!(user, Some(r"\u{202e}<b>root</b>"));
+    assert_eq!(state.devices[2].name, "046d:000a");
+}
+
+#[test]
+fn a_cut_value_and_a_missing_one_are_told_apart_from_whole_ones() {
+    let shown = |value: Json, cut: bool| {
+        let shown: ShownValue =
+            serde_json::from_value(json!({ "field": "f", "value": value, "cut": cut })).unwrap();
+        Fact::from(&shown).value
+    };
+    assert_eq!(
+        shown(json!({ "text": "long" }), true).as_deref(),
+        Some("long…")
+    );
+    assert_eq!(
+        shown(json!({ "integer": 22 }), false).as_deref(),
+        Some("22")
+    );
+    assert_eq!(shown(json!("absent"), false), None);
+}
+
+#[test]
+fn the_page_gets_the_machine_it_is_tested_with() {
+    let user = |device, program: &str, expected| User {
+        device,
+        program: program.to_owned(),
+        pid: Some(1),
+        through_pipewire: true,
+        by_its_word: false,
+        expected,
+    };
+    let port = |port, address: &str, local, program: Option<&str>| OpenPort {
+        port,
+        protocol: tw_audit::Protocol::Tcp,
+        address: address.parse().unwrap(),
+        local,
+        uid: 1000,
+        program: program.map(|name| tw_audit::Program {
+            pid: 1,
+            name: name.to_owned(),
+        }),
+    };
+    let view = MachineView {
+        capture: Ok(Capture::from(Now {
+            users: [user("camera", "/usr/lib64/firefox/firefox", true)].into(),
+            pipewire: None,
+        })),
+        ports: Ok([
+            port(22, "0.0.0.0", false, None),
+            port(8765, "0.0.0.0", false, Some("python3.14")),
+            port(5173, "127.0.0.1", true, Some("node\u{1b}[2J")),
+        ]
+        .iter()
+        .map(Port::from)
+        .collect()),
+    };
+    assert_fixture("machine", &view);
+}
+
+#[test]
+fn the_page_gets_the_score_it_is_tested_with() {
+    let finding = |check, outcome| Finding {
+        feature: "TW-NET-004",
+        check,
+        goal: "A firewall starts with the machine",
+        severity: Severity::Medium,
+        outcome,
+        why: "Whatever a program opens can be reached from the network.",
+        fix: "sudo systemctl enable --now firewalld".to_owned(),
+    };
+    let failed = Outcome::Failed {
+        found: "no firewall is enabled".to_owned(),
+    };
+    let unknown = Outcome::Unknown {
+        reason: "only root can read it".to_owned(),
+    };
+    let view = ScoreView::from(Report {
+        score: Some(Score {
+            value: 89,
+            partial: true,
+        }),
+        findings: vec![
+            finding("firewall", failed),
+            finding("a", unknown),
+            finding("b", Outcome::Passed),
+            finding("c", Outcome::Passed),
+        ],
+    });
+    assert_fixture("score", &view);
+}
+
+#[test]
+fn each_trouble_has_the_advice_that_solves_it() {
+    let socket = PathBuf::from("/run/x.sock");
+    let kind = |error: StatusError| Failure::from(error).kind;
+    assert_eq!(
+        kind(StatusError::NotRunning {
+            socket: socket.clone(),
+            stale: true
+        }),
+        Trouble::NotRunning
+    );
+    assert_eq!(
+        kind(StatusError::PermissionDenied { socket }),
+        Trouble::NotAllowed
+    );
+    assert_eq!(kind(StatusError::Refused), Trouble::NotAllowed);
+    assert_eq!(kind(StatusError::TimedOut), Trouble::Other);
+}

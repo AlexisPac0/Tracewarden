@@ -55,8 +55,10 @@ The application is in English, or in French when the session is. The sheets of `
 ## Consequences
 
 - One more thing to build and to check, with two package managers. The checks of the rest do not wait for it.
-- GTK 3, which Tauri uses on Linux, gets no new version, only fixes. Its Rust bindings are not maintained, and are allowed by name in
-  `app/src-tauri/deny.toml`. Tauri is moving away from it.
+- GTK 3, which Tauri uses on Linux, gets no new version, only fixes. Its Rust bindings were given up in 2024, then taken up again.
+  Tauri is moving away from it.
+- Five crates of Tauri are under MPL-2.0, which asks to publish the changes made to them. We make none. `app/src-tauri/deny.toml`
+  allows them by name.
 - Whoever can use the application could already use `tracewarden status`: nothing new is shown to anyone.
 
 ## Alternatives considered
