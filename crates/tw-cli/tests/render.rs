@@ -61,6 +61,12 @@ fn status() -> Status {
             spared: 3,
             ..tw_api::BansStatus::default()
         },
+        devices: tw_api::DevicesStatus {
+            mode: "on".to_owned(),
+            known: 9,
+            present: Vec::new(),
+            present_more: 4,
+        },
         web: tw_api::WebStatus {
             requests: 900,
             kept: 30,
@@ -160,6 +166,7 @@ rules     2 loaded, 1 refused
             TW-IDN-001 (9f9f9f9f9f9f…): 3 alerts, 40 held back, 1 key tracked
             and 1 more loaded
 bans      simulated, nothing is blocked: 2 now, 5 since start, 3 spared; see `tracewarden bans`
+devices   4 plugged into USB, 9 known; see `tracewarden devices`
 alerts    4 written, 0 pending, 0 lost
             #117 2025-12-06T05:48:20Z high TW-IDN-001 Failed logins
                 target.source_ip 203.0.113.7, 5 events; target.user \"root\", \"admin\"; 3 more values

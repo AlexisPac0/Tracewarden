@@ -35,7 +35,7 @@ use crate::EventBus;
 use crate::api::ApiServer;
 use crate::bans::Bans;
 use crate::config::CoreConfig;
-use crate::devices::Devices;
+use crate::devices::{Devices, DevicesView};
 use crate::engine::{self, EngineHandle, EngineSetup};
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
@@ -159,8 +159,9 @@ impl Daemon {
             }
         };
         tracing::info!(journal = %config.journal.dir.display(), "journal open");
-        let devices =
-            Devices::start(config.devices.clone(), host, devices_bus).unwrap_or_else(|error| {
+        let devices_view = DevicesView::default();
+        let devices = Devices::start(config.devices.clone(), host, devices_bus, &devices_view)
+            .unwrap_or_else(|error| {
                 tracing::error!(%error, "cannot look at what is plugged into USB");
                 None
             });
@@ -175,6 +176,7 @@ impl Daemon {
             refused,
             alerts: storage.alerts(),
             bans: engine.bans(),
+            devices: devices_view,
         };
         let source = status.clone();
         let marker = tw_api::disabled_marker(&config.api.socket);

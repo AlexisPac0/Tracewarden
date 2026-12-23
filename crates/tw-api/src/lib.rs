@@ -167,6 +167,9 @@ pub struct Status {
     /// The bans. Absent from older `tw-core` versions, read as none.
     #[serde(default)]
     pub bans: BansStatus,
+    /// What is plugged in. Absent from older `tw-core` versions, read as nothing.
+    #[serde(default)]
+    pub devices: DevicesStatus,
 }
 
 /// The detection rules, loaded once when `tw-core` started (ADR 0013).
@@ -319,6 +322,41 @@ pub struct SparedStatus {
     pub rule: String,
     /// Why it was spared.
     pub reason: String,
+}
+
+/// What is plugged into USB now (ADR 0020).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DevicesStatus {
+    /// `on`; `off`: nobody looks; `failed`: `tw-core` cannot, and its log says why. Empty from an older
+    /// `tw-core`, which does not look.
+    pub mode: String,
+    /// How many devices were seen on this machine, those unplugged since included.
+    pub known: u64,
+    /// Those plugged in, by port: as many as fit in the answer.
+    pub present: Vec<DeviceStatus>,
+    /// How many more are plugged in.
+    pub present_more: u64,
+}
+
+/// A device that is plugged in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceStatus {
+    /// Where, as the kernel names it.
+    pub port: String,
+    /// The number of its vendor, in hexadecimal.
+    pub vendor_id: String,
+    /// The number of its model, in hexadecimal.
+    pub product_id: String,
+    /// The name of its vendor, if it says one: its first bytes.
+    pub vendor: Option<RawText>,
+    /// The name of the model, if it says one: its first bytes.
+    pub product: Option<RawText>,
+    /// What it can do, such as `keyboard`.
+    pub kinds: Vec<String>,
+    /// Whether it had never been seen able to do this when it was plugged in.
+    pub new: bool,
+    /// When it was plugged in; `None` if it was there when `tw-core` started.
+    pub since: Option<Timestamp>,
 }
 
 /// The sensor's connections; none means no sensor is connected.

@@ -189,6 +189,7 @@ fn source(rules: Vec<RuleStatus>, refused: Refused, alerts: AlertsStatus) -> Sta
         refused,
         alerts: AlertsView::showing(alerts),
         bans: crate::bans::BansView::default(),
+        devices: crate::devices::DevicesView::default(),
     }
 }
 
@@ -262,11 +263,31 @@ fn the_largest_status_fits_in_an_answer_and_says_what_it_leaves_out() {
         lost: huge,
         latest: vec![alert_status(huge, &largest); 20],
     };
-    let status = source(rules, refused, alerts).status();
+    let source = source(rules, refused, alerts);
+    let device = tw_api::DeviceStatus {
+        port: "1-2".to_owned(),
+        vendor_id: "dead".to_owned(),
+        product_id: "beef".to_owned(),
+        vendor: Some(RawText::new([1; 64]).unwrap()),
+        product: Some(RawText::new([0xff; 64]).unwrap()),
+        kinds: vec!["keyboard".to_owned(); 7],
+        new: true,
+        since: Some(time(1)),
+    };
+    source.devices.show(tw_api::DevicesStatus {
+        mode: "on".to_owned(),
+        known: huge,
+        present: vec![device; 127],
+        present_more: 0,
+    });
+    let status = source.status();
+    let devices = &status.devices;
+    assert!(devices.present.len() >= 5);
+    assert_eq!(devices.present.len() as u64 + devices.present_more, 127);
 
     let rules = &status.rules;
     assert_eq!(rules.loaded, 1024);
-    assert!(rules.rules.len() > 50, "{}", rules.rules.len());
+    assert!(rules.rules.len() > 45, "{}", rules.rules.len());
     assert_eq!(rules.rules.len() as u64 + rules.rules_more, 1024);
     assert!(!rules.refused.is_empty());
     assert_eq!(rules.refused.len() as u64 + rules.refused_more, 1100);

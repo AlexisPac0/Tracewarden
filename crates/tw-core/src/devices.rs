@@ -13,11 +13,13 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use serde::Deserialize;
-use tw_schema::{Action, Body, Device, Event, EventId, Hostname, Source, Timestamp};
+use tw_api::{DeviceStatus, DevicesStatus};
+use tw_schema::{Action, Body, Device, Event, EventId, Hostname, RawText, Source, Timestamp};
 
 use crate::EventBus;
 use known::Known;
@@ -33,6 +35,9 @@ const FAST: u32 = 10;
 
 /// How rarely what a device can do is read, once it has been there for a while.
 const SLOW: u32 = 10;
+
+/// Most bytes of a name shown in status.
+const MAX_SHOWN_TEXT: usize = 64;
 
 /// `[devices]`: what is plugged into this machine (ADR 0020).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -62,6 +67,34 @@ impl Default for DevicesConfig {
     }
 }
 
+/// What is plugged in, as the reader last saw it, for status.
+#[derive(Debug, Clone, Default)]
+pub struct DevicesView(Arc<Mutex<DevicesStatus>>);
+
+impl DevicesView {
+    /// The latest state.
+    #[must_use]
+    pub fn read(&self) -> DevicesStatus {
+        // Replaced as a whole, so valid even if a writer panicked while holding the lock.
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn show(&self, devices: DevicesStatus) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = devices;
+    }
+
+    /// Says why there is nothing to show: `off`, or `failed`.
+    fn show_none(&self, mode: &str) {
+        self.show(DevicesStatus {
+            mode: mode.to_owned(),
+            ..DevicesStatus::default()
+        });
+    }
+}
+
 /// The running reader. Stop it with [`Devices::stop`]: it holds the bus.
 #[derive(Debug)]
 pub struct Devices {
@@ -71,15 +104,25 @@ pub struct Devices {
 }
 
 impl Devices {
-    /// Starts looking from a new thread, which publishes on `bus`; `None` if `config` says not to.
+    /// Starts looking from a new thread, which publishes on `bus` and shows what is plugged in on `view`;
+    /// `None` if `config` says not to.
     ///
     /// # Errors
     ///
     /// Fails if the thread cannot be started.
-    pub fn start(config: DevicesConfig, host: Hostname, bus: EventBus) -> io::Result<Option<Self>> {
+    pub fn start(
+        config: DevicesConfig,
+        host: Hostname,
+        bus: EventBus,
+        view: &DevicesView,
+    ) -> io::Result<Option<Self>> {
         if !config.usb {
+            view.show_none("off");
             return Ok(None);
         }
+        // Until the thread has looked, and for good if it cannot start.
+        view.show_none("failed");
+        let view = view.clone();
         let interval = config.interval;
         let mut watcher = Watcher::new(config, host)?;
         let (stop, stopped) = mpsc::channel::<()>();
@@ -92,6 +135,7 @@ impl Devices {
                     }
                     // After the events: a crash in between tells a new device twice, never not at all.
                     watcher.save();
+                    view.show(watcher.status());
                     if stopped.recv_timeout(interval) != Err(RecvTimeoutError::Timeout) {
                         return;
                     }
@@ -143,6 +187,10 @@ struct Present {
     was_there: bool,
     /// How many times it was looked at.
     looks: u32,
+    /// When it was seen first.
+    since: Timestamp,
+    /// Whether it was told as new.
+    is_new: bool,
 }
 
 struct Watcher {
@@ -225,6 +273,8 @@ impl Watcher {
                     is_told: false,
                     was_there: !self.looked,
                     looks: 1,
+                    since: Timestamp::now(),
+                    is_new: false,
                 },
             );
             return None;
@@ -242,7 +292,7 @@ impl Watcher {
             Some(now) if present.device.kinds.covers(&now.kinds) => None,
             Some(now) => {
                 present.device.kinds.extend(&now.kinds);
-                let is_new = self.is_new(&present);
+                let is_new = self.learn(&mut present);
                 self.event(What::Changed, present.device.clone(), is_new)
             }
         };
@@ -257,14 +307,45 @@ impl Watcher {
         } else {
             What::Plugged
         };
-        let is_new = self.is_new(present);
+        let is_new = self.learn(present);
         self.event(what, present.device.clone(), is_new)
     }
 
     /// Whether the device was never seen able to do this; it is known from now on.
-    fn is_new(&mut self, present: &Present) -> bool {
+    fn learn(&mut self, present: &mut Present) -> bool {
         let is_new = self.known.learn(&present.device);
-        is_new && !(self.first_run && present.was_there)
+        let is_new = is_new && !(self.first_run && present.was_there);
+        present.is_new |= is_new;
+        is_new
+    }
+
+    /// What status shows.
+    fn status(&self) -> DevicesStatus {
+        let cut = |text: &Option<RawText>| {
+            text.as_ref()
+                .map(|text| RawText::truncating_to(text.as_bytes(), MAX_SHOWN_TEXT).0)
+        };
+        let shown = |present: &Present| DeviceStatus {
+            port: present.device.port.as_str().to_owned(),
+            vendor_id: present.device.vendor_id.to_string(),
+            product_id: present.device.product_id.to_string(),
+            vendor: cut(&present.device.vendor),
+            product: cut(&present.device.product),
+            kinds: present
+                .device
+                .kinds
+                .iter()
+                .map(|kind| kind.as_str().to_owned())
+                .collect(),
+            new: present.is_new,
+            since: (!present.was_there).then_some(present.since),
+        };
+        DevicesStatus {
+            mode: if self.look_failed { "failed" } else { "on" }.to_owned(),
+            known: self.known.len() as u64,
+            present: self.present.values().map(shown).collect(),
+            present_more: 0,
+        }
     }
 
     fn event(&self, what: What, device: Device, is_new: bool) -> Option<Event> {

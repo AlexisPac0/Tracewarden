@@ -419,3 +419,34 @@ fn a_thousand_devices_are_remembered_and_those_in_use_last() {
     assert!(!known.learn(&mine));
     assert!(known.learn(&other(0)), "forgotten");
 }
+
+#[test]
+fn status_shows_what_is_plugged_in() {
+    let mut machine = Machine::new();
+    machine.plug("1-1", "046d:c31c", None, &["03 01 01"]);
+    machine.write("devices/usb1/1-1", "product", &"é".repeat(100));
+    let mut watcher = machine.watcher();
+    told(&mut watcher, 2);
+    machine.plug("1-2", "0951:1666", None, &[STICK]);
+    told(&mut watcher, 2);
+    let status = watcher.status();
+    assert_eq!((status.mode.as_str(), status.known), ("on", 2));
+    let [mine, stick] = &status.present[..] else {
+        panic!("{status:?}");
+    };
+    assert_eq!((mine.new, mine.since), (false, None));
+    assert_eq!(mine.kinds, ["keyboard"]);
+    assert_eq!(mine.product.as_ref().unwrap().as_bytes().len(), 64);
+    assert!(stick.new && stick.since.is_some());
+    assert_eq!(
+        (stick.vendor_id.as_str(), stick.product_id.as_str()),
+        ("0951", "1666")
+    );
+    machine.unplug("1-1");
+    machine.unplug("1-2");
+    // Not a folder any more: nothing can be seen.
+    fs::remove_dir_all(machine.sys()).unwrap();
+    fs::write(machine.sys(), "").unwrap();
+    assert_eq!(told(&mut watcher, 1), []);
+    assert_eq!(watcher.status().mode, "failed");
+}

@@ -14,7 +14,7 @@ use clap::{Parser, Subcommand};
 use tw_audit::Machine;
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{audit, bans, learn, notify, ports, status};
+use tw_cli::{audit, bans, devices, learn, notify, ports, status};
 use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
@@ -60,6 +60,15 @@ enum Command {
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
     },
+    /// List what is plugged into USB, and what each device can do.
+    Devices {
+        /// Print the list as JSON.
+        #[arg(long)]
+        json: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
     /// Check this machine and print a security score out of 100, with what to fix. Only reads
     /// files; run it as root to check everything.
     Audit {
@@ -96,6 +105,7 @@ impl Command {
             Self::Status { .. } => "P0",
             Self::Audit { .. }
             | Self::Bans { .. }
+            | Self::Devices { .. }
             | Self::Ports { .. }
             | Self::Learn { .. }
             | Self::Watch { .. } => "P1",
@@ -155,6 +165,19 @@ fn main() -> ExitCode {
                 bans::render_json(&found.bans)
             } else {
                 bans::render_text(&found.bans, Timestamp::now())
+            }),
+            Err(error) => {
+                eprintln!("tracewarden: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if let Command::Devices { json, socket } = &cli.command {
+        return match status::fetch(socket) {
+            Ok(found) => print(&if *json {
+                devices::render_json(&found.devices)
+            } else {
+                devices::render_text(&found.devices)
             }),
             Err(error) => {
                 eprintln!("tracewarden: {error}");

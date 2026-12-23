@@ -117,6 +117,20 @@ impl DeviceKind {
         Self::Video,
         Self::Hub,
     ];
+
+    /// Its name, as in the JSON of an event.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Keyboard => "keyboard",
+            Self::Pointer => "pointer",
+            Self::Storage => "storage",
+            Self::Network => "network",
+            Self::Audio => "audio",
+            Self::Video => "video",
+            Self::Hub => "hub",
+        }
+    }
 }
 
 /// What a device can do, written in JSON as `{ "keyboard": true, "storage": true }`. Empty for a device of
@@ -129,6 +143,11 @@ impl DeviceKinds {
     #[must_use]
     pub fn contains(&self, kind: DeviceKind) -> bool {
         self.0.contains(&kind)
+    }
+
+    /// Each kind, in the order of [`DeviceKind::ALL`].
+    pub fn iter(&self) -> impl Iterator<Item = DeviceKind> {
+        self.0.iter().copied()
     }
 
     /// Whether the device can do all that `other` can.
