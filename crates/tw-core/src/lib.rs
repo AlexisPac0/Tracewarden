@@ -13,6 +13,7 @@ pub mod config;
 pub mod daemon;
 pub mod engine;
 pub mod journal;
+mod keep;
 pub mod listener;
 pub mod logging;
 pub mod rules;

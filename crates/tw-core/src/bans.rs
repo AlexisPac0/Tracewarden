@@ -18,6 +18,7 @@ use tw_engine::KeyValue;
 use tw_schema::alert::{Ban, FeatureId};
 use tw_schema::{Body, Event, Outcome, Target, Timestamp};
 
+use crate::keep;
 use address::Address;
 use allow::Allow;
 pub use config::{BansConfig, BansConfigError, Mode};
@@ -217,7 +218,7 @@ impl Bans {
             .forget(|record| now < after(record.until, FORGET_AFTER));
         self.memory
             .forget_trust(|at| now < after(at, TRUST_A_KEY_FOR));
-        match memory::save(file, &self.memory) {
+        match keep::save(file, &self.memory) {
             Ok(()) => {
                 self.unsaved = false;
                 self.save_failed = false;
