@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBF00000000000000000DYN1","time":"2026-12-01T08:00:00Z","host":"pc","source":"scan.ports","category":"port","action":"listen","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/libexec/dleyna-renderer-service"},"target":{"protocol":"tcp","address":"0.0.0.0","port_number":49347,"new":true},"container":null,"caused_by":null}

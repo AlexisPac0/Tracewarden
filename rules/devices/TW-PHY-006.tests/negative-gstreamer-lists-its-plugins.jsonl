@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBF00000000000000000GST1","time":"2026-12-01T08:00:00Z","host":"pc","source":"fanotify.capture","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/libexec/gstreamer-1.0/gst-plugin-scanner"},"target":{"path":"/dev/video0","secret":"camera"},"container":null,"caused_by":null}

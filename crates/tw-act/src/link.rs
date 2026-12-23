@@ -19,24 +19,29 @@ pub const DEFAULT_SOCKET: &str = "/run/tracewarden/act.sock";
 /// Time between two tries to connect.
 const RETRY: Duration = Duration::from_secs(1);
 
+/// How many tries fail before it is said, once.
+const QUIET_FAILURES: u32 = 5;
+
 /// Obeys `tw-core`, and goes back to it each time the connection ends. Never returns.
 pub fn run(socket: &Path, actor: &mut Actor) -> ! {
-    let mut is_told = false;
+    let mut failures = 0_u32;
     loop {
         match connect(socket) {
             Ok(stream) => {
                 tracing::info!(path = %socket.display(), "connected to tw-core");
-                is_told = false;
+                failures = 0;
                 match obey(&stream, actor) {
                     Ok(()) => tracing::info!("tw-core closed the connection"),
                     Err(error) => tracing::warn!(%error, "left tw-core"),
                 }
             }
-            Err(error) if !is_told => {
-                tracing::warn!(path = %socket.display(), %error, "cannot reach tw-core; trying again");
-                is_told = true;
+            Err(error) => {
+                failures = failures.saturating_add(1);
+                // When both start, tw-core takes a moment: that is no trouble.
+                if failures == QUIET_FAILURES {
+                    tracing::warn!(path = %socket.display(), %error, "cannot reach tw-core; trying again");
+                }
             }
-            Err(_) => {}
         }
         thread::sleep(RETRY);
     }

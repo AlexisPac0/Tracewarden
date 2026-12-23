@@ -26,6 +26,10 @@ in = [
     # They ask a webcam what it is when it is plugged in, or update it.
     "/usr/lib/udev/v4l_id",
     "/usr/libexec/fwupd/fwupd",
+    # Lists what GStreamer can use, once for each user: Fedora, Arch, then Debian and Ubuntu.
+    "/usr/libexec/gstreamer-1.0/gst-plugin-scanner",
+    "/usr/lib/gstreamer-1.0/gst-plugin-scanner",
+    "/usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner",
     # To take pictures and to record.
     "/usr/bin/cheese",
     "/usr/bin/snapshot",
