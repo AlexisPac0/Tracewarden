@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBD000000000000000T1000G","time":"2026-12-01T08:00:00Z","host":"pc","source":"fanotify.secrets","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/local/aws-cli-evil/aws"},"target":{"path":"/home/alice/.aws/credentials","secret":"server_key"},"container":null,"caused_by":null}

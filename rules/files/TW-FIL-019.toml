@@ -1,0 +1,20 @@
+# A tool reads its own secret; a thief takes all it finds. No list of honest programs here: `node` may read the token of npm, and
+# then has no reason to go on to GitHub and to AWS. A backup belongs in [secrets] allow, in /etc/tracewarden/config.toml.
+format = "tw.rule/1"
+id = "TW-FIL-019"
+title = "One program went through several kinds of secrets"
+severity = "high"
+attack = ["T1555", "T1552.001"]         # Credentials from Password Stores, Credentials In Files
+learn = "developer-tokens"
+category = "file"
+
+[[match]]
+field = "target.secret"
+in = ["browser", "ssh_key", "keyring", "gpg_key", "package_token", "git_token", "server_key"]
+
+[count]
+by = ["actor.exe", "actor.uid"]
+distinct = "target.secret"
+at_least = 3
+within = "1m"
+collect = ["target.path"]

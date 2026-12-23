@@ -135,6 +135,46 @@ export const words: Record<string, Record<Language, Words>> = {
       you: "Oui, si tu sauvegardes tes fichiers avec un outil que nous ne connaissons pas.",
     },
   },
+  "TW-FIL-016": {
+    en: {
+      what: "With this token, someone publishes packages in your name on npm, PyPI or crates.io.",
+      you: "Yes, if you just published something, or if your Node.js is in your home, as with nvm.",
+    },
+    fr: {
+      what: "Avec ce jeton, quelqu’un publie des paquets en ton nom sur npm, PyPI ou crates.io.",
+      you: "Oui, si tu viens de publier quelque chose, ou si ton Node.js est dans ton dossier personnel, comme avec nvm.",
+    },
+  },
+  "TW-FIL-017": {
+    en: {
+      what: "This token opens your code on GitHub or GitLab, private too. Git reads it, few others do.",
+      you: "Yes, if you just used a tool that speaks to GitHub by itself.",
+    },
+    fr: {
+      what: "Ce jeton ouvre ton code sur GitHub ou GitLab, même privé. Git le lit, peu d’autres.",
+      you: "Oui, si tu viens d’utiliser un outil qui parle tout seul à GitHub.",
+    },
+  },
+  "TW-FIL-018": {
+    en: {
+      what: "These keys command servers, and what they do is on your bill.",
+      you: "Yes, if you just used the tools of AWS or of Google Cloud, or a program of yours that speaks to them.",
+    },
+    fr: {
+      what: "Ces clés commandent des serveurs, et ce qu’ils font est sur ta facture.",
+      you: "Oui, si tu viens d’utiliser les outils d’AWS ou de Google Cloud, ou un programme à toi qui leur parle.",
+    },
+  },
+  "TW-FIL-019": {
+    en: {
+      what: "A tool reads its own secret. This program read three kinds within a minute, as a thief does. Turn this machine off before you revoke anything.",
+      you: "Only if you were saving or searching your whole home.",
+    },
+    fr: {
+      what: "Un outil lit son propre secret. Ce programme en a lu trois sortes en une minute, comme un voleur. Éteins cette machine avant de révoquer quoi que ce soit.",
+      you: "Seulement si tu étais en train de sauvegarder ou de fouiller tout ton dossier personnel.",
+    },
+  },
   "TW-IDN-001": {
     en: {
       what: "A machine tries passwords one after the other. It did not get in.",

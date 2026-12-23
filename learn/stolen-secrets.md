@@ -29,7 +29,7 @@ allow = ["/home/alice/firefox"]
 
 **If you do not know, act now, from another device:**
 
-1. Take this machine off the network.
+1. Take this machine off the network, and leave it off: some thieves erase the home when what they stole stops working.
 2. In each account that matters, mail first: **sign out everywhere**, then change the password. A stolen cookie works until
    the session is closed, whatever the password becomes.
 3. Remove the SSH key from GitHub, GitLab and your servers (`authorized_keys`), and make another.
@@ -59,7 +59,7 @@ the next.
 It lets it go on: nothing is blocked. The same program is told once in ten minutes for each file.
 
 **What it does not see:** a bad extension, or a library slipped into the browser: it is the browser that reads. A program that asks the
-keyring for a password, rather than read its file. The keys of the cloud (`~/.aws`, `~/.kube`), for now.
+keyring for a password, rather than read its file. Tokens of npm, GitHub and clouds have a sheet of their own: `tracewarden learn developer-tokens`.
 
 ## Try it in a lab
 

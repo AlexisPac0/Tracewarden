@@ -29,7 +29,7 @@ allow = ["/home/alice/firefox"]
 
 **Si tu ne sais pas, agis maintenant, depuis un autre appareil :**
 
-1. Débranche cette machine du réseau.
+1. Débranche cette machine du réseau, et ne la rebranche pas : certains voleurs effacent le dossier personnel quand ce qu'ils ont volé ne marche plus.
 2. Dans chaque compte qui compte, la messagerie d'abord : **déconnecte tous les appareils**, puis change le mot de passe. Un cookie volé marche
    tant que la session n'est pas fermée, quel que soit le nouveau mot de passe.
 3. Enlève la clé SSH de GitHub, de GitLab et de tes serveurs (`authorized_keys`), et crées-en une autre.
@@ -59,7 +59,7 @@ le suivant.
 laisse continuer : rien n'est bloqué. Le même programme est signalé une fois toutes les dix minutes pour chaque fichier.
 
 **Ce qu'il ne voit pas :** une mauvaise extension, ou une bibliothèque glissée dans le navigateur : c'est alors le navigateur qui lit. Un programme
-qui demande un mot de passe au trousseau, au lieu de lire son fichier. Les clés du cloud (`~/.aws`, `~/.kube`), pour l'instant.
+qui demande un mot de passe au trousseau, au lieu de lire son fichier. Les jetons de npm, de GitHub et des clouds ont leur fiche à eux : `tracewarden learn developer-tokens`.
 
 ## Essayer chez soi
 

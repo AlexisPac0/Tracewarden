@@ -1,12 +1,12 @@
-//! The programs the owner allows, besides those the rules know: `[secrets]`, `[capture]` and `[programs]` of
-//! `/etc/tracewarden/config.toml` (ADR 0022, ADR 0023, ADR 0027).
+//! The programs the owner allows, besides those the rules know: `[secrets]`, `[tokens]`, `[capture]` and `[programs]`
+//! of `/etc/tracewarden/config.toml` (ADR 0022, ADR 0028, ADR 0023, ADR 0027).
 
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use tw_schema::{Body, Event, FilePath, Secret, Target};
 
-/// `[secrets]`, `[capture]` or `[programs]`: programs that the owner allows, besides those the rules know.
+/// `[secrets]`, `[tokens]`, `[capture]` or `[programs]`: programs that the owner allows, besides those the rules know.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
@@ -15,13 +15,15 @@ pub struct AllowSection {
     pub allow: Vec<PathBuf>,
 }
 
-/// What the owner allows. Three lists: a program for video calls has no reason to read passwords.
+/// What the owner allows. A list for each right: a program for video calls has no reason to read passwords.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Allowed {
-    /// Who may open passwords and private keys.
+    /// Who may open passwords, private keys and tokens.
     pub secrets: AllowSection,
+    /// Who may open the tokens of a developer, and nothing else.
+    pub tokens: AllowSection,
     /// Who may open the webcam and the microphone.
     pub capture: AllowSection,
     /// Who may start from a temporary folder or from memory, start a shell, or start what does.
@@ -31,9 +33,15 @@ pub struct Allowed {
 impl Allowed {
     /// The lists of a configuration already read.
     #[must_use]
-    pub const fn new(secrets: AllowSection, capture: AllowSection, programs: AllowSection) -> Self {
+    pub const fn new(
+        secrets: AllowSection,
+        tokens: AllowSection,
+        capture: AllowSection,
+        programs: AllowSection,
+    ) -> Self {
         Self {
             secrets,
+            tokens,
             capture,
             programs,
         }
@@ -60,6 +68,9 @@ impl Allowed {
         if !self.secrets.allow.iter().all(is_place) {
             return Err("secrets.allow must be absolute paths to programs or their folders");
         }
+        if !self.tokens.allow.iter().all(is_place) {
+            return Err("tokens.allow must be absolute paths to programs or their folders");
+        }
         if !self.capture.allow.iter().all(is_place) {
             return Err("capture.allow must be absolute paths to programs or their folders");
         }
@@ -79,6 +90,9 @@ impl Allowed {
             Target::File(file) => match file.secret {
                 None => false,
                 Some(Secret::Camera | Secret::Microphone) => self.capture.has(&actor.exe),
+                Some(Secret::PackageToken | Secret::GitToken | Secret::ServerKey) => {
+                    self.tokens.has(&actor.exe) || self.secrets.has(&actor.exe)
+                }
                 Some(_) => self.secrets.has(&actor.exe),
             },
             // Nobody has a good reason to become root this way, or to give a shell to another machine.
