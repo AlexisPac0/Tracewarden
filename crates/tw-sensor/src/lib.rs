@@ -8,7 +8,8 @@
 //! ports, privileges and web sources ([`journald`], [`files`], [`secrets`], [`capture`], [`ports`], [`privileged`],
 //! [`web`]) are in place, and so is what tells which programs start ([`exec`]).
 //!
-//! Those sources are for Linux. On Windows, there is one so far, which tells a lot: the event log (`eventlog`, ADR 0032).
+//! Those sources are for Linux. On Windows, the event log tells a lot (`eventlog`, ADR 0032), and its script also
+//! looks at the ports (ADR 0037).
 
 #[cfg(unix)]
 pub mod capture;
@@ -29,7 +30,6 @@ mod host;
 pub mod journald;
 mod lines;
 mod noise;
-#[cfg(unix)]
 pub mod ports;
 #[cfg(unix)]
 pub mod privileged;

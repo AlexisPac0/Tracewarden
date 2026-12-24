@@ -62,6 +62,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         heartbeat_secs = options.heartbeat.as_secs(),
         eventlog = options.eventlog,
         homes = options.homes,
+        ports = options.ports,
         "tw-sensor started"
     );
     let homes = options
@@ -70,7 +71,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         .transpose()?;
     let eventlog = options
         .eventlog
-        .then(|| EventLog::start(store, options.homes, client.sender()))
+        .then(|| EventLog::start(store, options.homes, options.ports, client.sender()))
         .transpose()?;
     let mut drops = Drops::new();
     while !stop.asked() {

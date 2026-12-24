@@ -1,7 +1,8 @@
 //! Which programs were seen waiting, and where.
 
+use std::net::SocketAddr;
+
 use serde::{Deserialize, Serialize};
-use tw_program::sockets::Socket;
 use tw_schema::Protocol;
 
 use crate::store::Store;
@@ -16,7 +17,15 @@ const MAX_PLACES: usize = 2000;
 const MAX_FILE: usize = 16 << 20;
 
 /// The ports the system picks for a program that asks for any.
-const PICKED: std::ops::RangeInclusive<u16> = 32768..=60999;
+const PICKED: std::ops::RangeInclusive<u16> = if cfg!(windows) {
+    49152..=65535
+} else {
+    32768..=60999
+};
+
+/// The first of them: those of Windows go to the last port.
+#[cfg(windows)]
+pub(crate) const FIRST_PICKED: u16 = *PICKED.start();
 
 /// Whether the system picks such a port.
 pub(super) fn is_picked(port: u16) -> bool {
@@ -36,20 +45,24 @@ pub(super) struct Place {
 }
 
 impl Place {
-    pub(super) fn of(program: &str, socket: &Socket) -> Self {
-        let port = socket.on.port();
+    pub(super) fn of(program: &str, protocol: Protocol, on: SocketAddr) -> Self {
+        let port = on.port();
         Self {
             program: lasting(program),
-            protocol: socket.protocol,
+            protocol,
             port: (!is_picked(port)).then_some(port),
-            open: !socket.on.ip().is_loopback(),
+            open: !on.ip().is_loopback(),
         }
     }
 }
 
 /// The path of a program without what changes each time: the version of a Flatpak or of a snap, and the number of a process in
-/// the path of one that is not where it says.
+/// the path of one that is not where it says. On Windows, a folder named after a version.
 fn lasting(program: &str) -> String {
+    if program.contains('\\') {
+        let parts: Vec<String> = program.split('\\').map(lasting_folder).collect();
+        return parts.join("\\");
+    }
     let mut parts: Vec<&str> = program.split('/').collect();
     // `/var/lib/flatpak/app/ID/x86_64/stable/COMMIT/files/…`, or the same in a home.
     let flatpak = parts.windows(2).position(|two| two == ["flatpak", "app"]);
@@ -65,6 +78,26 @@ fn lasting(program: &str) -> String {
         *part = "*";
     }
     parts.join("/")
+}
+
+/// `app-1.0.9210` as `app-*`, `4.18.25110.5-0` as `*`, and `Spotify_1.2.3.0_x64__zpd` as `spotify_*_x64__zpd`, for a program of the Store.
+/// In lower case, as Windows does not tell capitals apart.
+fn lasting_folder(name: &str) -> String {
+    let is_version = |part: &str| {
+        let is_ours = |c: char| c.is_ascii_digit() || c == '.' || c == '-';
+        part.contains('.')
+            && part.starts_with(|c: char| c.is_ascii_digit())
+            && part.chars().all(is_ours)
+    };
+    let name = name.to_ascii_lowercase();
+    if name.strip_prefix("app-").is_some_and(is_version) {
+        return "app-*".to_owned();
+    }
+    let parts: Vec<&str> = name
+        .split('_')
+        .map(|part| if is_version(part) { "*" } else { part })
+        .collect();
+    parts.join("_")
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -128,13 +161,7 @@ mod tests {
     use super::*;
 
     fn place(program: &str, on: &str) -> Place {
-        let socket = Socket {
-            protocol: Protocol::Tcp,
-            on: on.parse().unwrap(),
-            user: 0,
-            inode: 1,
-        };
-        Place::of(program, &socket)
+        Place::of(program, Protocol::Tcp, on.parse().unwrap())
     }
 
     #[test]
@@ -175,6 +202,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_new_version_on_windows_does_not_make_it_new() {
+        for (path, expected) in [
+            (
+                r"C:\Users\Al\AppData\Local\Discord\app-1.0.9210\Discord.exe",
+                r"c:\users\al\appdata\local\discord\app-*\discord.exe",
+            ),
+            (
+                r"C:\X\Platform\4.18.25110.5-0\X.exe",
+                r"c:\x\platform\*\x.exe",
+            ),
+            (r"C:\A.B_1.2.3.0_x64__zp\B.exe", r"c:\a.b_*_x64__zp\b.exe"),
+            (
+                r"C:\python3.12\2024\app-x\1.exe",
+                r"c:\python3.12\2024\app-x\1.exe",
+            ),
+        ] {
+            assert_eq!(lasting(path), expected);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_ports_that_windows_picks_count_as_any_other() {
+        let at = |on| place("/x", on);
+        assert_eq!(at("0.0.0.0:49152"), at("[::]:65535"));
+        assert_ne!(at("0.0.0.0:49151"), at("0.0.0.0:49152"));
+    }
+
+    #[cfg(unix)]
     #[test]
     fn a_port_the_system_picks_counts_as_any_other_and_being_open_counts() {
         let at = |on| place("/x", on);

@@ -10,7 +10,7 @@ use crate::store::DEFAULT_STATE_DIR;
 /// Help text.
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-eventlog] [--no-homes]
-                 [--heartbeat-secs N]
+                 [--no-ports] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
 
@@ -19,9 +19,10 @@ Options:
                        (default C:\\ProgramData\\Tracewarden\\sensor\\sensor.sock)
   --state-dir PATH     where to remember what was seen, a directory only this user can change
                        (default C:\\ProgramData\\Tracewarden\\sensor-state)
-  --no-eventlog        do not read the event log of Windows: little is watched
+  --no-eventlog        do not read the event log of Windows: little is watched, and no port
   --no-homes           do not look after the homes: who opens passwords and private keys, files
                        turned to noise, as ransomware does, and what starts with a session
+  --no-ports           do not watch which programs wait on a port
   --heartbeat-secs N   seconds between heartbeat events, 1 to 3600 (default 5)
   -h, --help           show this help
   -V, --version        show the version";
@@ -38,6 +39,8 @@ pub struct Options {
     pub eventlog: bool,
     /// Whether to look after the homes.
     pub homes: bool,
+    /// Whether to watch who waits on a port.
+    pub ports: bool,
     /// Interval between heartbeats.
     pub heartbeat: Duration,
 }
@@ -49,6 +52,7 @@ impl Default for Options {
             state_dir: PathBuf::from(DEFAULT_STATE_DIR),
             eventlog: true,
             homes: true,
+            ports: true,
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
         }
     }
@@ -68,6 +72,7 @@ impl Options {
         match flag {
             "--no-eventlog" => self.eventlog = false,
             "--no-homes" => self.homes = false,
+            "--no-ports" => self.ports = false,
             _ => return Ok(false),
         }
         Ok(true)
