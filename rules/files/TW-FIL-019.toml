@@ -1,5 +1,5 @@
-# A tool reads its own secret; a thief takes all it finds. No list of honest programs here: `node` may read the token of npm, and
-# then has no reason to go on to GitHub and to AWS. A backup belongs in [secrets] allow, in /etc/tracewarden/config.toml.
+# A tool reads its own secret; a thief takes all it finds. The antivirus and the search of Windows aside, no list of honest programs here: `node` may read the token of npm, and
+# then has no reason to go on to GitHub and to AWS. A backup belongs in [secrets] allow, in config.toml.
 format = "tw.rule/1"
 id = "TW-FIL-019"
 title = "One program went through several kinds of secrets"
@@ -11,6 +11,17 @@ category = "file"
 [[match]]
 field = "target.secret"
 in = ["browser", "ssh_key", "keyring", "gpg_key", "package_token", "git_token", "server_key"]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+]
 
 [count]
 by = ["actor.exe", "actor.uid"]

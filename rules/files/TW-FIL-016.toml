@@ -1,6 +1,6 @@
 # `npm` reads its token at each command, and `npm` is `node`: `node` is in the list, whoever it works for. TW-FIL-019 sees it
 # when it goes on to something else. A `node` in a home, as with nvm, is for [tokens] allow in
-# /etc/tracewarden/config.toml: anyone can replace it.
+# config.toml: anyone can replace it.
 format = "tw.rule/1"
 id = "TW-FIL-016"
 title = "A program read a token that publishes packages"
@@ -25,4 +25,24 @@ in = [
     "/usr/local/bin/node",
     "/usr/bin/bun",
     "/usr/bin/cargo",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # Windows.
+    'C:\Program Files\nodejs\node.exe',
+]
+
+[[except]]
+field = "actor.exe"
+in = [
+    # Rust is always installed for one user, `*`.
+    'C:\Users\*\.cargo\bin\cargo.exe',
 ]

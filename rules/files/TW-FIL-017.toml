@@ -26,3 +26,18 @@ in = [
     "/usr/bin/glab",
     "/usr/local/bin/glab",
 ]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # Windows.
+    'C:\Program Files\Git\mingw64',
+    'C:\Program Files\Git\cmd\git.exe',
+    'C:\Program Files\GitHub CLI\gh.exe',
+]

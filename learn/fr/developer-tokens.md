@@ -74,6 +74,7 @@ personnel, puis en 2026 : le 11 mai, il a publié 84 versions des paquets TanSt
 
 **Ce que fait Tracewarden :** le noyau retient le programme un instant quand il ouvre un de ces fichiers, le temps de savoir qui il est. Puis il le
 laisse continuer : rien n'est bloqué. Le même programme est signalé une fois toutes les dix minutes pour chaque fichier.
+Sur Windows, il demande à Windows d'écrire qui les ouvre dans son journal d'événements, et l'y lit.
 
 **Ce qu'il ne voit pas :** `node` qui lit le jeton de npm et rien d'autre, comme `npm` le fait à chaque commande. Ce qui est dans les variables de ton
 terminal, ou dans le `.env` d'un projet. Les fichiers que tu as mis ailleurs, avec `KUBECONFIG` par exemple.

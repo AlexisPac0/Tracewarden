@@ -57,6 +57,7 @@ le suivant.
 
 **Ce que fait Tracewarden :** le noyau retient le programme un instant quand il ouvre un de ces fichiers, le temps de savoir qui il est. Puis il le
 laisse continuer : rien n'est bloqué. Le même programme est signalé une fois toutes les dix minutes pour chaque fichier.
+Sur Windows, il demande à Windows d'écrire qui les ouvre dans son journal d'événements, et l'y lit.
 
 **Ce qu'il ne voit pas :** une mauvaise extension, ou une bibliothèque glissée dans le navigateur : c'est alors le navigateur qui lit. Un programme
 qui demande un mot de passe au trousseau, au lieu de lire son fichier. Les jetons de npm, de GitHub et des clouds ont leur fiche à eux : `tracewarden learn developer-tokens`.
@@ -69,6 +70,8 @@ Sur ta propre machine, avec une clé faite pour ça et qui ne sert à rien :
 2. `cat ~/.ssh/id_tw_test > /dev/null` : TW-FIL-014 tout de suite dans `tracewarden watch`, avec `/usr/bin/cat`.
 3. `ssh-keygen -y -f ~/.ssh/id_tw_test` : rien, car `ssh-keygen` est attendu.
 4. `rm ~/.ssh/id_tw_test*`.
+
+Sur Windows, pareil dans PowerShell : `Get-Content ~/.ssh/id_tw_test` à la place de `cat`.
 
 ## Pour aller plus loin
 

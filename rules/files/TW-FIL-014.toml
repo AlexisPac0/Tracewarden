@@ -1,5 +1,5 @@
 # A key without a passphrase opens every machine it is for. Tools that speak SSH without `ssh`, and backups, read
-# them too: see [secrets] allow in /etc/tracewarden/config.toml.
+# them too: see [secrets] allow in config.toml.
 format = "tw.rule/1"
 id = "TW-FIL-014"
 title = "A program read a private SSH key"
@@ -24,4 +24,26 @@ in = [
     "/usr/libexec/gcr-ssh-agent",
     "/usr/libexec/gcr4-ssh-agent",
     "/usr/bin/seahorse",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # Those of Windows, and those that come with Git.
+    'C:\Windows\System32\OpenSSH\ssh.exe',
+    'C:\Windows\System32\OpenSSH\ssh-add.exe',
+    'C:\Windows\System32\OpenSSH\ssh-agent.exe',
+    'C:\Windows\System32\OpenSSH\ssh-keygen.exe',
+    'C:\Program Files\Git\usr\bin\ssh.exe',
+    'C:\Program Files\Git\usr\bin\ssh-add.exe',
+    'C:\Program Files\Git\usr\bin\ssh-agent.exe',
+    'C:\Program Files\Git\usr\bin\ssh-keygen.exe',
+    'C:\Windows\System32\OpenSSH\scp.exe',
+    'C:\Windows\System32\OpenSSH\sftp.exe',
 ]

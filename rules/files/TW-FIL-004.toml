@@ -1,6 +1,6 @@
 # Each browser reads its own passwords and cookies, and nothing else has a reason to. The programs below are
 # in folders only root can write, and tw-sensor checks that the file is really there (ADR 0022).
-# To add one of your own: [secrets] allow, in /etc/tracewarden/config.toml. This file is replaced by updates.
+# To add one of your own: [secrets] allow, in config.toml. This file is replaced by updates.
 format = "tw.rule/1"
 id = "TW-FIL-004"
 title = "A program read the passwords or cookies of a browser"
@@ -60,4 +60,43 @@ under = [
     "/snap/chromium",
     "/snap/brave",
     "/snap/opera",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # Browsers of Windows.
+    'C:\Program Files\Mozilla Firefox',
+    'C:\Program Files\Mozilla Thunderbird',
+    'C:\Program Files\LibreWolf',
+    'C:\Program Files\Waterfox',
+    'C:\Program Files\Zen Browser',
+    'C:\Program Files\Google\Chrome',
+    'C:\Program Files (x86)\Google\Chrome',
+    'C:\Program Files\Google\Chrome Beta',
+    'C:\Program Files\BraveSoftware\Brave-Browser',
+    'C:\Program Files (x86)\Microsoft\Edge',
+    'C:\Program Files (x86)\Microsoft\EdgeCore',
+    'C:\Program Files\Vivaldi',
+    'C:\Program Files\Opera',
+]
+
+[[except]]
+field = "actor.exe"
+in = [
+    # Installed for one user, `*`, who can change them: only the program itself, and never its folder.
+    'C:\Users\*\AppData\Local\Google\Chrome\Application\chrome.exe',
+    'C:\Users\*\AppData\Local\Google\Chrome SxS\Application\chrome.exe',
+    'C:\Users\*\AppData\Local\Chromium\Application\chrome.exe',
+    'C:\Users\*\AppData\Local\BraveSoftware\Brave-Browser\Application\brave.exe',
+    'C:\Users\*\AppData\Local\Vivaldi\Application\vivaldi.exe',
+    'C:\Users\*\AppData\Local\Programs\Opera\opera.exe',
+    'C:\Users\*\AppData\Local\Programs\Opera GX\opera.exe',
+    'C:\Users\*\AppData\Local\Mozilla Firefox\firefox.exe',
 ]

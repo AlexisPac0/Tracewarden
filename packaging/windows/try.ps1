@@ -17,13 +17,19 @@ function Show-Logs {
 
 # Someone without any right, who may see the alerts, and someone else who may not.
 foreach ($name in 'tw-reader', 'tw-other') { net user $name $password /add | Out-Null }
+# The files of someone who lives here: a key, and a few hundred photos and documents.
+$home_ = $env:USERPROFILE
+New-Item -ItemType Directory -Force "$home_\.ssh", "$home_\Pictures\2026", "$home_\Documents\work" | Out-Null
+'not a key' | Set-Content "$home_\.ssh\id_ed25519"
+$text = 'All work and no play. ' * 40
+1..150 | ForEach-Object { $text | Set-Content "$home_\Pictures\2026\$_.svg"; $text | Set-Content "$home_\Documents\work\$_.txt" }
 $install = 'packaging\windows\install.ps1'
 & powershell -NoProfile -ExecutionPolicy Bypass -File $install -User tw-reader
 if ($LASTEXITCODE -ne 0) { Show-Logs; throw 'the installation failed' }
 # A second time, as an update does.
 & powershell -NoProfile -ExecutionPolicy Bypass -File $install -User tw-reader
 if ($LASTEXITCODE -ne 0) { Show-Logs; throw 'the update failed' }
-Start-Sleep 8
+Start-Sleep 15
 
 # What an intruder does.
 $ErrorActionPreference = 'Continue'
@@ -36,6 +42,13 @@ net user tw-hidden $password /add
 net localgroup Administrators tw-hidden /add
 net user tw-hidden /delete
 wevtutil cl 'Windows PowerShell'
+cmd /c "type `"$home_\.ssh\id_ed25519`"" | Out-Null
+reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' /v tw-test /d 'C:\Users\Public\tw-test.exe' /f
+reg delete 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' /v tw-test /f
+Copy-Item C:\Windows\System32\whoami.exe "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\tw-test.exe"
+Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\tw-test.exe"
+# Turns those photos and documents to noise, and renames them.
+cmd /c 'powershell -NoProfile -File packaging\windows\noise.ps1'
 1..9 | ForEach-Object { net use "\\$address\ipc$" /user:tw-other "wrong$_" /persistent:no }
 $ErrorActionPreference = 'Stop'
 
@@ -48,7 +61,7 @@ function Ask([string]$name, [string[]]$question) {
     [pscustomobject]@{ Code = $done.ExitCode; Text = (Get-Content -Raw $out) + (Get-Content -Raw "$out.err") }
 }
 
-$wanted = 'TW-WIN-002', 'TW-WIN-003', 'TW-WIN-004', 'TW-WIN-005', 'TW-WIN-012', 'TW-WIN-019'
+$wanted = 'TW-WIN-002', 'TW-WIN-003', 'TW-WIN-004', 'TW-WIN-005', 'TW-WIN-012', 'TW-WIN-019', 'TW-FIL-007', 'TW-FIL-014', 'target.name "tw-test"', 'target.name "tw-test.exe"', 'actor.exe.*powershell'
 for ($turn = 0; $turn -lt 20; $turn++) {
     Start-Sleep 2
     $said = (& $cli status) -join "`n"
@@ -98,5 +111,7 @@ if ($said -notmatch 'TW-WIN-009') { Show-Logs; throw 'what happened while the se
 if ($LASTEXITCODE -ne 0) { throw 'the removal failed' }
 if (Get-Service Tracewarden* -ErrorAction SilentlyContinue) { throw 'a service is left' }
 if (Get-ScheduledTask 'Tracewarden*' -ErrorAction SilentlyContinue) { throw 'a task is left' }
+$left = [IO.File]::GetAccessControl("$home_\.ssh\id_ed25519", 'Audit').GetAuditRules($true, $true, [Security.Principal.SecurityIdentifier])
+if ($left.Count -ne 0) { throw 'a file is still watched' }
 if (Test-Path 'C:\Program Files\Tracewarden') { throw 'the programs are left' }
 'All is well.'

@@ -181,4 +181,8 @@ export const checks: Record<string, { goal: string; why: string }> = {
     goal: "Le Bureau à distance demande qui c’est avant d’ouvrir une session",
     why: "Sans cela, celui qui atteint le port parle à Windows avant tout mot de passe : BlueKeep n’avait besoin de rien d’autre.",
   },
+  "TW-FIL-007 controlled_folders": {
+    goal: "Les programmes inconnus ne peuvent pas changer tes documents",
+    why: "C’est ce qui arrête un rançongiciel sur Windows, et c’est éteint tant que tu ne l’actives pas.",
+  },
 };

@@ -129,6 +129,16 @@ const SMARTSCREEN: Check = Check {
     fix: "in Windows Security, App & browser control, Reputation-based protection, turn on Check apps and files",
 };
 
+const RANSOMWARE: Check = Check {
+    feature: "TW-FIL-007",
+    name: "controlled_folders",
+    goal: "Unknown programs cannot change your documents",
+    severity: Severity::Low,
+    why: "It is what stops a ransomware on Windows, and it is off until you turn it on",
+    fix: "in Windows Security, Virus & threat protection, Manage ransomware protection, turn on Controlled folder access. If it stops a \
+          program of yours, allow it there",
+};
+
 const SMB1: Check = Check {
     feature: "TW-NET-001",
     name: "smb1",
@@ -179,7 +189,7 @@ type One = fn(&dyn Look) -> Answer<Outcome>;
 
 /// Makes every check on what `look` shows, in a fixed order.
 pub(crate) fn all_from(look: &dyn Look) -> Vec<Finding> {
-    let checks: [(&Check, One); 18] = [
+    let checks: [(&Check, One); 19] = [
         (&ANTIVIRUS, antivirus),
         (&TAMPER, tamper),
         (&FIREWALL, firewall),
@@ -193,6 +203,7 @@ pub(crate) fn all_from(look: &dyn Look) -> Vec<Finding> {
         (&SUPPORT, supported),
         (&RESTART, waiting_update),
         (&SMARTSCREEN, smartscreen),
+        (&RANSOMWARE, controlled_folders),
         (&SMB1, smb1),
         (&REMOTE_DESKTOP, remote_desktop),
         (&NETWORK_LOGIN, network_login),
@@ -442,6 +453,21 @@ fn waiting_update(look: &dyn Look) -> Answer<Outcome> {
         look.keys(key)?.is_none(),
         "an update is installed, and not in use yet",
     )
+}
+
+/// 1 stops them; the others only tell, or look at the start of the disk.
+fn controlled_folders(look: &dyn Look) -> Answer<Outcome> {
+    if let Some(other) = other_antivirus(look)? {
+        return not_applicable(format!("{other} is the antivirus here"));
+    }
+    const PLACE: &str = r"Windows Defender Exploit Guard\Controlled Folder Access";
+    let name = "EnableControlledFolderAccess";
+    let policy = look.number(&format!(r"{DEFENDER_POLICY}\{PLACE}"), name)?;
+    let state = match policy {
+        Some(state) => Some(state),
+        None => look.number(&format!(r"{DEFENDER}\{PLACE}"), name)?,
+    };
+    unless(state == Some(1), "it is off")
 }
 
 fn smartscreen(look: &dyn Look) -> Answer<Outcome> {

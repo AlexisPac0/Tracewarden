@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBD0000000000000000WR002","time":"2026-12-24T10:00:00Z","host":"pc","source":"tw-core.windows","category":"system","action":"system","target":{"what":"starts_at_login","name":"Steam","exe":"C:\\Program Files (x86)\\Steam\\steam.exe","command":"\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent","user":"al"},"container":null,"caused_by":null}

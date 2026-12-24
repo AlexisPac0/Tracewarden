@@ -34,6 +34,8 @@ $Users = '*S-1-5-32-545'
 # What Windows must write in its event log (ADR 0032), with what is asked of it: 1 success, 2 failure, 3 both.
 $Audits = [ordered]@{
     '{0CCE922B-69AE-11D9-BED3-505054503030}' = 1   # programs that start
+    '{0CCE921D-69AE-11D9-BED3-505054503030}' = 1   # files that are watched
+    '{0CCE921E-69AE-11D9-BED3-505054503030}' = 1   # keys of the registry that are watched
     '{0CCE9215-69AE-11D9-BED3-505054503030}' = 3   # logins
     '{0CCE9235-69AE-11D9-BED3-505054503030}' = 1   # accounts
     '{0CCE9237-69AE-11D9-BED3-505054503030}' = 1   # groups
@@ -46,6 +48,51 @@ function Run([string]$Name) {
     $said = & "C:\Windows\System32\$Name.exe" @args 2>&1
     if ($LASTEXITCODE -ne 0) { throw "$Name $args failed ($LASTEXITCODE): $said" }
     $said
+}
+
+# Asks Windows not to tell any more about the files and the keys that the sensor watched (ADR 0034).
+function Remove-Watches {
+    $everyone = [Security.Principal.SecurityIdentifier]::new('S-1-1-0')
+    $rule = [Security.AccessControl.FileSystemAuditRule]
+    $rules = @{
+        R = $rule::new($everyone, 'ReadData', 'None', 'None', 'Success')
+        W = $rule::new($everyone, 'WriteData, AppendData, Delete', 'None', 'None', 'Success')
+        S = $rule::new($everyone, 'WriteData, AppendData', 'ContainerInherit, ObjectInherit', 'None', 'Success')
+    }
+    $left = 0
+    if (Test-Path "$Data\sensor-state\watched") {
+        foreach ($line in [IO.File]::ReadAllLines("$Data\sensor-state\watched")) {
+            $how, $path = $line.Substring(0, 1), $line.Substring(2)
+            $io = if ($how -eq 'S') { [IO.Directory] } else { [IO.File] }
+            if (-not $io::Exists($path)) { continue }
+            try {
+                $info = $io::GetAccessControl($path, 'Audit')
+                $info.RemoveAuditRuleSpecific($rules[$how])
+                $io::SetAccessControl($path, $info)
+            } catch { $left++ }
+        }
+        Remove-Item "$Data\sensor-state\watched"
+    }
+    $ofKey = [Security.AccessControl.RegistryAuditRule]::new($everyone, 'SetValue', 'None', 'None', 'Success')
+    $rights = [Security.AccessControl.RegistryRights]'ReadPermissions, ChangePermissions, TakeOwnership'
+    $keys = foreach ($end in 'Run', 'RunOnce') {
+        , @([Microsoft.Win32.Registry]::LocalMachine, "SOFTWARE\Microsoft\Windows\CurrentVersion\$end")
+        , @([Microsoft.Win32.Registry]::LocalMachine, "SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\$end")
+        foreach ($user in [Microsoft.Win32.Registry]::Users.GetSubKeyNames() -match '^S-1-(5-21|12-1)-[\d-]+$') {
+            , @([Microsoft.Win32.Registry]::Users, "$user\SOFTWARE\Microsoft\Windows\CurrentVersion\$end")
+        }
+    }
+    foreach ($one in $keys) {
+        try {
+            $key = $one[0].OpenSubKey($one[1], 'ReadWriteSubTree', $rights)
+            if ($null -eq $key) { continue }
+            $info = $key.GetAccessControl('Audit')
+            $info.RemoveAuditRuleSpecific($ofKey)
+            $key.SetAccessControl($info)
+            $key.Dispose()
+        } catch { $left++ }
+    }
+    if ($left -ne 0) { Write-Host "$left files or keys are still marked to be watched. It changes nothing: Windows does not write about them any more." }
 }
 
 function Test-Service([string]$Name) {
@@ -103,6 +150,7 @@ if ($Remove) {
     foreach ($service in $Sensor, $Core) {
         if (Test-Service $service) { Run sc delete $service | Out-Null }
     }
+    Remove-Watches
     if (Test-Path $Before) {
         $values = Get-AuditBefore
         foreach ($guid in $Audits.Keys) {
