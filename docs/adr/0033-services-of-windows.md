@@ -51,6 +51,6 @@ What Windows wrote in its event log before is kept in `audit-before.csv`, and pu
 
 ## Not chosen
 
-- **An MSI**: what people expect, and what can be signed. Later, with the releases.
+- **An MSI**: what people expect, and what can be signed. An installer came later, of another kind ([ADR 0038](0038-installer-of-windows.md)).
 - **Scheduled tasks**: no code to write, but a task that dies is not started again as a service is.
 - **`windows-service`**, made by Mullvad: older and complete, but its macro puts unsafe code in our programs.

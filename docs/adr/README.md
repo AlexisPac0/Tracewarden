@@ -42,5 +42,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0035](0035-ending-ransomware-on-windows.md) | Ending ransomware on Windows | Accepted |
 | [0036](0036-usb-devices-on-windows.md) | USB devices on Windows | Accepted |
 | [0037](0037-who-waits-on-a-port-on-windows.md) | Knowing which program waits on a port on Windows | Accepted |
+| [0038](0038-installer-of-windows.md) | An installer for Windows | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
