@@ -1,0 +1,71 @@
+#!/bin/sh
+# Installs the RPM on a machine that is thrown away, does what an intruder would, changes a rule, updates and removes. For the CI.
+#
+#   try.sh OLD.rpm NEW.rpm      as root, with systemd running
+set -eu
+
+[ -n "${THROWN_AWAY:-}" ] || { echo "only for a machine that is thrown away" >&2; exit 1; }
+old=$1
+new=$2
+services="tw-core tw-sensor tw-act"
+
+fail() {
+    echo "FAILED: $*" >&2
+    tracewarden status || true
+    journalctl --no-pager -n 60 -u tw-core -u tw-sensor -u tw-act || true
+    exit 1
+}
+running() {
+    for service in $services; do
+        systemctl is-active --quiet "$service" || fail "$service does not run"
+    done
+}
+# Waits for a text in the status.
+said() {
+    for _ in $(seq 20); do
+        tracewarden status 2>/dev/null | grep -q "$1" && return
+        sleep 1
+    done
+    fail "the status does not say: $1"
+}
+
+# What install.sh would have left, with a rule changed by hand.
+install -d /etc/tracewarden/rules/devices
+echo "# from install.sh" | tee /usr/bin/tracewarden >/etc/tracewarden/rules/devices/TW-PHY-001.toml
+
+dnf install -y "$old"
+running
+grep -q "# from install.sh" /etc/tracewarden/rules.old/TW-PHY-001.toml || fail "the rule from before the package is lost"
+said "connected"
+said "0 refused"
+getent passwd tracewarden >/dev/null || fail "no user tracewarden"
+
+# A program in /tmp that waits for connections: what a backdoor looks like.
+sleep 5
+cp "$(readlink -f "$(command -v python3)")" /tmp/tw-door
+/tmp/tw-door -c 'import socket, time
+door = socket.create_server(("0.0.0.0", 4444))
+time.sleep(600)' &
+said "TW-NET-017 ([^)]*): [1-9]"
+
+# An update starts again. A rule that was changed by hand stays as it is if the new version has the same as the old one; otherwise it is kept beside.
+rule=/etc/tracewarden/rules/network/TW-NET-002.toml
+same=/etc/tracewarden/rules/network/TW-NET-017.toml
+echo "# mine" | tee -a "$rule" >>"$same"
+before=$(systemctl show -p MainPID --value tw-core)
+dnf upgrade -y "$new"
+sleep 3
+running
+said "0 refused"
+[ "$(systemctl show -p MainPID --value tw-core)" != "$before" ] || fail "the old tw-core still runs"
+grep -q "# mine" /etc/tracewarden/rules.old/TW-NET-002.toml || fail "the changed rule is lost"
+! grep -q "# mine\|# older" "$rule" || fail "the rule is not the new one"
+grep -q "# mine" "$same" || fail "a rule that did not change was replaced"
+
+dnf remove -y tracewarden
+for service in $services; do
+    ! systemctl is-active --quiet "$service" || fail "$service still runs"
+done
+[ ! -e /usr/bin/tracewarden ] || fail "the program is still there"
+ls /var/lib/tracewarden/journal/* >/dev/null || fail "the journal is gone"
+echo "All is well."

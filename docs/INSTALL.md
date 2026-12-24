@@ -48,21 +48,37 @@ What works there: logins, new accounts, services and tasks, suspicious commands,
 microphone, what is plugged into USB, the ports that open, the notifications, the application and the audit. A ransomware is only named at first: `tracewarden pauses`, and [how to have it ended](../learn/ransomware.md). Not yet: bans. If something is wrong, the logs are `state\tw-core.log`,
 `sensor-state\tw-sensor.log` and `act-state\tw-act.log` in that folder.
 
-## Install or update
+## On Fedora, with a package
+
+Nothing to compile. There is no published version yet: the package of each commit is on [this page](https://github.com/AlexisPac0/Tracewarden/actions/workflows/package.yml?query=branch%3Amain), in the latest
+green line, under **rpm**. GitHub asks to be logged in. Then:
+
+```sh
+unzip rpm.zip -d tracewarden-rpm
+sudo dnf install ./tracewarden-rpm/*.rpm
+```
+
+It has the application, and starts at once: go on with [your own user](#for-your-own-user). It takes the place of what `install.sh` put there. The same command updates it, and `sudo dnf remove tracewarden` removes
+it. For Fedora 44 and later. On a server, install `tracewarden-0*.rpm` alone, without the application.
+
+It is not signed yet, so it is as safe as the account of GitHub that it comes from.
+
+## Install or update from the sources
 
 ```sh
 cargo build --release
 sudo packaging/install.sh
 ```
 
-This starts two services, now and with the machine:
+This starts three services, now and with the machine:
 
 | Service | Runs as | Does |
 | --- | --- | --- |
 | `tw-core` | `tracewarden`, without any right | detects, keeps the journal, answers `tracewarden` |
 | `tw-sensor` | root, with the rights to read files and to see which program a process runs | reads the logins in journald and the logs of web servers, watches the files that matter, who opens your passwords or your webcam, which programs start, and who waits on a port |
+| `tw-act` | root, with the right to pause a program | says which ransomware it would have paused, or pauses it if you asked for it |
 
-Then, for your own user:
+### For your own user
 
 ```sh
 sudo usermod -aG tracewarden "$USER"                    # log out and in again

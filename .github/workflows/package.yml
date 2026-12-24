@@ -1,0 +1,84 @@
+name: Package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # It takes a while: only when it can change what is packaged.
+    paths: ["packaging/**", ".github/workflows/package.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rpm:
+    name: RPM
+    runs-on: ubuntu-latest
+    # Built on the Fedora that it is for: a program needs a C library at least as new as the one it was built with.
+    container: fedora:44
+    steps:
+      - run: dnf install -y --setopt=install_weak_deps=False git-core curl gcc clang llvm nodejs npm rpm-build systemd-rpm-macros webkit2gtk4.1-devel
+      - uses: actions/checkout@v7
+        with:
+          # The number of commits is in the version.
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$PWD"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            app/src-tauri
+      - run: cargo build --release --locked
+      - run: npm --prefix app ci && npm --prefix app run app
+      # An older one first, with another version of a rule, to try an update.
+      - run: |
+          echo "# older" >>rules/network/TW-NET-002.toml
+          packaging/rpm/build.sh 0.0.1
+          git checkout rules
+          mkdir -p old && mv target/rpm/x86_64/tracewarden-0*.rpm old/tracewarden-old.rpm
+          packaging/rpm/build.sh
+          ls -l old target/rpm/x86_64
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rpm
+          path: target/rpm/x86_64/*.rpm
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rpm-to-try
+          path: |
+            old/*.rpm
+            target/rpm/x86_64/tracewarden-0*.rpm
+          retention-days: 1
+
+  try-rpm:
+    name: RPM on Fedora ${{ matrix.fedora }}
+    needs: rpm
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fedora: [44, 45]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: rpm-to-try
+          path: rpm
+      # A Fedora with systemd, in a container that has the rights of a machine: installed, updated and removed.
+      - env:
+          FEDORA: ${{ matrix.fedora }}
+        run: |
+          find rpm -name '*.rpm' -exec mv -t rpm {} +
+          printf 'FROM fedora:%s\nRUN dnf install -y systemd python3 procps-ng\nCMD ["/usr/sbin/init"]\n' "$FEDORA" | docker build -t fedora-init -
+          docker run -d --name pc --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec -v "$PWD:/src:ro" fedora-init
+          sleep 5
+          docker exec -e THROWN_AWAY=1 pc sh -c 'sh /src/packaging/rpm/try.sh /src/rpm/tracewarden-old.rpm /src/rpm/tracewarden-0.1*.rpm'

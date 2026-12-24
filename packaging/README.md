@@ -4,15 +4,15 @@
   `DESTDIR`, it copies the files for a package.
 - [windows/](windows/) installs it on Windows. `try.ps1` does what an intruder would on a machine of the CI, and looks for the alerts.
 - [desktop/](desktop/) holds the entry of the application in the menu of the desktop.
+- [rpm/](rpm/) makes the package of Fedora from a release build. `try.sh` installs it, sets off an alert, updates and removes it, on a machine of the CI.
 - [systemd/](systemd/) holds the units of `tw-core`, `tw-sensor` and the notifications, and the user
   `tracewarden`. Each restriction in them was tried on a running systemd: a filter too strict
   kills the service at start.
 
 Planned packages:
 
-- **RPM** for Fedora, published on COPR (phase P1);
+- **COPR**, for `dnf` to update the RPM by itself (phase P1);
 - **.deb** for Debian and Ubuntu;
-- the **systemd unit** of `tw-act`;
 - **SELinux policy module** confining the agent on Fedora;
 - **MSI** for Windows (phase PW).
 

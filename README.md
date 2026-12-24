@@ -57,7 +57,7 @@ Only two small processes run with privileges; all parsing and analysis run witho
 
 ## Install
 
-From source for now: [docs/INSTALL.md](docs/INSTALL.md), with or without the desktop application. `tracewarden audit` works without installing
+[docs/INSTALL.md](docs/INSTALL.md): with a package on Fedora, from the sources elsewhere and on Windows, with or without the desktop application. `tracewarden audit` works without installing
 anything: `cargo run --release -p tw-cli -- audit`.
 
 ## Building from source
