@@ -96,12 +96,14 @@ impl Bench {
     }
 }
 
+/// Noise that does not begin as a known format, which it does once in 1700 times.
 fn noise(size: usize) -> Vec<u8> {
     let mut bytes = vec![0; size];
     fs::File::open("/dev/urandom")
         .unwrap()
         .read_exact(&mut bytes)
         .unwrap();
+    bytes[0] = b'x';
     bytes
 }
 
@@ -133,9 +135,9 @@ fn a_file_turned_to_noise_is_told_and_no_other() {
     // In place, then under another name: both by a program that is still there.
     let script = "import os, sys, time\n\
                   for name in sys.argv[1:]:\n\
-                  \x20 f = open(name, 'r+b'); f.write(os.urandom(5000)); f.close()\n\
+                  \x20 f = open(name, 'r+b'); f.write(b'x' + os.urandom(4999)); f.close()\n\
                   os.rename(sys.argv[1], sys.argv[1] + '.locked')\n\
-                  open('new.pdf.locked', 'wb').write(os.urandom(5000))\n\
+                  open('new.pdf.locked', 'wb').write(b'x' + os.urandom(4999))\n\
                   sys.stdout.write('done'); sys.stdout.flush(); time.sleep(2)\n";
     let mut child = Command::new("python3")
         .args(["-c", script, "notes.txt", "photo.jpg"])
@@ -163,10 +165,11 @@ fn a_program_that_is_gone_leaves_at_least_whose_file_it_is() {
     let Some(mut bench) = Bench::new() else {
         return;
     };
-    // `head` opens nothing for writing: the shell does, and the last to close it is `head`, which ends right after.
+    fs::write(bench.path("source"), noise(5000)).unwrap();
+    // `cat` opens nothing for writing: the shell does, and the last to close it is `cat`, which ends right after.
     for number in 0..20 {
         let name = format!("{number}.txt");
-        let command = format!("head -c 5000 /dev/urandom > {name}");
+        let command = format!("cat source > {name}");
         let status = Command::new("sh")
             .args(["-c", &command])
             .current_dir(bench.dir.path())
