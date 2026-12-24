@@ -357,7 +357,8 @@ impl Looker {
             return;
         };
         let uid = home.uid;
-        if !self.reserves.take(uid) {
+        // Those are the proof of who does it (ADR 0035), and there are few.
+        if !self.is_witness(path) && !self.reserves.take(uid) {
             return;
         }
         let Ok(path) = FilePath::new(path.to_string_lossy()) else {
@@ -385,6 +386,20 @@ impl Looker {
             container: None,
             caused_by: None,
         });
+    }
+
+    /// Whether it is a witness, or was: ransomware adds to the name.
+    fn is_witness(&self, path: &Path) -> bool {
+        let mut path = path.to_owned();
+        loop {
+            if self.witnesses.contains(&path) {
+                return true;
+            }
+            if path.extension().is_none() {
+                return false;
+            }
+            path.set_extension("");
+        }
     }
 
     fn warn(&mut self) {
