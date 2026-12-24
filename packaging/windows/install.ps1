@@ -164,7 +164,9 @@ if ($Remove) {
     }
     Set-Path $false
     Remove-Item $Shortcut, $NameKey -Recurse -ErrorAction SilentlyContinue
-    if (Test-Path $Program) { Remove-Item -Recurse -Force $Program }
+    # Its installer, if there is one, removes what is its own (ADR 0038).
+    if (Test-Path $Program) { Get-ChildItem $Program -Force -Exclude setup | Remove-Item -Recurse -Force }
+    if ((Test-Path $Program) -and -not (Test-Path "$Program\setup")) { Remove-Item $Program }
     Write-Host "Removed. Windows writes in its event log what it did before."
     Write-Host "Kept: $Data, with the configuration and the journal."
     exit 0

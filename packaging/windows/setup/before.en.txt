@@ -1,0 +1,13 @@
+﻿Tracewarden watches this PC and says when something looks like an attack: passwords that are read, files that are encrypted, a program that lets others in, a USB stick that types.
+
+Everything stays on this PC. It sends nothing to anyone.
+
+What this installation changes:
+
+- Three services start with the PC.
+- Windows writes more in its event log: each program that starts with its command, each login, and who opens your passwords or changes about 200 of your files. A command can hold a password. Only administrators read that log.
+- A notification shows each alert.
+
+It blocks nothing at first: it tells. It does not replace an antivirus or a backup.
+
+Removing it, in the settings of Windows, puts the event log back as it was. The configuration and the journal stay in C:\ProgramData\Tracewarden.

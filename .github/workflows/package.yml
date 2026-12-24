@@ -82,3 +82,40 @@ jobs:
           docker run -d --name pc --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec -v "$PWD:/src:ro" fedora-init
           sleep 5
           docker exec -e THROWN_AWAY=1 pc sh -c 'sh /src/packaging/rpm/try.sh /src/rpm/tracewarden-old.rpm /src/rpm/tracewarden-0.1*.rpm'
+
+  setup:
+    name: Installer of Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            app/src-tauri
+      # An older one first, with another version of a rule, to try an update.
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Content rules/network/TW-NET-002.toml '# older'
+          packaging/windows/setup/build.ps1 0.0.1 -Compile
+          New-Item -ItemType Directory old | Out-Null
+          Move-Item target/setup/*.exe old/tracewarden-old.exe
+          git checkout rules
+          packaging/windows/setup/build.ps1
+      # Installed, updated and removed, on this machine, which is thrown away.
+      - shell: bash
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/setup/try.ps1 old/tracewarden-old.exe "$(ls target/setup/*.exe)"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows
+          path: target/setup/*.exe
+          if-no-files-found: error
