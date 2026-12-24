@@ -46,6 +46,7 @@ pub fn escaped<T: AsRef<[u8]> + ?Sized>(text: &T) -> Escaped<'_> {
         bytes: text.as_ref(),
         max_chars: usize::MAX,
         quotes: false,
+        backslashes: true,
     }
 }
 
@@ -64,6 +65,7 @@ pub struct Escaped<'a> {
     bytes: &'a [u8],
     max_chars: usize,
     quotes: bool,
+    backslashes: bool,
 }
 
 impl Escaped<'_> {
@@ -72,6 +74,18 @@ impl Escaped<'_> {
     #[must_use]
     pub fn at_most(self, max_chars: usize) -> Self {
         Self { max_chars, ..self }
+    }
+}
+
+impl Escaped<'_> {
+    /// Leaves each backslash as it is: for a person who reads a path of Windows, or copies a command. The text can then imitate an escape,
+    /// but still holds only printable characters. Between quotes they are doubled whatever is asked, or the text could pass for its own end.
+    #[must_use]
+    pub fn with_plain_backslashes(self) -> Self {
+        Self {
+            backslashes: self.quotes,
+            ..self
+        }
     }
 }
 
@@ -98,6 +112,7 @@ impl fmt::Display for Escaped<'_> {
                 }
                 match c {
                     '"' if self.quotes => f.write_str("\\\"")?,
+                    '\\' if !self.backslashes => f.write_char(c)?,
                     c => write_char(f, c)?,
                 }
             }
@@ -173,6 +188,15 @@ mod tests {
         assert_eq!(quoted(r#"a" (9)"#).to_string(), r#""a\" (9)""#);
         assert_eq!(quoted(r#"a\"#).to_string(), r#""a\\""#);
         assert_eq!(quoted(b"\xff\n").to_string(), r#""\xff\u{a}""#);
+    }
+
+    #[test]
+    fn backslashes_can_be_left_but_not_between_quotes() {
+        let path = "C:\\Users\u{202e}";
+        let plain = escaped(path).with_plain_backslashes().to_string();
+        assert_eq!(plain, r"C:\Users\u{202e}");
+        let quoted = quoted(r#"a\"#).with_plain_backslashes().to_string();
+        assert_eq!(quoted, r#""a\\""#);
     }
 
     #[test]

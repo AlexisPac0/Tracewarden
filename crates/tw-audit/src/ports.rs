@@ -3,40 +3,12 @@
 //! It reads what `ss -p` does, without running it (`tw_program::sockets`).
 
 use std::collections::HashMap;
-use std::net::IpAddr;
 
-use serde::Serialize;
 use tw_program::sockets::{self, Socket};
-pub use tw_schema::Protocol;
+use tw_schema::Protocol;
 
-use crate::Machine;
 use crate::machine::Unreadable;
-
-/// An open port.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct OpenPort {
-    /// The port.
-    pub port: u16,
-    /// Its protocol.
-    pub protocol: Protocol,
-    /// The address it is open on; `0.0.0.0` or `::` for all of them.
-    pub address: IpAddr,
-    /// Whether only this machine can reach it.
-    pub local: bool,
-    /// The uid that opened it.
-    pub uid: u32,
-    /// The program that holds it, if it could be seen.
-    pub program: Option<Program>,
-}
-
-/// A running program. Its name is the program's own choice: escape it before printing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Program {
-    /// Its process.
-    pub pid: u32,
-    /// Its file, or the name it gives itself when the file cannot be seen.
-    pub name: String,
-}
+use crate::{Machine, OpenPort, Program};
 
 /// The open ports, by port then protocol.
 ///
@@ -57,7 +29,7 @@ fn list(machine: &Machine) -> Result<Vec<OpenPort>, Unreadable> {
                 protocol,
                 address: socket.on.ip(),
                 local: socket.on.ip().is_loopback(),
-                uid: socket.user,
+                uid: Some(socket.user),
                 program: programs.get(&socket.inode).cloned(),
             });
         }
@@ -143,7 +115,7 @@ mod tests {
                 .filter(|p| (p.protocol, p.port) == (protocol, on.port()));
             let port = found.next().unwrap();
             assert_eq!((port.address, port.local), (on.ip(), true));
-            assert_eq!(port.uid, nix::unistd::getuid().as_raw());
+            assert_eq!(port.uid, Some(nix::unistd::getuid().as_raw()));
             let program = port.program.as_ref().unwrap();
             assert_eq!(program.pid, std::process::id());
             let this = std::env::current_exe().unwrap();

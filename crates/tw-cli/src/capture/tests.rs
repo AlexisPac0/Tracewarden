@@ -4,6 +4,7 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::process::Child;
 
 use super::*;
+use crate::capture::{render_json, render_text};
 
 const DUMP: &str = include_str!("../../tests/fixtures/pw-dump.json");
 
@@ -13,7 +14,7 @@ fn update(graph: &mut Graph, json: &str) {
 
 /// Makes a program of `text`. Another process writes it: one that is still being written cannot be run, and a test beside
 /// can hold it open by starting a program of its own.
-pub(super) fn script(path: &Path, text: &str) {
+pub(crate) fn script(path: &Path, text: &str) {
     let source = path.with_extension("source");
     fs::write(&source, format!("#!/bin/sh\n{text}\n")).unwrap();
     fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).unwrap();

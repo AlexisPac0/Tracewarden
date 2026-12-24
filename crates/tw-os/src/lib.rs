@@ -7,6 +7,8 @@
 //! - [`held`]: a file that does not outlive its writer;
 //! - [`stop`]: being asked to stop;
 //! - `access` (Windows only): who may read or write a folder, which Linux says with a mode;
+//! - `registry` (Windows only): the settings of the system;
+//! - `tools` (Windows only): the programs of the system that we ask;
 //! - [`accounts`]: the users, as numbers;
 //! - [`host_name`], [`user_id`] and [`is_admin`].
 
@@ -20,6 +22,10 @@ pub mod stop;
 
 #[cfg(windows)]
 pub mod access;
+#[cfg(windows)]
+pub mod registry;
+#[cfg(windows)]
+pub mod tools;
 
 /// The name of this machine, if it can be read.
 #[must_use]

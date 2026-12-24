@@ -48,6 +48,9 @@ fn program(port: &OpenPort) -> String {
     match &port.program {
         Some(program) => format!("{} (pid {})", status::escape(&program.name), program.pid),
         // The kernel itself has some, for NFS or WireGuard.
-        None => format!("not seen, opened by uid {}", port.uid),
+        None => match port.uid {
+            Some(uid) => format!("not seen, opened by uid {uid}"),
+            None => "not seen".to_owned(),
+        },
     }
 }

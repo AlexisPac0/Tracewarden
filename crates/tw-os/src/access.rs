@@ -7,14 +7,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 use crate::sddl::{self, ADMINISTRATORS, Entry, SYSTEM};
-
-/// Full paths: a program with the same name elsewhere is never started.
-const ICACLS: &str = r"C:\Windows\System32\icacls.exe";
-const WHOAMI: &str = r"C:\Windows\System32\whoami.exe";
+use crate::tools::{self, run};
 
 /// Installs Windows and its updates, and owns its files.
 const TRUSTED_INSTALLER: &str = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
@@ -104,7 +100,7 @@ pub fn stranger_who_writes_below(folder: &Path, trusted: Trusted) -> io::Result<
 /// Fails if the list cannot be changed.
 pub fn make_private(folder: &Path) -> io::Result<()> {
     let us = our_sid()?;
-    let mut command = Command::new(ICACLS);
+    let mut command = tools::command("icacls");
     command.arg(folder).args(["/inheritance:r", "/grant:r"]);
     command.args([SYSTEM, ADMINISTRATORS, us].map(|who| format!("*{who}:(OI)(CI)F")));
     run(command.arg("/q")).map(drop)
@@ -113,7 +109,7 @@ pub fn make_private(folder: &Path) -> io::Result<()> {
 /// Whether this program runs as an administrator, or as Windows itself.
 pub(crate) fn is_admin() -> bool {
     // The label of a program that was elevated, or of a service.
-    run(Command::new(WHOAMI).args(["/groups", "/fo", "csv", "/nh"])).is_ok_and(|groups| {
+    run(tools::command("whoami").args(["/groups", "/fo", "csv", "/nh"])).is_ok_and(|groups| {
         ["\"S-1-16-12288\"", "\"S-1-16-16384\""]
             .iter()
             .any(|level| groups.contains(level))
@@ -127,7 +123,7 @@ pub(crate) fn our_sid() -> io::Result<&'static str> {
         return Ok(us);
     }
     // `"machine\name","S-1-5-21-…"`
-    let answer = run(Command::new(WHOAMI).args(["/user", "/fo", "csv", "/nh"]))?;
+    let answer = run(tools::command("whoami").args(["/user", "/fo", "csv", "/nh"]))?;
     let sid = answer
         .trim()
         .rsplit('"')
@@ -141,7 +137,7 @@ pub(crate) fn our_sid() -> io::Result<&'static str> {
 fn lists(path: &Path, inside: bool) -> io::Result<BTreeMap<PathBuf, Option<Vec<Entry>>>> {
     let answers = tempfile::tempdir()?;
     let answer = answers.path().join("list");
-    let mut command = Command::new(ICACLS);
+    let mut command = tools::command("icacls");
     // Without following links.
     command
         .arg(path)
@@ -197,33 +193,23 @@ fn first(
     }))
 }
 
-/// Runs one of the tools of Windows and gives what it printed.
-fn run(command: &mut Command) -> io::Result<String> {
-    let done = command.stdin(Stdio::null()).output()?;
-    if !done.status.success() {
-        let said = String::from_utf8_lossy(&done.stderr);
-        let program = command.get_program().to_string_lossy();
-        let message = format!("{program} failed ({}): {}", done.status, said.trim());
-        return Err(io::Error::other(message));
-    }
-    Ok(String::from_utf8_lossy(&done.stdout).into_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-    use std::process::Command;
 
     use super::{
-        ICACLS, Trusted, make_private, run, stranger, stranger_who_writes,
-        stranger_who_writes_below,
+        Trusted, make_private, run, stranger, stranger_who_writes, stranger_who_writes_below,
     };
+    use crate::tools;
 
     const EVERYONE: &str = "S-1-1-0";
 
     fn grant(path: &Path, who: &str, right: &str) {
         let grant = format!("*{who}:{right}");
-        run(Command::new(ICACLS).arg(path).args(["/grant:r", &grant])).unwrap();
+        run(tools::command("icacls")
+            .arg(path)
+            .args(["/grant:r", &grant]))
+        .unwrap();
     }
 
     /// A folder left to us, with a file.

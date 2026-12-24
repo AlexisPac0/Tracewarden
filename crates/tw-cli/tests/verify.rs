@@ -1,5 +1,6 @@
 //! `tracewarden verify`: what it prints, and the command on a small machine.
 
+#![cfg(unix)] // There are no packages to compare with on Windows.
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
 use std::fs;

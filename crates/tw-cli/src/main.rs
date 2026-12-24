@@ -12,14 +12,17 @@ use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use tw_audit::Machine;
-use tw_cli::capture::follow::Follower;
-use tw_cli::capture::{Finder, Judge, Now};
 use tw_cli::learn::Language;
 use tw_cli::notify::Notifier;
 use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{audit, bans, capture, devices, learn, notify, pauses, ports, status, verify};
+use tw_cli::{audit, bans, devices, learn, notify, pauses, ports, status};
 use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
+
+/// What only one system has.
+#[cfg_attr(unix, path = "main/linux.rs")]
+#[cfg_attr(windows, path = "main/windows.rs")]
+mod system;
 
 /// See every access, trace every attack.
 #[derive(Debug, Parser)]
@@ -191,14 +194,14 @@ fn main() -> ExitCode {
         });
     }
     if let Command::Capture { json } = &cli.command {
-        return capture(*json);
+        return system::capture(*json);
     }
     if let Command::Ports { json } = &cli.command {
         return match tw_audit::open_ports(&Machine::this()) {
             Ok(found) => print(&if *json {
                 ports::render_json(&found)
             } else {
-                ports::render_text(&found, nix::unistd::geteuid().is_root())
+                ports::render_text(&found, tw_os::is_admin())
             }),
             Err(error) => {
                 eprintln!("tracewarden: {error}");
@@ -207,17 +210,7 @@ fn main() -> ExitCode {
         };
     }
     if let Command::Verify { json, all, root } = &cli.command {
-        return match verify::compare(root) {
-            Ok(found) => print(&if *json {
-                verify::render_json(&found)
-            } else {
-                verify::render_text(&found, *all)
-            }),
-            Err(error) => {
-                eprintln!("tracewarden: {error}");
-                ExitCode::FAILURE
-            }
-        };
+        return system::verify(*json, *all, root);
     }
     if let Command::Watch {
         notify,
@@ -291,32 +284,6 @@ fn main() -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// Says who uses the devices, as far as it can be known: what it cannot see is an error, after what it saw.
-fn capture(json: bool) -> ExitCode {
-    let Now { users, pipewire } = match capture::now() {
-        Ok(now) => now,
-        Err(error) => {
-            eprintln!("tracewarden: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let printed = if json {
-        print(&capture::render_json(&users))
-    } else if users.is_empty() && pipewire.is_some() {
-        // "Nothing" is more than what is known.
-        ExitCode::SUCCESS
-    } else {
-        print(&capture::render_text(&users))
-    };
-    match pipewire {
-        None => printed,
-        Some(error) => {
-            eprintln!("tracewarden: {error}. Programs that go through it are not known");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 fn severity(name: &str) -> Result<Severity, String> {
     [
         Severity::Info,
@@ -350,15 +317,11 @@ fn watch(socket: &Path, least: Severity, notify: bool) -> ExitCode {
         return ExitCode::FAILURE;
     }
     let mut can_notify = true;
-    let (follower, deaf) = match follow_pipewire() {
-        Ok(follower) => (Some(follower), None),
-        Err(reason) => (None, Some(News::Deaf(reason))),
-    };
-    let mut early = Vec::from_iter(deaf);
+    let (session, mut early) = system::Session::start();
     loop {
         let mut news = watcher.look(&answer);
         news.append(&mut early);
-        news.extend(follower.iter().flat_map(Follower::heard).map(News::from));
+        news.extend(session.heard().into_iter().map(News::from));
         news.retain(|news| news.is_at_least(least));
         for item in &news {
             // Not an alert: whoever reads those has no use for it.
@@ -383,14 +346,6 @@ fn watch(socket: &Path, least: Severity, notify: bool) -> ExitCode {
         std::thread::sleep(watch::INTERVAL);
         answer = status::fetch(socket);
     }
-}
-
-/// Watches the programs behind PipeWire, in this session (ADR 0023).
-fn follow_pipewire() -> Result<Follower, String> {
-    let judge = Judge::load(Path::new(capture::RULE), Path::new(capture::CONFIG))
-        .map_err(|error| error.to_string())?;
-    Follower::start(PathBuf::from(capture::PROGRAM), Finder::new(judge))
-        .map_err(|error| error.to_string())
 }
 
 /// Prints `text`. A reader that leaves early, such as `less` or `head`, is not an error.

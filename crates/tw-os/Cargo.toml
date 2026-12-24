@@ -20,6 +20,8 @@ nix.workspace = true
 tempfile.workspace = true
 # Unix sockets, which Windows has since 2018 and the standard library does not give yet, without unsafe code here (ADR 0031).
 uds_windows = "1.2.1"
+# Reads the registry. Made by Microsoft.
+windows-registry = "0.101"
 
 [dev-dependencies]
 tempfile.workspace = true

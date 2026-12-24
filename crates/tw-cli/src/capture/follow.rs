@@ -9,10 +9,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use tw_schema::Timestamp;
-use tw_schema::alert::Severity;
 
 use super::graph::{Change, Graph};
-use super::{AskError, Finder, User};
+use super::{AskError, Finder, Heard, Spotted, User};
 
 /// How long the same program is not told again for the same device: as `tw-sensor` does.
 const QUIET: Duration = Duration::from_secs(600);
@@ -25,31 +24,6 @@ const PATIENCE: u32 = 3;
 
 /// Most that waits to be shown.
 const MAX_WAITING: usize = 64;
-
-/// What is heard from PipeWire.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Heard {
-    /// A program that is not expected uses the webcam or the microphone.
-    Spotted(Spotted),
-    /// PipeWire is not followed, for the reason given.
-    Deaf(String),
-}
-
-/// An alert of TW-PHY-006 that `tw-core` does not know of: it is not in the journal.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Spotted {
-    /// When it was seen.
-    pub time: Timestamp,
-    /// The rule.
-    pub feature: String,
-    /// How serious the rule says it is.
-    pub severity: Severity,
-    /// What the rule says.
-    pub title: String,
-    /// Who it is.
-    pub user: User,
-}
 
 /// Follows PipeWire in a thread of its own, for as long as this program runs.
 #[derive(Debug)]

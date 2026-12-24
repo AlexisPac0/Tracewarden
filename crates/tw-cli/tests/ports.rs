@@ -19,7 +19,7 @@ fn port(port: u16, protocol: Protocol, address: &str, program: Option<&str>) -> 
         protocol,
         address,
         local: address.is_loopback(),
-        uid: 999,
+        uid: Some(999),
         program: program.map(|name| Program {
             pid: 812,
             name: name.to_owned(),

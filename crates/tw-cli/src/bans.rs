@@ -6,6 +6,7 @@
 use std::fmt::{self, Write as _};
 
 use tw_api::{BanStatus, BansStatus};
+use tw_os::places::CONFIG;
 use tw_schema::Timestamp;
 
 use crate::status::{escape, plural, to_json};
@@ -45,10 +46,7 @@ fn write_text(out: &mut String, bans: &BansStatus, now: Timestamp) -> fmt::Resul
             "SIMULATION: nothing is blocked. This is what bans would do."
         )?,
         "off" => {
-            return writeln!(
-                out,
-                "Bans are off: see `mode` under [bans] in /etc/tracewarden/config.toml."
-            );
+            return writeln!(out, "Bans are off: see `mode` under [bans] in {CONFIG}.");
         }
         _ => return writeln!(out, "{}", summary(bans)),
     }
