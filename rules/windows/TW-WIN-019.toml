@@ -1,0 +1,13 @@
+# `-EncodedCommand` hides what is asked from whoever looks. The alert shows it decoded. Some honest programs use it to avoid quotes: read it.
+format = "tw.rule/1"
+id = "TW-WIN-019"
+title = "PowerShell was given a hidden command"
+severity = "medium"
+attack = ["T1027.010", "T1059.001"]   # Command Obfuscation, PowerShell
+learn = "windows-commands"
+category = "system"
+about = ["target.command", "target.name", "target.user"]
+
+[[match]]
+field = "target.what"
+equals = "encoded_command"

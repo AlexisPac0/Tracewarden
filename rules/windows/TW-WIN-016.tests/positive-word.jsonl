@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBD00000000000000000002Y","time":"2026-12-24T10:00:00Z","host":"pc","source":"tw-core.windows","category":"system","action":"system","target":{"what":"shell_from_document","name":"WINWORD.EXE","exe":"C:\\Windows\\System32\\cmd.exe","command":"cmd /c calc","user":"al","suspicious":true},"container":null,"caused_by":null}

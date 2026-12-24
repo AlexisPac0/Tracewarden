@@ -1,0 +1,13 @@
+# The first thing an intruder does once inside. An installer of games or of tools for developers sometimes adds an exclusion too.
+format = "tw.rule/1"
+id = "TW-WIN-001"
+title = "The antivirus was turned off, or told to look away"
+severity = "high"
+attack = ["T1562.001"]   # Impair Defenses: Disable or Modify Tools
+learn = "windows-protection"
+category = "system"
+about = ["target.what", "target.command", "target.user"]
+
+[[match]]
+field = "target.what"
+in = ["antivirus_off", "antivirus_weakened"]

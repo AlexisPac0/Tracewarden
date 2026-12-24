@@ -114,6 +114,7 @@ describe("each rule", () => {
       authentication: ["logins"],
       port: ["network"],
       process: ["programs"],
+      system: ["programs"],
       web_request: ["network"],
       device: ["devices"],
       file: ["programs", "devices", "files"],

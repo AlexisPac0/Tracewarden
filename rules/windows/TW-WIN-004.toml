@@ -1,0 +1,13 @@
+# Nobody needs to: Windows removes the oldest records by itself. An intruder does it to hide what came before.
+format = "tw.rule/1"
+id = "TW-WIN-004"
+title = "A log of Windows was emptied"
+severity = "high"
+attack = ["T1070.001"]   # Clear Windows Event Logs
+learn = "windows-protection"
+category = "system"
+about = ["target.name", "target.user"]
+
+[[match]]
+field = "target.what"
+equals = "log_cleared"

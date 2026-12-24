@@ -62,7 +62,15 @@ export function about(alert: Alert, text: Text): string {
   return parts.slice(0, 2).join(", ") || alert.note;
 }
 
-const LOGINS = ["TW-IDN-001", "TW-IDN-002", "TW-IDN-012", "TW-IDN-013"];
+const LOGINS = [
+  "TW-IDN-001",
+  "TW-IDN-002",
+  "TW-IDN-012",
+  "TW-IDN-013",
+  "TW-WIN-005",
+  "TW-WIN-015",
+  "TW-WIN-018",
+];
 /** Of the programs, these are files that changed. */
 const STARTUP = ["TW-EXE-008", "TW-EXE-009"];
 const SECRETS = [
@@ -78,7 +86,7 @@ const SECRETS = [
 /** The lane where the events behind an alert are counted, as `tw_core::history` does. */
 export function laneOf(feature: string): Lane | undefined {
   if (LOGINS.includes(feature)) return "logins";
-  if (SECRETS.includes(feature) || (feature.startsWith("TW-EXE-") && !STARTUP.includes(feature)))
+  if (SECRETS.includes(feature) || (/^TW-(EXE|WIN)-/.test(feature) && !STARTUP.includes(feature)))
     return "programs";
   if (/^TW-(NET|SVC)-/.test(feature)) return "network";
   if (feature.startsWith("TW-PHY-")) return "devices";

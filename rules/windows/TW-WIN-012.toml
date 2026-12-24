@@ -1,0 +1,13 @@
+# What nearly every ransomware does just before it encrypts the files, so that they cannot be brought back.
+format = "tw.rule/1"
+id = "TW-WIN-012"
+title = "The backups of Windows were deleted"
+severity = "critical"
+attack = ["T1490"]   # Inhibit System Recovery
+learn = "windows-commands"
+category = "system"
+about = ["target.command", "target.name", "target.user"]
+
+[[match]]
+field = "target.what"
+equals = "backups_deleted"

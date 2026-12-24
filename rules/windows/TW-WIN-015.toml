@@ -1,0 +1,29 @@
+# From the same address: probably guessed.
+format = "tw.rule/1"
+id = "TW-WIN-015"
+title = "A session opened on Windows after many refused passwords"
+severity = "high"
+attack = ["T1110.001", "T1078"]   # Password Guessing, Valid Accounts
+learn = "windows-logins"
+category = "authentication"
+
+[[match]]
+field = "target.service"
+in = ["rdp", "network"]
+
+[sequence]
+by = ["target.source_ip"]
+within = "10m"
+collect = ["target.user"]
+
+[[sequence.step]]
+at_least = 8                            # as TW-WIN-005
+match = [{ field = "target.outcome", equals = "failure" }]
+
+[[sequence.step]]
+match = [{ field = "target.outcome", equals = "success" }]
+
+# The account that opened is one of those tried.
+[[sequence.raise]]
+same = ["target.user"]
+severity = "critical"
