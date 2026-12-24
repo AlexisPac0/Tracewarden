@@ -54,6 +54,8 @@ pub enum Trace {
     ServiceInstalled,
     /// A task was planned: it starts by itself.
     TaskCreated,
+    /// Something was added to what starts when a session opens.
+    StartsAtLogin,
     /// An account was made.
     AccountCreated,
     /// An account became an administrator.
@@ -62,7 +64,7 @@ pub enum Trace {
 
 impl Trace {
     /// Every trace, the most serious first: a command with several has the first of them.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::PasswordsDumped,
         Self::BackupsDeleted,
         Self::AntivirusOff,
@@ -74,6 +76,7 @@ impl Trace {
         Self::EncodedCommand,
         Self::ServiceInstalled,
         Self::TaskCreated,
+        Self::StartsAtLogin,
         Self::AccountCreated,
         Self::AdministratorAdded,
     ];
@@ -93,6 +96,7 @@ impl Trace {
             Self::EncodedCommand => "encoded_command",
             Self::ServiceInstalled => "service_installed",
             Self::TaskCreated => "task_created",
+            Self::StartsAtLogin => "starts_at_login",
             Self::AccountCreated => "account_created",
             Self::AdministratorAdded => "administrator_added",
         }

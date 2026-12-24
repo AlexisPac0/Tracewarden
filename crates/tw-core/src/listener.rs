@@ -459,10 +459,11 @@ fn read_frames(
         {
             return Err(Closed::DrainDeadline);
         }
-        let Some(event) = framing::read_frame(reader)? else {
+        let Some(mut event) = framing::read_frame(reader)? else {
             return Ok(());
         };
         bump(&counters.events);
+        parsers.winlog.name_writer(&mut event);
         let kept_elsewhere = parsers
             .web
             .parse(&event)

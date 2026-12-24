@@ -9,18 +9,23 @@
 //! counted, never an error.
 
 mod command;
+mod openings;
+mod writers;
 mod xml;
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
-use tw_os::accounts;
+use tw_os::{accounts, secrets};
 use tw_schema::{
-    Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, Keyword,
-    Outcome, Process, ProcessTarget, Remote, Source, Start, SystemChange, SystemName, Target,
-    Trace, UserName, ValidationError,
+    Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, FileTarget,
+    Keyword, Outcome, Process, ProcessTarget, Remote, Source, Start, SystemChange, SystemName,
+    Target, Trace, UserName, ValidationError,
 };
 
+use openings::Openings;
+use writers::Writers;
 use xml::Record;
 
 /// The source of the events that the sensor forwards.
@@ -37,6 +42,9 @@ const DEFENDER: (&str, &str) = (
     "Microsoft-Windows-Windows Defender/Operational",
     "Microsoft-Windows-Windows Defender",
 );
+
+/// The path of a program that is not known, as the sensor writes it.
+const UNKNOWN: &str = "unknown";
 
 /// The administrators of the machine, whatever their name is in its language.
 const ADMINISTRATORS: &str = "S-1-5-32-544";
@@ -58,7 +66,11 @@ pub struct WinlogCounts {
 
 /// Turns the records of Windows into events. Clones share their counters.
 #[derive(Debug, Clone, Default)]
-pub struct Parser(Arc<Counters>);
+pub struct Parser {
+    counters: Arc<Counters>,
+    writers: Arc<Mutex<Writers>>,
+    openings: Arc<Mutex<Openings>>,
+}
 
 #[derive(Debug, Default)]
 struct Counters {
@@ -74,9 +86,9 @@ impl Parser {
         // Relaxed: statistics, exact but not ordered with other memory.
         let read = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
         WinlogCounts {
-            events: read(&self.0.events),
-            ignored: read(&self.0.ignored),
-            malformed: read(&self.0.malformed),
+            events: read(&self.counters.events),
+            ignored: read(&self.counters.ignored),
+            malformed: read(&self.counters.malformed),
         }
     }
 
@@ -90,16 +102,21 @@ impl Parser {
             return None;
         }
         let Some(record) = Record::read(log.record().as_bytes()) else {
-            self.0.malformed.fetch_add(1, Ordering::Relaxed);
+            self.counters.malformed.fetch_add(1, Ordering::Relaxed);
             return Some(Vec::new());
         };
+        self.remember(&record);
+        if self.is_known(&record) {
+            self.counters.ignored.fetch_add(1, Ordering::Relaxed);
+            return Some(Vec::new());
+        }
         // Values that the schema refuses are not what Windows writes.
         let Ok(bodies) = bodies(&record) else {
-            self.0.malformed.fetch_add(1, Ordering::Relaxed);
+            self.counters.malformed.fetch_add(1, Ordering::Relaxed);
             return Some(Vec::new());
         };
         if bodies.is_empty() {
-            self.0.ignored.fetch_add(1, Ordering::Relaxed);
+            self.counters.ignored.fetch_add(1, Ordering::Relaxed);
         }
         let mut events: Vec<Event> = Vec::new();
         for (action, body) in bodies {
@@ -119,10 +136,64 @@ impl Parser {
                 caused_by: events.first().map(|first| first.id),
             });
         }
-        self.0
+        self.counters
             .events
             .fetch_add(events.len() as u64, Ordering::Relaxed);
         Some(events)
+    }
+}
+
+/// Whether `record` tells of a file that was opened.
+fn is_opening(record: &Record) -> bool {
+    (record.log.as_str(), record.provider.as_str()) == SECURITY && record.number == 4663
+}
+
+impl Parser {
+    /// Whether the same program opened the same file a moment ago: Windows tells it each time.
+    fn is_known(&self, record: &Record) -> bool {
+        let (Some(program), Some(file)) = (record.get("ProcessName"), record.get("ObjectName"))
+        else {
+            return false;
+        };
+        // Whether it reads or writes: one says nothing of the other.
+        let writes = hex(record.get("AccessMask")) & READ == 0;
+        is_opening(record) && {
+            let mut openings = self.openings.lock().unwrap_or_else(PoisonError::into_inner);
+            openings.is_known(program, file, writes, Instant::now())
+        }
+    }
+
+    /// Keeps who changed a file, for [`Self::name_writer`].
+    fn remember(&self, record: &Record) {
+        if !is_opening(record) || hex(record.get("AccessMask")) & CHANGE == 0 {
+            return;
+        }
+        if let (Some(path), Ok(Some(process))) = (record.get("ObjectName"), opener(record)) {
+            let mut writers = self.writers.lock().unwrap_or_else(PoisonError::into_inner);
+            writers.add(path, process, Instant::now());
+        }
+    }
+
+    /// Says who wrote a file that the sensor found turned to noise, when it does not know: the event log does (ADR 0034).
+    pub fn name_writer(&self, event: &mut Event) {
+        let Body::Act {
+            actor,
+            target: Target::File(file),
+        } = &mut event.body
+        else {
+            return;
+        };
+        if !file.scrambled || actor.exe.as_str() != UNKNOWN {
+            return;
+        }
+        let writers = self.writers.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = writers.of(file.path.as_str(), Instant::now()) {
+            // The user stays the one whose files they are: this is what the rule counts by.
+            *actor = Process {
+                uid: actor.uid,
+                ..found.clone()
+            };
+        }
     }
 }
 
@@ -135,6 +206,8 @@ fn bodies(record: &Record) -> Built {
         (SECURITY, 4688) => started(record),
         (SECURITY, 4624) => login(record, Outcome::Success),
         (SECURITY, 4625) => login(record, Outcome::Failure),
+        (SECURITY, 4657) => registry(record),
+        (SECURITY, 4663) => file(record),
         (SECURITY, 4697) => service(record),
         (SECURITY, 4698) => task(record),
         (SECURITY, 4720) => Ok(account(record)),
@@ -227,6 +300,86 @@ fn started(record: &Record) -> Built {
         }));
     }
     Ok(found)
+}
+
+/// The process that opened something.
+fn opener(record: &Record) -> Result<Option<Process>, ValidationError> {
+    Ok(path(record.get("ProcessName"))?.map(|exe| Process {
+        pid: hex(record.get("ProcessId")),
+        ppid: None,
+        uid: record
+            .get("SubjectUserSid")
+            .and_then(accounts::number)
+            .unwrap_or(u32::MAX),
+        exe,
+    }))
+}
+
+/// The rights that let someone read a file, and those that let them change it or remove it.
+const READ: u32 = 0x1;
+const CHANGE: u32 = 0x2 | 0x4 | 0x1_0000;
+
+/// What starts when a session opens: a folder of the user, and one of the machine.
+const STARTUP: &str = r"\microsoft\windows\start menu\programs\startup\";
+
+/// Someone opened a file that Windows was asked to watch (ADR 0034).
+fn file(record: &Record) -> Built {
+    let (Some("File"), Some(name)) = (record.get("ObjectType"), record.get("ObjectName")) else {
+        return Ok(Vec::new());
+    };
+    let Some(actor) = opener(record)? else {
+        return Ok(Vec::new());
+    };
+    let access = hex(record.get("AccessMask"));
+    if access & READ != 0 {
+        if let Some(secret) = secrets::kind_of(name) {
+            let target = Target::File(FileTarget {
+                path: FilePath::new(name)?,
+                secret: Some(secret),
+                scrambled: false,
+            });
+            return Ok(vec![("open", Body::Act { actor, target })]);
+        }
+    }
+    let lower = name.to_ascii_lowercase();
+    if access & CHANGE != 0 && access & DELETE == 0 && lower.contains(STARTUP) {
+        return Ok(vec![system(SystemChange {
+            name: Some(SystemName::truncating(command::base(name))),
+            is_suspicious: command::is_odd_in_startup(&lower, actor.exe.as_str()),
+            exe: Some(actor.exe),
+            command: Some(CommandLine::truncating(name)),
+            user: who(record),
+            ..simple(Trace::StartsAtLogin)
+        })]);
+    }
+    Ok(Vec::new())
+}
+
+/// The right to remove a file, which a new name takes too.
+const DELETE: u32 = 0x1_0000;
+
+/// The keys whose values start when a session opens, by their end.
+const RUN: [&str; 2] = [
+    r"\microsoft\windows\currentversion\run",
+    r"\microsoft\windows\currentversion\runonce",
+];
+
+/// A value was written in a key that Windows was asked to watch.
+fn registry(record: &Record) -> Built {
+    /// How Windows writes that a value was removed, in every language.
+    const REMOVED: &str = "%%1906";
+    let key = record.get("ObjectName").unwrap_or_default();
+    let key = key.to_ascii_lowercase();
+    if !RUN.iter().any(|end| key.ends_with(end)) || record.get("OperationType") == Some(REMOVED) {
+        return Ok(Vec::new());
+    }
+    let command = record.get("NewValue").unwrap_or_default();
+    Ok(vec![system(starts_later(
+        Trace::StartsAtLogin,
+        record.get("ObjectValueName"),
+        command,
+        who(record),
+    )?)])
 }
 
 /// `0x1a2c`, as Windows writes the number of a process; 0 if it is not one.

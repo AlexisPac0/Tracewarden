@@ -304,6 +304,16 @@ pub(super) fn is_odd_to_start_by_itself(program: &str, command: &str) -> bool {
         || known(&format!("{name}.exe"), &text, false).is_some()
 }
 
+/// Whether the file `path`, in lower case, has no reason to be among what starts with a session, put there by `writer`: a program or a script instead of a
+/// link to one, or anything that a command line leaves there.
+pub(super) fn is_odd_in_startup(path: &str, writer: &str) -> bool {
+    let is_link = [".lnk", ".url", ".ini", ".tmp"]
+        .iter()
+        .any(|kind| path.ends_with(kind));
+    let writer = base(writer).to_ascii_lowercase();
+    !is_link || INTERPRETERS.contains(&writer.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
