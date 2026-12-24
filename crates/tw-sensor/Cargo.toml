@@ -31,6 +31,10 @@ nix.workspace = true
 rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }
 tw-program.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# Tells which files change in a folder, without unsafe code here (ADR 0034). The library that most programs in Rust use for it.
+notify = { version = "8.2", default-features = false }
+
 [dev-dependencies]
 tempfile.workspace = true
 

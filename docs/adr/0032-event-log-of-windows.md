@@ -37,6 +37,7 @@ By default it says little. The installation turns on, with `auditpol`, by GUID b
 | Groups | `0CCE9237` | 4732 |
 | Services | `0CCE9211` | 4697 |
 | Tasks | `0CCE9227` | 4698 |
+| Files and keys that are watched ([ADR 0034](0034-homes-of-windows.md)) | `0CCE921D`, `0CCE921E` | 4663, 4657 |
 
 and, in the registry, the commands of the programs in 4688. 1102 and 104, a log that was emptied, and those of Defender are always written.
 
