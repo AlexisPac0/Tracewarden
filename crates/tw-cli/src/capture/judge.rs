@@ -1,6 +1,5 @@
 //! Who is expected to film or to listen, and who is new.
 
-use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::fs;
@@ -107,7 +106,7 @@ impl Judge {
                     pid: 0,
                     ppid: None,
                     uid: tw_os::user_id(),
-                    exe: FilePath::new(in_any_home(program)).ok()?,
+                    exe: FilePath::new(program).ok()?,
                 },
                 target: Target::File(FileTarget {
                     path: FilePath::new("/dev").ok()?,
@@ -118,22 +117,6 @@ impl Judge {
             container: None,
             caused_by: None,
         })
-    }
-}
-
-/// The path with which rules name a program of Windows installed for one user: that of the user that every new one is copied from.
-fn in_any_home(program: &str) -> Cow<'_, str> {
-    const HOMES: &str = r"C:\Users\";
-    let of_someone = program
-        .get(..HOMES.len())
-        .filter(|start| start.eq_ignore_ascii_case(HOMES))
-        .and_then(|_| program[HOMES.len()..].split_once('\\'));
-    match of_someone {
-        // Anyone can write there.
-        Some((name, rest)) if !name.eq_ignore_ascii_case("Public") => {
-            Cow::Owned(format!(r"{HOMES}Default\{rest}"))
-        }
-        _ => Cow::Borrowed(program),
     }
 }
 
@@ -173,28 +156,5 @@ impl Newcomers {
         }
         self.present = users;
         spotted
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::in_any_home;
-
-    #[test]
-    fn a_program_of_someone_is_named_as_if_it_were_of_anyone() {
-        for (program, named) in [
-            (
-                r"C:\Users\al\AppData\Local\Discord\app-1\Discord.exe",
-                r"C:\Users\Default\AppData\Local\Discord\app-1\Discord.exe",
-            ),
-            (r"c:\users\al\x.exe", r"C:\Users\Default\x.exe"),
-            (r"C:\Users\Public\x.exe", r"C:\Users\Public\x.exe"),
-            (r"C:\Users\x.exe", r"C:\Users\x.exe"),
-            (r"C:\Program Files\x.exe", r"C:\Program Files\x.exe"),
-            ("/home/al/x", "/home/al/x"),
-            ("C:\\Usersé", "C:\\Usersé"),
-        ] {
-            assert_eq!(in_any_home(program), named);
-        }
     }
 }

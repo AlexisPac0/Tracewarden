@@ -161,7 +161,7 @@ A field is named by its path in the event's JSON, as the journal shows it:
 
 ### Path prefixes
 
-What follows is for paths that start with `/`. One that starts with a letter and `:\` is a path of Windows: its separator is `\`, and the case is not looked at (ADR 0032).
+What follows is for paths that start with `/`. One that starts with a letter and `:\` is a path of Windows: its separator is `\`, and the case is not looked at (ADR 0032). In `C:\Users\*\AppData`, `*` stands for any user but `Public`, and nothing else (ADR 0034).
 
 A byte prefix on a path is a bypass: `except actor.exe prefix "/usr/bin"` would also exclude
 `/usr/bin-evil/payload`. A `prefix` on a path field (`actor.exe`, `target.exe`, `target.path`)
