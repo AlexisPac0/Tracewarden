@@ -8,14 +8,12 @@
 use std::io::{self, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use tw_audit::Machine;
+use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
-use tw_cli::notify::Notifier;
-use tw_cli::watch::{self, News, Watcher};
-use tw_cli::{audit, bans, devices, learn, notify, pauses, ports, status};
+use tw_cli::{audit, bans, devices, learn, pauses, ports, session, status};
 use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
@@ -194,7 +192,7 @@ fn main() -> ExitCode {
         });
     }
     if let Command::Capture { json } = &cli.command {
-        return system::capture(*json);
+        return capture_now(*json);
     }
     if let Command::Ports { json } = &cli.command {
         return match tw_audit::open_ports(&Machine::this()) {
@@ -299,53 +297,34 @@ fn severity(name: &str) -> Result<Severity, String> {
 
 /// Shows what is new until the reader leaves. Fails at once if `tw-core` does not answer at all,
 /// unless it notifies: it then starts with the session, maybe before `tw-core`.
-fn watch(socket: &Path, least: Severity, notify: bool) -> ExitCode {
-    let mut notifier = match notify
-        .then(|| Notifier::new(PathBuf::from(notify::PROGRAM)))
-        .transpose()
-    {
-        Ok(notifier) => notifier,
+/// Says who uses the devices, as far as it can be known: what it cannot see is an error, after what it saw.
+fn capture_now(json: bool) -> ExitCode {
+    let Now { users, pipewire } = match capture::now() {
+        Ok(now) => now,
         Err(error) => {
             eprintln!("tracewarden: {error}");
             return ExitCode::FAILURE;
         }
     };
-    let mut watcher = Watcher::default();
-    let mut answer = status::fetch(socket);
-    if let (Err(error), None) = (&answer, &notifier) {
-        eprintln!("tracewarden: {error}");
-        return ExitCode::FAILURE;
-    }
-    let mut can_notify = true;
-    let (session, mut early) = system::Session::start();
-    loop {
-        let mut news = watcher.look(&answer);
-        news.append(&mut early);
-        news.extend(session.heard().into_iter().map(News::from));
-        news.retain(|news| news.is_at_least(least));
-        for item in &news {
-            // Not an alert: whoever reads those has no use for it.
-            if matches!(item, News::Deaf(_)) {
-                eprint!("tracewarden: {}", watch::render(item));
-                continue;
-            }
-            if let Err(error) = write(&watch::render(item)) {
-                return failed_write(&error);
-            }
+    let printed = if json {
+        print(&capture::render_json(&users))
+    } else if users.is_empty() && pipewire.is_some() {
+        // "Nothing" is more than what is known.
+        ExitCode::SUCCESS
+    } else {
+        print(&capture::render_text(&users))
+    };
+    match pipewire {
+        None => printed,
+        Some(error) => {
+            eprintln!("tracewarden: {error}. Programs that go through it are not known");
+            ExitCode::FAILURE
         }
-        if let Some(notifier) = &mut notifier {
-            let shown = notifier.show(&news, Instant::now());
-            // Once per failure, not once per alert.
-            if let (Err(error), true) = (&shown, can_notify) {
-                eprintln!("tracewarden: {error}");
-            }
-            if !news.is_empty() {
-                can_notify = shown.is_ok();
-            }
-        }
-        std::thread::sleep(watch::INTERVAL);
-        answer = status::fetch(socket);
     }
+}
+
+fn watch(socket: &Path, least: Severity, notify: bool) -> ExitCode {
+    session::run(socket, least, notify, write).unwrap_or_else(|error| failed_write(&error))
 }
 
 /// Prints `text`. A reader that leaves early, such as `less` or `head`, is not an error.

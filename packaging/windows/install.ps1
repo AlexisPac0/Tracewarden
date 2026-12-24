@@ -20,7 +20,11 @@ $Core = 'TracewardenCore'
 $Sensor = 'TracewardenSensor'
 $CommandsKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit'
 $CommandsName = 'ProcessCreationIncludeCmdLine_Enabled'
+$Task = 'Tracewarden notifications'
+$NameKey = 'HKLM:\SOFTWARE\Classes\AppUserModelId\Tracewarden'
 $PathKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+
+$Programs = 'tw-core', 'tw-sensor', 'tracewarden', 'tracewarden-notify'
 
 # By SID, because names change with the language.
 $System = '*S-1-5-18'
@@ -92,7 +96,8 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
 foreach ($service in $Sensor, $Core) {
     if (Test-Service $service) { Stop-Service -Name $service -Force }
 }
-Get-Process -Name 'tracewarden-app' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Program\*" } | Stop-Process -Force
+Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
+Get-Process -Name 'tracewarden-app', 'tracewarden-notify' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Program\*" } | Stop-Process -Force
 
 if ($Remove) {
     foreach ($service in $Sensor, $Core) {
@@ -109,7 +114,7 @@ if ($Remove) {
         Remove-Item $Before, "$Data\commands-before" -ErrorAction SilentlyContinue
     }
     Set-Path $false
-    Remove-Item $Shortcut -ErrorAction SilentlyContinue
+    Remove-Item $Shortcut, $NameKey -Recurse -ErrorAction SilentlyContinue
     if (Test-Path $Program) { Remove-Item -Recurse -Force $Program }
     Write-Host "Removed. Windows writes in its event log what it did before."
     Write-Host "Kept: $Data, with the configuration and the journal."
@@ -118,8 +123,8 @@ if ($Remove) {
 
 $built = if ($env:BUILD_DIR) { $env:BUILD_DIR } else { 'target\release' }
 $app = if ($env:APP_BUILD_DIR) { $env:APP_BUILD_DIR } else { 'app\src-tauri\target\release' }
-foreach ($name in 'tw-core', 'tw-sensor', 'tracewarden') {
-    if (-not (Test-Path "$built\$name.exe")) { throw "$built\$name.exe is missing: run cargo build --release -p $name first" }
+foreach ($name in $Programs) {
+    if (-not (Test-Path "$built\$name.exe")) { throw "$built\$name.exe is missing: run cargo build --release -p tw-core -p tw-sensor -p tw-cli first" }
 }
 
 if (-not $User) { $User = (Get-CimInstance Win32_ComputerSystem).UserName }
@@ -128,7 +133,7 @@ $reader = '*' + ([Security.Principal.NTAccount]$User).Translate([Security.Princi
 
 # The programs and the rules: only administrators write there.
 New-Item -ItemType Directory -Force -Path $Program | Out-Null
-foreach ($name in 'tw-core', 'tw-sensor', 'tracewarden') { Copy-Item "$built\$name.exe" $Program -Force }
+foreach ($name in $Programs) { Copy-Item "$built\$name.exe" $Program -Force }
 if (Test-Path "$app\tracewarden-app.exe") {
     Copy-Item "$app\tracewarden-app.exe" $Program -Force
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
@@ -172,7 +177,7 @@ foreach ($service in $Core, $Sensor) {
 # The state. A folder for each socket, whose access list says who may connect (ADR 0031).
 $coreSid = '*' + [regex]::Match((Run sc showsid $Core) -join ' ', 'S-1-5-80-[\d-]+').Value
 $coreRight = "${coreSid}:(OI)(CI)F"
-New-Private $Data @("${Users}:RX", "${coreSid}:(OI)RX")
+New-Private $Data @("${Users}:(OI)RX", "${coreSid}:(OI)RX")
 New-Private "$Data\state" @($coreRight)
 New-Private "$Data\sensor" @($coreRight)
 New-Private "$Data\act" @($coreRight)
@@ -197,6 +202,19 @@ Set-ItemProperty -Path $CommandsKey -Name $CommandsName -Value 1 -Type DWord
 Set-Path $true
 Start-Service $Core
 Start-Service $Sensor
+
+# The notifications, in the session of the user, with the name that they show.
+New-Item -Path $NameKey -Force | Out-Null
+Set-ItemProperty -Path $NameKey -Name DisplayName -Value 'Tracewarden'
+Copy-Item 'app\src-tauri\icons\icon.png' "$Program\tracewarden.png" -Force
+Set-ItemProperty -Path $NameKey -Name IconUri -Value "$Program\tracewarden.png"
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) `
+    -RestartCount 10 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName $Task -Action (New-ScheduledTaskAction -Execute "$Program\tracewarden-notify.exe") `
+    -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $User) -Settings $settings `
+    -Principal (New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited) | Out-Null
+# At the next login if the session of this user is not open now.
+Start-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
 
 Write-Host ''
 Write-Host "Installed and started. $User can see the alerts. In a new terminal:"

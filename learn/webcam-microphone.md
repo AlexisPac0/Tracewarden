@@ -68,6 +68,8 @@ same program is told once in ten minutes.
 - Who is behind the PulseAudio side of PipeWire, for sure: it only knows what the program says of itself. `tracewarden capture`
   writes "by its own word", and a spy can give the number of your browser.
 - What an expected program does: a site you gave the webcam to is the browser.
+- On Windows, a program that knows about it: Tracewarden reads there what Windows writes for its own settings, in your session, and a program that runs as you can
+  change it.
 - Whether it films, or only looks at what the webcam can do: opening is all that is known.
 
 ## Try it in a lab

@@ -1,0 +1,63 @@
+//! Notifications of Windows, that PowerShell can show without a line of unsafe code here.
+//!
+//! The script never changes. The text goes in variables of its environment, and into the notification as text: nothing reads it as a command or as
+//! markup.
+
+use std::path::Path;
+use std::process::Command;
+
+use tw_os::tools;
+
+use super::Notification;
+
+/// The program that shows a notification: a full path, never looked up.
+pub const PROGRAM: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+
+/// Its name in messages.
+pub(super) const NAME: &str = "PowerShell";
+
+/// What to say when it is not there.
+pub(super) const MISSING: &str = "is missing: it comes with Windows";
+
+/// The name with which the installation made us known to Windows, which shows nothing of an unknown one.
+const SCRIPT: &str = "\
+$ErrorActionPreference = 'Stop'
+$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$manager = [Windows.UI.Notifications.ToastNotificationManager]
+$xml = $manager::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+$lines = $xml.GetElementsByTagName('text')
+$null = $lines.Item(0).AppendChild($xml.CreateTextNode($env:TW_SUMMARY))
+$null = $lines.Item(1).AppendChild($xml.CreateTextNode($env:TW_BODY))
+if ($env:TW_URGENCY -eq 'critical') { $xml.GetElementsByTagName('toast').Item(0).SetAttribute('duration', 'long') }
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+if ($env:TW_URGENCY -eq 'low') { $toast.SuppressPopup = $true }
+$manager::CreateToastNotifier('Tracewarden').Show($toast)
+";
+
+pub(super) fn command(program: &Path, notification: &Notification) -> Command {
+    let mut command = tools::command_at(program);
+    command
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
+        .arg(SCRIPT)
+        .env("TW_SUMMARY", &notification.summary)
+        .env("TW_BODY", &notification.body)
+        .env("TW_URGENCY", notification.urgency.as_str());
+    command
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Notifier;
+    use super::*;
+    use crate::watch::News;
+
+    #[test]
+    fn a_notification_is_accepted_whatever_is_in_it() {
+        assert!(!SCRIPT.contains('"'), "it is an argument");
+        let mut notifier = Notifier::of_this_system().unwrap();
+        let hostile = News::Silent("$(exit 3) '; exit 3 # \" <b>&amp;</b> é".to_owned());
+        notifier
+            .show(&[hostile, News::Back], std::time::Instant::now())
+            .unwrap();
+    }
+}
