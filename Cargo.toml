@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/tw-common",
+    "crates/tw-os",
     "crates/tw-schema",
     "crates/tw-engine",
     "crates/tw-core",
@@ -29,6 +30,7 @@ repository = "https://github.com/AlexisPac0/Tracewarden"
 publish = false
 
 [workspace.dependencies]
+tw-os = { path = "crates/tw-os" }
 tw-schema = { path = "crates/tw-schema" }
 tw-api = { path = "crates/tw-api" }
 tw-engine = { path = "crates/tw-engine" }

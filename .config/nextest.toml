@@ -1,0 +1,3 @@
+# A test that waits for ever must not hold the CI for hours.
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 3 }

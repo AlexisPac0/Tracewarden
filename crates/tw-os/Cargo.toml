@@ -1,0 +1,28 @@
+[package]
+name = "tw-os"
+description = "What differs between Linux and Windows, in one place: sockets, folders, access lists, signals."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+signal-hook.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Holds the answer of `icacls`, which only writes to a file.
+tempfile.workspace = true
+# Unix sockets, which Windows has since 2018 and the standard library does not give yet, without unsafe code here (ADR 0031).
+uds_windows = "1.2.1"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
