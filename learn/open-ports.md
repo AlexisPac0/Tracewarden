@@ -10,7 +10,7 @@ the port.
 | Alert | What | What to think |
 | --- | --- | --- |
 | TW-NET-002 | Any new program | Medium: often one you just started or installed |
-| TW-NET-017 | A program in `/tmp` or a folder like it, or a tool such as `ncat` | High: a backdoor looks like this |
+| TW-NET-017 | A program in `/tmp` or a folder like it, or a tool such as `ncat`; on Windows, `Temp`, or PowerShell | High: a backdoor looks like this |
 
 Do you know why? Honest reasons:
 
@@ -28,6 +28,17 @@ sudo tracewarden ports                       # every port, and the program behin
 sudo ss -tnp 'sport = :4444'                 # who is connected to it now
 ps -o user,lstart,args -p PID                # who started it, when, and its command
 ```
+
+On Windows, in a terminal of an administrator:
+
+```powershell
+tracewarden ports
+Get-NetTCPConnection -LocalPort 4444 | Select-Object State, RemoteAddress, OwningProcess
+Get-CimInstance Win32_Process -Filter 'ProcessId = PID' | Select-Object CommandLine, ParentProcessId
+```
+
+`System` is Windows itself, for shared folders (445) or for a web server that uses its own: `netsh http show servicestate`. `svchost.exe` runs its services: 7680 shares its updates. If you did not set up a tunnel,
+`netsh interface portproxy show all` must say nothing.
 
 If you do not want it, stop it, then find what started it, or it comes back: `systemctl status PID`, `crontab -l`,
 `~/.config/autostart`, and `tracewarden learn persistence`.
@@ -60,9 +71,11 @@ in a café or on the network of a school. Anyone there can find it in a few seco
 
   Sharing files or a screen on your network stops working until you add it. `sudo firewall-cmd --set-default-zone=FedoraWorkstation`
   goes back.
+- On Windows, the firewall asks the first time that a program waits. **Say no unless others need to come**, and say that your network is public when you are not at home. What you allowed is in Windows Security,
+  Firewall & network protection, Allow an app through firewall.
 - On Debian and Ubuntu: `sudo ufw allow ssh` if you use it, then `sudo ufw enable`. Docker goes around `ufw`: use `127.0.0.1`.
 
-**What Tracewarden does:** it reads the list of ports of the kernel every 2 seconds. What waited when it first started is taken as known.
+**What Tracewarden does:** it reads the list of ports of the system every 2 seconds. What waited when it first started is taken as known.
 It does not know what your firewall lets in: a port it tells may be closed to others already.
 
 **What it does not see:**
@@ -83,9 +96,15 @@ On your own machine:
 5. `ncat -l 8767` (`sudo dnf install nmap-ncat`): TW-NET-017. It gives a command line to nobody: it only prints what it receives.
    Ctrl-C.
 
+On Windows, `py` replaces `python3`, and this waits one minute in place of `ncat`:
+
+```powershell
+$door = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Any, 8767); $door.Start(); Start-Sleep 60; $door.Stop()
+```
+
 ## Go further
 
 - [MITRE ATT&CK T1571](https://attack.mitre.org/techniques/T1571/)
 - [Why Fedora Workstation leaves these ports open](https://lwn.net/Articles/626441)
 - [BPFDoor, a backdoor without a port](https://www.elastic.co/security-labs/a-peek-behind-the-bpfdoor)
-- `docs/adr/0024-who-waits-on-a-port.md`: how it is known, and what is not
+- `docs/adr/0024-who-waits-on-a-port.md`: how it is known, and what is not; `docs/adr/0037-who-waits-on-a-port-on-windows.md` for Windows

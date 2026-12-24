@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC00000000000000000W010","time":"2026-12-24T08:00:00Z","host":"pc","source":"scan.ports","category":"port","action":"listen","actor":{"pid":4242,"ppid":null,"uid":1001,"exe":"C:\\Users\\al\\AppData\\Local\\Temp\\x.exe"},"target":{"protocol":"tcp","address":"::","port_number":4444,"new":true},"container":null,"caused_by":null}

@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC00000000000000000W030","time":"2026-12-24T08:00:00Z","host":"pc","source":"scan.ports","category":"port","action":"listen","actor":{"pid":4242,"ppid":null,"uid":1001,"exe":"C:\\Program Files (x86)\\Steam\\steam.exe"},"target":{"protocol":"tcp","address":"0.0.0.0","port_number":27036,"new":true},"container":null,"caused_by":null}

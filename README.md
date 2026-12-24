@@ -52,7 +52,7 @@ Only two small processes run with privileges; all parsing and analysis run witho
 | P2 Kernel sensors | eBPF: exec, network per process, privilege escalation, persistence, secret reads, `hunt` | 15 ATT&CK techniques detected by automated tests |
 | P3 Engine and graph | Correlation, Sigma rules, provenance graph, training mode, web dashboard | A simulated attack rebuilt end to end in the graph |
 | P4 Deep | Memory, rootkits, TPM attestation, supply chain, active defense, multi-host, profile hub | – |
-| PW Windows | Audit, logins, programs, services, passwords, ransomware, webcam, USB, notifications and application: done. Then ports and ETW, no kernel driver | – |
+| PW Windows | Audit, logins, programs, services, passwords, ransomware, webcam, USB, ports, notifications and application: done. Then ETW, no kernel driver | – |
 | P5 Research | Hypervisor introspection, graph neural networks, hardware attacks | – |
 
 ## Install
