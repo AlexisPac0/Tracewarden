@@ -8,12 +8,37 @@ it is built from source, with [rustup](https://rustup.rs) and `clang` (`sudo dnf
 
 ## On Windows
 
-Only the audit works there for now ([ADR 0031](adr/0031-windows.md)). With [rustup](https://rustup.rs), in an administrator's terminal to check everything:
+Windows 10 or 11. With [rustup](https://rustup.rs) and [Git](https://git-scm.com), in a terminal of an administrator:
 
 ```powershell
-cargo run --release -p tw-cli -- audit
-cargo run --release -p tw-cli -- ports
+cargo build --release -p tw-core -p tw-sensor -p tw-cli
+powershell -ExecutionPolicy Bypass -File packaging\windows\install.ps1
 ```
+
+This starts two services, now and with the machine:
+
+| Service | Runs as | Does |
+| --- | --- | --- |
+| `TracewardenCore` | an account of its own, which can do nothing else | detects, keeps the journal, answers `tracewarden` |
+| `TracewardenSensor` | Windows itself, which alone reads all of the event log | forwards the event log |
+
+Then, in a new terminal:
+
+```powershell
+tracewarden status
+tracewarden audit                                        # as an administrator
+```
+
+**Who may see the alerts** is whoever is at the screen during the installation. For someone else: `install.ps1 -User NAME`.
+
+**The installation asks Windows to write more in its event log**: each program that starts with its command, and each login
+([ADR 0032](adr/0032-event-log-of-windows.md)). A command can hold a password; only administrators read that log.
+
+`install.ps1 -Remove` removes the programs and the services, and Windows writes what it did before. The configuration and the journal stay in
+`C:\ProgramData\Tracewarden`.
+
+What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, and the audit. Not yet: watching files, webcams, USB
+sticks and ports, and stopping ransomware. If something is wrong, the logs are `state\tw-core.log` and `sensor-state\tw-sensor.log` in that folder.
 
 ## Install or update
 

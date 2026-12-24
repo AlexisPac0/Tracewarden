@@ -70,6 +70,11 @@ fn it_says_when_nothing_can_be_paused_or_nothing_happened() {
     let mut nobody = pauses("pause", Vec::new());
     nobody.connected = false;
     let text = render_text(&nobody, |_| false);
+    if cfg!(windows) {
+        // There is no tw-act there.
+        assert_eq!(text, "Not on Windows yet: nothing is paused.\n");
+        return;
+    }
     assert!(text.contains("TW-ACT IS NOT THERE"), "{text}");
     assert!(text.contains("No file was encrypted"), "{text}");
     assert!(render_text(&pauses("off", Vec::new()), |_| false).starts_with("Pauses are off"));

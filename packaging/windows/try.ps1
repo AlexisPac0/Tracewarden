@@ -1,0 +1,83 @@
+# Installs Tracewarden on a machine that is thrown away, does what an intruder would, and looks for the alerts. For the CI (docs/INSTALL.md).
+# Nothing here harms, but it empties a log, makes an account and removes it: do not run it on your own machine.
+$ErrorActionPreference = 'Stop'
+if (-not $env:CI) { throw 'only for a machine that is thrown away' }
+Set-Location (Join-Path $PSScriptRoot '..\..')
+$cli = 'C:\Program Files\Tracewarden\tracewarden.exe'
+$data = 'C:\ProgramData\Tracewarden'
+$password = 'Tw-' + [guid]::NewGuid().ToString().Substring(0, 11)  # net user asks a question past 14
+
+function Show-Logs {
+    Get-Service Tracewarden* | Format-Table Name, Status
+    foreach ($log in "$data\state\tw-core.log", "$data\sensor-state\tw-sensor.log") {
+        "== $log"
+        Get-Content $log -ErrorAction Continue
+    }
+}
+
+# Someone without any right, who may see the alerts, and someone else who may not.
+foreach ($name in 'tw-reader', 'tw-other') { net user $name $password /add | Out-Null }
+$install = 'packaging\windows\install.ps1'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $install -User tw-reader
+if ($LASTEXITCODE -ne 0) { Show-Logs; throw 'the installation failed' }
+# A second time, as an update does.
+& powershell -NoProfile -ExecutionPolicy Bypass -File $install -User tw-reader
+if ($LASTEXITCODE -ne 0) { Show-Logs; throw 'the update failed' }
+Start-Sleep 8
+
+# What an intruder does.
+$ErrorActionPreference = 'Continue'
+$address = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -ne '127.0.0.1' | Select-Object -First 1).IPAddress
+cmd /c 'vssadmin delete shadows /for=Q: /quiet'
+powershell -EncodedCommand VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIABoAGkA
+schtasks /create /tn tw-test /tr 'cmd /c exit' /sc once /st 23:59 /f
+schtasks /delete /tn tw-test /f
+net user tw-hidden $password /add
+net localgroup Administrators tw-hidden /add
+net user tw-hidden /delete
+wevtutil cl 'Windows PowerShell'
+1..9 | ForEach-Object { net use "\\$address\ipc$" /user:tw-other "wrong$_" /persistent:no }
+$ErrorActionPreference = 'Stop'
+
+# As each of the two.
+function Ask([string]$name, [string[]]$question) {
+    $secret = ConvertTo-SecureString $password -AsPlainText -Force
+    $who = New-Object Management.Automation.PSCredential $name, $secret
+    $out = "C:\Users\Public\$name.txt"
+    $done = Start-Process $cli -ArgumentList $question -Credential $who -Wait -PassThru -WorkingDirectory C:\ -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+    [pscustomobject]@{ Code = $done.ExitCode; Text = (Get-Content -Raw $out) + (Get-Content -Raw "$out.err") }
+}
+
+$wanted = 'TW-WIN-002', 'TW-WIN-003', 'TW-WIN-004', 'TW-WIN-005', 'TW-WIN-012', 'TW-WIN-019'
+for ($turn = 0; $turn -lt 20; $turn++) {
+    Start-Sleep 2
+    $said = (& $cli status) -join "`n"
+    $missing = @($wanted | Where-Object { $said -notmatch $_ })
+    if ($missing.Count -eq 0) { break }
+}
+$said
+Show-Logs
+if ($missing.Count -ne 0) { throw "no alert for $missing" }
+
+$reader = Ask 'tw-reader' @('status')
+"== tw-reader: $($reader.Code)"
+$other = Ask 'tw-other' @('status')
+"== tw-other: $($other.Code) $($other.Text)"
+if ($reader.Code -ne 0 -or $reader.Text -notmatch 'TW-WIN-012') { throw "tw-reader cannot see the alerts: $($reader.Text)" }
+if ($other.Code -eq 0) { throw 'tw-other sees the alerts' }
+
+# What was done before the sensor starts again is not lost, and a service that dies comes back.
+Stop-Service TracewardenSensor
+Start-Process mshta.exe 'http://127.0.0.1:1/x.hta' -PassThru | ForEach-Object { Start-Sleep 1; $_ | Stop-Process -Force -ErrorAction SilentlyContinue }
+Get-Process tw-core | Stop-Process -Force
+Start-Service TracewardenSensor
+Start-Sleep 12
+$said = (& $cli status) -join "`n"
+$said
+if ($said -notmatch 'TW-WIN-009') { Show-Logs; throw 'what happened while the sensor was stopped is lost' }
+
+& powershell -NoProfile -ExecutionPolicy Bypass -File $install -Remove
+if ($LASTEXITCODE -ne 0) { throw 'the removal failed' }
+if (Get-Service Tracewarden* -ErrorAction SilentlyContinue) { throw 'a service is left' }
+if (Test-Path 'C:\Program Files\Tracewarden') { throw 'the programs are left' }
+'All is well.'

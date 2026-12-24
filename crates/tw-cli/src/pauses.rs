@@ -39,6 +39,9 @@ pub fn is_paused(pid: u32) -> bool {
 
 /// One line for `tracewarden status`.
 pub(crate) fn summary(pauses: &PausesStatus) -> String {
+    if cfg!(windows) && !pauses.connected {
+        return "not on Windows yet".to_owned();
+    }
     let there = if pauses.connected {
         ""
     } else {
@@ -64,6 +67,9 @@ fn write_text(
     pauses: &PausesStatus,
     is_paused: &dyn Fn(u32) -> bool,
 ) -> fmt::Result {
+    if cfg!(windows) && !pauses.connected {
+        return writeln!(out, "Not on Windows yet: nothing is paused.");
+    }
     match pauses.mode.as_str() {
         "simulate" => writeln!(
             out,

@@ -68,6 +68,10 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - run: cargo clippy $PACKAGES --all-targets -- -D warnings
       - run: cargo nextest run $PACKAGES
+      # Installs it on this machine, which is thrown away, and does what an intruder would.
+      - run: |
+          cargo build -p tw-core -p tw-sensor -p tw-cli
+          BUILD_DIR=target/debug powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/try.ps1
 
   kernel:
     name: Programs in the kernel
