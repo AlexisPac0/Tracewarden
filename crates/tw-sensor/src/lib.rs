@@ -22,14 +22,18 @@ pub mod exec;
 pub mod files;
 mod forward;
 pub mod heartbeat;
+#[cfg(any(windows, test))]
+pub mod homes;
 mod host;
 #[cfg(unix)]
 pub mod journald;
 mod lines;
+mod noise;
 #[cfg(unix)]
 pub mod ports;
 #[cfg(unix)]
 pub mod privileged;
+mod reserve;
 #[cfg(unix)]
 pub mod rights;
 #[cfg(unix)]

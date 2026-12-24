@@ -9,6 +9,7 @@ use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::eventlog::EventLog;
 use tw_sensor::heartbeat::Heartbeat;
+use tw_sensor::homes::Homes;
 use tw_sensor::store::Store;
 
 use super::{Drops, TICK};
@@ -60,11 +61,16 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         version = env!("CARGO_PKG_VERSION"),
         heartbeat_secs = options.heartbeat.as_secs(),
         eventlog = options.eventlog,
+        homes = options.homes,
         "tw-sensor started"
     );
+    let homes = options
+        .homes
+        .then(|| Homes::start(store.clone(), client.sender()))
+        .transpose()?;
     let eventlog = options
         .eventlog
-        .then(|| EventLog::start(store, client.sender()))
+        .then(|| EventLog::start(store, options.homes, client.sender()))
         .transpose()?;
     let mut drops = Drops::new();
     while !stop.asked() {
@@ -73,6 +79,9 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     }
     tracing::info!("stopping");
     heartbeat.stop();
+    if let Some(homes) = homes {
+        homes.stop();
+    }
     if let Some(eventlog) = eventlog {
         eventlog.stop();
     }

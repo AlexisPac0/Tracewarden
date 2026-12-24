@@ -7,6 +7,7 @@
 //! starts at the end of each log. When the queue is full, reading waits: Windows keeps the rest.
 
 use std::io;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +20,7 @@ use tw_schema::{Action, Body, Event, EventId, Hostname, LogRecord, Source, Times
 
 use crate::client::EventSender;
 use crate::forward::Forwarder;
+use crate::homes;
 use crate::lines::{CHUNK, Lines, Next};
 use crate::store::Store;
 
@@ -57,15 +59,18 @@ pub struct EventLog {
 }
 
 impl EventLog {
-    /// Starts reading from a new thread, from the places in `store`.
+    /// Starts reading from a new thread, from the places in `store`. With `watch_homes`, also asks Windows to tell about the files that
+    /// [`crate::homes`] lists there.
     ///
     /// # Errors
     ///
     /// Fails if the thread cannot be started.
-    pub fn start(store: Store, sender: EventSender) -> io::Result<Self> {
+    pub fn start(store: Store, watch_homes: bool, sender: EventSender) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let follower = Follower {
             places: Places::load(&store),
+            list: watch_homes.then(|| store.path(homes::LIST)),
+            unwatched: 0,
             host: crate::host::this_host().map_err(io::Error::other)?,
             source: Source::new(SOURCE).map_err(io::Error::other)?,
             action: Action::new(ACTION).map_err(io::Error::other)?,
@@ -173,6 +178,8 @@ fn number(word: &str) -> Option<u64> {
 enum Said {
     /// That it is there.
     Alive,
+    /// How many files Windows could not be asked to watch.
+    Unwatched(u32),
     /// That this log cannot be read.
     Unreadable(usize),
     /// The record of this log with this number; empty when it is only where the log ends.
@@ -183,6 +190,10 @@ fn said(line: &[u8]) -> Option<Said> {
     let line = line.strip_suffix(b"\r").unwrap_or(line);
     if line == b"." {
         return Some(Said::Alive);
+    }
+    if let Some(count) = line.strip_prefix(b"= ") {
+        let count = std::str::from_utf8(count).ok()?.parse().ok()?;
+        return Some(Said::Unwatched(count));
     }
     let mut parts = line.splitn(3, |byte| *byte == b' ');
     let mut word = || parts.next().and_then(|part| std::str::from_utf8(part).ok());
@@ -197,9 +208,12 @@ fn said(line: &[u8]) -> Option<Said> {
     }
 }
 
-/// The script, with where to start.
-fn script(places: Places) -> String {
-    let mut script = SCRIPT.replace("PARENT", &std::process::id().to_string());
+/// The script, with where to start, and the list of the files to watch.
+fn script(places: Places, list: Option<&Path>) -> String {
+    let list = list.map(|list| list.to_string_lossy().replace('\'', "''"));
+    let mut script = SCRIPT
+        .replace("PARENT", &std::process::id().to_string())
+        .replace("'LIST'", &format!("'{}'", list.unwrap_or_default()));
     for (index, place) in places.0.iter().enumerate() {
         let at = place.map_or_else(|| "-1".to_owned(), |place| place.to_string());
         script = script.replace(&format!("AT{index}"), &at);
@@ -221,6 +235,10 @@ struct Follower {
     action: Action,
     out: Forwarder<Places>,
     places: Places,
+    /// The files that Windows must tell about.
+    list: Option<PathBuf>,
+    /// How many it could not be asked for, the last time.
+    unwatched: u32,
 }
 
 impl Follower {
@@ -250,7 +268,7 @@ impl Follower {
 
     /// Runs the script and forwards what it reads until it ends or the source stops.
     fn follow(&mut self) -> io::Result<Outcome> {
-        let mut reader = Reader::spawn(self.places)?;
+        let mut reader = Reader::spawn(self.places, self.list.as_deref())?;
         tracing::info!("reading the event log");
         let mut heard = Instant::now();
         loop {
@@ -262,6 +280,13 @@ impl Follower {
                     heard = Instant::now();
                     match said(&line) {
                         Some(Said::Alive) => {}
+                        Some(Said::Unwatched(count)) => {
+                            // Each half minute: said when it changes. A file or two can be gone since the list was made.
+                            if count != self.unwatched {
+                                tracing::info!(count, "files that Windows does not watch for us");
+                            }
+                            self.unwatched = count;
+                        }
                         Some(Said::Unreadable(log)) => {
                             tracing::warn!("{}", LOGS[log]);
                         }
@@ -314,10 +339,10 @@ struct Reader {
 }
 
 impl Reader {
-    fn spawn(places: Places) -> io::Result<Self> {
+    fn spawn(places: Places, list: Option<&Path>) -> io::Result<Self> {
         let mut child = tools::command(r"WindowsPowerShell\v1.0\powershell")
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
-            .arg(script(places))
+            .arg(script(places, list))
             // Nothing in it can change what the script does.
             .env_clear()
             .env("SystemRoot", r"C:\Windows")
@@ -406,6 +431,7 @@ mod tests {
     #[test]
     fn a_line_says_one_of_four_things() {
         assert_eq!(said(b"."), Some(Said::Alive));
+        assert_eq!(said(b"= 3"), Some(Said::Unwatched(3)));
         assert_eq!(said(b"2 !"), Some(Said::Unreadable(2)));
         assert_eq!(said(b"1 42 "), Some(Said::Record(1, 42, Vec::new())));
         let record = b"0 7 <Event a='b c'> </Event>";
@@ -420,10 +446,14 @@ mod tests {
     fn the_script_can_be_given_as_an_argument() {
         // The command line is read twice, and only this quote survives the first time.
         assert!(!SCRIPT.contains('"') && SCRIPT.is_ascii());
-        let script = script(Places([Some(12), None, Some(3)]));
+        let script = script(
+            Places([Some(12), None, Some(3)]),
+            Some(Path::new(r"C:\it's\watched")),
+        );
         for at in ["At = [long]12 ", "At = [long]-1 ", "At = [long]3 "] {
             assert!(script.contains(at), "{at}");
         }
+        assert!(script.contains(r"$list = 'C:\it''s\watched'"));
         assert!(!script.contains("PARENT") && !script.contains("AT0"));
         // Windows takes at most 32767 characters.
         assert!(script.len() < 16_000);
@@ -432,11 +462,11 @@ mod tests {
     #[test]
     fn the_real_log_is_read_from_a_place_and_in_order() {
         // As an administrator only: the machine that tests is one.
-        let first = Reader::spawn(Places::default()).unwrap();
+        let first = Reader::spawn(Places::default(), None).unwrap();
         let next = |reader: &Reader| loop {
             match reader.next(Duration::from_secs(60)) {
                 Next::Line(line) => match said(&line).unwrap() {
-                    Said::Alive | Said::Unreadable(_) => {}
+                    Said::Alive | Said::Unreadable(_) | Said::Unwatched(_) => {}
                     Said::Record(log, at, record) => return (log, at, record),
                 },
                 other => panic!("{other:?}"),
@@ -445,7 +475,8 @@ mod tests {
         let (log, end, record) = next(&first);
         assert_eq!((log, record.len()), (0, 0), "the end of the Security log");
         drop(first);
-        let back = Reader::spawn(Places([Some(end.saturating_sub(5000)), None, None])).unwrap();
+        let back =
+            Reader::spawn(Places([Some(end.saturating_sub(5000)), None, None]), None).unwrap();
         let mut last = end.saturating_sub(5000);
         for _ in 0..20 {
             let (log, at, record) = next(&back);

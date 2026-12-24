@@ -19,6 +19,8 @@ allow = [
     "Unicode-3.0",
     "Zlib",
 ]
+# In the public domain: nothing to keep, nothing to ask.
+exceptions = [{ crate = "notify", allow = ["CC0-1.0"] }]
 
 [bans]
 multiple-versions = "warn"

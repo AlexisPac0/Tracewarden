@@ -4,10 +4,10 @@
 //! hold on what is done here (ADR 0029).
 
 /// How much of a file is read.
-pub(super) const START: usize = 4096;
+pub(crate) const START: usize = 4096;
 
 /// With fewer bytes there is too little to tell.
-pub(super) const LEAST: usize = 256;
+pub(crate) const LEAST: usize = 256;
 
 /// Names that promise a format, or text. What is left out has content that looks like noise honestly, or is too vague: `.ts` is
 /// TypeScript and also video, `.bin`, `.dat` and `.key` are anything.
@@ -29,7 +29,7 @@ const PROMISES: &[&str] = &[
 const NO_MARK: &str = "br";
 
 /// Whether the name says what the file holds, anywhere: ransomware adds to it, as in `photo.jpg.locked`.
-pub(super) fn has_a_promise(name: &str) -> bool {
+pub(crate) fn has_a_promise(name: &str) -> bool {
     let mut parts = name.split('.').skip(1);
     let last = name.rsplit('.').next();
     last != Some(NO_MARK)
@@ -78,7 +78,7 @@ const FORMATS: &[&[u8]] = &[
 ];
 
 /// Whether `start`, the first bytes of a file, cannot be told from chance, and is not a format we know.
-pub(super) fn is_scrambled(start: &[u8]) -> bool {
+pub(crate) fn is_scrambled(start: &[u8]) -> bool {
     if start.len() < LEAST {
         return false;
     }

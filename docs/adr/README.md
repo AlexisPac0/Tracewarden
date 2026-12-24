@@ -38,5 +38,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0031](0031-windows.md) | Windows: the same core, its own eyes | Accepted |
 | [0032](0032-event-log-of-windows.md) | The event log of Windows | Accepted |
 | [0033](0033-services-of-windows.md) | Services of Windows | Accepted |
+| [0034](0034-homes-of-windows.md) | Passwords and ransomware on Windows | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

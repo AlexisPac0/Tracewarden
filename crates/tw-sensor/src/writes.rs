@@ -7,9 +7,6 @@
 //! **Asking the kernel for whole file systems takes `CAP_SYS_ADMIN`**: it is done once, at the start ([`Closings::open`]). A home
 //! that is mounted later is not watched.
 
-mod noise;
-
-use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd};
@@ -33,6 +30,8 @@ use tw_schema::{
 
 use crate::client::EventSender;
 use crate::exec::{Recent, UNKNOWN};
+use crate::noise;
+use crate::reserve::Reserves;
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "fanotify.writes";
@@ -43,18 +42,8 @@ pub const ACTION: &str = "write";
 /// Longest wait before looking at whether to stop, in milliseconds.
 const TICK: u16 = 500;
 
-/// Files that can be told at once for one user. There may be a hundred thousand.
-const RESERVE: u32 = 256;
-
-/// How long the reserve takes to grow by one. It always does: were it empty until some moment, a second program would encrypt
-/// unseen until then.
-const REFILL: Duration = Duration::from_millis(250);
-
 /// Least time between two warnings about files that were missed.
 const WARN_INTERVAL: Duration = Duration::from_secs(60);
-
-/// Most users counted. Past it, those whose reserve is full are forgotten.
-const MAX_USERS: usize = 1024;
 
 /// How long to wait for the programs source to say what a process was, when it is gone already: both hear of it from
 /// the kernel, and either can be first.
@@ -159,7 +148,7 @@ impl Writes {
             programs: Programs::default(),
             recent,
             sender,
-            reserves: HashMap::new(),
+            reserves: Reserves::default(),
             warned: None,
         };
         let stopping = Arc::clone(&stop);
@@ -195,42 +184,6 @@ impl Drop for Writes {
     }
 }
 
-/// How many files can still be told for a user.
-#[derive(Debug, Clone, Copy)]
-struct Reserve {
-    left: u32,
-    /// When it last grew.
-    since: Instant,
-}
-
-impl Reserve {
-    fn full(now: Instant) -> Self {
-        Self {
-            left: RESERVE,
-            since: now,
-        }
-    }
-
-    /// Takes one, if there is any at `now`.
-    fn take(&mut self, now: Instant) -> bool {
-        self.grow(now);
-        let is_there = self.left > 0;
-        self.left = self.left.saturating_sub(1);
-        is_there
-    }
-
-    fn grow(&mut self, now: Instant) {
-        let passed = now.saturating_duration_since(self.since).as_nanos() / REFILL.as_nanos();
-        let grown = u32::try_from(passed).unwrap_or(u32::MAX);
-        if self.left.saturating_add(grown) >= RESERVE {
-            *self = Self::full(now);
-        } else {
-            self.left += grown;
-            self.since += REFILL * grown;
-        }
-    }
-}
-
 struct Teller {
     host: Hostname,
     source: Source,
@@ -241,7 +194,7 @@ struct Teller {
     recent: Recent,
     sender: EventSender,
     /// What is left to each user.
-    reserves: HashMap<u32, Reserve>,
+    reserves: Reserves,
     /// When it was last said that some were missed.
     warned: Option<Instant>,
 }
@@ -298,7 +251,7 @@ impl Teller {
         };
         let user = running.as_ref().map(|running| running.user);
         let user = user.or(was.as_ref().map(|was| was.uid)).unwrap_or(owner);
-        if !self.may_tell(user) {
+        if !self.reserves.take(user) {
             return;
         }
         let actor = match running {
@@ -355,19 +308,6 @@ impl Teller {
         })
     }
 
-    /// Whether one more file can be told for this user.
-    fn may_tell(&mut self, user: u32) -> bool {
-        let now = Instant::now();
-        if self.reserves.len() >= MAX_USERS && !self.reserves.contains_key(&user) {
-            self.reserves.retain(|_, reserve| {
-                reserve.grow(now);
-                reserve.left < RESERVE
-            });
-        }
-        let reserve = self.reserves.entry(user).or_insert(Reserve::full(now));
-        reserve.take(now)
-    }
-
     fn warn(&mut self) {
         if self
             .warned
@@ -388,25 +328,4 @@ fn is_scrambled(file: BorrowedFd<'_>) -> bool {
     let mut start = [0; noise::START];
     // On a disk, a read gives all there is, up to what was asked.
     pread(file, &mut start, 0).is_ok_and(|size| noise::is_scrambled(&start[..size]))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_reserve_is_large_at_first_and_never_dry_for_long() {
-        let start = Instant::now();
-        let mut reserve = Reserve::full(start);
-        let taken = |reserve: &mut Reserve, at: Duration, tries: u32| {
-            (0..tries).filter(|_| reserve.take(start + at)).count()
-        };
-        assert_eq!(taken(&mut reserve, Duration::ZERO, 1000), 256);
-        assert_eq!(taken(&mut reserve, Duration::from_millis(249), 10), 0);
-        // A second program, a second later: the rule and the pause need no more.
-        assert_eq!(taken(&mut reserve, Duration::from_secs(1), 1000), 4);
-        assert_eq!(taken(&mut reserve, Duration::from_millis(1100), 10), 0);
-        assert_eq!(taken(&mut reserve, Duration::from_millis(1250), 10), 1);
-        assert_eq!(taken(&mut reserve, Duration::from_secs(3600), 1000), 256);
-    }
 }
