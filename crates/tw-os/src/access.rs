@@ -74,6 +74,31 @@ pub fn stranger_who_writes(folder: &Path) -> io::Result<Option<Stranger>> {
     })
 }
 
+/// As [`stranger_who_writes`], but for the account `known`.
+///
+/// # Errors
+///
+/// Fails if the list cannot be read.
+pub fn stranger_who_writes_but(folder: &Path, known: Option<&str>) -> io::Result<Option<Stranger>> {
+    first(folder, false, Trusted::AndUs, |entry| {
+        entry.here && entry.writes() && Some(entry.who.as_str()) != known
+    })
+}
+
+/// The SID that Windows gives to the service `name`, whether it exists or not.
+///
+/// # Errors
+///
+/// Fails if `sc` does not say it.
+pub fn service_sid(name: &str) -> io::Result<String> {
+    let answer = run(tools::command("sc").args(["showsid", name]))?;
+    answer
+        .split_whitespace()
+        .find(|word| word.starts_with("S-1-5-80-"))
+        .map(str::to_owned)
+        .ok_or_else(|| io::Error::other("sc did not say the SID of the service"))
+}
+
 /// Somebody who is not `trusted`, and may change `folder` or anything in it, or put another folder in its place; `None` if there is nobody.
 ///
 /// # Errors
@@ -245,6 +270,20 @@ mod tests {
         grant(dir.path(), EVERYONE, "(OI)W");
         let found = stranger_who_writes(dir.path()).unwrap().unwrap();
         assert_eq!(found.who, EVERYONE);
+    }
+
+    #[test]
+    fn a_service_can_be_known_by_its_name() {
+        let sid = super::service_sid("TrustedInstaller").unwrap();
+        assert_eq!(sid, super::TRUSTED_INSTALLER);
+        let (dir, _file) = private();
+        let sid = super::service_sid("EventLog").unwrap();
+        grant(dir.path(), &sid, "(OI)(CI)F");
+        let stranger = |known| super::stranger_who_writes_but(dir.path(), known).unwrap();
+        assert!(stranger(None).is_some());
+        assert_eq!(stranger(Some(&sid)), None);
+        grant(dir.path(), EVERYONE, "(OI)(CI)M");
+        assert_eq!(stranger(Some(&sid)).unwrap().who, EVERYONE);
     }
 
     #[test]

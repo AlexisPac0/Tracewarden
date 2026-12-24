@@ -2,21 +2,27 @@
 //!
 //! `tw-act [SOCKET]`. It reads no file of configuration: `tw-core` says what is a simulation, and what is never done is in the code.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
-use signal_hook::consts::{SIGINT, SIGTERM};
-use signal_hook::iterator::Signals;
 use tw_act::{Actor, link};
+use tw_os::places;
+use tw_os::service::{self, Way};
 
 const USAGE: &str = "\
 Usage: tw-act [SOCKET]
 
-Pauses a process when tw-core asks, after checks of its own (ADR 0030).
+Stops a process when tw-core asks, after checks of its own (ADR 0030, ADR 0035).
 
-  SOCKET           socket of tw-core, an absolute path (default /run/tracewarden/act.sock)
+  SOCKET           socket of tw-core, an absolute path (default: where it is installed)
   -h, --help       show this help
   -V, --version    show the version";
+
+/// How often it looks at whether to stop.
+const TICK: Duration = Duration::from_millis(200);
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -36,23 +42,37 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_writer(std::io::stderr)
-        .init();
-    let mut signals = match Signals::new([SIGTERM, SIGINT]) {
-        Ok(signals) => signals,
-        Err(error) => {
-            tracing::error!(%error, "tw-act cannot start");
-            return ExitCode::FAILURE;
+    let ended = service::run(move |stop, way| {
+        if let Err(error) = set_up_logs(way) {
+            eprintln!("tw-act: cannot set up logging: {error}");
+            return false;
         }
-    };
-    // Nothing is left half done: a request is one signal.
-    std::thread::spawn(move || {
-        if signals.forever().next().is_some() {
-            std::process::exit(0);
+        tracing::info!(version = env!("CARGO_PKG_VERSION"), "tw-act started");
+        thread::spawn(move || link::run(&socket, &mut Actor::default()));
+        // Nothing is left half done when it ends: a request is one act.
+        while !stop.asked() {
+            thread::sleep(TICK);
         }
+        true
     });
-    tracing::info!(version = env!("CARGO_PKG_VERSION"), "tw-act started");
-    link::run(&socket, &mut Actor::default())
+    match ended {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("tw-act: cannot listen to requests to stop: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn set_up_logs(way: Way) -> std::io::Result<()> {
+    let logs = tracing_subscriber::fmt().with_ansi(false);
+    match way {
+        Way::Console => logs.with_writer(std::io::stderr).init(),
+        Way::Service => {
+            let log = service::log_file(Path::new(places::ACT_LOG))?;
+            logs.with_writer(Arc::new(log)).init();
+        }
+    }
+    Ok(())
 }

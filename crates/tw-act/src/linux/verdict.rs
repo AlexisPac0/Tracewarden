@@ -4,7 +4,7 @@ use std::path::Path;
 
 use tw_schema::act::{Ask, Outcome, Role};
 
-use crate::look::Facts;
+use super::look::Facts;
 
 /// How much later than it was seen a process may have started: the kernel counts in hundredths of a second.
 const SLACK: i128 = 200_000_000;
@@ -71,8 +71,8 @@ mod tests {
     use tw_schema::act::Seen;
     use tw_schema::{FilePath, Timestamp};
 
+    use super::super::look::{age, group};
     use super::*;
-    use crate::look::{age, group};
 
     const NOW: i128 = 1_797_000_000_000_000_000;
     const APP: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-x.scope";
