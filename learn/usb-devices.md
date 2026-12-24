@@ -21,6 +21,14 @@ journalctl -k --since "10 minutes ago" | grep -i usb
 crontab -l; ls -la ~/.config/autostart ~/.config/systemd/user
 ```
 
+On Windows, the last one shows what was typed in the window of `Windows + R`, where these devices like to write:
+
+```powershell
+tracewarden devices
+Get-PnpDevice -PresentOnly -InstanceId 'USB*'
+Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU
+```
+
 If a window opened by itself, or text was typed, take the machine off the network and treat it as broken into: change
 your passwords from another one.
 
@@ -44,10 +52,10 @@ And an ordinary stick can hold a file that does harm once it is opened
 - **Lock the session when you leave**: a keyboard then types into the lock screen.
 - Charge a phone, and use a cable you do not know, on a wall socket rather than on the computer.
 - To accept only the devices you approved, there is [USBGuard](https://usbguard.github.io/): `sudo dnf install usbguard`.
-  Allow your own keyboard first, or you are locked out.
+  Allow your own keyboard first, or you are locked out. Windows Pro has the same in its group policies, under Device Installation Restrictions.
 
 **What Tracewarden does:** it looks at USB each second. What a device can do is read from the drivers the kernel gave it, not
-from its name. Each is told once: it is known from then on. What was plugged in when Tracewarden first started is taken as
+from its name; on Windows, from the class of those drivers. Each is told once: it is known from then on. What was plugged in when Tracewarden first started is taken as
 known.
 
 **What it does not see:** a device that copies the numbers of your own keyboard. Many keyboards have no serial number, so the same
@@ -63,7 +71,7 @@ On your own machine:
 3. Plug another keyboard, or the receiver of a wireless one: TW-PHY-013.
 
 To start again as if nothing had ever been plugged in: stop `tw-core`, remove `/var/lib/tracewarden/devices.json`, and
-start it.
+start it. On Windows, the service is `TracewardenCore` and the file `C:\ProgramData\Tracewarden\state\devices.json`.
 
 The rules are in `rules/devices/`, with the events they are tested on.
 
@@ -72,4 +80,4 @@ The rules are in `rules/devices/`, with the events they are tested on.
 - MITRE ATT&CK: [Hardware Additions](https://attack.mitre.org/techniques/T1200/), [Input Injection](https://attack.mitre.org/techniques/T1674/)
 - [FBI: devices mailed to companies by FIN7](https://www.bleepingcomputer.com/news/security/fbi-hackers-target-us-defense-firms-with-malicious-usb-packages/)
 - [USBGuard](https://usbguard.github.io/), to accept only what you approved
-- `docs/adr/0020-usb-devices.md`: how Tracewarden reads USB, and what it cannot tell
+- `docs/adr/0020-usb-devices.md`: how Tracewarden reads USB, and what it cannot tell; `docs/adr/0036-usb-devices-on-windows.md` for Windows

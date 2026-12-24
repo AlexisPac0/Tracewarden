@@ -84,7 +84,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-019 | Several kinds of secrets read | P1 | A tool reads its own. A thief takes all it finds, whatever program it runs as |
 | TW-NET-002 | New program that others can connect to | P1 | Told once for each port, with the program (ADR 0024). On a PC, the firewall often lets it in |
 | TW-NET-017 | Program that looks like a backdoor | P1 | `ncat`, or a program in `/tmp`, that waits for connections |
-| TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020) |
+| TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
 | TW-PHY-014 | USB stick that can also type | P1 | Attack tools do both, and very few honest devices |
