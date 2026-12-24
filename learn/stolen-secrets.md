@@ -57,6 +57,7 @@ the next.
 
 **What Tracewarden does:** the kernel holds the program for an instant when it opens one of these files, long enough to know who it is.
 It lets it go on: nothing is blocked. The same program is told once in ten minutes for each file.
+On Windows, it asks Windows to write who opens them in its event log, and reads it there.
 
 **What it does not see:** a bad extension, or a library slipped into the browser: it is the browser that reads. A program that asks the
 keyring for a password, rather than read its file. Tokens of npm, GitHub and clouds have a sheet of their own: `tracewarden learn developer-tokens`.
@@ -69,6 +70,8 @@ On your own machine, with a key made for this and used for nothing:
 2. `cat ~/.ssh/id_tw_test > /dev/null`: TW-FIL-014 at once in `tracewarden watch`, with `/usr/bin/cat`.
 3. `ssh-keygen -y -f ~/.ssh/id_tw_test`: nothing, as `ssh-keygen` is expected.
 4. `rm ~/.ssh/id_tw_test*`.
+
+On Windows the same, in PowerShell: `Get-Content ~/.ssh/id_tw_test` in place of `cat`.
 
 ## Go further
 

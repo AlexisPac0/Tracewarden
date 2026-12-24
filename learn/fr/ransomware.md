@@ -70,12 +70,22 @@ mode = "pause"
 
 Un programme en pause garde tout ce qu'il a en mémoire, la clé aussi. Rien n'est perdu si c'était une erreur : `kill -CONT PID` le fait continuer, `kill -KILL PID` y met fin.
 
+**Sur Windows**, Tracewarden prévient seulement : rien n'est encore mis en pause. Windows peut l'arrêter tout seul, mais il faut le lui demander : dans Sécurité Windows, Protection contre les virus et menaces, Gérer la
+protection contre les ransomwares, active le **Dispositif d'accès contrôlé aux dossiers**. Un programme que Windows ne connaît pas ne peut plus changer tes documents, et tu autorises ceux en qui tu as confiance.
+`tracewarden audit` dit s'il est actif. Pour arrêter le programme que nomme une alerte, dans un terminal d'administrateur, avec le numéro que donne `Get-Process` :
+
+```powershell
+Stop-Process -Force -Id PID
+```
+
 **Ce que fait Tracewarden :** le noyau le prévient après chaque fichier écrit. Il regarde les 4096 premiers octets de ceux dont le nom dit ce qu'ils sont, et n'en
 garde rien. L'alerte arrive moins d'une seconde après le cinquième fichier. Ensuite `tw-act`, qui tourne en
-root et ne fait rien d'autre, met en pause le programme qui les a écrits, ou le script qui l'a lancé. Jamais le système, ni ton bureau.
+root et ne fait rien d'autre, met en pause le programme qui les a écrits, ou le script qui l'a lancé. Jamais le système, ni ton bureau. Sur Windows l'alerte prend trois secondes, et
+le nom du programme vient d'environ 200 de tes propres fichiers, que Windows doit surveiller.
 
 **Ce qu'il ne voit pas :** les archives `7z` avec un mot de passe, comme celles de Qlocker ; un rançongiciel qui laisse le début de chaque fichier intact ; les fichiers dont
 tout le nom a changé ; un disque USB, ou un dossier personnel monté à l'ouverture de ta session. Un service du système n'est pas mis en pause, seulement signalé.
+Sur Windows, le nom est `unknown` quand le programme a changé moins de deux de ces 200 fichiers.
 
 ## Essayer chez soi
 
@@ -93,6 +103,13 @@ Sur ta propre machine, avec des fichiers faits pour ça :
 3. `tracewarden pauses` : il aurait mis en pause ton propre shell, qui a lancé `head` cinq fois. Avec `mode = "pause"`, ce terminal se fige : depuis un autre, `kill -CONT` et le
    numéro affiché.
 4. `cd && rm -r ~/tw-test`.
+
+Sur Windows, dans PowerShell, puis enlève le dossier `tw-test` de tes documents :
+
+```powershell
+$folder = New-Item -ItemType Directory "$HOME\Documents\tw-test"
+1..5 | ForEach-Object { $noise = New-Object byte[] 5000; (New-Object Random).NextBytes($noise); [IO.File]::WriteAllBytes("$folder\photo$_.jpg", $noise) }
+```
 
 ## Pour aller plus loin
 

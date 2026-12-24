@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBD0000000000000000WR001","time":"2026-12-24T10:00:00Z","host":"pc","source":"tw-core.windows","category":"system","action":"system","target":{"what":"starts_at_login","name":"Updater","exe":"C:\\Users\\Public\\x.exe","command":"C:\\Users\\Public\\x.exe -a","user":"al","suspicious":true},"container":null,"caused_by":null}

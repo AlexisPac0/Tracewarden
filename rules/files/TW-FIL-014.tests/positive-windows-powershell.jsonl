@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBD0000000000000000W0006","time":"2026-12-24T12:00:00Z","host":"pc","source":"tw-core.windows","category":"file","action":"open","actor":{"pid":4242,"ppid":null,"uid":1001,"exe":"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"},"target":{"path":"C:\\Users\\al\\.ssh\\id_rsa","secret":"ssh_key"},"container":null,"caused_by":null}

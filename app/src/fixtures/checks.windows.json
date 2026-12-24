@@ -3,6 +3,7 @@
   "TW-AUD-003 waiting_update",
   "TW-AUD-004 disk_encryption",
   "TW-BOOT-001 secure_boot",
+  "TW-FIL-007 controlled_folders",
   "TW-KRN-001 memory_integrity",
   "TW-NET-001 clear_text",
   "TW-NET-001 smb1",

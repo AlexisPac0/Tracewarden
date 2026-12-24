@@ -72,6 +72,7 @@ then in 2026: on May 11, it published 84 versions of the TanStack packages in si
 
 **What Tracewarden does:** the kernel holds the program for an instant when it opens one of these files, long enough to know who it is.
 It lets it go on: nothing is blocked. The same program is told once in ten minutes for each file.
+On Windows, it asks Windows to write who opens them in its event log, and reads it there.
 
 **What it does not see:** `node` that reads the token of npm and nothing else, as `npm` does it at each command. What is in the variables of
 your terminal, or in the `.env` of a project. Files that you moved elsewhere, such as with `KUBECONFIG`.

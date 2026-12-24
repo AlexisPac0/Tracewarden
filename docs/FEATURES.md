@@ -74,8 +74,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-018 | Way to become root | P1 | The same in a home or a folder anyone can write, or on a shell or a tool that gives one |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
-| TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022) |
-| TW-FIL-007 | Ransomware | P1 | Photos and documents that are noise under their own name, five in a minute (ADR 0029). TW-RSP-005 pauses it |
+| TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022, ADR 0034 on Windows) |
+| TW-FIL-007 | Ransomware | P1 | Photos and documents that are noise under their own name, five in a minute (ADR 0029, ADR 0034 on Windows). TW-RSP-005 pauses it |
 | TW-FIL-014 | Private SSH key read | P1 | It opens every machine it is for |
 | TW-FIL-015 | Keyring or GnuPG key read | P1 | Stolen, their password can be guessed at leisure |
 | TW-FIL-016 | Token that publishes packages read | P1 | npm, PyPI, crates.io: how the worms of npm publish themselves (ADR 0028) |
@@ -99,7 +99,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-RSP-005 | Ransomware is paused | P1 | The program that encrypts files gets `SIGSTOP`: it keeps its memory, and a mistake is undone by one command. Simulated until the owner says otherwise: `tracewarden pauses` (ADR 0030) |
 | TW-WIN-001 | Protections of Windows | PW | Antivirus, tamper protection, account control, SmartScreen, in `tracewarden audit` (ADR 0031); an alert when the antivirus is turned off or told to look away |
 | TW-WIN-002 | New account or administrator | PW | How an intruder comes back with a password of their own |
-| TW-WIN-003 | Suspicious service or task | PW | A command line, a script or a temporary file that will start by itself |
+| TW-WIN-003 | Something suspicious that starts by itself | PW | A service, a task, a `Run` key or the Startup folder, with a command line, a script or a temporary file |
 | TW-WIN-004 | Event log of Windows | PW | Read by `tw-core` (ADR 0032); an alert when a log is emptied, which hides what came before |
 | TW-WIN-005 | Passwords guessed from the network | PW | Remote Desktop and shared files; `tracewarden audit` says whether Remote Desktop is on |
 | TW-WIN-009 | Fetched and run at once | PW | PowerShell, `mshta`, `certutil`: the tools of Windows bring in the rest of the attack |

@@ -90,6 +90,11 @@ fn good() -> Fake {
     let mut fake = Fake::default()
         .number(&format!(r"{SERVICES}\WinDefend"), "Start", 2)
         .number(&format!(r"{DEFENDER}\Features"), "TamperProtection", 5)
+        .number(
+            &format!(r"{DEFENDER}\Windows Defender Exploit Guard\Controlled Folder Access"),
+            "EnableControlledFolderAccess",
+            1,
+        )
         .number(POLICIES, "EnableLUA", 1)
         .number(POLICIES, "ConsentPromptBehaviorAdmin", 5)
         .number(LSA_KEY, "RunAsPPL", 2)
@@ -197,6 +202,14 @@ fn each_thing_that_is_wrong_is_found_alone() {
                 r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer",
                 "SmartScreenEnabled",
                 "Off",
+            ),
+        ),
+        (
+            "controlled_folders",
+            good().number(
+                &format!(r"{DEFENDER}\Windows Defender Exploit Guard\Controlled Folder Access"),
+                "EnableControlledFolderAccess",
+                2,
             ),
         ),
         (

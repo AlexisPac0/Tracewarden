@@ -1,5 +1,5 @@
 # A photo that is noise under its own name: no honest program leaves one. By user and not by program, as a script calls
-# `openssl` once for each file. Backups that encrypt file by file are for [encryption] allow in /etc/tracewarden/config.toml.
+# `openssl` once for each file. Backups that encrypt file by file are for [encryption] allow in config.toml.
 format = "tw.rule/1"
 id = "TW-FIL-007"
 title = "Files are being encrypted"

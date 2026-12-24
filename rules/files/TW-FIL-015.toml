@@ -23,3 +23,20 @@ in = [
     "/usr/bin/ksecretd",
     "/usr/bin/gpg-agent",
 ]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # Windows keeps its passwords there, and GnuPG its keys.
+    'C:\Windows\System32\lsass.exe',
+    'C:\Windows\System32\svchost.exe',
+    'C:\Program Files\GnuPG',
+    'C:\Program Files (x86)\GnuPG',
+    'C:\Program Files (x86)\Gpg4win',
+]

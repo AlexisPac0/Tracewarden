@@ -36,14 +36,15 @@ tracewarden capture                                      # who films or listens 
 
 **Who may see the alerts** is whoever is at the screen during the installation. For someone else: `install.ps1 -User NAME`.
 
-**The installation asks Windows to write more in its event log**: each program that starts with its command, and each login
+**The installation asks Windows to write more in its event log**: each program that starts with its command, each login, and who opens the passwords
+of your home or changes about 200 of your files, which get an audit rule
 ([ADR 0032](adr/0032-event-log-of-windows.md)). A command can hold a password; only administrators read that log.
 
 `install.ps1 -Remove` removes the programs and the services, and Windows writes what it did before. The configuration and the journal stay in
 `C:\ProgramData\Tracewarden`.
 
-What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, the webcam and the microphone, the notifications, the
-application and the audit. Not yet: watching files, USB sticks and ports, and stopping ransomware. If something is wrong, the logs are `state\tw-core.log` and `sensor-state\tw-sensor.log` in that folder.
+What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, who opens passwords and keys, files that a ransomware encrypts, the webcam and the
+microphone, the notifications, the application and the audit. Not yet: USB sticks, ports, and pausing a ransomware. If something is wrong, the logs are `state\tw-core.log` and `sensor-state\tw-sensor.log` in that folder.
 
 ## Install or update
 

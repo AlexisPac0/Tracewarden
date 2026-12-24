@@ -70,12 +70,22 @@ mode = "pause"
 
 A paused program keeps all it has in memory, the key too. Nothing is lost if it was a mistake: `kill -CONT PID` makes it go on, `kill -KILL PID` ends it.
 
+**On Windows**, Tracewarden only tells: nothing is paused yet. Windows can stop it by itself, but not until you ask: in Windows Security, Virus & threat protection, Manage
+ransomware protection, turn on **Controlled folder access**. A program that Windows does not know cannot change your documents any more, and you allow those you trust.
+`tracewarden audit` says if it is on. To end the program that an alert names, in a terminal of an administrator, with the number that `Get-Process` gives:
+
+```powershell
+Stop-Process -Force -Id PID
+```
+
 **What Tracewarden does:** the kernel tells it after each file that is written. It looks at the first 4096 bytes of those whose name says what they are, and
 keeps nothing of them. The alert comes within a second of the fifth file. Then `tw-act`, which runs as
-root and does nothing else, pauses the program that wrote them, or the script that started it. Never the system, nor your desktop.
+root and does nothing else, pauses the program that wrote them, or the script that started it. Never the system, nor your desktop. On Windows the alert takes three seconds, and
+the name of the program comes from about 200 of your own files, that Windows was asked to watch.
 
 **What it does not see:** `7z` archives with a password, such as those of Qlocker; ransomware that leaves the start of each file as it was; files whose
 whole name was changed; a USB disk, or a home that is mounted when you log in. A service of the system is not paused, only told.
+On Windows, the name is `unknown` when the program changed fewer than two of those 200 files.
 
 ## Try it in a lab
 
@@ -93,6 +103,13 @@ On your own machine, with files made for this:
 3. `tracewarden pauses`: it would have paused your own shell, which started `head` five times. With `mode = "pause"`, this terminal freezes: from another, `kill -CONT` and the
    number shown.
 4. `cd && rm -r ~/tw-test`.
+
+On Windows, in PowerShell, then remove the folder `tw-test` of your documents:
+
+```powershell
+$folder = New-Item -ItemType Directory "$HOME\Documents\tw-test"
+1..5 | ForEach-Object { $noise = New-Object byte[] 5000; (New-Object Random).NextBytes($noise); [IO.File]::WriteAllBytes("$folder\photo$_.jpg", $noise) }
+```
 
 ## Go further
 

@@ -1,5 +1,5 @@
 # The keys of a cloud, of Kubernetes, and of the registries of images. `aws` and `gcloud` are Python in many packages, and
-# anything can be: they are for [tokens] allow in /etc/tracewarden/config.toml.
+# anything can be: they are for [tokens] allow in config.toml.
 format = "tw.rule/1"
 id = "TW-FIL-018"
 title = "A program read the keys of a cloud or of servers"
@@ -40,4 +40,20 @@ under = [
     "/usr/libexec/docker",
     "/usr/lib/docker",
     "/opt/docker-desktop",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # Windows.
+    'C:\Program Files\Docker',
+    'C:\Program Files\Amazon\AWSCLIV2',
+    'C:\Program Files\Kubernetes',
+    'C:\Program Files (x86)\Google\Cloud SDK',
 ]

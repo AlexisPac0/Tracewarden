@@ -427,11 +427,11 @@ export const words: Record<string, Record<Language, Words>> = {
   },
   "TW-WIN-003": {
     en: {
-      what: "A service or a task will run a command line, a script, or a program from a folder where anyone writes.",
+      what: "A service, a task, or something that starts with your session will run a command line, a script, or a program from a folder where anyone writes.",
       you: "Possibly, if you made a task for a script of your own.",
     },
     fr: {
-      what: "Un service ou une tâche lancera une ligne de commande, un script, ou un programme d’un dossier où tout le monde écrit.",
+      what: "Un service, une tâche, ou quelque chose qui démarre avec ta session lancera une ligne de commande, un script, ou un programme d’un dossier où tout le monde écrit.",
       you: "Peut-être, si tu as créé une tâche pour un script à toi.",
     },
   },
