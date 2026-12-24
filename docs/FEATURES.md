@@ -36,6 +36,7 @@ An attacker gets in, acts, then hides. Ten domains watch a specific layer; the o
 | Everywhere | Learning and lab | LRN | Learning sheets, training mode, measured ATT&CK coverage |
 | Everywhere | Interfaces | UI | CLI, terminal UI, web dashboard, notifications |
 | Everywhere | Profiles and sharing | PRF | Built-in profiles, safe import, architecture plans, community hub |
+| Everywhere | Tools of artificial intelligence | AI | Their keys, booby-trapped projects, what an assistant does on its own |
 | Platform | Windows | WIN | Event log, RDP brute force, ETW sensor, LSASS access, Windows Firewall bans |
 
 ## Flagship features
@@ -115,5 +116,19 @@ Entries the code needed before the detailed tables were imported.
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
 | TW-SELF-011 | Settings of Tracewarden changed | P1 | Removing a rule is simpler than hiding from it |
 | TW-UI-006 | Desktop application | P1 | A window for whoever does not live in a terminal: what is to look at, what it means, what to do. It opens no port (ADR 0026) |
+
+## Ideas for later
+
+Noted so as not to be lost. What is above comes first.
+
+An attack led by an artificial intelligence often leaves the same traces as any other: passwords read, files encrypted, a door left open. What is above sees those. These are about the tools of artificial
+intelligence that a PC now has, and which attackers have begun to use.
+
+| ID | Idea | Why it matters |
+| --- | --- | --- |
+| TW-AI-001 | Keys of coding assistants read | Claude Code, Codex, Gemini and others keep a key in the home. [Thieves of passwords now copy these folders](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/12/CSA_research_note_mops_stealer_ai_agent_config_theft_20261213-csa-styled.pdf) |
+| TW-AI-002 | Booby-trapped project | A repository can hold instructions or commands that an assistant runs as soon as it is opened: `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, hooks, `.vscode/tasks.json`. [Hundreds had some in December 2026](https://cybernews.com/security/ai-hulud-github-coding-assistant-credential-theft/) |
+| TW-AI-003 | What an assistant does on its own | It runs as its user, so it can read an SSH key or send a file: told when it goes out of the project it was asked about |
+| TW-AI-004 | Decoys for whoever tries everything | A false password that nothing has a reason to use. A program that searches fast and wide should find it before the real ones. With the domain DEC |
 
 The detailed tables, one per domain, will be imported into `docs/catalogue/` as the work starts.
