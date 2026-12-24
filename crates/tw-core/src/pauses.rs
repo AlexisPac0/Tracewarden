@@ -52,11 +52,26 @@ pub enum PauseMode {
     /// Finds whom to pause, and says so.
     #[default]
     Simulate,
-    /// Pauses them.
+    /// Pauses them: on Linux only.
     Pause,
+    /// Ends them: on Windows, which cannot pause (ADR 0035).
+    End,
 }
 
 impl PauseMode {
+    /// Refuses what this system cannot do.
+    pub(crate) fn check(self) -> Result<(), &'static str> {
+        match self {
+            Self::Pause if cfg!(windows) => Err(
+                "ransomware.mode: Windows cannot pause a program; \"end\" closes it, and \"simulate\" says which",
+            ),
+            Self::End if !cfg!(windows) => Err(
+                "ransomware.mode: \"end\" is for Windows; \"pause\" stops a program here, and can be undone",
+            ),
+            _ => Ok(()),
+        }
+    }
+
     /// Its name, as in the configuration.
     #[must_use]
     pub fn as_str(self) -> &'static str {
@@ -64,6 +79,7 @@ impl PauseMode {
             Self::Off => "off",
             Self::Simulate => "simulate",
             Self::Pause => "pause",
+            Self::End => "end",
         }
     }
 }
@@ -220,7 +236,7 @@ impl Pauses {
                 pid,
                 seen,
                 role,
-                simulate: self.mode != PauseMode::Pause,
+                simulate: !matches!(self.mode, PauseMode::Pause | PauseMode::End),
             };
             self.next_id += 1;
             let left = self.waiting.len() < MAX_WAITING
@@ -256,7 +272,8 @@ impl Pauses {
             let mut shown = status(&asked, now, exe, answer.outcome.reason());
             shown.paused = answer.outcome == Outcome::Paused;
             show(&mut self.latest, shown);
-            let is_done = matches!(answer.outcome, Outcome::Paused | Outcome::WouldPause);
+            let ended = matches!(answer.outcome, Outcome::Ended | Outcome::WouldEnd);
+            let is_done = ended || matches!(answer.outcome, Outcome::Paused | Outcome::WouldPause);
             if let (true, Some(process), Ok(by)) = (is_done, answer.process, FeatureId::new(RULE)) {
                 self.total += 1;
                 paused.push(Pause {
@@ -265,7 +282,8 @@ impl Pauses {
                     exe: process.exe,
                     role: asked.role,
                     by,
-                    simulated: answer.outcome == Outcome::WouldPause,
+                    simulated: matches!(answer.outcome, Outcome::WouldPause | Outcome::WouldEnd),
+                    ended,
                 });
             }
         }
@@ -290,7 +308,8 @@ impl Pauses {
 fn culprits(files: &VecDeque<Wrote>) -> Vec<(u32, Role, Timestamp)> {
     let mut found = Vec::new();
     let mut known = HashSet::new();
-    for file in files {
+    // Without a number, it is not known who it was (ADR 0034).
+    for file in files.iter().filter(|file| file.pid != 0) {
         if known.insert((file.pid, Role::Writer)) {
             let paths: HashSet<&str> = files
                 .iter()
@@ -307,7 +326,7 @@ fn culprits(files: &VecDeque<Wrote>) -> Vec<(u32, Role, Timestamp)> {
         if known.insert((parent, Role::Parent)) {
             let children: HashSet<u32> = files
                 .iter()
-                .filter(|other| other.parent == Some(parent))
+                .filter(|other| other.parent == Some(parent) && other.pid != 0)
                 .map(|other| other.pid)
                 .collect();
             if children.len() >= LEAST {

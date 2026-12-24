@@ -47,15 +47,20 @@ impl Writers {
         });
     }
 
-    /// Who most likely wrote `path`: whoever changed this very file, or else changed the most witnesses of the same home.
-    pub(super) fn of(&self, path: &str, now: Instant) -> Option<&Process> {
+    /// Who wrote `path`, with whether it is certain: whoever changed this very file, or else, most likely, changed the most witnesses of the same home.
+    pub(super) fn of(&self, path: &str, now: Instant) -> Option<(&Process, bool)> {
         let path = path.to_ascii_lowercase();
         let lately = || {
             let is_recent = |change: &&Change| now.duration_since(change.at) <= LATELY;
             self.0.iter().rev().filter(is_recent)
         };
-        if let Some(same) = lately().find(|change| change.path == path) {
-            return Some(&same.process);
+        // Ransomware adds to the name: `photo.jpg.locked`.
+        let is_same = |change: &&Change| {
+            let rest = path.strip_prefix(&change.path);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+        if let Some(same) = lately().find(is_same) {
+            return Some((&same.process, true));
         }
         let (home, _) = split_home(&path)?;
         let mut changed: HashMap<u32, (HashSet<&str>, &Process)> = HashMap::new();
@@ -71,7 +76,7 @@ impl Writers {
             .into_values()
             .filter(|(paths, _)| paths.len() >= SEVERAL)
             .max_by_key(|(paths, _)| paths.len())
-            .map(|(_, process)| process)
+            .map(|(_, process)| (process, false))
     }
 }
 
@@ -94,10 +99,16 @@ mod tests {
     fn whoever_changed_the_file_or_most_of_the_witnesses_did_it() {
         let now = Instant::now();
         let mut writers = Writers::default();
-        let who =
-            |writers: &Writers, path: &str, at: Instant| writers.of(path, at).map(|one| one.pid);
+        let who = |writers: &Writers, path: &str, at: Instant| {
+            writers
+                .of(path, at)
+                .map(|(one, certain)| (one.pid, certain))
+        };
         writers.add(r"C:\Users\al\Documents\a.docx", process(1), now);
-        assert_eq!(who(&writers, r"c:\users\al\documents\A.docx", now), Some(1));
+        assert_eq!(
+            who(&writers, r"c:\users\al\documents\A.docx", now),
+            Some((1, true))
+        );
         // One file says nothing of the others.
         assert_eq!(who(&writers, r"C:\Users\al\Pictures\x.jpg", now), None);
         for name in ["b.jpg", "c.jpg", "c.jpg", "d.jpg"] {
@@ -106,8 +117,10 @@ mod tests {
         writers.add(r"C:\Users\al\Documents\b.docx", process(1), now);
         assert_eq!(
             who(&writers, r"C:\Users\al\Pictures\x.jpg.locked", now),
-            Some(2)
+            Some((2, false))
         );
+        let locked = r"C:\Users\al\Pictures\b.jpg.id-12.locked";
+        assert_eq!(who(&writers, locked, now), Some((2, true)));
         // Of somebody else, or too long ago.
         assert_eq!(who(&writers, r"C:\Users\bo\Pictures\x.jpg", now), None);
         let later = now + LATELY + Duration::from_secs(1);

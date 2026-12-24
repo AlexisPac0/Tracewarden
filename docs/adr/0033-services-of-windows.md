@@ -10,11 +10,12 @@ starts them and asks them to stop, and leaves the rest to the installation.
 
 ## Decision
 
-### Two services
+### Three services
 
 - `TracewardenCore` runs as `NT SERVICE\TracewardenCore`, an account that Windows makes for this service alone, without a password. It keeps one privilege, to go through
   folders, and has a right on its own folders only.
 - `TracewardenSensor` runs as Windows itself: nobody else reads all of the event log. It only reads, and sends to one socket.
+- `TracewardenAct` runs as Windows itself, to end a ransomware ([ADR 0035](0035-ending-ransomware-on-windows.md)).
 
 ### `windows-services` talks to the manager
 
@@ -35,14 +36,14 @@ All in `C:\ProgramData\Tracewarden`, where nobody has a right but Windows, admin
 | --- | --- |
 | `state`, `sensor`, `act` | `TracewardenCore` |
 | `api` | `TracewardenCore`, and the chosen user, who may write to the socket and nothing else |
-| `sensor-state` | nobody: the sensor has all the rights, and must not be led elsewhere by `tw-core` |
+| `sensor-state`, `act-state` | nobody: these two have all the rights, and must not be led elsewhere by `tw-core` |
 
 The programs and the rules are in `C:\Program Files\Tracewarden`, written by administrators only. All of it belongs to the group of administrators: on Windows,
 the owner of a file can always change who writes to it, and it would be the user who installed.
 
 ### Logs in files
 
-A service has no stderr. `tw-core.log` and `tw-sensor.log` are in the folder of the state of each, 4 MB at most with one older.
+A service has no stderr. `tw-core.log`, `tw-sensor.log` and `tw-act.log` are in the folder of the state of each, 4 MB at most with one older.
 
 ### What the installation changes in Windows, it gives back
 

@@ -16,7 +16,7 @@ pub const PREAMBLE: [u8; 8] = *b"TWACTOR\x01";
 /// Longest JSON of a message: a path of 4096 bytes, each written in six, and the rest.
 pub const MAX_BYTES: usize = 32 * 1024;
 
-/// A request: look at a process, and pause it.
+/// A request: look at a process, and pause it, or end it on Windows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ask {
@@ -83,6 +83,10 @@ pub enum Outcome {
     Paused,
     /// It would have been.
     WouldPause,
+    /// The process was ended: Windows cannot pause one (ADR 0035).
+    Ended,
+    /// It would have been.
+    WouldEnd,
     /// It is gone already.
     Gone,
     /// Another process has its number now.
@@ -93,9 +97,9 @@ pub enum Outcome {
     Vital,
     /// Spared: it is part of the desktop, and wrote nothing itself.
     Desktop,
-    /// Spared: too many were paused in the last minute.
+    /// Spared: too many were stopped in the last minute.
     TooMany,
-    /// The signal was refused.
+    /// The system refused.
     Failed,
 }
 
@@ -106,13 +110,15 @@ impl Outcome {
         match self {
             Self::Paused => "paused",
             Self::WouldPause => "would have been paused",
+            Self::Ended => "ended",
+            Self::WouldEnd => "would have been ended",
             Self::Gone => "already gone",
             Self::Another => "already gone, and its number given to another process",
             Self::System => "spared: a service of the system",
             Self::Vital => "spared: the session or Tracewarden lives by it",
             Self::Desktop => "spared: it is part of the desktop",
-            Self::TooMany => "spared: too many were paused in the last minute",
-            Self::Failed => "the signal was refused",
+            Self::TooMany => "spared: too many in the last minute",
+            Self::Failed => "the system refused",
         }
     }
 }

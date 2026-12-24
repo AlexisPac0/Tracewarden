@@ -326,6 +326,7 @@ fn ransomware_is_simulated_until_the_owner_says_otherwise() {
     }
     for bad in [
         "mode = \"kill\"",
+        "mode = \"end\"",
         "mode = true",
         "socket = \"act.sock\"",
         "socket = \"/run/tracewarden/sensor.sock\"",

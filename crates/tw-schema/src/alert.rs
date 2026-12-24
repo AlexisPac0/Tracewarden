@@ -520,6 +520,9 @@ pub struct Pause {
     pub by: FeatureId,
     /// Whether nothing was paused: this is what would have been done.
     pub simulated: bool,
+    /// Whether it was ended, and not paused: what is done on Windows (ADR 0035).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
 }
 
 impl Alert {

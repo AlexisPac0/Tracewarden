@@ -28,6 +28,9 @@ fn pauses(mode: &str, latest: Vec<PauseStatus>) -> PausesStatus {
     }
 }
 
+/// What is done here: Windows cannot pause.
+const STOPPED: &str = if cfg!(windows) { "ended" } else { "paused" };
+
 #[test]
 fn what_was_paused_is_shown_with_what_to_do() {
     let shown = pauses(
@@ -39,7 +42,7 @@ fn what_was_paused_is_shown_with_what_to_do() {
         ],
     );
     let expected = "\
-A program that encrypts your files is paused.
+A program that encrypts your files is STOPPED.
 
 2026-12-11T14:40:00Z  /tmp/update (process 42 of user 1000)
     encrypted files: paused
@@ -51,6 +54,7 @@ A program that encrypts your files is paused.
 2026-12-11T14:40:00Z  unknown program (process 44 of user 1000)
     encrypted files: already gone
 ";
+    let expected = expected.replace("STOPPED", STOPPED);
     assert_eq!(render_text(&shown, |pid| pid == 42), expected);
     let json: serde_json::Value = serde_json::from_str(&render_json(&shown)).unwrap();
     assert_eq!(json["latest"][0]["exe"], "/tmp/update");
@@ -60,7 +64,10 @@ A program that encrypts your files is paused.
 fn a_simulation_says_that_it_is_one() {
     let would = pause(42, Some("/x"), "writer", false, "would have been paused");
     let text = render_text(&pauses("simulate", vec![would]), |_| true);
-    assert!(text.starts_with("SIMULATION: nothing is paused."), "{text}");
+    assert!(
+        text.starts_with(&format!("SIMULATION: nothing is {STOPPED}.")),
+        "{text}"
+    );
     assert!(text.contains("would have been paused"), "{text}");
     assert!(!text.contains("kill"), "nothing to undo: {text}");
 }
@@ -70,11 +77,6 @@ fn it_says_when_nothing_can_be_paused_or_nothing_happened() {
     let mut nobody = pauses("pause", Vec::new());
     nobody.connected = false;
     let text = render_text(&nobody, |_| false);
-    if cfg!(windows) {
-        // There is no tw-act there.
-        assert_eq!(text, "Not on Windows yet: nothing is paused.\n");
-        return;
-    }
     assert!(text.contains("TW-ACT IS NOT THERE"), "{text}");
     assert!(text.contains("No file was encrypted"), "{text}");
     assert!(render_text(&pauses("off", Vec::new()), |_| false).starts_with("Pauses are off"));
