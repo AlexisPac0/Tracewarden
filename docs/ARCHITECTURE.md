@@ -254,9 +254,9 @@ disabled sensors, enabled blocking) need explicit confirmation.
 
 ## Windows
 
-Only `tw-sensor` and `tw-act` depend on the OS. Windows gets `tw-sensor-win` (ETW, event log,
-Sysmon when present) and `tw-act-win` (Windows Firewall, process control); `tw-core` and everything
-above it stay the same. No kernel driver: Windows only loads kernel drivers signed through
+What differs between the systems is in `tw-os`: local sockets, access lists, where things are. `tw-core` and everything above it are the same code on
+both, and CI tests them on both ([ADR 0031](adr/0031-windows.md)). The sources of `tw-sensor` and all of `tw-act` depend on the system: on Windows they
+do not exist yet. No kernel driver: Windows only loads kernel drivers signed through
 Microsoft's portal, which requires an EV code-signing certificate.
 
 ## Performance budget

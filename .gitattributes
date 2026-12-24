@@ -1,0 +1,2 @@
+# The same bytes on every system: tests compare files, and hashes are taken of them.
+* text=auto eol=lf
