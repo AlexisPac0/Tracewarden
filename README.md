@@ -2,7 +2,7 @@
 
 **See every access, trace every attack.**
 
-Tracewarden is an open-source, local-first defense agent for Linux, with Windows planned. It watches a machine from the USB port to the hypervisor, audits it in depth on demand, and explains every attack it catches.
+Tracewarden is an open-source, local-first defense agent for Linux and Windows. It watches a machine from the USB port to the hypervisor, audits it in depth on demand, and explains every attack it catches.
 
 [![CI](https://github.com/AlexisPac0/Tracewarden/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexisPac0/Tracewarden/actions/workflows/ci.yml)
 ![License: Apache-2.0 OR MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue)
@@ -52,7 +52,7 @@ Only two small processes run with privileges; all parsing and analysis run witho
 | P2 Kernel sensors | eBPF: exec, network per process, privilege escalation, persistence, secret reads, `hunt` | 15 ATT&CK techniques detected by automated tests |
 | P3 Engine and graph | Correlation, Sigma rules, provenance graph, training mode, web dashboard | A simulated attack rebuilt end to end in the graph |
 | P4 Deep | Memory, rootkits, TPM attestation, supply chain, active defense, multi-host, profile hub | – |
-| PW Windows | Audit first, then real time through ETW, no kernel driver | – |
+| PW Windows | Audit, logins, programs, services, webcam, notifications and application: done. Then files, USB, ports, ransomware and ETW, no kernel driver | – |
 | P5 Research | Hypervisor introspection, graph neural networks, hardware attacks | – |
 
 ## Install
@@ -62,7 +62,7 @@ anything: `cargo run --release -p tw-cli -- audit`.
 
 ## Building from source
 
-Requirements: Linux, `clang`, [rustup](https://rustup.rs) (the toolchain is pinned in `rust-toolchain.toml`).
+Requirements: Linux (or Windows, see [docs/INSTALL.md](docs/INSTALL.md#on-windows)), `clang`, [rustup](https://rustup.rs) (the toolchain is pinned in `rust-toolchain.toml`).
 
 ```sh
 git clone https://github.com/AlexisPac0/Tracewarden.git

@@ -141,6 +141,32 @@ jobs:
         with:
           manifest-path: app/src-tauri/Cargo.toml
 
+  app-windows:
+    name: Application on Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: app/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: app
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo check --locked --features custom-protocol
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest

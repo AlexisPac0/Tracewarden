@@ -1,0 +1,20 @@
+[
+  "TW-AUD-003 supported_system",
+  "TW-AUD-003 waiting_update",
+  "TW-AUD-004 disk_encryption",
+  "TW-BOOT-001 secure_boot",
+  "TW-KRN-001 memory_integrity",
+  "TW-NET-001 clear_text",
+  "TW-NET-001 smb1",
+  "TW-NET-003 firewall",
+  "TW-SVC-004 databases",
+  "TW-WIN-001 account_control",
+  "TW-WIN-001 antivirus",
+  "TW-WIN-001 smartscreen",
+  "TW-WIN-001 tamper_protection",
+  "TW-WIN-005 remote_desktop",
+  "TW-WIN-005 remote_desktop_login_first",
+  "TW-WIN-011 autologon_password",
+  "TW-WIN-011 clear_text_in_memory",
+  "TW-WIN-011 lsa_protection"
+]

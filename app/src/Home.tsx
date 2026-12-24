@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { about, type Group, worstFirst } from "./alerts";
 import type { Failure, Machine, Score, State } from "./api";
+import { about, type Group, worstFirst } from "./groups";
 import { Command, Level } from "./parts";
+import { commands, fileName } from "./system";
 import { Timeline } from "./Timeline";
 import { useText } from "./text";
 import { lasting, when } from "./time";
@@ -33,7 +34,7 @@ export function Home({ state, machine, score, waiting, look, now }: Props) {
         {state.sensor ? (
           <p>{text.since(lasting(state.uptime_secs, text))}</p>
         ) : (
-          <Advice says={text.noSensor} command="sudo systemctl restart tw-sensor" />
+          <Advice says={text.noSensor} command={commands().sensor} />
         )}
       </header>
       {waiting.length > 0 && (
@@ -104,8 +105,6 @@ function openToAll(machine: Machine, text: ReturnType<typeof useText>): string {
   return text.programs(new Set(open.map((port) => port.program ?? port.port)).size);
 }
 
-export const fileName = (path: string) => path.split("/").at(-1) || path;
-
 function Advice({ says, command }: { says: string; command: string }) {
   return (
     <div className="advice">
@@ -124,12 +123,8 @@ export function Trouble({ failure }: { failure: Failure }) {
         <h1>
           {{ not_running: text.notWatched, not_allowed: text.cannotSee, other: text.noAnswer }[failure.kind]}
         </h1>
-        {failure.kind === "not_running" && (
-          <Advice says={text.notRunning} command="sudo systemctl enable --now tw-core tw-sensor" />
-        )}
-        {failure.kind === "not_allowed" && (
-          <Advice says={text.notAllowed} command='sudo usermod -aG tracewarden "$USER"' />
-        )}
+        {failure.kind === "not_running" && <Advice says={text.notRunning} command={commands().start} />}
+        {failure.kind === "not_allowed" && <Advice says={text.notAllowed} command={commands().join} />}
         <p className="quiet message">{failure.message}</p>
       </header>
     </main>

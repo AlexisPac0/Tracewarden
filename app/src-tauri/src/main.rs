@@ -4,6 +4,8 @@
 //! itself as this user sees it. It opens no port and changes nothing.
 
 #![forbid(unsafe_code)]
+// Without a terminal behind the window.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod commands;
 mod view;
@@ -25,7 +27,13 @@ fn main() -> tauri::Result<()> {
                 .min_inner_size(420.0, 480.0)
                 // Its own pages only: nothing it shows can lead it elsewhere.
                 .on_navigation(|url| {
-                    url.scheme() == "tauri" || (cfg!(dev) && url.host_str() == Some("localhost"))
+                    // How the engine of each system names them.
+                    let ours = if cfg!(windows) {
+                        url.host_str() == Some("tauri.localhost")
+                    } else {
+                        url.scheme() == "tauri"
+                    };
+                    ours || (cfg!(dev) && url.host_str() == Some("localhost"))
                 })
                 .build()?;
             Ok(())

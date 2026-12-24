@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alerts } from "./Alerts";
-import { grouped, toLookAt } from "./alerts";
 import type { Api } from "./api";
+import { grouped, toLookAt } from "./groups";
 import { Home, Trouble } from "./Home";
 import { useOnce, usePoll, useStored } from "./hooks";
 import { Learn } from "./Learn";

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { CaptureUser, Device, Machine, Port, Score, State } from "./api";
-import { fileName } from "./Home";
 import { Words } from "./Markdown";
 import { Command } from "./parts";
+import { commands, fileName } from "./system";
 import { useText } from "./text";
 import { when } from "./time";
 
@@ -93,7 +93,7 @@ function Ports({ ports }: { ports: Machine["ports"] }) {
         </Table>
       )}
       {rows.some((port) => port.program === null) && (
-        <AsRoot says={text.hiddenPrograms} command="sudo tracewarden ports" />
+        <AsRoot says={text.hiddenPrograms} command={commands().ports} />
       )}
     </Panel>
   );
@@ -145,9 +145,7 @@ function Security({ score }: { score: Score }) {
           </p>
         )}
         <p>{text.checks(score.passed, score.failed.length)}</p>
-        {score.unknown > 0 && (
-          <AsRoot says={text.unknownChecks(score.unknown)} command="sudo tracewarden audit" />
-        )}
+        {score.unknown > 0 && <AsRoot says={text.unknownChecks(score.unknown)} command={commands().audit} />}
       </div>
       <div className="score-list">
         <h3>{score.failed.length === 0 ? text.allTrue : text.notTrueYet}</h3>

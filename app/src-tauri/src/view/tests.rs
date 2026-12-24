@@ -236,13 +236,18 @@ fn each_trouble_has_the_advice_that_solves_it() {
 /// So that the page has each of them in every language.
 #[test]
 fn the_page_knows_every_check() {
+    #[cfg(unix)]
     let empty = tempfile::tempdir().unwrap();
-    let report = tw_audit::audit(&tw_audit::Machine::at(empty.path()));
+    #[cfg(unix)]
+    let (name, machine) = ("checks", tw_audit::Machine::at(empty.path()));
+    #[cfg(windows)]
+    let (name, machine) = ("checks.windows", tw_audit::Machine::this());
+    let report = tw_audit::audit(&machine);
     let mut names: Vec<_> = report
         .findings
         .iter()
         .map(|finding| format!("{} {}", finding.feature, finding.check))
         .collect();
     names.sort();
-    assert_fixture("checks", &names);
+    assert_fixture(name, &names);
 }
