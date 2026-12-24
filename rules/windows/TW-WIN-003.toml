@@ -1,0 +1,18 @@
+# A service or a task that runs a command line, a script, or a program in a folder where anyone writes. Those of installed programs are kept in the
+# journal, without an alert.
+format = "tw.rule/1"
+id = "TW-WIN-003"
+title = "Something suspicious will start by itself"
+severity = "high"
+attack = ["T1543.003", "T1053.005"]   # Create or Modify System Process: Windows Service, Scheduled Task
+learn = "windows-persistence"
+category = "system"
+about = ["target.what", "target.name", "target.command", "target.user"]
+
+[[match]]
+field = "target.what"
+in = ["service_installed", "task_created"]
+
+[[match]]
+field = "target.suspicious"
+present = true

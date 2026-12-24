@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBD00000000000000000001Y","time":"2026-12-24T10:00:00Z","host":"pc","source":"tw-core.windows","category":"system","action":"system","target":{"what":"backups_deleted","name":"x.exe","exe":"C:\\Windows\\System32\\vssadmin.exe","command":"vssadmin delete shadows /all /quiet","user":"al","suspicious":true},"container":null,"caused_by":null}

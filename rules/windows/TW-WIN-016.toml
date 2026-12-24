@@ -1,0 +1,13 @@
+# Word, Excel, Outlook and PDF readers have no need of one. A booby-trapped document does: this is how most break-ins of offices begin.
+format = "tw.rule/1"
+id = "TW-WIN-016"
+title = "A document opened a command line"
+severity = "high"
+attack = ["T1204.002", "T1059"]   # User Execution: Malicious File, Command and Scripting Interpreter
+learn = "windows-commands"
+category = "system"
+about = ["target.name", "target.command", "target.user"]
+
+[[match]]
+field = "target.what"
+equals = "shell_from_document"

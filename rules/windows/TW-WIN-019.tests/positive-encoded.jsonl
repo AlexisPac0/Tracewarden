@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBD00000000000000000003G","time":"2026-12-24T10:00:00Z","host":"pc","source":"tw-core.windows","category":"system","action":"system","target":{"what":"encoded_command","name":"cmd.exe","exe":"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe","command":"Write-Output 'hi'","user":"al","suspicious":true},"container":null,"caused_by":null}

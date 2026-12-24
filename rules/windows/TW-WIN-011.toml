@@ -1,0 +1,13 @@
+# The memory of LSASS holds those of who is logged in, and SAM those of the accounts. No program of a PC has a reason to copy them.
+format = "tw.rule/1"
+id = "TW-WIN-011"
+title = "Someone took the passwords of Windows"
+severity = "critical"
+attack = ["T1003.001", "T1003.002"]   # OS Credential Dumping: LSASS Memory, OS Credential Dumping: Security Account Manager
+learn = "windows-commands"
+category = "system"
+about = ["target.command", "target.name", "target.user"]
+
+[[match]]
+field = "target.what"
+equals = "passwords_dumped"

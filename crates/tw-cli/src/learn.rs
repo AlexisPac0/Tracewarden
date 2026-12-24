@@ -76,6 +76,10 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("web-attacks": "TW-SVC-001", "TW-SVC-002", "TW-SVC-009", "TW-SVC-010"),
     sheet!("web-login-guessing": "TW-SVC-011"),
     sheet!("webcam-microphone": "TW-PHY-006"),
+    sheet!("windows-commands": "TW-WIN-009", "TW-WIN-011", "TW-WIN-012", "TW-WIN-016", "TW-WIN-019"),
+    sheet!("windows-logins": "TW-WIN-005", "TW-WIN-015", "TW-WIN-018"),
+    sheet!("windows-persistence": "TW-WIN-002", "TW-WIN-003"),
+    sheet!("windows-protection": "TW-WIN-001", "TW-WIN-004", "TW-WIN-017"),
 ];
 
 impl Sheet {

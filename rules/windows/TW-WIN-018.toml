@@ -1,0 +1,21 @@
+# On the login screen, or to become an administrator. Someone who mistypes stops before five.
+format = "tw.rule/1"
+id = "TW-WIN-018"
+title = "Many passwords refused at the keyboard of this PC"
+severity = "medium"
+attack = ["T1110.001"]   # Password Guessing
+learn = "windows-logins"
+category = "authentication"
+
+[[match]]
+field = "target.service"
+equals = "console"
+
+[[match]]
+field = "target.outcome"
+equals = "failure"
+
+[count]
+by = ["target.user"]
+at_least = 5
+within = "2m"

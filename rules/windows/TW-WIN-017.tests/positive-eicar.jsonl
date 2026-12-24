@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBD00000000000000000002Z","time":"2026-12-24T10:00:00Z","host":"pc","source":"tw-core.windows","category":"system","action":"system","target":{"what":"malware_found","name":"Virus:DOS/EICAR_Test_File","exe":"C:\\Users\\al\\Downloads\\x.com","suspicious":true},"container":null,"caused_by":null}

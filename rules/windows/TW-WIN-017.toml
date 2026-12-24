@@ -1,0 +1,13 @@
+# Defender usually removes it by itself. It is told here so that it is in the same place as the rest, and with what came before.
+format = "tw.rule/1"
+id = "TW-WIN-017"
+title = "The antivirus found something"
+severity = "high"
+attack = ["T1204.002"]   # User Execution: Malicious File
+learn = "windows-protection"
+category = "system"
+about = ["target.name", "target.exe"]
+
+[[match]]
+field = "target.what"
+equals = "malware_found"

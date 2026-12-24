@@ -1,0 +1,13 @@
+# How an intruder comes back with a password of their own. It is also what you do when you add someone to the family PC.
+format = "tw.rule/1"
+id = "TW-WIN-002"
+title = "An account was made, or became an administrator"
+severity = "medium"
+attack = ["T1136.001", "T1098.007"]   # Create Account: Local Account, Account Manipulation: Additional Local or Domain Groups
+learn = "windows-persistence"
+category = "system"
+about = ["target.what", "target.name", "target.user"]
+
+[[match]]
+field = "target.what"
+in = ["account_created", "administrator_added"]

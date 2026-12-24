@@ -1,0 +1,22 @@
+# Remote Desktop and shared files, whatever the accounts tried. Windows says `network` for Remote Desktop too, while it checks who it is.
+format = "tw.rule/1"
+id = "TW-WIN-005"
+title = "Many passwords refused by Windows from one address"
+severity = "medium"
+attack = ["T1110.001", "T1110.003", "T1021.001"]   # Password Guessing, Password Spraying, Remote Desktop Protocol
+learn = "windows-logins"
+category = "authentication"
+
+[[match]]
+field = "target.service"
+in = ["rdp", "network"]
+
+[[match]]
+field = "target.outcome"
+equals = "failure"
+
+[count]
+by = ["target.source_ip"]
+at_least = 8                            # a PC that kept an old password tries a few times by itself
+within = "2m"
+collect = ["target.user"]

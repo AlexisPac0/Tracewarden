@@ -405,4 +405,134 @@ export const words: Record<string, Record<Language, Words>> = {
       you: "Oui, si tu as oublié le mot de passe de ton propre site.",
     },
   },
+  "TW-WIN-001": {
+    en: {
+      what: "This is the first thing an intruder does once inside. Turn it on again, then look at what came just before.",
+      you: "Possibly, if you or an installer added an exclusion for a game or a project.",
+    },
+    fr: {
+      what: "C’est la première chose que fait un intrus une fois entré. Rallume-le, puis regarde ce qui est arrivé juste avant.",
+      you: "Peut-être, si toi ou un installateur avez ajouté une exclusion pour un jeu ou un projet.",
+    },
+  },
+  "TW-WIN-002": {
+    en: {
+      what: "An intruder comes back this way, with a password of their own.",
+      you: "Yes, if you just added an account for someone.",
+    },
+    fr: {
+      what: "Un intrus revient par là, avec un mot de passe à lui.",
+      you: "Oui, si tu viens d’ajouter un compte pour quelqu’un.",
+    },
+  },
+  "TW-WIN-003": {
+    en: {
+      what: "A service or a task will run a command line, a script, or a program from a folder where anyone writes.",
+      you: "Possibly, if you made a task for a script of your own.",
+    },
+    fr: {
+      what: "Un service ou une tâche lancera une ligne de commande, un script, ou un programme d’un dossier où tout le monde écrit.",
+      you: "Peut-être, si tu as créé une tâche pour un script à toi.",
+    },
+  },
+  "TW-WIN-004": {
+    en: {
+      what: "Nobody needs to do it. An intruder does, to hide what came before.",
+      you: "Yes, if you emptied it yourself in the Event Viewer.",
+    },
+    fr: {
+      what: "Personne n’a besoin de le faire. Un intrus le fait pour cacher ce qui est arrivé avant.",
+      you: "Oui, si tu l’as vidé toi-même dans l’Observateur d’événements.",
+    },
+  },
+  "TW-WIN-005": {
+    en: {
+      what: "A machine tries passwords one after the other. It did not get in.",
+      you: "Often, if it is a device of yours that kept an old password.",
+    },
+    fr: {
+      what: "Une machine essaie des mots de passe les uns après les autres. Elle n’est pas entrée.",
+      you: "Souvent, si c’est un de tes appareils qui a gardé un ancien mot de passe.",
+    },
+  },
+  "TW-WIN-009": {
+    en: {
+      what: "The tools of Windows were used to bring in something else. Look at the address in the command.",
+      you: "Possibly, if you just installed a tool for developers.",
+    },
+    fr: {
+      what: "Les outils de Windows ont servi à faire entrer autre chose. Regarde l’adresse dans la commande.",
+      you: "Peut-être, si tu viens d’installer un outil de développeur.",
+    },
+  },
+  "TW-WIN-011": {
+    en: {
+      what: "It can now log in as you, here and elsewhere. Unplug the network, then change your passwords from another device.",
+      you: "Almost never. Only if you did it on purpose, for a course.",
+    },
+    fr: {
+      what: "Il peut maintenant se connecter à ta place, ici et ailleurs. Coupe le réseau, puis change tes mots de passe depuis un autre appareil.",
+      you: "Presque jamais. Seulement si tu l’as fait exprès, pour un cours.",
+    },
+  },
+  "TW-WIN-012": {
+    en: {
+      what: "A ransomware does this just before it encrypts the files. If it is not you, turn the machine off now.",
+      you: "Only if you were freeing space on the disk, with this command.",
+    },
+    fr: {
+      what: "Un rançongiciel fait cela juste avant de chiffrer les fichiers. Si ce n’est pas toi, éteins la machine tout de suite.",
+      you: "Seulement si tu libérais de la place sur le disque, avec cette commande.",
+    },
+  },
+  "TW-WIN-015": {
+    en: {
+      what: "After many wrong passwords, this address got in. It may have found the right one.",
+      you: "Yes, if it was you who hesitated between several passwords.",
+    },
+    fr: {
+      what: "Après beaucoup de mots de passe faux, cette adresse est entrée. Elle a peut-être trouvé le bon.",
+      you: "Oui, si c’est toi qui as hésité entre plusieurs mots de passe.",
+    },
+  },
+  "TW-WIN-016": {
+    en: {
+      what: "Word or a PDF reader has no need of one. A booby-trapped document does. Close it, and do not open it again.",
+      you: "Possibly, if you wrote a macro that does it.",
+    },
+    fr: {
+      what: "Word ou un lecteur de PDF n’en a pas besoin. Un document piégé, si. Ferme-le, et ne l’ouvre plus.",
+      you: "Peut-être, si tu as écrit une macro qui le fait.",
+    },
+  },
+  "TW-WIN-017": {
+    en: {
+      what: "Defender has usually put it aside already. Look at where the file came from.",
+      you: "Possibly, if it is a cracked program or a tool for a course.",
+    },
+    fr: {
+      what: "Defender l’a en général déjà mis de côté. Regarde d’où venait le fichier.",
+      you: "Peut-être, si c’est un programme piraté ou un outil pour un cours.",
+    },
+  },
+  "TW-WIN-018": {
+    en: {
+      what: "Someone in front of this PC, or a program on it, tries passwords for this account.",
+      you: "Likely, if you forgot it or if Caps Lock was on.",
+    },
+    fr: {
+      what: "Quelqu’un devant ce PC, ou un programme dessus, essaie des mots de passe pour ce compte.",
+      you: "Probablement, si tu l’avais oublié ou si les majuscules étaient bloquées.",
+    },
+  },
+  "TW-WIN-019": {
+    en: {
+      what: "It was written so that nobody could read it. It is shown here decoded.",
+      you: "Possibly: some honest programs do it, to avoid trouble with quotes.",
+    },
+    fr: {
+      what: "Elle était écrite pour que personne ne puisse la lire. Elle est montrée ici décodée.",
+      you: "Peut-être : des programmes honnêtes le font, pour éviter des ennuis de guillemets.",
+    },
+  },
 };
