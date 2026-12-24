@@ -10,6 +10,7 @@
 //! - `access` (Windows only): who may read or write a folder, which Linux says with a mode;
 //! - `registry` (Windows only): the settings of the system;
 //! - `tools` (Windows only): the programs of the system that we ask;
+//! - [`secrets`]: where passwords, keys and tokens are in a home of Windows;
 //! - [`accounts`]: the users, as numbers;
 //! - [`host_name`], [`user_id`] and [`is_admin`].
 
@@ -19,6 +20,7 @@ pub mod net;
 pub mod places;
 #[cfg(any(windows, test))]
 mod sddl;
+pub mod secrets;
 pub mod service;
 pub mod stop;
 

@@ -378,3 +378,144 @@ fn only_what_the_sensor_forwards_is_read_and_everything_is_counted() {
     };
     assert_eq!(parser.counts(), expected);
 }
+
+/// A file that Windows was asked to watch, opened by `program`.
+fn opened(name: &str, mask: &str, program: &str) -> String {
+    let fields = [
+        ("SubjectUserSid", format!("{SID}-1001")),
+        ("SubjectUserName", "al".to_owned()),
+        ("ObjectServer", "Security".to_owned()),
+        ("ObjectType", "File".to_owned()),
+        ("ObjectName", name.to_owned()),
+        ("HandleId", "0xb8".to_owned()),
+        ("AccessList", "%%4416 ".to_owned()),
+        ("AccessMask", mask.to_owned()),
+        ("ProcessId", "0x251c".to_owned()),
+        ("ProcessName", program.to_owned()),
+        ("ResourceAttributes", "S:AI".to_owned()),
+    ];
+    let fields: Vec<_> = fields
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+    record(SECURITY, 4663, &data(&fields))
+}
+
+#[test]
+fn whoever_reads_a_secret_is_told_with_what_it_is() {
+    let key = r"C:\Users\al\.ssh\id_ed25519";
+    let events = parse(&opened(key, "0x1", r"C:\Users\al\x.exe"));
+    let [event] = events.as_slice() else {
+        panic!("{events:?}");
+    };
+    let Body::Act {
+        actor,
+        target: Target::File(file),
+    } = &event.body
+    else {
+        panic!("{event:?}");
+    };
+    assert_eq!((actor.pid, actor.uid), (0x251c, 1001));
+    assert_eq!(actor.exe.as_str(), r"C:\Users\al\x.exe");
+    assert_eq!(
+        (file.path.as_str(), file.secret),
+        (key, Some(tw_schema::Secret::SshKey))
+    );
+    // Written, or something else that Windows was asked to watch by someone else.
+    assert!(parse(&opened(key, "0x2", "C:\\x.exe")).is_empty());
+    assert!(parse(&opened(r"C:\Users\al\x.txt", "0x1", "C:\\x.exe")).is_empty());
+}
+
+#[test]
+fn what_starts_with_a_session_is_told() {
+    let startup = r"C:\Users\al\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup";
+    for (file, writer, odd) in [
+        ("x.exe", r"C:\Windows\explorer.exe", true),
+        ("Discord.lnk", r"C:\Users\al\Setup.exe", false),
+        ("Update.lnk", r"C:\Windows\System32\cmd.exe", true),
+    ] {
+        let events = parse(&opened(&format!(r"{startup}\{file}"), "0x6", writer));
+        let change = change(&events);
+        assert_eq!(change.what, Trace::StartsAtLogin);
+        assert_eq!(
+            (named(&change.name).as_str(), change.is_suspicious),
+            (file, odd)
+        );
+    }
+    let written = |key: &str, how: &str, value: &str| {
+        security(
+            4657,
+            &[
+                ("SubjectUserName", "al"),
+                ("ObjectName", key),
+                ("ObjectValueName", "Updater"),
+                ("OperationType", how),
+                ("NewValue", value),
+                ("ProcessName", r"C:\Windows\System32\reg.exe"),
+            ],
+        )
+    };
+    let run = r"\REGISTRY\USER\S-1-5-21-1-2-3-1001\SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    let events = written(run, "%%1904", r"C:\Users\Public\x.exe -a");
+    assert_eq!(
+        (
+            named(&change(&events).name).as_str(),
+            change(&events).is_suspicious
+        ),
+        ("Updater", true)
+    );
+    let events = written(
+        run,
+        "%%1905",
+        r"&quot;C:\Program Files\Steam\steam.exe&quot; -silent",
+    );
+    assert!(!change(&events).is_suspicious);
+    assert!(written(run, "%%1906", "-").is_empty(), "removed");
+    assert!(written(r"\REGISTRY\MACHINE\SOFTWARE\x", "%%1904", "x").is_empty());
+}
+
+#[test]
+fn whoever_changed_the_witnesses_wrote_the_noise() {
+    let noise = |path: &str, exe: &str| {
+        let mut event = event("");
+        event.source = Source::new("windows.writes").unwrap();
+        event.body = Body::Act {
+            actor: Process {
+                pid: 0,
+                ppid: None,
+                uid: 1002,
+                exe: FilePath::new(exe).unwrap(),
+            },
+            target: Target::File(FileTarget {
+                path: FilePath::new(path).unwrap(),
+                secret: None,
+                scrambled: true,
+            }),
+        };
+        event
+    };
+    let writer = |event: &Event| {
+        let Body::Act { actor, .. } = &event.body else {
+            panic!("{event:?}");
+        };
+        (actor.exe.as_str().to_owned(), actor.uid)
+    };
+    let parser = Parser::default();
+    let mut before = noise(r"C:\Users\al\a.jpg.locked", "unknown");
+    parser.name_writer(&mut before);
+    assert_eq!(writer(&before), ("unknown".to_owned(), 1002));
+    for file in ["a.jpg", "b.jpg"] {
+        let changed = opened(
+            &format!(r"C:\Users\al\{file}"),
+            "0x10000",
+            r"C:\Users\al\evil.exe",
+        );
+        assert_eq!(parser.parse(&event(&changed)).unwrap(), []);
+    }
+    let mut after = noise(r"C:\Users\al\a.jpg.locked", "unknown");
+    parser.name_writer(&mut after);
+    assert_eq!(writer(&after), (r"C:\Users\al\evil.exe".to_owned(), 1002));
+    let mut known = noise(r"C:\Users\al\a.jpg.locked", "/usr/bin/x");
+    parser.name_writer(&mut known);
+    assert_eq!(writer(&known).0, "/usr/bin/x");
+}

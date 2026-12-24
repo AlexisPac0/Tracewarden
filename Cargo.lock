@@ -1060,6 +1060,7 @@ dependencies = [
  "nix",
  "signal-hook",
  "tempfile",
+ "tw-schema",
  "uds_windows",
  "windows-registry",
  "windows-services",
