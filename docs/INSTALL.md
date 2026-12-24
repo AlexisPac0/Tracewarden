@@ -11,7 +11,7 @@ it is built from source, with [rustup](https://rustup.rs) and `clang` (`sudo dnf
 Windows 10 or 11. With [rustup](https://rustup.rs) and [Git](https://git-scm.com), in a terminal of an administrator:
 
 ```powershell
-cargo build --release -p tw-core -p tw-sensor -p tw-cli
+cargo build --release -p tw-core -p tw-sensor -p tw-act -p tw-cli
 npm --prefix app ci                                      # the application, with Node.js 22 or later
 npm --prefix app run app
 powershell -ExecutionPolicy Bypass -File packaging\windows\install.ps1
@@ -19,12 +19,13 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\install.ps1
 
 `cargo` needs the C++ tools of Visual Studio, that rustup offers to install. Without the two lines of `npm`, there is no application, and the rest works.
 
-This starts two services, now and with the machine:
+This starts three services, now and with the machine:
 
 | Service | Runs as | Does |
 | --- | --- | --- |
 | `TracewardenCore` | an account of its own, which can do nothing else | detects, keeps the journal, answers `tracewarden` |
 | `TracewardenSensor` | Windows itself, which alone reads all of the event log | forwards the event log |
+| `TracewardenAct` | Windows itself, to look at any program | says which program it would have ended, or ends it if you asked for it |
 
 A notification shows each alert, now and at each login. **Tracewarden** is in the Start menu. In a new terminal:
 
@@ -44,7 +45,8 @@ of your home or changes about 200 of your files, which get an audit rule
 `C:\ProgramData\Tracewarden`.
 
 What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, who opens passwords and keys, files that a ransomware encrypts, the webcam and the
-microphone, the notifications, the application and the audit. Not yet: USB sticks, ports, and pausing a ransomware. If something is wrong, the logs are `state\tw-core.log` and `sensor-state\tw-sensor.log` in that folder.
+microphone, the notifications, the application and the audit. A ransomware is only named at first: `tracewarden pauses`, and [how to have it ended](../learn/ransomware.md). Not yet: USB sticks and ports. If something is wrong, the logs are `state\tw-core.log`,
+`sensor-state\tw-sensor.log` and `act-state\tw-act.log` in that folder.
 
 ## Install or update
 

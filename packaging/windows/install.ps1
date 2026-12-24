@@ -18,13 +18,14 @@ $Before = "$Data\audit-before.csv"
 $Shortcut = 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Tracewarden.lnk'
 $Core = 'TracewardenCore'
 $Sensor = 'TracewardenSensor'
+$Act = 'TracewardenAct'
 $CommandsKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit'
 $CommandsName = 'ProcessCreationIncludeCmdLine_Enabled'
 $Task = 'Tracewarden notifications'
 $NameKey = 'HKLM:\SOFTWARE\Classes\AppUserModelId\Tracewarden'
 $PathKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 
-$Programs = 'tw-core', 'tw-sensor', 'tracewarden', 'tracewarden-notify'
+$Programs = 'tw-core', 'tw-sensor', 'tw-act', 'tracewarden', 'tracewarden-notify'
 
 # By SID, because names change with the language.
 $System = '*S-1-5-18'
@@ -140,14 +141,14 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'run it as an administrator: right click on Terminal or PowerShell, Run as administrator'
 }
 
-foreach ($service in $Sensor, $Core) {
+foreach ($service in $Act, $Sensor, $Core) {
     if (Test-Service $service) { Stop-Service -Name $service -Force }
 }
 Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
 Get-Process -Name 'tracewarden-app', 'tracewarden-notify' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Program\*" } | Stop-Process -Force
 
 if ($Remove) {
-    foreach ($service in $Sensor, $Core) {
+    foreach ($service in $Act, $Sensor, $Core) {
         if (Test-Service $service) { Run sc delete $service | Out-Null }
     }
     Remove-Watches
@@ -172,7 +173,7 @@ if ($Remove) {
 $built = if ($env:BUILD_DIR) { $env:BUILD_DIR } else { 'target\release' }
 $app = if ($env:APP_BUILD_DIR) { $env:APP_BUILD_DIR } else { 'app\src-tauri\target\release' }
 foreach ($name in $Programs) {
-    if (-not (Test-Path "$built\$name.exe")) { throw "$built\$name.exe is missing: run cargo build --release -p tw-core -p tw-sensor -p tw-cli first" }
+    if (-not (Test-Path "$built\$name.exe")) { throw "$built\$name.exe is missing: run cargo build --release -p tw-core -p tw-sensor -p tw-act -p tw-cli first" }
 }
 
 if (-not $User) { $User = (Get-CimInstance Win32_ComputerSystem).UserName }
@@ -217,8 +218,12 @@ if (-not (Test-Service $Sensor)) {
     New-Service -Name $Sensor -BinaryPathName "`"$Program\tw-sensor.exe`"" -DisplayName 'Tracewarden: sensor' `
         -Description 'Reads the event log of Windows and forwards it.' -StartupType Automatic | Out-Null
 }
+if (-not (Test-Service $Act)) {
+    New-Service -Name $Act -BinaryPathName "`"$Program\tw-act.exe`"" -DisplayName 'Tracewarden: action' `
+        -Description 'Ends a program that encrypts your files, if you asked for it, or says that it would have.' -StartupType Automatic | Out-Null
+}
 # A security agent that gave up is silent: started again, always.
-foreach ($service in $Core, $Sensor) {
+foreach ($service in $Core, $Sensor, $Act) {
     Run sc failure $service reset= 86400 actions= restart/2000/restart/5000/restart/30000 | Out-Null
 }
 
@@ -231,6 +236,7 @@ New-Private "$Data\sensor" @($coreRight)
 New-Private "$Data\act" @($coreRight)
 New-Private "$Data\api" @($coreRight, "${reader}:(OI)(IO)W")
 New-Private "$Data\sensor-state" @()
+New-Private "$Data\act-state" @()
 
 # What Windows writes in its event log, and what it wrote before.
 if (-not (Test-Path $Before)) {
@@ -250,6 +256,7 @@ Set-ItemProperty -Path $CommandsKey -Name $CommandsName -Value 1 -Type DWord
 Set-Path $true
 Start-Service $Core
 Start-Service $Sensor
+Start-Service $Act
 
 # The notifications, in the session of the user, with the name that they show.
 New-Item -Path $NameKey -Force | Out-Null

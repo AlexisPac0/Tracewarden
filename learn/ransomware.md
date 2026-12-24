@@ -9,8 +9,8 @@ encrypted them, or wrote over them. The alert names the programs and the files.
 
 **Did you do it?** Encrypting a folder with `gpg` or `openssl` looks the same. If you did, there is nothing to do.
 
-**If you did not, each second counts.** If TW-RSP-005 says that a program was paused, the worst is stopped: `tracewarden pauses` shows it, and you
-have time to read. Then, or if nothing was paused:
+**If you did not, each second counts.** If TW-RSP-005 says that a program was paused, or ended on Windows, the worst is stopped: `tracewarden pauses` shows it, and you
+have time to read. Then, or if nothing was stopped:
 
 1. **Hold the power button until the machine is off.** A normal shutdown takes too long, and files are lost meanwhile.
 2. Unplug the backup disk, and take the machine off the network: what is shared on it is encrypted too.
@@ -70,9 +70,21 @@ mode = "pause"
 
 A paused program keeps all it has in memory, the key too. Nothing is lost if it was a mistake: `kill -CONT PID` makes it go on, `kill -KILL PID` ends it.
 
-**On Windows**, Tracewarden only tells: nothing is paused yet. Windows can stop it by itself, but not until you ask: in Windows Security, Virus & threat protection, Manage
+**On Windows**, a program cannot be paused: it is ended, and **what it had not saved is lost**. So give the two weeks of simulation their time. Then, in
+`C:\ProgramData\Tracewarden\config.toml`, as an administrator:
+
+```toml
+[ransomware]
+mode = "end"
+```
+
+```powershell
+Restart-Service TracewardenCore
+```
+
+If it ends a program of yours, put `mode = "simulate"` back before you start it again. Windows can also refuse the first write by itself, but not until you ask: in Windows Security, Virus & threat protection, Manage
 ransomware protection, turn on **Controlled folder access**. A program that Windows does not know cannot change your documents any more, and you allow those you trust.
-`tracewarden audit` says if it is on. To end the program that an alert names, in a terminal of an administrator, with the number that `Get-Process` gives:
+`tracewarden audit` says if it is on. To end the program that a simulation names, in a terminal of an administrator, with the number that `tracewarden pauses` gives:
 
 ```powershell
 Stop-Process -Force -Id PID
@@ -85,7 +97,7 @@ the name of the program comes from about 200 of your own files, that Windows was
 
 **What it does not see:** `7z` archives with a password, such as those of Qlocker; ransomware that leaves the start of each file as it was; files whose
 whole name was changed; a USB disk, or a home that is mounted when you log in. A service of the system is not paused, only told.
-On Windows, the name is `unknown` when the program changed fewer than two of those 200 files.
+On Windows, the name is `unknown` when the program changed fewer than two of those 200 files, and nothing is ended.
 
 ## Try it in a lab
 

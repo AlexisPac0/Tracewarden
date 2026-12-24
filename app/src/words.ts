@@ -187,12 +187,12 @@ export const words: Record<string, Record<Language, Words>> = {
   },
   "TW-RSP-005": {
     en: {
-      what: "This program was encrypting files. Paused, it does no more harm and loses nothing. In a simulation, it was only named.",
-      you: "If so, let it go on: “tracewarden pauses”, in a terminal, gives the command. If not, it gives the one to end it.",
+      what: "This program was encrypting files. On Linux it is paused: it does no more harm and loses nothing. On Windows it is closed, and what it had not saved is lost. In a simulation, it was only named.",
+      you: "If so, let it go on: “tracewarden pauses”, in a terminal, gives the command; on Windows, start it again. If not, on Linux, it gives the one to end it.",
     },
     fr: {
-      what: "Ce programme chiffrait des fichiers. En pause, il ne fait plus de mal et ne perd rien. En simulation, il a seulement été nommé.",
-      you: "Si oui, laisse-le continuer : « tracewarden pauses », dans un terminal, donne la commande. Sinon, il donne celle pour y mettre fin.",
+      what: "Ce programme chiffrait des fichiers. Sous Linux, il est mis en pause : il ne fait plus de mal et ne perd rien. Sous Windows, il est fermé, et ce qu’il n’avait pas enregistré est perdu. En simulation, il a seulement été nommé.",
+      you: "Si oui, laisse-le continuer : « tracewarden pauses », dans un terminal, donne la commande ; sous Windows, relance-le. Sinon, sous Linux, il donne celle pour y mettre fin.",
     },
   },
   "TW-IDN-001": {

@@ -9,8 +9,8 @@ qu'on ne peut pas distinguer du hasard. Quelqu'un les a chiffrés, ou a écrit p
 
 **Était-ce toi ?** Chiffrer un dossier avec `gpg` ou `openssl` y ressemble en tout point. Si c'est toi, il n'y a rien à faire.
 
-**Si ce n'est pas toi, chaque seconde compte.** Si TW-RSP-005 dit qu'un programme a été mis en pause, le pire est arrêté : `tracewarden pauses` le montre, et tu as le
-temps de lire. Ensuite, ou si rien n'a été mis en pause :
+**Si ce n'est pas toi, chaque seconde compte.** Si TW-RSP-005 dit qu'un programme a été mis en pause, ou fermé sur Windows, le pire est arrêté : `tracewarden pauses` le montre, et tu as le
+temps de lire. Ensuite, ou si rien n'a été arrêté :
 
 1. **Garde le bouton d'alimentation appuyé jusqu'à ce que la machine soit éteinte.** Un arrêt normal est trop long, et des fichiers sont perdus pendant ce temps.
 2. Débranche le disque de sauvegarde, et coupe la machine du réseau : ce qui y est partagé est chiffré aussi.
@@ -70,9 +70,21 @@ mode = "pause"
 
 Un programme en pause garde tout ce qu'il a en mémoire, la clé aussi. Rien n'est perdu si c'était une erreur : `kill -CONT PID` le fait continuer, `kill -KILL PID` y met fin.
 
-**Sur Windows**, Tracewarden prévient seulement : rien n'est encore mis en pause. Windows peut l'arrêter tout seul, mais il faut le lui demander : dans Sécurité Windows, Protection contre les virus et menaces, Gérer la
+**Sur Windows**, un programme ne peut pas être mis en pause : il est fermé, et **ce qu'il n'avait pas enregistré est perdu**. Laisse donc passer les deux semaines de simulation. Ensuite, dans
+`C:\ProgramData\Tracewarden\config.toml`, en administrateur :
+
+```toml
+[ransomware]
+mode = "end"
+```
+
+```powershell
+Restart-Service TracewardenCore
+```
+
+S'il ferme un de tes programmes, remets `mode = "simulate"` avant de le relancer. Windows peut aussi refuser la première écriture tout seul, mais il faut le lui demander : dans Sécurité Windows, Protection contre les virus et menaces, Gérer la
 protection contre les ransomwares, active le **Dispositif d'accès contrôlé aux dossiers**. Un programme que Windows ne connaît pas ne peut plus changer tes documents, et tu autorises ceux en qui tu as confiance.
-`tracewarden audit` dit s'il est actif. Pour arrêter le programme que nomme une alerte, dans un terminal d'administrateur, avec le numéro que donne `Get-Process` :
+`tracewarden audit` dit s'il est actif. Pour arrêter le programme que nomme une simulation, dans un terminal d'administrateur, avec le numéro que donne `tracewarden pauses` :
 
 ```powershell
 Stop-Process -Force -Id PID
@@ -85,7 +97,7 @@ le nom du programme vient d'environ 200 de tes propres fichiers, que Windows doi
 
 **Ce qu'il ne voit pas :** les archives `7z` avec un mot de passe, comme celles de Qlocker ; un rançongiciel qui laisse le début de chaque fichier intact ; les fichiers dont
 tout le nom a changé ; un disque USB, ou un dossier personnel monté à l'ouverture de ta session. Un service du système n'est pas mis en pause, seulement signalé.
-Sur Windows, le nom est `unknown` quand le programme a changé moins de deux de ces 200 fichiers.
+Sur Windows, le nom est `unknown` quand le programme a changé moins de deux de ces 200 fichiers, et rien n'est fermé.
 
 ## Essayer chez soi
 

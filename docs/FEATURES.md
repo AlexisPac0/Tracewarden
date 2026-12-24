@@ -96,7 +96,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-RSP-001 | Bans | P1 | Shuts out the address of an attacker, longer each time. Simulated for now: `tracewarden bans` (ADR 0019) |
 | TW-RSP-002 | Addresses never banned | P1 | This machine, private networks, those the owner allows, and where a key logs in from |
 | TW-RSP-004 | Simulation | P1 | What would have been blocked, and who would have been locked out, before anything is |
-| TW-RSP-005 | Ransomware is paused | P1 | The program that encrypts files gets `SIGSTOP`: it keeps its memory, and a mistake is undone by one command. Simulated until the owner says otherwise: `tracewarden pauses` (ADR 0030) |
+| TW-RSP-005 | Ransomware is paused | P1 | The program that encrypts files gets `SIGSTOP`: it keeps its memory, and a mistake is undone by one command. Windows cannot pause: there it is ended, and what it had not saved is lost (ADR 0035). Simulated until the owner says otherwise: `tracewarden pauses` (ADR 0030) |
 | TW-WIN-001 | Protections of Windows | PW | Antivirus, tamper protection, account control, SmartScreen, in `tracewarden audit` (ADR 0031); an alert when the antivirus is turned off or told to look away |
 | TW-WIN-002 | New account or administrator | PW | How an intruder comes back with a password of their own |
 | TW-WIN-003 | Something suspicious that starts by itself | PW | A service, a task, a `Run` key or the Startup folder, with a command line, a script or a temporary file |
