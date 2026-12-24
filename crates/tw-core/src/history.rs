@@ -215,6 +215,7 @@ impl Topic {
             Body::FileChange(_) => Some(Self::Files),
             Body::WebRequest(_) => Some(Self::Network),
             Body::Device(_) => Some(Self::Devices),
+            Body::System(_) => Some(Self::Programs),
             _ => None,
         }
     }

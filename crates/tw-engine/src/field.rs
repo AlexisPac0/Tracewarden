@@ -10,9 +10,9 @@ use std::fmt;
 use std::net::IpAddr;
 
 use tw_schema::{
-    Action, Body, Category, ContainerId, Device, DeviceId, DeviceKind, Event, FileKind, FilePath,
-    Hostname, Keyword, Outcome, Privilege, RawText, RequestUri, Secret, Sign, Source, Target,
-    UserName, WebRequest,
+    Action, Body, Category, CommandLine, ContainerId, CutText, Device, DeviceId, DeviceKind, Event,
+    FileKind, FilePath, Hostname, Keyword, Outcome, Privilege, RawText, RequestUri, Secret, Sign,
+    Source, SystemName, Target, Trace, UserName, WebRequest,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -61,6 +61,10 @@ pub(crate) enum Field {
     TargetFileless,
     TargetGainedRoot,
     TargetRemoteIp,
+    TargetWhat,
+    TargetName,
+    TargetCommand,
+    TargetSuspicious,
 }
 
 /// The value of a field in one event, borrowed from it.
@@ -105,7 +109,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 45] = [
+    pub(crate) const ALL: [Self; 49] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -151,6 +155,10 @@ impl Field {
         Self::TargetFileless,
         Self::TargetGainedRoot,
         Self::TargetRemoteIp,
+        Self::TargetWhat,
+        Self::TargetName,
+        Self::TargetCommand,
+        Self::TargetSuspicious,
     ];
 
     /// The field's path in the event's JSON.
@@ -194,6 +202,10 @@ impl Field {
             Self::TargetFileless => "target.fileless",
             Self::TargetGainedRoot => "target.gained_root",
             Self::TargetRemoteIp => "target.remote_ip",
+            Self::TargetWhat => "target.what",
+            Self::TargetName => "target.name",
+            Self::TargetCommand => "target.command",
+            Self::TargetSuspicious => "target.suspicious",
             Self::TargetIs(kind) => match kind {
                 DeviceKind::Keyboard => "target.is.keyboard",
                 DeviceKind::Pointer => "target.is.pointer",
@@ -215,8 +227,11 @@ impl Field {
     /// others, a `file_change`, a `web_request` and a `device` have no actor.
     pub(crate) fn exists_in(self, category: Category) -> bool {
         match self {
-            Self::TargetExe
-            | Self::TargetUid
+            Self::TargetExe => matches!(category, Category::Process | Category::System),
+            Self::TargetWhat | Self::TargetName | Self::TargetCommand | Self::TargetSuspicious => {
+                category == Category::System
+            }
+            Self::TargetUid
             | Self::TargetScript
             | Self::TargetFileless
             | Self::TargetGainedRoot
@@ -226,7 +241,11 @@ impl Field {
             Self::TargetAfterKind | Self::TargetPrivilege => category == Category::FileChange,
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => !matches!(
                 category,
-                Category::Log | Category::FileChange | Category::WebRequest | Category::Device
+                Category::Log
+                    | Category::FileChange
+                    | Category::WebRequest
+                    | Category::Device
+                    | Category::System
             ),
             Self::TargetSourceIp => {
                 matches!(category, Category::Authentication | Category::WebRequest)
@@ -247,8 +266,10 @@ impl Field {
             Self::TargetService
             | Self::TargetMethod
             | Self::TargetOutcome
-            | Self::TargetUser
             | Self::TargetSourcePort => category == Category::Authentication,
+            Self::TargetUser => {
+                matches!(category, Category::Authentication | Category::System)
+            }
             _ => category != Category::Log,
         }
     }
@@ -278,6 +299,9 @@ impl Field {
                 | Self::TargetFileless
                 | Self::TargetGainedRoot
                 | Self::TargetRemoteIp
+                | Self::TargetName
+                | Self::TargetCommand
+                | Self::TargetSuspicious
         )
     }
 
@@ -351,7 +375,26 @@ impl Field {
             | Self::TargetIs(_)
             | Self::TargetScrambled
             | Self::TargetFileless
-            | Self::TargetGainedRoot => Kind::Flag,
+            | Self::TargetGainedRoot
+            | Self::TargetSuspicious => Kind::Flag,
+            Self::TargetWhat => Kind::Text(|v| {
+                let mut names = Trace::ALL.into_iter().map(Trace::as_str);
+                names.any(|name| name == v).then_some(()).ok_or_else(|| {
+                    let names = Trace::ALL.map(Trace::as_str).join(", ");
+                    format!("what happened is one of {names}")
+                })
+            }),
+            // Any text up to what is kept of it.
+            Self::TargetName => Kind::Text(|v| {
+                (v.len() <= SystemName::MAX_LEN)
+                    .then_some(())
+                    .ok_or_else(|| format!("at most {} bytes are kept", SystemName::MAX_LEN))
+            }),
+            Self::TargetCommand => Kind::Text(|v| {
+                (v.len() <= CommandLine::MAX_LEN)
+                    .then_some(())
+                    .ok_or_else(|| format!("at most {} bytes are kept", CommandLine::MAX_LEN))
+            }),
             Self::TargetVendorId | Self::TargetProductId => Kind::Text(|v| {
                 DeviceId::from_hex(v).map(drop).ok_or_else(|| {
                     "a device number is four lowercase hexadecimal digits".to_owned()
@@ -378,6 +421,8 @@ impl Field {
                 | Self::TargetVendor
                 | Self::TargetProduct
                 | Self::TargetSerial
+                | Self::TargetName
+                | Self::TargetCommand
         )
     }
 
@@ -389,7 +434,9 @@ impl Field {
             | Self::TargetUri
             | Self::TargetVendor
             | Self::TargetProduct
-            | Self::TargetSerial => PrefixUse::Text,
+            | Self::TargetSerial
+            | Self::TargetName
+            | Self::TargetCommand => PrefixUse::Text,
             Self::ActorExe | Self::TargetExe | Self::TargetPath | Self::TargetScript => {
                 PrefixUse::Path
             }
@@ -415,6 +462,10 @@ impl Field {
             Body::Device(device) => Some(device),
             _ => None,
         };
+        let system = match &event.body {
+            Body::System(change) => Some(change),
+            _ => None,
+        };
         let port = match event.target() {
             Some(Target::Port(port)) => Some(port),
             _ => None,
@@ -437,7 +488,9 @@ impl Field {
             Self::ActorExe => actor.map(|p| text(p.exe.as_ref())),
             Self::TargetExe => match event.target() {
                 Some(Target::Process(target)) => Some(text(target.exe.as_ref())),
-                _ => None,
+                _ => system
+                    .and_then(|s| s.exe.as_ref())
+                    .map(|exe| text(exe.as_ref())),
             },
             Self::TargetPath => match &event.body {
                 Body::Act {
@@ -480,7 +533,10 @@ impl Field {
                     Outcome::Failure => "failure",
                 })
             }),
-            Self::TargetUser => login.map(|t| Value::Bytes(t.user.name().as_bytes())),
+            Self::TargetUser => login
+                .map(|t| &t.user)
+                .or(system.and_then(|s| s.user.as_ref()))
+                .map(|user| Value::Bytes(user.name().as_bytes())),
             Self::TargetSourceIp => login
                 .and_then(|t| t.source)
                 .or(web.map(|w| w.source))
@@ -515,6 +571,10 @@ impl Field {
             Self::TargetFileless => start.filter(|s| s.fileless).map(|_| Value::True),
             Self::TargetGainedRoot => start.filter(|s| s.gained_root).map(|_| Value::True),
             Self::TargetRemoteIp => start.and_then(|s| s.remote).map(|r| Value::Ip(r.ip())),
+            Self::TargetWhat => system.map(|s| text(s.what.as_str())),
+            Self::TargetName => said(system.and_then(|s| s.name.as_ref()).map(CutText::text)),
+            Self::TargetCommand => said(system.and_then(|s| s.command.as_ref()).map(CutText::text)),
+            Self::TargetSuspicious => system.filter(|s| s.is_suspicious).map(|_| Value::True),
             Self::TargetIs(kind) => device
                 .filter(|d| d.kinds.contains(kind))
                 .map(|_| Value::True),

@@ -22,10 +22,11 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Start, Target};
 use crate::{
-    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CutText,
-    Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath, FileState, Hostname,
-    Keyword, LogRecord, Outcome, PortTarget, Privilege, Protocol, RawText, Remote, SCHEMA_VERSION,
-    Sign, Source, Timestamp, UserName, ValidationError, Verb, WebRequest,
+    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CommandLine,
+    CutText, Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath, FileState,
+    Hostname, Keyword, LogRecord, Outcome, PortTarget, Privilege, Protocol, RawText, Remote,
+    SCHEMA_VERSION, Sign, Source, SystemChange, SystemName, Timestamp, Trace, UserName,
+    ValidationError, Verb, WebRequest,
 };
 
 /// A schema version this build reads.
@@ -177,6 +178,12 @@ struct WireTarget {
     gained_root: Option<bool>,
     remote_ip: Option<IpAddr>,
     remote_port: Option<u16>,
+    what: Option<Trace>,
+    name: Option<RawText>,
+    name_original_bytes: Option<u64>,
+    command: Option<RawText>,
+    command_original_bytes: Option<u64>,
+    suspicious: Option<bool>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -260,6 +267,7 @@ impl TryFrom<WireEvent> for Event {
             (Category::FileChange, None) => Body::FileChange(target.into_file_change()?),
             (Category::WebRequest, None) => Body::WebRequest(target.into_web_request()?),
             (Category::Device, None) => Body::Device(target.into_device()?),
+            (Category::System, None) => Body::System(target.into_system()?),
             (_, None) => {
                 return Err(ValidationError::MissingField {
                     category,
@@ -313,7 +321,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 47] {
+    fn fields(&self) -> [(&'static str, bool); 53] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -380,6 +388,18 @@ impl WireTarget {
             ("target.gained_root", self.gained_root.is_some()),
             ("target.remote_ip", self.remote_ip.is_some()),
             ("target.remote_port", self.remote_port.is_some()),
+            ("target.what", self.what.is_some()),
+            ("target.name", self.name.is_some()),
+            (
+                "target.name_original_bytes",
+                self.name_original_bytes.is_some(),
+            ),
+            ("target.command", self.command.is_some()),
+            (
+                "target.command_original_bytes",
+                self.command_original_bytes.is_some(),
+            ),
+            ("target.suspicious", self.suspicious.is_some()),
         ]
     }
 
@@ -518,12 +538,14 @@ impl WireTarget {
                 }))
             }
             // Without an actor, these have a function of their own: with one, they come here.
-            Category::Log | Category::FileChange | Category::WebRequest | Category::Device => {
-                Err(ValidationError::UnexpectedField {
-                    category,
-                    field: "actor",
-                })
-            }
+            Category::Log
+            | Category::FileChange
+            | Category::WebRequest
+            | Category::Device
+            | Category::System => Err(ValidationError::UnexpectedField {
+                category,
+                field: "actor",
+            }),
         }
     }
 
@@ -638,6 +660,59 @@ impl WireTarget {
             serial: self.serial,
             kinds: self.is.ok_or_else(|| missing("target.is"))?,
             is_new: flag("target.new", self.new)?,
+        })
+    }
+
+    /// Builds what happened to the system, refusing every other field.
+    fn into_system(self) -> Result<SystemChange, ValidationError> {
+        fn cut<const MAX: usize>(
+            category: Category,
+            field: &'static str,
+            text: Option<RawText>,
+            original: Option<u64>,
+        ) -> Result<Option<CutText<MAX>>, ValidationError> {
+            match (text, original) {
+                (None, None) => Ok(None),
+                (None, Some(_)) => Err(ValidationError::MissingField { category, field }),
+                (Some(text), original) => CutText::decoded(field, text, original).map(Some),
+            }
+        }
+        let category = Category::System;
+        self.allow_only(
+            category,
+            &[
+                "target.what",
+                "target.name",
+                "target.name_original_bytes",
+                "target.exe",
+                "target.command",
+                "target.command_original_bytes",
+                "target.user",
+                "target.user_original_bytes",
+                "target.suspicious",
+            ],
+        )?;
+        let missing = |field| ValidationError::MissingField { category, field };
+        let user = match (self.user, self.user_original_bytes) {
+            (None, None) => None,
+            (None, Some(_)) => return Err(missing("target.user")),
+            (Some(user), original) => Some(UserName::decoded(user, original)?),
+        };
+        let name: Option<SystemName> =
+            cut(category, "target.name", self.name, self.name_original_bytes)?;
+        let command: Option<CommandLine> = cut(
+            category,
+            "target.command",
+            self.command,
+            self.command_original_bytes,
+        )?;
+        Ok(SystemChange {
+            what: self.what.ok_or_else(|| missing("target.what"))?,
+            name,
+            exe: self.exe,
+            command,
+            user,
+            is_suspicious: flag("target.suspicious", self.suspicious)?,
         })
     }
 
@@ -842,6 +917,18 @@ struct WireTargetRef<'a> {
     remote_ip: Option<IpAddr>,
     #[serde(skip_serializing_if = "Option::is_none")]
     remote_port: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    what: Option<Trace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_original_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command_original_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    suspicious: Option<bool>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -938,6 +1025,18 @@ impl<'a> WireTargetRef<'a> {
                 serial: device.serial.as_ref(),
                 is: Some(&device.kinds),
                 new: device.is_new.then_some(true),
+                ..Self::default()
+            },
+            Body::System(change) => Self {
+                what: Some(change.what),
+                name: change.name.as_ref().map(CutText::text),
+                name_original_bytes: change.name.as_ref().and_then(CutText::original_bytes),
+                exe: change.exe.as_ref(),
+                command: change.command.as_ref().map(CutText::text),
+                command_original_bytes: change.command.as_ref().and_then(CutText::original_bytes),
+                user: change.user.as_ref().map(UserName::name),
+                user_original_bytes: change.user.as_ref().and_then(UserName::original_bytes),
+                suspicious: change.is_suspicious.then_some(true),
                 ..Self::default()
             },
         }

@@ -5,11 +5,11 @@
 
 use serde_json::Value as Json;
 use tw_schema::{
-    Action, Argv, AuthenticationTarget, Body, Category, Change, Container, ContainerId, Device,
-    DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState,
-    FileTarget, Hostname, Keyword, Outcome, PortTarget, Privilege, Process, ProcessTarget,
-    Protocol, RawText, Remote, RequestUri, Secret, Sign, Source, Start, Target, Timestamp,
-    UserName, WebRequest,
+    Action, Argv, AuthenticationTarget, Body, Category, Change, CommandLine, Container,
+    ContainerId, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode,
+    FilePath, FileState, FileTarget, Hostname, Keyword, Outcome, PortTarget, Privilege, Process,
+    ProcessTarget, Protocol, RawText, Remote, RequestUri, Secret, Sign, Source, Start,
+    SystemChange, SystemName, Target, Timestamp, Trace, UserName, WebRequest,
 };
 
 use super::{Field, Value};
@@ -93,7 +93,15 @@ fn samples() -> Vec<(Category, Event)> {
         kinds: DeviceKind::ALL.into_iter().collect(),
         is_new: true,
     });
-    acts.chain([change, request, device])
+    let system = Body::System(SystemChange {
+        what: Trace::TaskCreated,
+        name: Some(SystemName::truncating("Update")),
+        exe: Some(FilePath::new(r"C:\Windows\System32\cmd.exe").unwrap()),
+        command: Some(CommandLine::truncating("cmd /c x")),
+        user: Some(UserName::truncating("al")),
+        is_suspicious: true,
+    });
+    acts.chain([change, request, device, system])
         .map(|body| {
             let event = Event {
                 id: EventId::generate(),
@@ -170,6 +178,8 @@ fn the_attacker_chooses_what_is_said_and_never_what_is_seen() {
             Field::TargetProduct,
             Field::TargetSerial,
             Field::TargetPortNumber,
+            Field::TargetName,
+            Field::TargetCommand,
         ]
     );
 }

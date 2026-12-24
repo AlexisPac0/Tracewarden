@@ -7,6 +7,7 @@
 //! `[[except]]` on a field the attacker chooses must name exact values, never a `prefix`, and no
 //! `[[except]]` takes a `suffix`.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt;
 use std::net::IpAddr;
@@ -120,21 +121,35 @@ impl Condition {
     pub(crate) fn holds(&self, event: &Event) -> bool {
         match (&self.test, self.field.value(event)) {
             (Test::Present(wanted), value) => value.is_some() == *wanted,
-            (Test::Bytes(set), Some(Value::Bytes(bytes))) => set.contains(bytes),
+            (Test::Bytes(set), Some(Value::Bytes(bytes))) => {
+                set.contains(self.folded(bytes).as_ref())
+            }
             (Test::Bytes(set), Some(Value::Id(id))) => set.contains(id.to_string().as_bytes()),
             (Test::Integers(set), Some(Value::Integer(number))) => set.contains(&number),
             (Test::Ips(set), Some(Value::Ip(ip))) => set.contains(&ip),
             (Test::Prefix(starts), Some(Value::Bytes(bytes))) => {
+                let bytes = self.folded(bytes);
                 starts.iter().any(|start| bytes.starts_with(start))
             }
             (Test::Suffix(ends), Some(Value::Bytes(bytes))) => {
+                let bytes = self.folded(bytes);
                 ends.iter().any(|end| bytes.ends_with(end))
             }
             (Test::Under(places), Some(Value::Bytes(path))) => {
-                places.iter().any(|place| is_under(path, place))
+                let path = self.folded(path);
+                places.iter().any(|place| is_under(&path, place))
             }
             (Test::Cidr(blocks), Some(Value::Ip(ip))) => blocks.iter().any(|b| b.contains(ip)),
             _ => false,
+        }
+    }
+
+    /// The value as it is compared: Windows does not tell `C:\Windows` from `c:\windows`, so neither does a rule.
+    fn folded<'a>(&self, value: &'a [u8]) -> Cow<'a, [u8]> {
+        if self.field.prefix_use() == PrefixUse::Path {
+            fold(value)
+        } else {
+            Cow::Borrowed(value)
         }
     }
 
@@ -153,17 +168,45 @@ impl Condition {
     }
 }
 
+/// Whether `path` is one of Windows: a letter, then `:\`.
+fn is_of_windows(path: &[u8]) -> bool {
+    matches!(path, [letter, b':', b'\\', ..] if letter.is_ascii_alphabetic())
+}
+
+/// A path in lower case if it is one of Windows, and as it is otherwise. Only ASCII letters change: a rule names folders of the system.
+fn fold(path: &[u8]) -> Cow<'_, [u8]> {
+    if is_of_windows(path) {
+        Cow::Owned(path.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(path)
+    }
+}
+
+/// What separates the folders of `path`.
+fn separator(path: &[u8]) -> u8 {
+    if is_of_windows(path) { b'\\' } else { b'/' }
+}
+
 /// Whether `path` is `place` or in it: `/etc/cron.d` holds `/etc/cron.d/x`, not `/etc/cron.daily`.
 fn is_under(path: &[u8], place: &[u8]) -> bool {
     let rest = path.strip_prefix(place);
-    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(b"/"))
+    rest.is_some_and(|rest| rest.first().is_none_or(|first| *first == separator(place)))
 }
 
 /// Whether `path` is absolute with no empty, `.` or `..` component, so its text says where it
 /// is. Symlinks cannot be seen here: sensors must resolve them.
+///
+/// On Windows it starts with a letter, and holds no `/`, which Windows takes for a `\` too, nor a `~`, which shortens a name:
+/// `C:\PROGRA~1`.
 fn is_canonical_path(path: &[u8]) -> bool {
-    path.strip_prefix(b"/").is_some_and(|rest| {
-        rest.split(|&b| b == b'/')
+    let rest = if is_of_windows(path) {
+        let rest = &path[3..];
+        (!rest.iter().any(|byte| matches!(byte, b'/' | b'~'))).then_some(rest)
+    } else {
+        path.strip_prefix(b"/")
+    };
+    rest.is_some_and(|rest| {
+        rest.split(|&byte| byte == separator(path))
             .all(|component| !matches!(component, b"" | b"." | b".."))
     })
 }
@@ -354,7 +397,12 @@ fn one_of(field: Field, values: &[Scalar]) -> Result<Test, String> {
                     return Err(format!("{field} takes strings, found an integer"));
                 };
                 check(text).map_err(|reason| never(text, &reason))?;
-                set.insert(text.as_bytes().to_vec());
+                let bytes = if field.prefix_use() == PrefixUse::Path {
+                    fold(text.as_bytes())
+                } else {
+                    Cow::Borrowed(text.as_bytes())
+                };
+                set.insert(bytes.into_owned());
             }
             Ok(Test::Bytes(set))
         }
@@ -402,7 +450,11 @@ fn prefix_of(field: Field, prefix: &str) -> Result<Vec<u8>, String> {
         _ => return Err(format!("`prefix` does not apply to {field}")),
     };
     check(prefix).map_err(|reason| never(prefix, &reason))?;
-    if use_ == PrefixUse::Path && !prefix.ends_with('/') {
+    if use_ == PrefixUse::Path {
+        let end = separator(prefix.as_bytes());
+        if prefix.as_bytes().last() == Some(&end) {
+            return Ok(fold(prefix.as_bytes()).into_owned());
+        }
         return Err(format!(
             "a path prefix must end with '/': {} would also match {}, so write {}",
             quote(prefix),
@@ -419,7 +471,7 @@ fn suffix_of(field: Field, suffix: &str) -> Result<Vec<u8>, String> {
         return Err(format!("`suffix` applies only to paths, not to {field}"));
     };
     check(suffix).map_err(|reason| never(suffix, &reason))?;
-    if !suffix.starts_with('/') {
+    if !suffix.starts_with(['/', '\\']) {
         return Err(format!(
             "a path suffix must start with '/': {} would also match {}, so write {}",
             quote(suffix),
@@ -427,10 +479,15 @@ fn suffix_of(field: Field, suffix: &str) -> Result<Vec<u8>, String> {
             quote(&format!("/{suffix}"))
         ));
     }
-    if suffix.ends_with('/') {
+    if suffix.ends_with(['/', '\\']) {
         return Err(never(suffix, "a path never ends with '/'"));
     }
-    Ok(suffix.as_bytes().to_vec())
+    // Only paths of Windows hold a `\` there, and they are compared in lower case.
+    Ok(if suffix.starts_with('\\') {
+        suffix.as_bytes().to_ascii_lowercase()
+    } else {
+        suffix.as_bytes().to_vec()
+    })
 }
 
 /// The bytes of a path for `under`, checked as the schema checks the field.
@@ -442,11 +499,11 @@ fn place_of(field: Field, place: &str) -> Result<Vec<u8>, String> {
     if !is_canonical_path(place.as_bytes()) {
         return Err(format!(
             "`under` takes a full path such as \"/etc/cron.d\", with no '/' at its end and no \
-             '..': {}",
+             '..', or 'C:\\Windows': {}",
             quote(place)
         ));
     }
-    Ok(place.as_bytes().to_vec())
+    Ok(fold(place.as_bytes()).into_owned())
 }
 
 /// An address as events hold it: never IPv4-mapped IPv6.
