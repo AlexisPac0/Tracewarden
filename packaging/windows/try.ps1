@@ -98,6 +98,10 @@ if ($said -notmatch 'encrypted files: ended') { throw 'it was not Tracewarden th
 Remove-Item "$data\config.toml"
 Restart-Service TracewardenCore
 
+# There is none on this machine, and it says so, once it has started again.
+Start-Sleep 5
+$usb = (& $cli devices) -join "`n"
+if ($usb -notmatch 'plugged into USB, \d+ known') { throw "USB is not watched: $usb" }
 $reader = Ask 'tw-reader' @('status')
 "== tw-reader: $($reader.Code)"
 $other = Ask 'tw-other' @('status')

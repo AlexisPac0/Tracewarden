@@ -45,7 +45,7 @@ of your home or changes about 200 of your files, which get an audit rule
 `C:\ProgramData\Tracewarden`.
 
 What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, who opens passwords and keys, files that a ransomware encrypts, the webcam and the
-microphone, the notifications, the application and the audit. A ransomware is only named at first: `tracewarden pauses`, and [how to have it ended](../learn/ransomware.md). Not yet: USB sticks and ports. If something is wrong, the logs are `state\tw-core.log`,
+microphone, what is plugged into USB, the notifications, the application and the audit. A ransomware is only named at first: `tracewarden pauses`, and [how to have it ended](../learn/ransomware.md). Not yet: ports. If something is wrong, the logs are `state\tw-core.log`,
 `sensor-state\tw-sensor.log` and `act-state\tw-act.log` in that folder.
 
 ## Install or update
