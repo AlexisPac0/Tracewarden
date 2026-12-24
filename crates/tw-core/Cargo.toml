@@ -25,6 +25,10 @@ tw-schema.workspace = true
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
 
+# What is plugged into USB, without unsafe code of ours (ADR 0036). On Linux, `/sys` says it.
+[target.'cfg(windows)'.dependencies]
+nusb = { version = "0.2.10", default-features = false }
+
 [dev-dependencies]
 proptest.workspace = true
 tempfile.workspace = true

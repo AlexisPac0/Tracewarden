@@ -40,5 +40,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0033](0033-services-of-windows.md) | Services of Windows | Accepted |
 | [0034](0034-homes-of-windows.md) | Passwords and ransomware on Windows | Accepted |
 | [0035](0035-ending-ransomware-on-windows.md) | Ending ransomware on Windows | Accepted |
+| [0036](0036-usb-devices-on-windows.md) | USB devices on Windows | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
