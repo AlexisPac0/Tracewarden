@@ -1,8 +1,81 @@
-//! The sensor on Windows: no source yet (ADR 0031).
+//! The sensor on Windows: a service, or a program in a terminal.
 
 use std::process::ExitCode;
+use std::sync::Arc;
 
-pub(super) fn main() -> ExitCode {
-    eprintln!("tw-sensor: nothing is watched on Windows in this version");
-    ExitCode::FAILURE
+use tw_os::service::{self, Way};
+use tw_os::stop::Stop;
+use tw_sensor::cli::Options;
+use tw_sensor::client::{Client, ClientConfig};
+use tw_sensor::eventlog::EventLog;
+use tw_sensor::heartbeat::Heartbeat;
+use tw_sensor::store::Store;
+
+use super::{Drops, TICK};
+
+/// The log of the service, in the directory of its state.
+const LOG: &str = "tw-sensor.log";
+
+pub(super) fn run(options: Options) -> ExitCode {
+    match service::run(move |stop, way| serve(options, stop, way)) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("tw-sensor: cannot listen to requests to stop: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn serve(options: Options, stop: &Stop, way: Way) -> bool {
+    // Refused before anything starts, and before a log is written there.
+    let store = Store::open(&options.state_dir);
+    let logs = tracing_subscriber::fmt().with_ansi(false);
+    match way {
+        Way::Console => logs.with_writer(std::io::stderr).init(),
+        Way::Service => {
+            let log = match &store {
+                Ok(_) => service::log_file(&options.state_dir.join(LOG)),
+                Err(_) => return false,
+            };
+            match log {
+                Ok(log) => logs.with_writer(Arc::new(log)).init(),
+                Err(_) => return false,
+            }
+        }
+    }
+    let watched = store
+        .map_err(Into::into)
+        .and_then(|store| watch(options, store, stop));
+    if let Err(error) = &watched {
+        tracing::error!(%error, "tw-sensor failed");
+    }
+    watched.is_ok()
+}
+
+fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std::error::Error>> {
+    let client = Client::start(ClientConfig::new(options.socket))?;
+    let heartbeat = Heartbeat::for_this_process()?.spawn(client.sender(), options.heartbeat)?;
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        heartbeat_secs = options.heartbeat.as_secs(),
+        eventlog = options.eventlog,
+        "tw-sensor started"
+    );
+    let eventlog = options
+        .eventlog
+        .then(|| EventLog::start(store, client.sender()))
+        .transpose()?;
+    let mut drops = Drops::new();
+    while !stop.asked() {
+        drops.look(&client);
+        std::thread::sleep(TICK);
+    }
+    tracing::info!("stopping");
+    heartbeat.stop();
+    if let Some(eventlog) = eventlog {
+        eventlog.stop();
+    }
+    super::stop(client);
+    Ok(())
 }

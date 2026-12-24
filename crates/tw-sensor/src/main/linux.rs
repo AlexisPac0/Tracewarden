@@ -1,12 +1,11 @@
 //! The sensor on Linux: all its sources, and the end of the rights of the start.
 
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
 
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use tw_sensor::capture::{Capture, CaptureConfig, Lines};
-use tw_sensor::cli::{self, Options, Run, USAGE};
+use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::exec::{Exec, Probes, Recent};
 use tw_sensor::files::{Files, FilesConfig};
@@ -21,33 +20,9 @@ use tw_sensor::watchdog::Watchdog;
 use tw_sensor::web::{Web, WebConfig};
 use tw_sensor::writes::{Closings, Writes, WritesConfig};
 
-/// How often the main thread checks for signals and dropped events.
-const TICK: Duration = Duration::from_millis(200);
+use super::{Drops, TICK};
 
-/// Least time between two warnings about dropped events.
-const DROP_REPORT_INTERVAL: Duration = Duration::from_secs(10);
-
-pub(super) fn main() -> ExitCode {
-    match cli::parse(std::env::args_os().skip(1)) {
-        Ok(Run::Sensor(options)) => run(options),
-        Ok(Run::Help) => {
-            println!("{USAGE}");
-            ExitCode::SUCCESS
-        }
-        Ok(Run::Version) => {
-            println!("tw-sensor {}", env!("CARGO_PKG_VERSION"));
-            ExitCode::SUCCESS
-        }
-        // `Run` may grow; an unknown request is a usage error.
-        Ok(_) => ExitCode::from(2),
-        Err(error) => {
-            eprintln!("tw-sensor: {error}\n\n{USAGE}");
-            ExitCode::from(2)
-        }
-    }
-}
-
-fn run(options: Options) -> ExitCode {
+pub(super) fn run(options: Options) -> ExitCode {
     tracing_subscriber::fmt()
         .with_ansi(false)
         .with_writer(std::io::stderr)
@@ -163,8 +138,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .map(|store| Journald::start(JournaldConfig::default(), store, client.sender()))
         .transpose()?;
 
-    let mut reported_drops = 0;
-    let mut last_report = Instant::now();
+    let mut drops = Drops::new();
     let mut stall_reported = false;
     loop {
         if let Some(signal) = signals.pending().next() {
@@ -184,16 +158,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
             tracing::error!("files are not watched any more: one of them does not answer");
         }
         stall_reported = stalled;
-        let dropped = client.stats().dropped;
-        if dropped > reported_drops && last_report.elapsed() >= DROP_REPORT_INTERVAL {
-            tracing::warn!(
-                dropped,
-                since_last_report = dropped - reported_drops,
-                "events dropped: tw-core is absent or too slow"
-            );
-            reported_drops = dropped;
-            last_report = Instant::now();
-        }
+        drops.look(&client);
         std::thread::sleep(TICK);
     }
 
@@ -225,13 +190,6 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(web) = web {
         web.stop();
     }
-    let stats = client.stop();
-    tracing::info!(
-        sent = stats.sent,
-        dropped = stats.dropped,
-        lost = stats.lost,
-        unsent = stats.queued(),
-        "tw-sensor stopped"
-    );
+    super::stop(client);
     Ok(())
 }
