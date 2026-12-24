@@ -3,12 +3,25 @@
 Tracewarden is young: try it on a machine you can afford to break. It only watches and warns, it blocks
 nothing.
 
-It needs Linux with systemd and journald (Fedora, Debian, Ubuntu, Arch...). Packages will come; for now
-it is built from source, with [rustup](https://rustup.rs) and `clang` (`sudo dnf install clang`, or `sudo apt install clang`).
+Fedora has [a package](#on-fedora-with-a-package), and Windows [an installer](#on-windows). Elsewhere, it needs Linux with systemd and journald (Debian, Ubuntu, Arch...), and is
+built [from the sources](#install-or-update-from-the-sources), with [rustup](https://rustup.rs) and `clang` (`sudo dnf install clang`, or `sudo apt install clang`).
 
 ## On Windows
 
-Windows 10 or 11. With [rustup](https://rustup.rs) and [Git](https://git-scm.com), in a terminal of an administrator:
+Windows 10 or 11, on a PC with an Intel or AMD processor.
+
+### With the installer
+
+Nothing to compile. There is no published version yet: the installer of each commit is on [this page](https://github.com/AlexisPac0/Tracewarden/actions/workflows/package.yml?query=branch%3Amain), in the latest
+green line, under **windows**. GitHub asks to be logged in. Open the file in it, and follow it.
+
+**Windows warns that it does not know this program**: it is not signed yet ([ADR 0038](adr/0038-installer-of-windows.md)). *More info*, then *Run anyway*, only if the file comes from that page.
+
+The same way updates it. To remove it: the settings of Windows, Apps, Tracewarden.
+
+### From the sources
+
+With [rustup](https://rustup.rs) and [Git](https://git-scm.com), in a terminal of an administrator:
 
 ```powershell
 cargo build --release -p tw-core -p tw-sensor -p tw-act -p tw-cli
@@ -18,6 +31,8 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\install.ps1
 ```
 
 `cargo` needs the C++ tools of Visual Studio, that rustup offers to install. Without the two lines of `npm`, there is no application, and the rest works.
+
+### What it does
 
 This starts three services, now and with the machine:
 
@@ -35,7 +50,7 @@ tracewarden audit                                        # as an administrator
 tracewarden capture                                      # who films or listens now
 ```
 
-**Who may see the alerts** is whoever is at the screen during the installation. For someone else: `install.ps1 -User NAME`.
+**Who may see the alerts** is whoever is at the screen during the installation. For someone else, from the sources: `install.ps1 -User NAME`.
 
 **The installation asks Windows to write more in its event log**: each program that starts with its command, each login, and who opens the passwords
 of your home or changes about 200 of your files, which get an audit rule
