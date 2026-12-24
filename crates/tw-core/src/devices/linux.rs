@@ -29,9 +29,29 @@ const LETTERS: [std::ops::RangeInclusive<u32>; 3] = [16..=25, 30..=38, 44..=50];
 /// The horizontal move, among the numbers of the moves a pointer makes.
 const REL_X: u32 = 0;
 
+/// The folder where the kernel shows them.
+#[derive(Debug)]
+pub(super) struct Usb(PathBuf);
+
+impl Usb {
+    pub(super) fn new(root: PathBuf) -> Self {
+        Self(root)
+    }
+
+    /// See [`ports`].
+    pub(super) fn ports(&mut self) -> io::Result<BTreeMap<String, u32>> {
+        ports(&self.0)
+    }
+
+    /// See [`read`].
+    pub(super) fn read(&self, port: &str) -> Option<Device> {
+        read(&self.0, port)
+    }
+}
+
 /// The ports in use, each with the number the kernel gave to the device on it, another at each plug.
 /// Empty on a machine without USB.
-pub(super) fn ports(root: &Path) -> io::Result<BTreeMap<String, u32>> {
+fn ports(root: &Path) -> io::Result<BTreeMap<String, u32>> {
     let entries = match fs::read_dir(root) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
@@ -55,7 +75,7 @@ pub(super) fn ports(root: &Path) -> io::Result<BTreeMap<String, u32>> {
 }
 
 /// The device on `port`; `None` if it is not there any more.
-pub(super) fn read(root: &Path, port: &str) -> Option<Device> {
+fn read(root: &Path, port: &str) -> Option<Device> {
     let folder = root.join(port);
     let id = |name: &str| DeviceId::from_hex(&text(&folder.join(name))?);
     let said = |name: &str| {
@@ -95,18 +115,11 @@ fn kinds(folder: &Path, port: &str) -> DeviceKinds {
 /// What an interface says it is for: its class, subclass and protocol, numbers that USB defines.
 fn says(interface: &Path) -> Option<DeviceKind> {
     let part = |name: &str| number(&interface.join(name));
-    let class = part("bInterfaceClass")?;
-    let (subclass, protocol) = (part("bInterfaceSubClass")?, part("bInterfaceProtocol")?);
-    match (class, subclass, protocol) {
-        (0x01, ..) => Some(DeviceKind::Audio),
-        (0x03, 1, 1) => Some(DeviceKind::Keyboard),
-        (0x03, 1, 2) => Some(DeviceKind::Pointer),
-        (0x08, ..) => Some(DeviceKind::Storage),
-        (0x0e, ..) => Some(DeviceKind::Video),
-        // Ethernet over USB, in the ways of the standard and in that of Windows, which phones use.
-        (0x02, 0x06 | 0x0c | 0x0d, _) | (0xe0, 1, 3) | (0xef, 4, _) => Some(DeviceKind::Network),
-        _ => None,
-    }
+    super::says(
+        part("bInterfaceClass")?,
+        part("bInterfaceSubClass")?,
+        part("bInterfaceProtocol")?,
+    )
 }
 
 /// Adds what drivers made of an interface, whatever it says it is.

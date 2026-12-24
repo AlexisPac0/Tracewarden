@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use tw_schema::DeviceKind;
 
@@ -114,7 +114,7 @@ impl Machine {
     }
 
     fn kinds(&self, port: &str) -> Vec<DeviceKind> {
-        let device = usb::read(&self.sys(), port).unwrap();
+        let device = Usb::new(self.sys()).read(port).unwrap();
         DeviceKind::ALL
             .into_iter()
             .filter(|kind| device.kinds.contains(*kind))
@@ -250,7 +250,7 @@ fn what_it_says_is_kept_as_it_is_and_cut() {
     let folder = "devices/usb1/1-1";
     machine.write_bytes(folder, "manufacturer", b"Evil\n\x1b[31m \xff\n");
     machine.write(folder, "product", &"é".repeat(400));
-    let device = usb::read(&machine.sys(), "1-1").unwrap();
+    let device = Usb::new(machine.sys()).read("1-1").unwrap();
     assert_eq!(device.vendor_id.to_string(), "046d");
     assert_eq!(device.vendor.unwrap().as_bytes(), b"Evil\n\x1b[31m \xff");
     assert_eq!(device.product.unwrap().as_bytes().len(), Device::MAX_TEXT);
@@ -393,7 +393,7 @@ fn a_machine_without_usb_and_a_damaged_file_stop_nothing() {
     );
     assert!(known::load(&machine.file()).is_some(), "written again");
     assert_eq!(
-        usb::ports(Path::new("/nonexistent")).unwrap(),
+        Usb::new("/nonexistent".into()).ports().unwrap(),
         BTreeMap::new()
     );
 }
@@ -402,7 +402,7 @@ fn a_machine_without_usb_and_a_damaged_file_stop_nothing() {
 fn a_thousand_devices_are_remembered_and_those_in_use_last() {
     let mut machine = Machine::new();
     machine.plug("1-1", "046d:c31c", None, &["03 01 01"]);
-    let mine = usb::read(&machine.sys(), "1-1").unwrap();
+    let mine = Usb::new(machine.sys()).read("1-1").unwrap();
     let mut known = Known::default();
     assert!(known.learn(&mine));
     let other = |n: u32| Device {

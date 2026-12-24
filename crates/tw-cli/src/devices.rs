@@ -5,7 +5,7 @@
 use std::fmt::{self, Write as _};
 
 use tw_api::{DeviceStatus, DevicesStatus};
-use tw_os::places::CONFIG;
+use tw_os::places::{CONFIG, CORE_LOG};
 use tw_schema::escape::escaped;
 
 use crate::status::{escape, plural, to_json};
@@ -34,8 +34,8 @@ pub(crate) fn summary(devices: &DevicesStatus) -> String {
             devices.known
         ),
         "off" => "off".to_owned(),
+        "failed" if cfg!(windows) => format!("NOT WATCHED: see {CORE_LOG}"),
         "failed" => "NOT WATCHED: see `journalctl -u tw-core`".to_owned(),
-        "unsupported" => "not on Windows yet".to_owned(),
         "" => "not in this version of tw-core".to_owned(),
         other => escape(other),
     }

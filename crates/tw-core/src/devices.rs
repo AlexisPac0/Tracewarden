@@ -1,13 +1,16 @@
-//! What is plugged into USB (TW-PHY-001), read in `/sys`, which anyone can read (ADR 0020).
+//! What is plugged into USB (TW-PHY-001), read in `/sys` (ADR 0020), or from the hubs on Windows (ADR 0036): anyone can.
 //!
 //! A look each second. The kernel gives a device another number each time it is plugged, so one
 //! unplugged and plugged again between two looks is seen. A device is told when two looks in a row found
 //! the same thing, as drivers take a moment, and again if it can do more later.
 //!
-//! `usb` reads what the kernel shows. `known` remembers what was seen on this machine.
+//! `linux` and `windows` read what the system shows. `known` remembers what was seen on this machine.
 
 mod known;
-mod usb;
+#[cfg(unix)]
+mod linux;
+#[cfg(windows)]
+mod windows;
 
 use std::collections::BTreeMap;
 use std::io;
@@ -19,10 +22,16 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use tw_api::{DeviceStatus, DevicesStatus};
-use tw_schema::{Action, Body, Device, Event, EventId, Hostname, RawText, Source, Timestamp};
+use tw_schema::{
+    Action, Body, Device, DeviceKind, Event, EventId, Hostname, RawText, Source, Timestamp,
+};
 
 use crate::EventBus;
 use known::Known;
+#[cfg(unix)]
+use linux::Usb;
+#[cfg(windows)]
+use windows::Usb;
 
 /// The source of the events this module builds.
 pub const SOURCE: &str = "tw-core.usb";
@@ -86,7 +95,7 @@ impl DevicesView {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = devices;
     }
 
-    /// Says why there is nothing to show: `off`, `failed`, or `unsupported`.
+    /// Says why there is nothing to show: `off` or `failed`.
     fn show_none(&self, mode: &str) {
         self.show(DevicesStatus {
             mode: mode.to_owned(),
@@ -105,7 +114,7 @@ pub struct Devices {
 
 impl Devices {
     /// Starts looking from a new thread, which publishes on `bus` and shows what is plugged in on `view`;
-    /// `None` if `config` says not to, and on Windows, where nothing is looked at yet.
+    /// `None` if `config` says not to.
     ///
     /// # Errors
     ///
@@ -118,10 +127,6 @@ impl Devices {
     ) -> io::Result<Option<Self>> {
         if !config.usb {
             view.show_none("off");
-            return Ok(None);
-        }
-        if cfg!(windows) {
-            view.show_none("unsupported");
             return Ok(None);
         }
         // Until the thread has looked, and for good if it cannot start.
@@ -154,6 +159,20 @@ impl Devices {
         if self.thread.join().is_err() {
             tracing::error!("the thread that looks at devices panicked");
         }
+    }
+}
+
+/// What an interface says it is for: its class, subclass and protocol, numbers that USB defines.
+fn says(class: u8, subclass: u8, protocol: u8) -> Option<DeviceKind> {
+    match (class, subclass, protocol) {
+        (0x01, ..) => Some(DeviceKind::Audio),
+        (0x03, 1, 1) => Some(DeviceKind::Keyboard),
+        (0x03, 1, 2) => Some(DeviceKind::Pointer),
+        (0x08, ..) => Some(DeviceKind::Storage),
+        (0x0e, ..) => Some(DeviceKind::Video),
+        // Ethernet over USB, in the ways of the standard and in that of Windows, which phones use.
+        (0x02, 0x06 | 0x0c | 0x0d, _) | (0xe0, 1, 3) | (0xef, 4, _) => Some(DeviceKind::Network),
+        _ => None,
     }
 }
 
@@ -198,6 +217,7 @@ struct Present {
 }
 
 struct Watcher {
+    usb: Usb,
     config: DevicesConfig,
     host: Hostname,
     source: Source,
@@ -216,6 +236,7 @@ impl Watcher {
     fn new(config: DevicesConfig, host: Hostname) -> io::Result<Self> {
         let before = known::load(&config.file);
         Ok(Self {
+            usb: Usb::new(config.sys.clone()),
             source: Source::new(SOURCE).map_err(io::Error::other)?,
             host,
             first_run: before.is_none(),
@@ -230,7 +251,7 @@ impl Watcher {
 
     /// Looks at what is plugged in, and returns what happened since the last look.
     fn look(&mut self) -> Vec<Event> {
-        let ports = match usb::ports(&self.config.sys) {
+        let ports = match self.usb.ports() {
             Ok(ports) => ports,
             Err(error) => {
                 if !self.look_failed {
@@ -268,7 +289,7 @@ impl Watcher {
     /// Looks at the device on `port`, and says what is worth it.
     fn look_at(&mut self, port: String, number: u32) -> Option<Event> {
         let Some(mut present) = self.present.remove(&port) else {
-            let device = usb::read(&self.config.sys, &port)?;
+            let device = self.usb.read(&port)?;
             self.present.insert(
                 port,
                 Present {
@@ -285,7 +306,7 @@ impl Watcher {
         };
         present.looks = present.looks.saturating_add(1);
         let is_due = present.looks <= FAST || present.looks % SLOW == 0;
-        let now = is_due.then(|| usb::read(&self.config.sys, &port)).flatten();
+        let now = is_due.then(|| self.usb.read(&port)).flatten();
         let event = match now {
             None => None,
             Some(now) if !present.is_told => {
