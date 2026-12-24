@@ -1,4 +1,4 @@
-//! Logs of `tw-core`: one line per entry on stderr, which journald collects (ADR 0009).
+//! Logs of `tw-core`: one line per entry on stderr, which journald collects (ADR 0009), or in a file when it is a service of Windows.
 //!
 //! Built on `tracing-subscriber`'s fmt layer, without ANSI colours. Logged fields often hold
 //! attacker-controlled text: a path, an argument, a reason quoted from a refused frame. The field
@@ -12,6 +12,8 @@
 //! pass for another field. Attacker text belongs in fields, not in the free-text message.
 
 use std::fmt::{self, Write as _};
+use std::fs::File;
+use std::sync::Arc;
 
 use tracing::Subscriber;
 use tracing::subscriber::SetGlobalDefaultError;
@@ -27,6 +29,15 @@ use tw_schema::escape;
 /// Fails if a global subscriber is already installed.
 pub fn init() -> Result<(), SetGlobalDefaultError> {
     tracing::subscriber::set_global_default(subscriber(std::io::stderr))
+}
+
+/// As [`init`], writing to `file`.
+///
+/// # Errors
+///
+/// Fails if a global subscriber is already installed.
+pub fn init_to(file: File) -> Result<(), SetGlobalDefaultError> {
+    tracing::subscriber::set_global_default(subscriber(Arc::new(file)))
 }
 
 /// Builds the log subscriber, writing to `make_writer`: stderr in the daemon, a buffer in tests.

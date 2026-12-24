@@ -6,6 +6,7 @@
 //! - [`places`]: where the configuration, the rules and the state are;
 //! - [`held`]: a file that does not outlive its writer;
 //! - [`stop`]: being asked to stop;
+//! - [`service`]: running for as long as the machine does;
 //! - `access` (Windows only): who may read or write a folder, which Linux says with a mode;
 //! - `registry` (Windows only): the settings of the system;
 //! - `tools` (Windows only): the programs of the system that we ask;
@@ -18,6 +19,7 @@ pub mod net;
 pub mod places;
 #[cfg(any(windows, test))]
 mod sddl;
+pub mod service;
 pub mod stop;
 
 #[cfg(windows)]
