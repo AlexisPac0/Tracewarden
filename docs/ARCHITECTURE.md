@@ -50,7 +50,7 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 `caused_by` links each event to its cause: it is what the provenance graph is built from.
 
-Categories are `process`, `file`, `authentication`, `log`, `file_change`, `web_request`, `device` and `port`
+Categories are `process`, `file`, `authentication`, `log`, `file_change`, `web_request`, `device`, `port` and `system`
 ([ADR 0011](adr/0011-event-schema-v2.md)). A `log` event carries a record as a sensor read it,
 for example one line of `journalctl --output=json`, and has no actor: the sensor does not read
 the record, so it cannot know who wrote it. `tw-core` parses it and publishes an
@@ -58,6 +58,9 @@ the record, so it cannot know who wrote it. `tw-core` parses it and publishes an
 points at it. Text that may not be valid UTF-8, such as a log record or a username, is kept
 byte for byte (`RawText`), written as an array of byte values when it is not UTF-8; a username
 is cut at 1 KiB, explicitly.
+
+A `system` event ([ADR 0032](adr/0032-event-log-of-windows.md)) says what was done to a Windows machine: a service installed, the antivirus
+turned off, a log emptied. It has no actor, as Windows does not always say which program did it.
 
 A `file_change` event ([ADR 0017](adr/0017-watching-files.md)) says that a watched file is not as it was,
 with what it was and what it is, but not what it holds. It has no actor either: a sensor that compares
@@ -194,7 +197,8 @@ of its file: [ADR 0013](adr/0013-rules-loading-and-alerts.md).
 ## Event bus
 
 A log event that reports an attempt to log in is followed by the authentication events read from
-it (`tw_core::auth`, [ADR 0014](adr/0014-authentication-from-journald.md)).
+it (`tw_core::auth`, [ADR 0014](adr/0014-authentication-from-journald.md)). The records of the event log of Windows go the same way
+(`tw_core::winlog`, [ADR 0032](adr/0032-event-log-of-windows.md)), except that they are not published themselves: there are too many.
 
 Inside `tw-core`, decoded events go through an in-process bus to every subscriber (the engine,
 storage). Each subscriber has its own bounded queue; publishing never waits, and an event that

@@ -7,11 +7,11 @@ use std::net::{IpAddr, Ipv6Addr};
 
 use tw_schema::alert::Sha256;
 use tw_schema::{
-    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Change, Container, ContainerId,
-    CutText, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode,
-    FilePath, FileState, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome, Privilege,
-    Process, ProcessTarget, RawText, Remote, Sign, Source, Start, Target, Timestamp, UserAgent,
-    UserName, Verb, WebRequest,
+    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Change, CommandLine, Container,
+    ContainerId, CutText, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind,
+    FileMode, FilePath, FileState, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome,
+    Privilege, Process, ProcessTarget, RawText, Remote, Sign, Source, Start, SystemChange,
+    SystemName, Target, Timestamp, Trace, UserAgent, UserName, Verb, WebRequest,
 };
 
 /// `\u{1}` is written `\u0001` in JSON: 6 bytes for 1, the worst expansion there is.
@@ -186,6 +186,20 @@ fn the_largest_device_fits_far_below_the_bound() {
     }));
     assert_fits(&event);
     assert!(event.to_json().unwrap().len() < 64 * 1024);
+}
+
+#[test]
+fn the_largest_change_of_the_system_fits_in_the_bound() {
+    let event = worst_with(Body::System(SystemChange {
+        what: Trace::AntivirusWeakened,
+        name: Some(SystemName::truncating(worst(SystemName::MAX_LEN + 1))),
+        exe: Some(FilePath::new(worst(FilePath::MAX_LEN)).unwrap()),
+        command: Some(CommandLine::truncating(worst(CommandLine::MAX_LEN + 1))),
+        user: Some(UserName::truncating(worst(UserName::MAX_LEN + 1))),
+        is_suspicious: true,
+    }));
+    assert_fits(&event);
+    assert!(event.to_json().unwrap().len() < 128 * 1024);
 }
 
 /// The event encodes within the bound and decodes back unchanged.

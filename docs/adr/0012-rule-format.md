@@ -50,7 +50,7 @@ first release; any change after that is `tw.rule/2`, and the engine then reads b
 | `severity` | yes | `info`, `low`, `medium`, `high` or `critical` |
 | `attack` | yes | 1 to 8 MITRE ATT&CK technique IDs, `T1110` or `T1110.001`; only the shape is checked, there is no offline copy of ATT&CK |
 | `learn` | yes | a learning sheet topic: `ssh-bruteforce` is `learn/ssh-bruteforce.md` |
-| `category` | yes | the category of the events the rule reads: `process`, `file`, `authentication`, `file_change`, `web_request` or `device` |
+| `category` | yes | the category of the events the rule reads: `process`, `file`, `authentication`, `file_change`, `web_request`, `device`, `port` or `system` |
 | `about` | no | 1 to 4 fields the alert names, such as `target.path`: for a rule on single events, which has no `by` (ADR 0017) |
 | `description` | no | up to 4 KiB, may span lines |
 
@@ -131,6 +131,9 @@ A field is named by its path in the event's JSON, as the journal shows it:
 | `target.protocol` | port | `equals`, `in` |
 | `target.address` | port | `equals`, `in`, `cidr` |
 | `target.port_number` | port | `equals`, `in` |
+| `target.what` | system (ADR 0032) | `equals`, `in` |
+| `target.name`, `target.command` | system, optional | `equals`, `in`, `prefix`, `present` |
+| `target.suspicious` | system, optional | `present` |
 
 - `equals` takes one value, `in` a list (any of them), `prefix` the start of the value and `suffix`
   its end, `under` a path and all that is in it (one, or a list for these three), `cidr` a list of address blocks, `present` `true` or `false`. One operator per block; OR across
@@ -157,6 +160,8 @@ A field is named by its path in the event's JSON, as the journal shows it:
   such as the heartbeat of [ADR 0009](0009-sensor-socket.md)).
 
 ### Path prefixes
+
+What follows is for paths that start with `/`. One that starts with a letter and `:\` is a path of Windows: its separator is `\`, and the case is not looked at (ADR 0032).
 
 A byte prefix on a path is a bypass: `except actor.exe prefix "/usr/bin"` would also exclude
 `/usr/bin-evil/payload`. A `prefix` on a path field (`actor.exe`, `target.exe`, `target.path`)
