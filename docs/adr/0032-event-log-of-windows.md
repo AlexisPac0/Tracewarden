@@ -59,7 +59,7 @@ A path that begins with a letter and `:\` is compared as Windows does, without l
 
 ## What it costs
 
-- About 60 MB of memory for the PowerShell that stays.
+- About 85 MB of memory for the PowerShell that stays, and 1 % of one core.
 - An alert comes up to a second late.
 - Windows keeps 20 MB of Security log by default: with programs in it, a few days. Our journal keeps its own copy of what it understood.
 - What happens while the sensor is stopped is read when it starts again, unless Windows removed it since.

@@ -8,21 +8,24 @@
 //! ports, privileges and web sources ([`journald`], [`files`], [`secrets`], [`capture`], [`ports`], [`privileged`],
 //! [`web`]) are in place, and so is what tells which programs start ([`exec`]).
 //!
-//! Those sources are for Linux. On Windows, only the connection exists so far (ADR 0031).
+//! Those sources are for Linux. On Windows, there is one so far, which tells a lot: the event log (`eventlog`, ADR 0032).
 
 #[cfg(unix)]
 pub mod capture;
-#[cfg(unix)]
 pub mod cli;
 pub mod client;
+#[cfg(windows)]
+pub mod eventlog;
 #[cfg(unix)]
 pub mod exec;
 #[cfg(unix)]
 pub mod files;
+mod forward;
 pub mod heartbeat;
 mod host;
 #[cfg(unix)]
 pub mod journald;
+mod lines;
 #[cfg(unix)]
 pub mod ports;
 #[cfg(unix)]
@@ -31,7 +34,6 @@ pub mod privileged;
 pub mod rights;
 #[cfg(unix)]
 pub mod secrets;
-#[cfg(unix)]
 pub mod store;
 #[cfg(unix)]
 mod thread;

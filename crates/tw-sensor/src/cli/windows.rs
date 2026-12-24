@@ -1,0 +1,74 @@
+//! What the sensor of Windows can be asked.
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use super::{DEFAULT_HEARTBEAT_SECS, DEFAULT_SOCKET, UsageError};
+use crate::store::DEFAULT_STATE_DIR;
+
+/// Help text.
+pub const USAGE: &str = "\
+Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-eventlog] [--heartbeat-secs N]
+
+Collects events and sends them to tw-core over a Unix socket.
+
+Options:
+  --socket PATH        socket tw-core listens on
+                       (default C:\\ProgramData\\Tracewarden\\sensor\\sensor.sock)
+  --state-dir PATH     where to remember what was seen, a directory only this user can change
+                       (default C:\\ProgramData\\Tracewarden\\sensor-state)
+  --no-eventlog        do not read the event log of Windows: nothing is watched
+  --heartbeat-secs N   seconds between heartbeat events, 1 to 3600 (default 5)
+  -h, --help           show this help
+  -V, --version        show the version";
+
+/// Settings of a sensor run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Options {
+    /// The socket `tw-core` listens on; an absolute path.
+    pub socket: PathBuf,
+    /// Where the sources remember what they saw, an absolute path.
+    pub state_dir: PathBuf,
+    /// Whether to read the event log.
+    pub eventlog: bool,
+    /// Interval between heartbeats.
+    pub heartbeat: Duration,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            socket: PathBuf::from(DEFAULT_SOCKET),
+            state_dir: PathBuf::from(DEFAULT_STATE_DIR),
+            eventlog: true,
+            heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
+        }
+    }
+}
+
+impl Options {
+    /// Takes `flag`; `false` if there is no such flag.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "a flag of Linux has a value, which can be wrong"
+    )]
+    pub(super) fn take(
+        &mut self,
+        flag: &str,
+        _: &mut impl Iterator<Item = OsString>,
+    ) -> Result<bool, UsageError> {
+        match flag {
+            "--no-eventlog" => self.eventlog = false,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// Nothing says the contrary of something else.
+    #[expect(clippy::unused_self, clippy::unnecessary_wraps, reason = "as on Linux")]
+    pub(super) fn check(&self) -> Result<(), UsageError> {
+        Ok(())
+    }
+}
