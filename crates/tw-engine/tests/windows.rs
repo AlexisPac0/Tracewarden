@@ -77,6 +77,41 @@ fn an_exception_only_trusts_a_path_that_says_where_it_is() {
 }
 
 #[test]
+fn a_star_stands_for_any_user_and_for_nothing_else() {
+    for condition in [
+        r"in = ['C:\Users\*\AppData\Local\App\app.exe']",
+        r"under = 'C:\Users\*\AppData\Local\App'",
+        r"prefix = 'c:\users\*\appdata\'",
+    ] {
+        let rule = rule(&format!("[[match]]\nfield = \"target.exe\"\n{condition}")).unwrap();
+        for (exe, expected) in [
+            (r"C:\Users\al\AppData\Local\App\app.exe", true),
+            (r"C:\USERS\Bob B\appdata\local\app\APP.EXE", true),
+            // Anyone writes there.
+            (r"C:\Users\Public\AppData\Local\App\app.exe", false),
+            (r"C:\Users\al\x\AppData\Local\App\app.exe", false),
+            (r"D:\Users\al\AppData\Local\App\app.exe", false),
+            (r"C:\Users\AppData\Local\App\app.exe", false),
+        ] {
+            assert_eq!(rule.matches(&service(exe)), expected, "{condition} {exe}");
+        }
+    }
+    for refused in [
+        r"in = ['C:\Windows\*\x.exe']",
+        r"under = 'C:\Users\*\*\x'",
+        r"under = 'C:\Users\a*\x'",
+        r"prefix = 'C:\Users\al\*\'",
+        r"equals = 'C:\Users\*'",
+    ] {
+        let error = rule(&format!("[[match]]\nfield = \"target.exe\"\n{refused}")).unwrap_err();
+        assert!(
+            error.contains("only stands for a user"),
+            "{refused}: {error}"
+        );
+    }
+}
+
+#[test]
 fn what_can_never_match_is_refused() {
     for (condition, expected) in [
         (r"under = 'C:\Windows\'", "`under` takes a full path"),

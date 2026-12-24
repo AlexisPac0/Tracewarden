@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::condition;
 use serde::Deserialize;
 use tw_schema::{Body, Event, FilePath, Secret, Target};
 
@@ -116,10 +117,11 @@ impl Allowed {
 
 impl AllowSection {
     fn has(&self, program: &FilePath) -> bool {
-        let program = Path::new(program.as_str());
-        self.allow
-            .iter()
-            .any(|allowed| program.starts_with(allowed))
+        self.allow.iter().any(|allowed| match allowed.to_str() {
+            // Capitals do not count on Windows, and `*` is any user.
+            Some(allowed) => condition::holds(allowed, program.as_str()),
+            None => Path::new(program.as_str()).starts_with(allowed),
+        })
     }
 }
 

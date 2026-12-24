@@ -122,35 +122,33 @@ impl Condition {
         match (&self.test, self.field.value(event)) {
             (Test::Present(wanted), value) => value.is_some() == *wanted,
             (Test::Bytes(set), Some(Value::Bytes(bytes))) => {
-                set.contains(self.folded(bytes).as_ref())
+                self.is_so(bytes, |bytes| set.contains(bytes))
             }
             (Test::Bytes(set), Some(Value::Id(id))) => set.contains(id.to_string().as_bytes()),
             (Test::Integers(set), Some(Value::Integer(number))) => set.contains(&number),
             (Test::Ips(set), Some(Value::Ip(ip))) => set.contains(&ip),
-            (Test::Prefix(starts), Some(Value::Bytes(bytes))) => {
-                let bytes = self.folded(bytes);
+            (Test::Prefix(starts), Some(Value::Bytes(bytes))) => self.is_so(bytes, |bytes| {
                 starts.iter().any(|start| bytes.starts_with(start))
-            }
+            }),
             (Test::Suffix(ends), Some(Value::Bytes(bytes))) => {
-                let bytes = self.folded(bytes);
-                ends.iter().any(|end| bytes.ends_with(end))
+                self.is_so(bytes, |bytes| ends.iter().any(|end| bytes.ends_with(end)))
             }
-            (Test::Under(places), Some(Value::Bytes(path))) => {
-                let path = self.folded(path);
-                places.iter().any(|place| is_under(&path, place))
-            }
+            (Test::Under(places), Some(Value::Bytes(path))) => self.is_so(path, |path| {
+                places.iter().any(|place| is_under(path, place))
+            }),
             (Test::Cidr(blocks), Some(Value::Ip(ip))) => blocks.iter().any(|b| b.contains(ip)),
             _ => false,
         }
     }
 
-    /// The value as it is compared: Windows does not tell `C:\Windows` from `c:\windows`, so neither does a rule.
-    fn folded<'a>(&self, value: &'a [u8]) -> Cow<'a, [u8]> {
-        if self.field.prefix_use() == PrefixUse::Path {
-            fold(value)
-        } else {
-            Cow::Borrowed(value)
+    /// Whether `test` holds for the value as it is compared: Windows does not tell `C:\Windows` from `c:\windows`, so neither does a rule, and
+    /// a rule can name what is in the home of anyone.
+    fn is_so(&self, value: &[u8], test: impl Fn(&[u8]) -> bool) -> bool {
+        if self.field.prefix_use() != PrefixUse::Path {
+            return test(value);
         }
+        let folded = fold(value);
+        test(&folded) || of_anyone(&folded).is_some_and(|path| test(&path))
     }
 
     /// Whether the condition, as an `[[except]]` block, excludes `event`: it holds, and it does
@@ -182,6 +180,37 @@ fn fold(path: &[u8]) -> Cow<'_, [u8]> {
     }
 }
 
+/// Where Windows keeps the homes, whatever the disk, in lower case.
+const HOMES: &[u8] = b":\\users\\";
+
+/// What stands for any user in a path of a rule: `C:\Users\*\AppData`. Windows has no file of this name.
+const ANYONE: &[u8] = b"*";
+
+/// `path`, in lower case, with `*` for the name of the user; `None` if it is not in a home. The folder that all share is not one.
+fn of_anyone(path: &[u8]) -> Option<Vec<u8>> {
+    let (disk, rest) = path.split_first()?;
+    let rest = rest.strip_prefix(HOMES)?;
+    let end = rest.iter().position(|byte| *byte == b'\\')?;
+    let (name, rest) = rest.split_at(end);
+    (name != b"public").then(|| [&[*disk], HOMES, ANYONE, rest].concat())
+}
+
+/// Refuses a `*` anywhere else in a path of Windows: it would match nothing.
+fn check_anyone(path: &str) -> Result<(), String> {
+    let folded = fold(path.as_bytes());
+    if !is_of_windows(&folded) || !folded.contains(&b'*') {
+        return Ok(());
+    }
+    let is_user = of_anyone(&folded).is_some_and(|same| same == folded.as_ref());
+    if is_user && folded.iter().filter(|byte| **byte == b'*').count() == 1 {
+        return Ok(());
+    }
+    Err(never(
+        path,
+        "`*` only stands for a user, as in 'C:\\Users\\*\\AppData'",
+    ))
+}
+
 /// What separates the folders of `path`.
 fn separator(path: &[u8]) -> u8 {
     if is_of_windows(path) { b'\\' } else { b'/' }
@@ -191,6 +220,16 @@ fn separator(path: &[u8]) -> u8 {
 fn is_under(path: &[u8], place: &[u8]) -> bool {
     let rest = path.strip_prefix(place);
     rest.is_some_and(|rest| rest.first().is_none_or(|first| *first == separator(place)))
+}
+
+/// Whether `path` is `place` or in it, as `under` says it.
+pub(crate) fn holds(place: &str, path: &str) -> bool {
+    let place = fold(place.as_bytes());
+    let end = separator(&place);
+    let place = place.strip_suffix(&[end]).unwrap_or(&place);
+    let path = fold(path.as_bytes());
+    is_canonical_path(&path)
+        && (is_under(&path, place) || of_anyone(&path).is_some_and(|path| is_under(&path, place)))
 }
 
 /// Whether `path` is absolute with no empty, `.` or `..` component, so its text says where it
@@ -398,6 +437,7 @@ fn one_of(field: Field, values: &[Scalar]) -> Result<Test, String> {
                 };
                 check(text).map_err(|reason| never(text, &reason))?;
                 let bytes = if field.prefix_use() == PrefixUse::Path {
+                    check_anyone(text)?;
                     fold(text.as_bytes())
                 } else {
                     Cow::Borrowed(text.as_bytes())
@@ -451,6 +491,7 @@ fn prefix_of(field: Field, prefix: &str) -> Result<Vec<u8>, String> {
     };
     check(prefix).map_err(|reason| never(prefix, &reason))?;
     if use_ == PrefixUse::Path {
+        check_anyone(prefix)?;
         let end = separator(prefix.as_bytes());
         if prefix.as_bytes().last() == Some(&end) {
             return Ok(fold(prefix.as_bytes()).into_owned());
@@ -496,6 +537,7 @@ fn place_of(field: Field, place: &str) -> Result<Vec<u8>, String> {
         return Err(format!("`under` applies only to paths, not to {field}"));
     };
     check(place).map_err(|reason| never(place, &reason))?;
+    check_anyone(place)?;
     if !is_canonical_path(place.as_bytes()) {
         return Err(format!(
             "`under` takes a full path such as \"/etc/cron.d\", with no '/' at its end and no \
