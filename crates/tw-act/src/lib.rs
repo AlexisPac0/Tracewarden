@@ -1,55 +1,45 @@
-//! `tw-act`: the process that acts, as root (ADR 0002, ADR 0030).
+//! `tw-act`: the process that acts, with the rights of the system (ADR 0002, ADR 0030, ADR 0035).
 //!
-//! It does one thing: it pauses a process, when `tw-core` asks and if its own checks agree. It listens to nobody: it connects to the
-//! socket of `tw-core`, once it knows who holds it ([`link`]). For each request, [`Actor`] holds the process, looks at it,
-//! decides, and sends the signal or says that it would have.
+//! It does one thing: it pauses a process, or ends it on Windows, which cannot pause, when `tw-core` asks and if its own checks agree. It listens to
+//! nobody: it connects to the socket of `tw-core`, once it knows who holds it ([`link`]). For each request, [`Actor`] holds the process, looks at it,
+//! decides, and acts or says that it would have.
 //!
 //! It must stay small enough to be read line by line.
 
 pub mod link;
-mod look;
-mod verdict;
+
+#[cfg_attr(unix, path = "linux.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
+mod system;
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use rustix::io::Errno;
-use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
-use tw_program::Programs;
 use tw_schema::act::{Answer, Ask, Outcome};
 
-/// Most processes paused in [`MINUTE`], simulated ones included: a mistake must have an end.
+use system::{Found, System};
+
+/// Most processes stopped in [`MINUTE`], simulated ones included: a mistake must have an end.
 const MOST: usize = 16;
 
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// Where the control groups of the sessions of users are.
-const SESSIONS: &str = "/user.slice/";
-
 /// Answers the requests of `tw-core`.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Actor {
-    programs: Programs,
-    /// When the last ones were paused.
-    paused: VecDeque<Instant>,
-    sessions: String,
-}
-
-impl Default for Actor {
-    fn default() -> Self {
-        Self::for_sessions(SESSIONS)
-    }
+    system: System,
+    /// When the last ones were stopped.
+    stopped: VecDeque<Instant>,
 }
 
 impl Actor {
-    /// For another place than `/user.slice/`: the processes of a test are in none of them.
+    /// For another place than the sessions of users: the processes of a test may be in none of them.
     #[doc(hidden)]
     #[must_use]
     pub fn for_sessions(sessions: &str) -> Self {
         Self {
-            programs: Programs::default(),
-            paused: VecDeque::new(),
-            sessions: sessions.to_owned(),
+            system: System::for_sessions(sessions),
+            stopped: VecDeque::new(),
         }
     }
 
@@ -63,45 +53,41 @@ impl Actor {
         if ask.pid <= 1 {
             return answer(Outcome::Vital, None);
         }
-        let pid = i32::try_from(ask.pid).ok().and_then(Pid::from_raw);
         // Held first: from here on, this is the same process or none.
-        let Some(held) = pid.and_then(|pid| pidfd_open(pid, PidfdFlags::empty()).ok()) else {
-            return answer(Outcome::Gone, None);
+        let held = match self.system.hold(ask.pid) {
+            Found::Held(held) => held,
+            Found::Gone => return answer(Outcome::Gone, None),
+            Found::Refused => return answer(Outcome::Failed, None),
         };
-        let Some(facts) = look::look(ask.pid, &mut self.programs) else {
-            return answer(Outcome::Gone, None);
-        };
-        let outcome = match verdict::spares(&facts, ask, &self.sessions) {
+        let process = held.process().clone();
+        let outcome = match self.system.spares(&held, ask) {
             Some(why) => why,
             None if !self.has_room() => Outcome::TooMany,
-            None if ask.simulate => Outcome::WouldPause,
-            None => match pidfd_send_signal(&held, Signal::STOP) {
-                Ok(()) => Outcome::Paused,
-                Err(Errno::SRCH) => Outcome::Gone,
-                Err(error) => {
-                    tracing::error!(pid = ask.pid, %error, "cannot pause this process");
-                    Outcome::Failed
-                }
-            },
+            None if ask.simulate => System::WOULD,
+            None => held.stop(),
         };
-        if matches!(outcome, Outcome::Paused | Outcome::WouldPause) {
-            self.paused.push_back(Instant::now());
+        if outcome == System::DONE || outcome == System::WOULD {
+            self.stopped.push_back(Instant::now());
         }
         tracing::warn!(
             pid = ask.pid,
-            uid = facts.process.uid,
-            exe = %facts.process.exe.as_str().escape_debug(),
+            uid = process.uid,
+            exe = %process.exe.as_str().escape_debug(),
             role = ask.role.as_str(),
             outcome = outcome.reason(),
-            "asked to pause a process"
+            "asked to stop a process"
         );
-        answer(outcome, Some(facts.process))
+        answer(outcome, Some(process))
     }
 
     fn has_room(&mut self) -> bool {
-        while self.paused.front().is_some_and(|at| at.elapsed() >= MINUTE) {
-            self.paused.pop_front();
+        while self
+            .stopped
+            .front()
+            .is_some_and(|at| at.elapsed() >= MINUTE)
+        {
+            self.stopped.pop_front();
         }
-        self.paused.len() < MOST
+        self.stopped.len() < MOST
     }
 }

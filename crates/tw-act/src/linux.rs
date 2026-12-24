@@ -1,0 +1,115 @@
+//! Pausing a process on Linux: a `pidfd` holds it, and `SIGSTOP` pauses it.
+
+#[path = "linux/look.rs"]
+mod look;
+#[path = "linux/verdict.rs"]
+mod verdict;
+
+use std::fs;
+use std::io;
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::Path;
+
+use nix::sys::socket::getsockopt;
+use nix::sys::socket::sockopt::PeerCredentials;
+use rustix::io::Errno;
+use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
+use tw_os::net::UnixStream;
+use tw_program::Programs;
+use tw_schema::act::{Ask, Outcome, Seen};
+
+use look::Facts;
+
+/// Where the control groups of the sessions of users are.
+const SESSIONS: &str = "/user.slice/";
+
+/// What finds and judges the processes.
+#[derive(Debug)]
+pub(crate) struct System {
+    programs: Programs,
+    sessions: String,
+}
+
+impl Default for System {
+    fn default() -> Self {
+        Self::for_sessions(SESSIONS)
+    }
+}
+
+/// What became of a process that was looked for.
+pub(crate) enum Found {
+    Held(Held),
+    Gone,
+    /// The system does not let us near it.
+    #[expect(dead_code, reason = "root is let near everything")]
+    Refused,
+}
+
+/// A process that is held: its number cannot go to another one unseen.
+pub(crate) struct Held {
+    pid: u32,
+    file: OwnedFd,
+    facts: Facts,
+}
+
+impl System {
+    /// What is done, and what a simulation says.
+    pub(crate) const DONE: Outcome = Outcome::Paused;
+    pub(crate) const WOULD: Outcome = Outcome::WouldPause;
+
+    pub(crate) fn for_sessions(sessions: &str) -> Self {
+        Self {
+            programs: Programs::default(),
+            sessions: sessions.to_owned(),
+        }
+    }
+
+    pub(crate) fn hold(&mut self, pid: u32) -> Found {
+        let number = i32::try_from(pid).ok().and_then(Pid::from_raw);
+        let file = number.and_then(|pid| pidfd_open(pid, PidfdFlags::empty()).ok());
+        let held = file.and_then(|file| {
+            let facts = look::look(pid, &mut self.programs)?;
+            Some(Held { pid, file, facts })
+        });
+        held.map_or(Found::Gone, Found::Held)
+    }
+
+    /// Why this process is not to be stopped; `None` if it may be.
+    pub(crate) fn spares(&self, held: &Held, ask: &Ask) -> Option<Outcome> {
+        verdict::spares(&held.facts, ask, &self.sessions)
+    }
+}
+
+impl Held {
+    pub(crate) fn process(&self) -> &Seen {
+        &self.facts.process
+    }
+
+    pub(crate) fn stop(self) -> Outcome {
+        match pidfd_send_signal(&self.file, Signal::STOP) {
+            Ok(()) => Outcome::Paused,
+            Err(Errno::SRCH) => Outcome::Gone,
+            Err(error) => {
+                tracing::error!(pid = self.pid, %error, "cannot pause this process");
+                Outcome::Failed
+            }
+        }
+    }
+}
+
+/// Connects to the socket if it is held by the owner of its folder, and if nobody else can write there.
+pub(crate) fn connect(socket: &Path) -> io::Result<UnixStream> {
+    let refused = |why| Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
+    let folder = socket.parent().unwrap_or(Path::new("/"));
+    let folder = fs::symlink_metadata(folder)?;
+    if !folder.is_dir() || folder.mode() & 0o022 != 0 {
+        return refused("others than its owner can write in the folder of the socket");
+    }
+    let stream = UnixStream::connect(socket)?;
+    let peer = getsockopt(&stream, PeerCredentials)?;
+    if peer.uid() != folder.uid() {
+        return refused("the socket is held by another user than the owner of its folder");
+    }
+    Ok(stream)
+}

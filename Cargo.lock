@@ -1039,10 +1039,10 @@ version = "0.0.0"
 dependencies = [
  "nix",
  "rustix",
- "signal-hook",
  "tempfile",
  "tracing",
  "tracing-subscriber",
+ "tw-os",
  "tw-program",
  "tw-schema",
 ]

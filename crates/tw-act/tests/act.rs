@@ -1,5 +1,6 @@
 //! `tw-act` on real processes, those of the test, through a real socket.
 
+#![cfg(unix)] // Processes are paused there only: see `act_windows.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

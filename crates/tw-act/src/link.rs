@@ -1,20 +1,18 @@
 //! The connection to `tw-core`: we go to it, so nobody can come to us.
 
 use std::io::{self, BufReader, Write as _};
-use std::os::unix::fs::MetadataExt as _;
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::thread;
 use std::time::Duration;
 
-use nix::sys::socket::getsockopt;
-use nix::sys::socket::sockopt::PeerCredentials;
+use tw_os::net::UnixStream;
+use tw_os::places;
 use tw_schema::act::{self, Ask, PREAMBLE};
 
-use crate::Actor;
+use crate::{Actor, system};
 
 /// Where `tw-core` waits for us.
-pub const DEFAULT_SOCKET: &str = "/run/tracewarden/act.sock";
+pub const DEFAULT_SOCKET: &str = places::ACT_SOCKET;
 
 /// Time between two tries to connect.
 const RETRY: Duration = Duration::from_secs(1);
@@ -51,19 +49,10 @@ pub fn run(socket: &Path, actor: &mut Actor) -> ! {
 ///
 /// # Errors
 ///
-/// Fails if nobody is there, or if it is not the one who owns the folder of the socket.
+/// Fails if nobody is there, or if it may be somebody else than `tw-core`: on Linux, the one who owns the folder of the socket; on Windows, the
+/// only one but the system who may write there.
 pub fn connect(socket: &Path) -> io::Result<UnixStream> {
-    let refused = |why| Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
-    let folder = socket.parent().unwrap_or(Path::new("/"));
-    let folder = std::fs::symlink_metadata(folder)?;
-    if !folder.is_dir() || folder.mode() & 0o022 != 0 {
-        return refused("others than its owner can write in the folder of the socket");
-    }
-    let mut stream = UnixStream::connect(socket)?;
-    let peer = getsockopt(&stream, PeerCredentials)?;
-    if peer.uid() != folder.uid() {
-        return refused("the socket is held by another user than the owner of its folder");
-    }
+    let mut stream = system::connect(socket)?;
     stream.write_all(&PREAMBLE)?;
     Ok(stream)
 }
@@ -75,7 +64,7 @@ pub fn connect(socket: &Path) -> io::Result<UnixStream> {
 /// Fails on anything that is not a request, or if the connection breaks.
 pub fn obey(stream: &UnixStream, actor: &mut Actor) -> Result<(), tw_schema::framing::FrameError> {
     let mut reader = BufReader::new(stream);
-    let mut writer = stream;
+    let mut writer = stream.try_clone()?;
     while let Some(ask) = act::read::<Ask>(&mut reader)? {
         act::write(&mut writer, &actor.answer(&ask))?;
     }
