@@ -56,5 +56,5 @@ Measured on a machine of the CI, not optimised: less than 1 % of one core at res
 - **False files to open**: they work, but Windows shows them, and synchronises them. They may come with TW-FIL-005.
 - **An audit rule for every file of the disk**, which Windows can do in one command: the event log would be full in minutes.
 - **ETW**: it says who writes each file, and needs the code that ADR 0032 left for later.
-- **Ending the program at once**: Windows has no way to pause a process that we can call. A mistake would lose what was not saved. Controlled folder access, which comes with
-  Windows, refuses the write itself: `tracewarden audit` says if it is on.
+- **Ending the program at once**: Windows has no way to pause a process that we can call, and a mistake loses what was not saved. It came next, simulated by default
+  ([ADR 0035](0035-ending-ransomware-on-windows.md)).

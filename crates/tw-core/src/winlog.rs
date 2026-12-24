@@ -187,10 +187,12 @@ impl Parser {
             return;
         }
         let writers = self.writers.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = writers.of(file.path.as_str(), Instant::now()) {
-            // The user stays the one whose files they are: this is what the rule counts by.
+        if let Some((found, certain)) = writers.of(file.path.as_str(), Instant::now()) {
+            // The user stays the one whose files they are: this is what the rule counts by. The number is what a program is ended by (ADR 0035), so
+            // it is left out when this is only the most likely one.
             *actor = Process {
                 uid: actor.uid,
+                pid: if certain { found.pid } else { actor.pid },
                 ..found.clone()
             };
         }

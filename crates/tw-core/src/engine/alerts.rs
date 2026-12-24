@@ -299,16 +299,20 @@ pub(crate) fn ban(host: &Hostname, time: Timestamp, ban: Ban) -> Option<Alert> {
     ))
 }
 
-/// TW-RSP-005: a process was paused, or would have been.
+/// TW-RSP-005: a process was paused or ended, or would have been.
 pub(crate) fn pause(host: &Hostname, time: Timestamp, pause: Pause) -> Option<Alert> {
-    let (severity, title) = if pause.simulated {
-        (
+    let (severity, title) = match (pause.simulated, pause.ended) {
+        (true, false) => (
             Severity::Info,
             "A program would have been paused (simulation)",
-        )
-    } else {
+        ),
+        (true, true) => (
+            Severity::Info,
+            "A program would have been ended (simulation)",
+        ),
         // Someone has to decide what comes next.
-        (Severity::High, "A program was paused")
+        (false, false) => (Severity::High, "A program was paused"),
+        (false, true) => (Severity::High, "A program was ended"),
     };
     let feature = self_feature("TW-RSP-005")?;
     Some(alert(

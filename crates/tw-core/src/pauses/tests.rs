@@ -236,6 +236,51 @@ fn an_answer_is_told_and_one_that_nobody_asked_for_is_not() {
 }
 
 #[test]
+fn on_windows_it_is_ended_or_would_have_been() {
+    for (mode, outcome, simulated) in [
+        (PauseMode::End, Outcome::Ended, false),
+        (PauseMode::Simulate, Outcome::WouldEnd, true),
+    ] {
+        let mut bench = Bench::new(mode);
+        for (path, time) in [("/a/1.jpg", 0), ("/a/2.jpg", 1)] {
+            bench
+                .pauses
+                .observe(&wrote(ALICE, 42, 1, path, time), at(time));
+        }
+        bench.alarm(ALICE, 1);
+        let asked = bench.asked();
+        assert_eq!((asked.len(), asked[0].simulate), (1, simulated));
+        let process = Some(Seen {
+            uid: ALICE,
+            exe: FilePath::new("/tmp/x").unwrap(),
+        });
+        let id = asked[0].id;
+        bench
+            .answers
+            .send(Answer {
+                id,
+                outcome,
+                process,
+            })
+            .unwrap();
+        let ended = bench.pauses.answers(at(2));
+        assert_eq!((ended[0].ended, ended[0].simulated), (true, simulated));
+        assert!(!bench.pauses.status().latest[0].paused, "nothing to resume");
+    }
+}
+
+#[test]
+fn a_program_that_is_only_likely_is_left_alone() {
+    let mut bench = Bench::new(PauseMode::End);
+    for index in 0..10 {
+        let path = format!("/a/{index}.jpg");
+        bench.pauses.observe(&wrote(ALICE, 0, 1, &path, 0), at(0));
+    }
+    bench.alarm(ALICE, 0);
+    assert!(bench.asked().is_empty());
+}
+
+#[test]
 fn without_tw_act_it_is_said_once_and_tried_again() {
     let mut bench = Bench::new(PauseMode::Pause);
     let (ours, theirs) = UnixStream::pair().unwrap();

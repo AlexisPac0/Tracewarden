@@ -218,6 +218,7 @@ fn pause(by: &str) -> Alert {
         role: Role::Writer,
         by: FeatureId::new(by).unwrap(),
         simulated: true,
+        ended: false,
     };
     alert("TW-RSP-005", false, Body::Pause(pause))
 }

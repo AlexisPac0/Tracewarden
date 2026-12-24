@@ -41,7 +41,7 @@
 //! allow = ["/usr/bin/gpg"]
 //!
 //! [ransomware]
-//! mode = "simulate"          # or "pause", or "off"
+//! mode = "simulate"          # or "pause" ("end" on Windows), or "off"
 //!
 //! [capture]
 //! allow = ["/home/alice/apps/obs"]
@@ -298,6 +298,7 @@ impl CoreConfig {
         if !self.devices.file.is_absolute() || self.devices.file.file_name().is_none() {
             return Err("devices.file must be an absolute path to a file");
         }
+        self.ransomware.mode.check()?;
         let socket = &self.ransomware.socket;
         if !socket.is_absolute() || socket.file_name().is_none() {
             return Err("ransomware.socket must be an absolute path to a file");

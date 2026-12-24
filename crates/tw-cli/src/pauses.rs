@@ -12,6 +12,15 @@ use tw_os::places::CONFIG;
 
 use crate::status::{escape, to_json};
 
+/// What is done here, the mode that does it, and how to look at who does it. Windows cannot pause (ADR 0035).
+const STOPPED: &str = if cfg!(windows) { "ended" } else { "paused" };
+const MODE: &str = if cfg!(windows) { "end" } else { "pause" };
+const SERVICE: &str = if cfg!(windows) {
+    "Get-Service TracewardenAct"
+} else {
+    "systemctl status tw-act"
+};
+
 /// The pauses as JSON, ending with a newline.
 #[must_use]
 pub fn render_json(pauses: &PausesStatus) -> String {
@@ -39,9 +48,6 @@ pub fn is_paused(pid: u32) -> bool {
 
 /// One line for `tracewarden status`.
 pub(crate) fn summary(pauses: &PausesStatus) -> String {
-    if cfg!(windows) && !pauses.connected {
-        return "not on Windows yet".to_owned();
-    }
     let there = if pauses.connected {
         ""
     } else {
@@ -49,11 +55,11 @@ pub(crate) fn summary(pauses: &PausesStatus) -> String {
     };
     match pauses.mode.as_str() {
         "simulate" => format!(
-            "simulated, nothing is paused: {} since start{there}; see `tracewarden pauses`",
+            "simulated, nothing is {STOPPED}: {} since start{there}; see `tracewarden pauses`",
             pauses.total
         ),
-        "pause" => format!(
-            "ransomware is paused: {} since start{there}; see `tracewarden pauses`",
+        "pause" | "end" => format!(
+            "ransomware is {STOPPED}: {} since start{there}; see `tracewarden pauses`",
             pauses.total
         ),
         "off" => "off".to_owned(),
@@ -67,16 +73,13 @@ fn write_text(
     pauses: &PausesStatus,
     is_paused: &dyn Fn(u32) -> bool,
 ) -> fmt::Result {
-    if cfg!(windows) && !pauses.connected {
-        return writeln!(out, "Not on Windows yet: nothing is paused.");
-    }
     match pauses.mode.as_str() {
         "simulate" => writeln!(
             out,
-            "SIMULATION: nothing is paused. This is what would be done about ransomware.\n\
-             For real: `mode = \"pause\"` under [ransomware] in {CONFIG}."
+            "SIMULATION: nothing is {STOPPED}. This is what would be done about ransomware.\n\
+             For real: `mode = \"{MODE}\"` under [ransomware] in {CONFIG}."
         )?,
-        "pause" => writeln!(out, "A program that encrypts your files is paused.")?,
+        "pause" | "end" => writeln!(out, "A program that encrypts your files is {STOPPED}.")?,
         "off" => {
             return writeln!(
                 out,
@@ -88,7 +91,7 @@ fn write_text(
     if !pauses.connected {
         writeln!(
             out,
-            "\nTW-ACT IS NOT THERE: nothing can be paused. See `systemctl status tw-act`."
+            "\nTW-ACT IS NOT THERE: nothing can be {STOPPED}. See `{SERVICE}`."
         )?;
     }
     if pauses.latest.is_empty() {

@@ -56,3 +56,18 @@ fn a_path_has_a_letter() {
         assert!(read(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn a_program_can_be_ended_and_not_paused() {
+    let mode = |mode: &str| read(&format!("[ransomware]\nmode = \"{mode}\"\n"));
+    assert_eq!(
+        mode("end").unwrap().ransomware.mode,
+        tw_core::pauses::PauseMode::End
+    );
+    assert_eq!(
+        read("").unwrap().ransomware.mode,
+        tw_core::pauses::PauseMode::Simulate
+    );
+    let error = mode("pause").unwrap_err();
+    assert!(error.contains("Windows cannot pause"), "{error}");
+}

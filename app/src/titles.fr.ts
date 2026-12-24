@@ -58,6 +58,8 @@ export const titles: Record<string, string> = {
   // What was done, or would have been: one feature, two titles.
   "A program was paused": "Un programme a été mis en pause",
   "A program would have been paused (simulation)": "Un programme aurait été mis en pause (simulation)",
+  "A program was ended": "Un programme a été fermé",
+  "A program would have been ended (simulation)": "Un programme aurait été fermé (simulation)",
   "An address was banned": "Une adresse a été bannie",
   "An address would have been banned (simulation)": "Une adresse aurait été bannie (simulation)",
 };
