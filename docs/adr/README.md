@@ -37,5 +37,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0030](0030-pausing-ransomware.md) | Pausing ransomware, simulated first | Accepted |
 | [0031](0031-windows.md) | Windows: the same core, its own eyes | Accepted |
 | [0032](0032-event-log-of-windows.md) | The event log of Windows | Accepted |
+| [0033](0033-services-of-windows.md) | Services of Windows | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

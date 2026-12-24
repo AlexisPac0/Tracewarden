@@ -5,16 +5,19 @@
 //! API, and sends signed action requests to `tw-act`. See `docs/ARCHITECTURE.md`.
 //!
 //! Status: events travel from the sensor socket through the bus to the journal (ADR 0009). On
-//! SIGTERM or SIGINT it stops in order and syncs the journal a last time; if the journal becomes
+//! SIGTERM or SIGINT, or when the manager of services of Windows asks, it stops in order and syncs the journal a last time; if the journal becomes
 //! unwritable it does the same and exits with an error.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use tw_core::cli::{self, Run, USAGE};
 use tw_core::config::CoreConfig;
 use tw_core::daemon::Daemon;
+use tw_core::logging;
+use tw_os::places;
+use tw_os::service::{self, Way};
 use tw_os::stop::Stop;
 
 /// How often the main thread checks for signals and for a stopped storage thread.
@@ -22,7 +25,7 @@ const TICK: Duration = Duration::from_millis(200);
 
 fn main() -> ExitCode {
     match cli::parse(std::env::args_os().skip(1)) {
-        Ok(Run::Daemon { config }) => run(&config),
+        Ok(Run::Daemon { config }) => run(config),
         Ok(Run::Help) => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -44,26 +47,38 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(config_path: &Path) -> ExitCode {
-    if let Err(error) = tw_core::logging::init() {
-        eprintln!("tw-core: cannot set up logging: {error}");
-        return ExitCode::FAILURE;
-    }
-    match serve(config_path) {
+fn run(config_path: PathBuf) -> ExitCode {
+    let ended = service::run(move |stop, way| {
+        if let Err(error) = set_up_logs(way) {
+            eprintln!("tw-core: cannot set up logging: {error}");
+            return false;
+        }
+        serve(&config_path, stop).unwrap_or_else(|error| {
+            tracing::error!(%error, "tw-core cannot start");
+            false
+        })
+    });
+    match ended {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
-            tracing::error!(%error, "tw-core cannot start");
+            eprintln!("tw-core: cannot listen to requests to stop: {error}");
             ExitCode::FAILURE
         }
     }
 }
 
+fn set_up_logs(way: Way) -> Result<(), Box<dyn std::error::Error>> {
+    match way {
+        Way::Console => logging::init()?,
+        Way::Service => logging::init_to(service::log_file(Path::new(places::CORE_LOG))?)?,
+    }
+    Ok(())
+}
+
 /// Runs until a signal or a storage failure; returns whether everything ended well.
-fn serve(config_path: &Path) -> Result<bool, Box<dyn std::error::Error>> {
+fn serve(config_path: &Path, stop: &Stop) -> Result<bool, Box<dyn std::error::Error>> {
     let config = CoreConfig::load(config_path)?;
-    // Registered before anything starts, so a signal during start-up is not lost.
-    let stop = Stop::listen()?;
     let daemon = Daemon::start(&config)?;
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "tw-core started");
 

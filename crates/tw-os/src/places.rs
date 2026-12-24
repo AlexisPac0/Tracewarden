@@ -13,8 +13,12 @@ mod here {
     pub const JOURNAL: &str = "/var/lib/tracewarden/journal";
     /// What bans remember.
     pub const BANS: &str = "/var/lib/tracewarden/bans.json";
+    /// The log of `tw-core` when it is a service of Windows; systemd keeps its own.
+    pub const CORE_LOG: &str = "/var/lib/tracewarden/tw-core.log";
     /// The devices seen.
     pub const DEVICES: &str = "/var/lib/tracewarden/devices.json";
+    /// What `tw-sensor` remembers: not where `tw-core` can write.
+    pub const SENSOR_STATE: &str = "/var/lib/tracewarden-sensor";
     /// Where `tw-sensor` connects.
     pub const SENSOR_SOCKET: &str = "/run/tracewarden/sensor.sock";
     /// Where `tw-act` connects.
@@ -33,8 +37,12 @@ mod here {
     pub const JOURNAL: &str = r"C:\ProgramData\Tracewarden\state\journal";
     /// What bans remember.
     pub const BANS: &str = r"C:\ProgramData\Tracewarden\state\bans.json";
+    /// The log of `tw-core` when it is a service of Windows; systemd keeps its own.
+    pub const CORE_LOG: &str = r"C:\ProgramData\Tracewarden\state\tw-core.log";
     /// The devices seen.
     pub const DEVICES: &str = r"C:\ProgramData\Tracewarden\state\devices.json";
+    /// What `tw-sensor` remembers: not where `tw-core` can write.
+    pub const SENSOR_STATE: &str = r"C:\ProgramData\Tracewarden\sensor-state";
     /// Where `tw-sensor` connects.
     pub const SENSOR_SOCKET: &str = r"C:\ProgramData\Tracewarden\sensor\sensor.sock";
     /// Where `tw-act` connects.
@@ -43,4 +51,7 @@ mod here {
     pub const API_SOCKET: &str = r"C:\ProgramData\Tracewarden\api\api.sock";
 }
 
-pub use here::{ACT_SOCKET, API_SOCKET, BANS, CONFIG, DEVICES, JOURNAL, RULES, SENSOR_SOCKET};
+pub use here::{
+    ACT_SOCKET, API_SOCKET, BANS, CONFIG, CORE_LOG, DEVICES, JOURNAL, RULES, SENSOR_SOCKET,
+    SENSOR_STATE,
+};
