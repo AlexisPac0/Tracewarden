@@ -25,6 +25,7 @@ pub mod socket;
 mod status;
 pub mod storage;
 pub mod web;
+pub mod winlog;
 
 /// The bus carrying normalised events from the sensor connection to the engine and storage.
 pub type EventBus = bus::Bus<tw_schema::Event>;

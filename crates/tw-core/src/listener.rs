@@ -32,6 +32,7 @@ use crate::EventBus;
 use crate::auth::{self, AuthCounts};
 use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 use crate::web::{self, WebCounts};
+use crate::winlog;
 
 /// Most sensor connections served at once; more are refused and counted.
 pub const MAX_CONNECTIONS: usize = 4;
@@ -99,6 +100,7 @@ impl Drop for Listed<'_> {
 struct Parsers {
     auth: auth::Parser,
     web: web::Parser,
+    winlog: winlog::Parser,
 }
 
 /// What the listener saw, since it started.
@@ -461,9 +463,13 @@ fn read_frames(
             return Ok(());
         };
         bump(&counters.events);
-        let parsed = match parsers.web.parse(&event) {
-            // Not the lines themselves: the web server keeps them (ADR 0018).
-            Some(requests) => requests,
+        let kept_elsewhere = parsers
+            .web
+            .parse(&event)
+            .or_else(|| parsers.winlog.parse(&event));
+        let parsed = match kept_elsewhere {
+            // Not the lines themselves: the web server keeps them (ADR 0018), and so does Windows (ADR 0032).
+            Some(events) => events,
             None => {
                 let logins = parsers.auth.parse(&event);
                 // The log event first: the others point back at it.
