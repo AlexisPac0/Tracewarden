@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { about, type Group, isHigh, isSeen, keyOf } from "./alerts";
 import type { Alert, Fact, Sheet } from "./api";
+import { about, type Group, isHigh, isSeen, keyOf } from "./groups";
 import { Markdown } from "./Markdown";
 import { Level } from "./parts";
 import { parse, section } from "./sheet";

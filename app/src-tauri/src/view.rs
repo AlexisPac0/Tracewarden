@@ -356,7 +356,8 @@ impl From<&Sheet> for SheetView {
 }
 
 fn safe<T: AsRef<[u8]> + ?Sized>(text: &T) -> String {
-    escaped(text).to_string()
+    // Paths of Windows are full of them. Nothing here comes after the text that it could imitate.
+    escaped(text).with_plain_backslashes().to_string()
 }
 
 fn millis(time: Timestamp) -> i64 {

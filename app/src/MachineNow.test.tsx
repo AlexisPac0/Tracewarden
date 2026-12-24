@@ -6,6 +6,7 @@ import type { Machine, Port } from "./api";
 import { checks } from "./checks.fr";
 import { demo } from "./demo";
 import names from "./fixtures/checks.json";
+import ofWindows from "./fixtures/checks.windows.json";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -73,5 +74,5 @@ it("tells what is to fix, and how", async () => {
 });
 
 it("has each check in French, and no other", () => {
-  expect(Object.keys(checks).sort()).toEqual([...names].sort());
+  expect(Object.keys(checks).sort()).toEqual([...new Set([...names, ...ofWindows])].sort());
 });

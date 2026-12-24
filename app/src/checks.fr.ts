@@ -132,4 +132,53 @@ export const checks: Record<string, { goal: string; why: string }> = {
     goal: "Les bases de données ne répondent qu’à cette machine",
     why: "On les cherche toute la journée, et plusieurs laissent entrer n’importe qui telles qu’elles sont installées.",
   },
+  // Those that only Windows has.
+  "TW-WIN-001 antivirus": {
+    goal: "Un antivirus surveille les fichiers",
+    why: "Il arrête la plupart de ce qui est connu, et rien d’autre ne le fait sur Windows.",
+  },
+  "TW-WIN-001 tamper_protection": {
+    goal: "Les programmes ne peuvent pas éteindre Defender",
+    why: "Éteindre l’antivirus est la première chose que fait un rançongiciel.",
+  },
+  "TW-WIN-001 account_control": {
+    goal: "Windows demande avant qu’un programme obtienne les droits d’administrateur",
+    why: "Sinon, n’importe quel programme que tu ouvres peut changer toute la machine, sans rien dire.",
+  },
+  "TW-WIN-011 lsa_protection": {
+    goal: "Le processus qui garde les mots de passe est protégé",
+    why: "Un outil comme Mimikatz lit les mots de passe de la session dans sa mémoire.",
+  },
+  "TW-WIN-011 clear_text_in_memory": {
+    goal: "Windows ne garde pas les mots de passe en clair",
+    why: "Seul un intrus active cela, pour lire le prochain mot de passe tapé.",
+  },
+  "TW-WIN-011 autologon_password": {
+    goal: "Aucun mot de passe n’est écrit dans le registre",
+    why: "N’importe quel programme peut l’y lire : Windows s’en sert pour ouvrir la session tout seul.",
+  },
+  "TW-KRN-001 memory_integrity": {
+    goal: "L’intégrité de la mémoire protège le noyau",
+    why: "Sans elle, un pilote défectueux suffit pour lancer du code dans le noyau, là où rien ne le voit.",
+  },
+  "TW-AUD-003 waiting_update": {
+    goal: "Aucune mise à jour n’attend un redémarrage",
+    why: "Les failles corrigées par la mise à jour restent ouvertes jusqu’au redémarrage.",
+  },
+  "TW-WIN-001 smartscreen": {
+    goal: "Windows vérifie les programmes qui viennent d’Internet",
+    why: "C’est lui qui prévient avant le premier lancement d’un programme que personne ne connaît.",
+  },
+  "TW-NET-001 smb1": {
+    goal: "La première version du partage de fichiers a disparu",
+    why: "WannaCry est passé par elle, d’une machine à l’autre, sans que personne n’ouvre rien.",
+  },
+  "TW-WIN-005 remote_desktop": {
+    goal: "Le Bureau à distance est éteint",
+    why: "On essaie de deviner son mot de passe toute la journée, et c’est la porte habituelle des rançongiciels.",
+  },
+  "TW-WIN-005 remote_desktop_login_first": {
+    goal: "Le Bureau à distance demande qui c’est avant d’ouvrir une session",
+    why: "Sans cela, celui qui atteint le port parle à Windows avant tout mot de passe : BlueKeep n’avait besoin de rien d’autre.",
+  },
 };

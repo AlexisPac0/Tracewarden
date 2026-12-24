@@ -1,5 +1,5 @@
-import { lastDay } from "./alerts";
 import type { State } from "./api";
+import { lastDay } from "./groups";
 import { useText } from "./text";
 import { clock } from "./time";
 

@@ -57,7 +57,11 @@ export const worstFirst = (groups: readonly Group[]) =>
 /** What an alert is about, in a few words. */
 export function about(alert: Alert, text: Text): string {
   const shown = (fact: Fact) =>
-    fact.field === "target.port_number" ? text.port(fact.value ?? "") : fact.value;
+    fact.field === "target.port_number"
+      ? text.port(fact.value ?? "")
+      : fact.field === "target.what"
+        ? (text.values[fact.value ?? ""] ?? fact.value)
+        : fact.value;
   const parts = alert.facts.filter((fact) => fact.field !== "action" && fact.value !== null).map(shown);
   return parts.slice(0, 2).join(", ") || alert.note;
 }

@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { about, grouped, isSeen, keyOf, laneOf, lastDay, toLookAt, worstFirst } from "./alerts";
 import type { Alert } from "./api";
 import { FIXTURES_NOW, stateAt } from "./demo";
+import { about, grouped, isSeen, keyOf, laneOf, lastDay, toLookAt, worstFirst } from "./groups";
 import { titles } from "./titles.fr";
 import { words } from "./words";
 
@@ -134,4 +134,7 @@ it("an alert says what it is about, without the name of the action", () => {
   const text = { port: (n: string) => `port ${n}` } as Parameters<typeof about>[1];
   expect(about(alert({ facts }), text)).toBe("port 8765, /usr/bin/x");
   expect(about(alert({ facts: [], note: "3 lost" }), text)).toBe("3 lost");
+  const values = { task_created: "a task was made" } as Record<string, string>;
+  const made = alert({ facts: [{ field: "target.what", value: "task_created" }] });
+  expect(about(made, { ...text, values })).toBe("a task was made");
 });

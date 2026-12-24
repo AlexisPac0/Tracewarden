@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { Lane, Severity } from "./api";
 import { checks as frenchChecks } from "./checks.fr";
+import { onWindows } from "./system";
 import { titles as frenchTitles } from "./titles.fr";
 
 /** The words of the page, in one language. */
@@ -108,12 +109,21 @@ const en = {
     "target.exe": "Program",
     "target.remote_ip": "The other machine",
     "actor.uid": "User number",
+    "target.what": "What",
+    "target.name": "Name, or started by",
+    "target.command": "Command",
   } as Record<string, string>,
   values: {
     create: "created",
     modify: "changed",
     delete: "deleted",
     attributes: "owner or rights changed",
+    antivirus_off: "the antivirus was turned off",
+    antivirus_weakened: "the antivirus was told to look away",
+    account_created: "an account was made",
+    administrator_added: "an account became an administrator",
+    service_installed: "a service was installed",
+    task_created: "a scheduled task was made",
   } as Record<string, string>,
   startedBy: "Started by",
   count: "How many",
@@ -262,12 +272,21 @@ const fr: Text = {
     "target.exe": "Programme",
     "target.remote_ip": "L’autre machine",
     "actor.uid": "Numéro d’utilisateur",
+    "target.what": "Quoi",
+    "target.name": "Nom, ou lancé par",
+    "target.command": "Commande",
   },
   values: {
     create: "créé",
     modify: "modifié",
     delete: "supprimé",
     attributes: "droits ou propriétaire changés",
+    antivirus_off: "l’antivirus a été éteint",
+    antivirus_weakened: "on a dit à l’antivirus de regarder ailleurs",
+    account_created: "un compte a été créé",
+    administrator_added: "un compte est devenu administrateur",
+    service_installed: "un service a été installé",
+    task_created: "une tâche planifiée a été créée",
   },
   startedBy: "Lancé par",
   count: "Combien",
@@ -323,6 +342,30 @@ const fr: Text = {
   yesterday: "hier",
 };
 
+/** What is said another way on Windows. */
+const WINDOWS: Record<"en" | "fr", Partial<Text>> = {
+  en: {
+    noSensor:
+      "The core runs, but its sensor does not answer: nothing new is seen. To start it, in a terminal of an administrator:",
+    notRunning:
+      "Tracewarden does not run, so nothing is seen. To start it, in a terminal of an administrator:",
+    notAllowed:
+      "The installation chooses who can. Choose yourself, in a terminal of an administrator, in the folder of the sources:",
+    hiddenPrograms: "Only an administrator sees the programs of other accounts:",
+    unknownChecks: (n) => `${some(n, "check needs", "checks need")} an administrator:`,
+  },
+  fr: {
+    noSensor:
+      "Le cœur tourne, mais son capteur ne répond pas : rien de nouveau n’est vu. Pour le démarrer, dans un terminal d’administrateur :",
+    notRunning:
+      "Tracewarden ne tourne pas, donc rien n’est vu. Pour le démarrer, dans un terminal d’administrateur :",
+    notAllowed:
+      "C’est l’installation qui choisit qui le peut. Choisis-toi, dans un terminal d’administrateur, dans le dossier des sources :",
+    hiddenPrograms: "Seul un administrateur voit les programmes des autres comptes :",
+    unknownChecks: (n) => `${some(n, "contrôle demande", "contrôles demandent")} un administrateur :`,
+  },
+};
+
 export const LANGUAGES = { en: "English", fr: "Français" } as const;
 export type Language = keyof typeof LANGUAGES;
 
@@ -337,5 +380,5 @@ export const LanguageContext = createContext<Language>("en");
 
 export function useText(): Text & { lang: Language } {
   const lang = useContext(LanguageContext);
-  return { ...TEXTS[lang], lang };
+  return { ...TEXTS[lang], ...(onWindows() ? WINDOWS[lang] : {}), lang };
 }

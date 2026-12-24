@@ -12,8 +12,12 @@ Windows 10 or 11. With [rustup](https://rustup.rs) and [Git](https://git-scm.com
 
 ```powershell
 cargo build --release -p tw-core -p tw-sensor -p tw-cli
+npm --prefix app ci                                      # the application, with Node.js 22 or later
+npm --prefix app run app
 powershell -ExecutionPolicy Bypass -File packaging\windows\install.ps1
 ```
+
+`cargo` needs the C++ tools of Visual Studio, that rustup offers to install. Without the two lines of `npm`, there is no application, and the rest works.
 
 This starts two services, now and with the machine:
 
@@ -22,11 +26,12 @@ This starts two services, now and with the machine:
 | `TracewardenCore` | an account of its own, which can do nothing else | detects, keeps the journal, answers `tracewarden` |
 | `TracewardenSensor` | Windows itself, which alone reads all of the event log | forwards the event log |
 
-Then, in a new terminal:
+A notification shows each alert, now and at each login. **Tracewarden** is in the Start menu. In a new terminal:
 
 ```powershell
 tracewarden status
 tracewarden audit                                        # as an administrator
+tracewarden capture                                      # who films or listens now
 ```
 
 **Who may see the alerts** is whoever is at the screen during the installation. For someone else: `install.ps1 -User NAME`.
@@ -37,8 +42,8 @@ tracewarden audit                                        # as an administrator
 `install.ps1 -Remove` removes the programs and the services, and Windows writes what it did before. The configuration and the journal stay in
 `C:\ProgramData\Tracewarden`.
 
-What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, and the audit. Not yet: watching files, webcams, USB
-sticks and ports, and stopping ransomware. If something is wrong, the logs are `state\tw-core.log` and `sensor-state\tw-sensor.log` in that folder.
+What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, the webcam and the microphone, the notifications, the
+application and the audit. Not yet: watching files, USB sticks and ports, and stopping ransomware. If something is wrong, the logs are `state\tw-core.log` and `sensor-state\tw-sensor.log` in that folder.
 
 ## Install or update
 

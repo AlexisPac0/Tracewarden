@@ -1,7 +1,7 @@
 # The policy of the root `deny.toml`, with what Tauri needs on Linux. Nothing here reaches the sensor or the core.
 
 [graph]
-targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 all-features = true
 
 [advisories]
