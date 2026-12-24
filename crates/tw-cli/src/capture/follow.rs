@@ -1,6 +1,5 @@
 //! Follows PipeWire all the time, to tell when a program that is not expected starts to film or to listen.
 
-use std::collections::{BTreeSet, HashMap};
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -8,13 +7,9 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tw_schema::Timestamp;
-
 use super::graph::{Change, Graph};
-use super::{AskError, Finder, Heard, Spotted, User};
-
-/// How long the same program is not told again for the same device: as `tw-sensor` does.
-const QUIET: Duration = Duration::from_secs(600);
+use super::judge::Newcomers;
+use super::{AskError, Finder, Heard, Spotted};
 
 /// Time before PipeWire is asked again when it left.
 const RETRY: Duration = Duration::from_secs(10);
@@ -146,43 +141,20 @@ fn read(
 #[derive(Debug)]
 struct Spotter {
     finder: Finder,
-    /// Those that use a device now.
-    present: BTreeSet<User>,
-    /// When each was told: its device and its program.
-    told: HashMap<(&'static str, String), Instant>,
+    newcomers: Newcomers,
 }
 
 impl Spotter {
     fn new(finder: Finder) -> Self {
         Self {
             finder,
-            present: BTreeSet::new(),
-            told: HashMap::new(),
+            newcomers: Newcomers::default(),
         }
     }
 
     fn look(&mut self, graph: &Graph, now: Instant) -> Vec<Spotted> {
         let users = self.finder.through_pipewire(graph);
-        self.told
-            .retain(|_, last| now.duration_since(*last) < QUIET);
-        let mut spotted = Vec::new();
-        for user in users.difference(&self.present) {
-            let key = (user.device, user.program.clone());
-            if user.expected || self.told.contains_key(&key) {
-                continue;
-            }
-            self.told.insert(key, now);
-            let rule = &self.finder.judge.rule;
-            spotted.push(Spotted {
-                time: Timestamp::now(),
-                feature: rule.id().as_str().to_owned(),
-                severity: rule.severity(),
-                title: rule.title().to_owned(),
-                user: user.clone(),
-            });
-        }
-        self.present = users;
-        spotted
+        self.newcomers.among(users, &self.finder.judge, now)
     }
 }
 

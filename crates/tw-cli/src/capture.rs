@@ -1,7 +1,7 @@
 //! `tracewarden capture` (TW-PHY-006, ADR 0023): who uses the webcam and the microphone now.
 //!
-//! `tw-sensor` tells who opens the devices. Behind PipeWire, that is PipeWire: only the user can ask it for whom. So this
-//! runs in the session of the user, and TW-PHY-006 decides here too, with the same exceptions.
+//! On Linux, `tw-sensor` tells who opens the devices. Behind PipeWire, that is PipeWire: only the user can ask it for whom. So this
+//! runs in the session of the user, and TW-PHY-006 decides here too, with the same exceptions. Windows writes who uses them in the registry of the user.
 
 use std::collections::BTreeSet;
 use std::fmt::{self, Write as _};
@@ -16,11 +16,26 @@ use crate::status::{escape, to_json};
 pub mod follow;
 #[cfg(unix)]
 pub mod graph;
+mod judge;
 #[cfg(unix)]
 mod linux;
+#[cfg(windows)]
+mod windows;
 
+pub use judge::{Judge, JudgeError};
 #[cfg(unix)]
-pub use linux::{AskError, CONFIG, Finder, Judge, JudgeError, Now, PROGRAM, RULE, ask, now};
+pub use linux::{AskError, Finder, PROGRAM, ask, now};
+#[cfg(windows)]
+pub use windows::{Follower, now};
+
+/// Who uses the webcam and the microphone now.
+#[derive(Debug)]
+pub struct Now {
+    /// The programs.
+    pub users: BTreeSet<User>,
+    /// Why PipeWire did not answer, if it did not: those that go through it are then not known. Windows has nothing like it.
+    pub pipewire: Option<String>,
+}
 
 /// A program that uses the webcam or the microphone.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -39,7 +54,7 @@ pub struct User {
     pub expected: bool,
 }
 
-/// What is heard from PipeWire, which only Linux has.
+/// What is heard in the session of the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Heard {

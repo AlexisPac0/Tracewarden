@@ -13,24 +13,27 @@ publish.workspace = true
 name = "tracewarden"
 path = "src/main.rs"
 
+[[bin]]
+name = "tracewarden-notify"
+path = "src/notify_main.rs"
+
 [dependencies]
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tw-api.workspace = true
 tw-audit.workspace = true
+tw-engine.workspace = true
 tw-os.workspace = true
 tw-schema.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
-tw-engine.workspace = true
 tw-program.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 tw-core.workspace = true
-tw-engine.workspace = true
 tw-sensor.workspace = true
 
 [lints]

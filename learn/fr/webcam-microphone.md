@@ -69,6 +69,8 @@ programme est signalé une fois toutes les dix minutes.
   « by its own word », et un espion peut donner le numéro de ton navigateur.
 - Ce que fait un programme attendu : un site à qui tu as donné la webcam, c'est le navigateur.
 - S'il filme, ou regarde seulement ce que la webcam sait faire : on sait qu'il l'a ouverte, rien de plus.
+- Sur Windows, un programme qui le sait : Tracewarden y lit ce que Windows écrit pour ses propres réglages, dans ta session, et un programme qui tourne comme toi peut
+  le changer.
 
 ## Essayer chez soi
 

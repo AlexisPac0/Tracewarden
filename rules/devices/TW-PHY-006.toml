@@ -1,6 +1,6 @@
 # Programs made to film or to record, and the services that share the devices. `ffmpeg`, `gst-launch`, `arecord` and
 # `python` are not here: a spy uses them.
-# To add one of your own: [capture] allow, in /etc/tracewarden/config.toml. This file is replaced by updates.
+# To add one of your own: [capture] allow, in config.toml (/etc/tracewarden, C:\ProgramData\Tracewarden). This file is replaced by updates.
 format = "tw.rule/1"
 id = "TW-PHY-006"
 title = "A program opened the webcam or the microphone"
@@ -99,4 +99,51 @@ under = [
     "/snap/slack",
     "/snap/signal-desktop",
     "/snap/obs-studio",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: what comes with it, and from its store.
+    'C:\Program Files\WindowsApps\Microsoft.WindowsCamera_8wekyb3d8bbwe',
+    'C:\Program Files\WindowsApps\Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe',
+    'C:\Program Files\WindowsApps\Microsoft.ScreenSketch_8wekyb3d8bbwe',
+    'C:\Program Files\WindowsApps\Microsoft.XboxGamingOverlay_8wekyb3d8bbwe',
+    'C:\Program Files\WindowsApps\MSTeams_8wekyb3d8bbwe',
+    'C:\Program Files\WindowsApps\MicrosoftTeams_8wekyb3d8bbwe',
+    'C:\Program Files\WindowsApps\Microsoft.SkypeApp_kzf8qxf38zg5c',
+    'C:\Program Files\WindowsApps\5319275A.WhatsAppDesktop_cv1g1gvanyjgm',
+    # Browsers.
+    'C:\Program Files\Mozilla Firefox',
+    'C:\Program Files\Google\Chrome',
+    'C:\Program Files\BraveSoftware',
+    'C:\Program Files\Vivaldi',
+    'C:\Program Files\Zen Browser',
+    'C:\Program Files (x86)\Microsoft\Edge',
+    'C:\Program Files (x86)\Microsoft\EdgeWebView',
+    'C:\Program Files (x86)\Google\Chrome',
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Calls and recording.
+    'C:\Program Files\Zoom',
+    'C:\Program Files\obs-studio',
+    'C:\Program Files\Audacity',
+    'C:\Program Files\TeamSpeak 3 Client',
+    'C:\Program Files (x86)\Steam',
+    # Installed for one user: `Default` stands for anyone (`tw_cli::capture::judge`).
+    'C:\Users\Default\AppData\Local\Discord',
+    'C:\Users\Default\AppData\Local\DiscordPTB',
+    'C:\Users\Default\AppData\Local\DiscordCanary',
+    'C:\Users\Default\AppData\Local\slack',
+    'C:\Users\Default\AppData\Local\Programs\signal-desktop',
+    'C:\Users\Default\AppData\Local\Programs\Opera',
+    'C:\Users\Default\AppData\Local\Programs\Opera GX',
+    'C:\Users\Default\AppData\Local\Vivaldi',
+    'C:\Users\Default\AppData\Local\Google\Chrome',
+    'C:\Users\Default\AppData\Local\BraveSoftware',
+    'C:\Users\Default\AppData\Local\WhatsApp',
+    'C:\Users\Default\AppData\Roaming\Zoom',
 ]

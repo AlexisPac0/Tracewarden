@@ -22,6 +22,9 @@ threat is handled. Update it with every new sensor, action or input format.
    (ADR 0010).
 5. **Outside world to Tracewarden**: rules, profiles and updates, only when the user enables them.
 
+On Windows, the first three are the event log, whose records are attacker-controlled text too, and sockets whose access lists say who may connect
+([ADR 0031](adr/0031-windows.md), [ADR 0033](adr/0033-services-of-windows.md)).
+
 ## Threats and mitigations
 
 | Threat | Mitigation |
@@ -57,6 +60,10 @@ threat is handled. Update it with every new sensor, action or input format.
 | Malicious rules or updates | Signatures checked before loading; refused on failure |
 | A device lies about what it is | What it can do is read from the kernel, not from the names and numbers it gives, which an unprivileged process reads and nothing interprets (ADR 0020). A copy of a device already known is not told as new |
 | An attacker has someone else banned, or the owner locked out | Private addresses, those in `[bans] allow` and those a key logged in from are never banned; bans are simulated first, and show the logins they would have locked out (ADR 0019). A web server that believes `X-Forwarded-For` from anyone still lets a client choose the address: the learning sheet says so |
+| On Windows, a user changes a program, a rule or the state of Tracewarden | Only administrators write in its folders, which belong to their group and not to whoever installed; `tw-core` and `tw-sensor` check the access lists when they start (ADR 0031) |
+| On Windows, a command is written to look harmless, or its end is hidden behind spaces | `tw-core` undoes the case, `^`, quotes and base 64 before it looks; a record too long keeps the start of each field once the spaces are gone (ADR 0032). A new disguise is not seen |
+| On Windows, an intruder empties the event log, or stops the sensor for a while | The emptying is a record of its own, and an alert (`TW-WIN-004`); what was written while the sensor was stopped is read when it starts again (ADR 0032) |
+| On Windows, the text of an alert becomes a command or markup in a notification | It is given to PowerShell in its environment, and put in the notification as text; the script never changes |
 | Abuse of `tw-act` to run actions | It opens no socket, and obeys only the user who owns the folder of that of `tw-core`. One request, to pause a process; 16 a minute; never outside the sessions of users, nor what they live by, whatever is asked (ADR 0030) |
 | Unauthorised access to the API | Unix socket 0660 in the configured group, in a 0750 directory; `tw-core` checks each peer again with `SO_PEERCRED` before reading a byte (root, primary gid, or a listed member: the database can lag behind a peer's real groups, ADR 0010); refusals are counted and logged; every request is read-only; no network port by default |
 | A local client sends hostile requests to the API | Length checked before allocation (4 KiB), strict decoding, one request per connection, 2 s per connection in total, at most 8 at once; each fault closes the connection and is counted |

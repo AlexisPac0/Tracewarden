@@ -22,6 +22,11 @@ It is made by Microsoft, does not make us write unsafe code, and has one depende
 
 A service that ends without being asked to ends with an error, and Windows starts it again.
 
+### Notifications in the session
+
+A service has no desktop. `tracewarden-notify`, the same as `tracewarden watch --notify` without a window, is a scheduled task of the chosen user, started at each login
+with the rights of that user. It also asks who films and who listens, which Windows writes in the registry of each user.
+
 ### Folders
 
 All in `C:\ProgramData\Tracewarden`, where nobody has a right but Windows, administrators, and:

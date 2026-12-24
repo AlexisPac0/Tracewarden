@@ -66,6 +66,24 @@ $other = Ask 'tw-other' @('status')
 if ($reader.Code -ne 0 -or $reader.Text -notmatch 'TW-WIN-012') { throw "tw-reader cannot see the alerts: $($reader.Text)" }
 if ($other.Code -eq 0) { throw 'tw-other sees the alerts' }
 
+# The webcam, as this user would see it, and a notification.
+$spy = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam\NonPackaged\C:#Users#Public#tw-spy.exe'
+New-Item -Path $spy -Force | Out-Null
+Set-ItemProperty -Path $spy -Name LastUsedTimeStart -Value 5 -Type QWord
+Set-ItemProperty -Path $spy -Name LastUsedTimeStop -Value 0 -Type QWord
+$said = (& $cli capture) -join "`n"
+$said
+if ($said -notmatch 'tw-spy.exe  NOT EXPECTED') { throw 'the webcam is not watched' }
+$notify = Start-Process 'C:\Program Files\Tracewarden\tracewarden-notify.exe' -PassThru
+Start-Sleep 12
+if ($notify.HasExited) { throw 'the notifications stopped' }
+$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$shown = @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('Tracewarden'))
+"notifications shown: $($shown.Count)"
+$shown | ForEach-Object { $_.Content.InnerText }
+$notify | Stop-Process -Force
+Remove-Item $spy
+
 # What was done before the sensor starts again is not lost, and a service that dies comes back.
 Stop-Service TracewardenSensor
 Start-Process mshta.exe 'http://127.0.0.1:1/x.hta' -PassThru | ForEach-Object { Start-Sleep 1; $_ | Stop-Process -Force -ErrorAction SilentlyContinue }
@@ -79,5 +97,6 @@ if ($said -notmatch 'TW-WIN-009') { Show-Logs; throw 'what happened while the se
 & powershell -NoProfile -ExecutionPolicy Bypass -File $install -Remove
 if ($LASTEXITCODE -ne 0) { throw 'the removal failed' }
 if (Get-Service Tracewarden* -ErrorAction SilentlyContinue) { throw 'a service is left' }
+if (Get-ScheduledTask 'Tracewarden*' -ErrorAction SilentlyContinue) { throw 'a task is left' }
 if (Test-Path 'C:\Program Files\Tracewarden') { throw 'the programs are left' }
 'All is well.'

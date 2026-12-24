@@ -1,19 +1,20 @@
 //! Desktop notifications for `tracewarden watch --notify` (TW-UI-003).
 //!
 //! It runs in the user's session, not in `tw-core`: the daemon is another user, without a desktop,
-//! and must stay so. Each notification is one run of `notify-send`, which GNOME, KDE and others
-//! understand.
+//! and must stay so. Each notification is one run of a program of the system: `notify-send` on Linux, which GNOME, KDE and others
+//! understand, and PowerShell on Windows.
 //!
-//! An alert holds text an attacker chose, such as a username. It is escaped three times over:
-//! control characters as everywhere, then `&`, `<` and `>`, which desktops read as markup, then
-//! `\`, which `notify-send` reads as the start of an escape: a username holding `\377` would
-//! otherwise make it fail, and hide its own alert.
+//! An alert holds text an attacker chose, such as a username. Control characters are escaped as everywhere; what the program could read as
+//! something else than text is escaped, or given in a way that it does not read (`notify/linux.rs`, `notify/windows.rs`).
 
-use std::ffi::OsString;
+#[cfg_attr(unix, path = "notify/linux.rs")]
+#[cfg_attr(windows, path = "notify/windows.rs")]
+mod system;
+
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,8 +24,7 @@ use crate::capture;
 use crate::status;
 use crate::watch::{self, News};
 
-/// The program that shows a notification: a full path, never looked up.
-pub const PROGRAM: &str = "/usr/bin/notify-send";
+pub use system::PROGRAM;
 
 /// Most notifications in [`PERIOD`]. Past that, alerts are counted and told together: a desktop
 /// covered in notifications hides the one that matters.
@@ -33,8 +33,8 @@ pub const MAX_PER_PERIOD: u32 = 5;
 /// See [`MAX_PER_PERIOD`].
 pub const PERIOD: Duration = Duration::from_secs(60);
 
-/// How long `notify-send` may take: it waits for the desktop to answer.
-const DEADLINE: Duration = Duration::from_secs(5);
+/// How long the program may take: it waits for the desktop to answer, and PowerShell is slow to start.
+const DEADLINE: Duration = Duration::from_secs(if cfg!(windows) { 20 } else { 5 });
 
 /// How insistent a notification is, in the words of the desktop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,42 +126,13 @@ impl Notification {
             urgency: Urgency::Critical,
         }
     }
-
-    /// The arguments of `notify-send`.
-    #[must_use]
-    pub fn arguments(&self) -> Vec<OsString> {
-        vec![
-            "--app-name=Tracewarden".into(),
-            "--icon=security-high".into(),
-            format!("--urgency={}", self.urgency.as_str()).into(),
-            // What follows is text, even if it starts with a dash.
-            "--".into(),
-            self.summary.clone().into(),
-            escape_body(&self.body).into(),
-        ]
-    }
-}
-
-/// `body` as `notify-send` needs it to show these very characters.
-fn escape_body(body: &str) -> String {
-    let mut out = String::with_capacity(body.len() + 16);
-    for c in body.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '\\' => out.push_str("\\\\"),
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 /// Why a notification was not shown.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum NotifyError {
-    /// `notify-send` is not installed.
+    /// The program that shows them is not there.
     Missing(PathBuf),
     /// It could not be run.
     Io(io::Error),
@@ -174,14 +145,10 @@ pub enum NotifyError {
 impl fmt::Display for NotifyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Missing(program) => write!(
-                f,
-                "{} is missing: install libnotify (Fedora) or libnotify-bin (Debian, Ubuntu)",
-                program.display()
-            ),
-            Self::Io(error) => write!(f, "cannot run notify-send: {error}"),
-            Self::Failed => f.write_str("notify-send failed: is this a desktop session?"),
-            Self::TimedOut => f.write_str("the desktop did not answer notify-send"),
+            Self::Missing(program) => write!(f, "{} {}", program.display(), system::MISSING),
+            Self::Io(error) => write!(f, "cannot run {}: {error}", system::NAME),
+            Self::Failed => write!(f, "{} failed: is this a desktop session?", system::NAME),
+            Self::TimedOut => write!(f, "the desktop did not answer {}", system::NAME),
         }
     }
 }
@@ -198,6 +165,15 @@ pub struct Notifier {
 }
 
 impl Notifier {
+    /// A notifier that runs [`PROGRAM`].
+    ///
+    /// # Errors
+    ///
+    /// If it is not installed.
+    pub fn of_this_system() -> Result<Self, NotifyError> {
+        Self::new(PathBuf::from(PROGRAM))
+    }
+
     /// A notifier that runs `program`, normally [`PROGRAM`].
     ///
     /// # Errors
@@ -255,8 +231,7 @@ impl Notifier {
     }
 
     fn run(&self, notification: &Notification) -> Result<(), NotifyError> {
-        let mut child = Command::new(&self.program)
-            .args(notification.arguments())
+        let mut child = system::command(&self.program, notification)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

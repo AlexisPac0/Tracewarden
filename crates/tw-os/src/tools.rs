@@ -2,6 +2,7 @@
 
 use std::io;
 use std::os::windows::process::CommandExt as _;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 /// `CREATE_NO_WINDOW`: a program without a console, such as the application, would show one for each.
@@ -10,7 +11,13 @@ const NO_WINDOW: u32 = 0x0800_0000;
 /// The program `name` of the system, such as `netstat`.
 #[must_use]
 pub fn command(name: &str) -> Command {
-    let mut command = Command::new(format!(r"C:\Windows\System32\{name}.exe"));
+    command_at(Path::new(&format!(r"C:\Windows\System32\{name}.exe")))
+}
+
+/// The program at `path`, a full path, without a window.
+#[must_use]
+pub fn command_at(path: &Path) -> Command {
+    let mut command = Command::new(path);
     command.creation_flags(NO_WINDOW).stdin(Stdio::null());
     command
 }

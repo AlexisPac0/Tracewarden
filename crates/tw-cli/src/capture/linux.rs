@@ -10,26 +10,14 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use tw_engine::allow::Allowed;
-use tw_engine::{Rule, RuleError};
 use tw_program::{Programs, Running, homes_of};
-use tw_schema::{
-    Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
-    Timestamp,
-};
+use tw_schema::Secret;
 
-use super::User;
 use super::graph::{Change, Client, Graph};
-use crate::status::escape;
+use super::{Judge, JudgeError, Now, User};
 
 /// The tool of PipeWire that prints what it knows: a full path, never looked up.
 pub const PROGRAM: &str = "/usr/bin/pw-dump";
-
-/// The rule that says who is expected.
-pub const RULE: &str = "/etc/tracewarden/rules/devices/TW-PHY-006.toml";
-
-/// What the owner allows.
-pub const CONFIG: &str = "/etc/tracewarden/config.toml";
 
 /// How long PipeWire may take to answer.
 const DEADLINE: Duration = Duration::from_secs(5);
@@ -44,95 +32,6 @@ const BETWEEN: &[&str] = &[
     "/usr/libexec/xdg-desktop-portal",
     "/usr/lib/xdg-desktop-portal",
 ];
-
-/// Says who is expected: the rule, and what the owner allows.
-#[derive(Debug)]
-pub struct Judge {
-    pub(super) rule: Rule,
-    allowed: Allowed,
-    host: Hostname,
-}
-
-/// Why it cannot be said who is expected.
-#[derive(Debug)]
-#[non_exhaustive]
-pub enum JudgeError {
-    /// A file could not be read.
-    Read(PathBuf, io::Error),
-    /// The rule is not valid.
-    Rule(RuleError),
-    /// The configuration is not valid.
-    Config(PathBuf, String),
-}
-
-impl fmt::Display for JudgeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(path, error) => write!(f, "cannot read {}: {error}", path.display()),
-            Self::Rule(error) => write!(f, "{error}"),
-            Self::Config(path, error) => write!(f, "{}: {}", path.display(), escape(error)),
-        }
-    }
-}
-
-impl std::error::Error for JudgeError {}
-
-impl Judge {
-    /// Reads the rule, and the configuration if there is one.
-    ///
-    /// # Errors
-    ///
-    /// Fails if one of them cannot be read or is not valid.
-    pub fn load(rule: &Path, config: &Path) -> Result<Self, JudgeError> {
-        let text = fs::read(rule).map_err(|error| JudgeError::Read(rule.to_owned(), error))?;
-        let rule = Rule::from_toml(rule, &text).map_err(JudgeError::Rule)?;
-        let allowed = match fs::read_to_string(config) {
-            Ok(text) => Allowed::in_config(&text)
-                .map_err(|error| JudgeError::Config(config.to_owned(), error))?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Allowed::default(),
-            Err(error) => return Err(JudgeError::Read(config.to_owned(), error)),
-        };
-        let host = Hostname::new("localhost")
-            .map_err(|error| JudgeError::Config(config.to_owned(), error.to_string()))?;
-        Ok(Self {
-            rule,
-            allowed,
-            host,
-        })
-    }
-
-    /// Whether `program` is expected to use this kind of device. One whose path cannot be written is not.
-    fn expects(&self, kind: Secret, program: &str) -> bool {
-        self.event(kind, program)
-            .is_some_and(|event| self.allowed.allows(&event) || !self.rule.matches(&event))
-    }
-
-    /// The event `tw-sensor` would have sent. It goes nowhere.
-    fn event(&self, kind: Secret, program: &str) -> Option<Event> {
-        Some(Event {
-            id: EventId::generate(),
-            time: Timestamp::now(),
-            host: self.host.clone(),
-            source: Source::new("pipewire").ok()?,
-            action: Action::new("open").ok()?,
-            body: Body::Act {
-                actor: Process {
-                    pid: 0,
-                    ppid: None,
-                    uid: nix::unistd::getuid().as_raw(),
-                    exe: FilePath::new(program).ok()?,
-                },
-                target: Target::File(FileTarget {
-                    path: FilePath::new("/dev").ok()?,
-                    secret: Some(kind),
-                    scrambled: false,
-                }),
-            },
-            container: None,
-            caused_by: None,
-        })
-    }
-}
 
 /// Finds the programs behind what PipeWire says.
 #[derive(Debug)]
@@ -346,29 +245,20 @@ pub fn ask(program: &Path) -> Result<Graph, AskError> {
     Ok(graph)
 }
 
-/// Who uses the webcam and the microphone now.
-#[derive(Debug)]
-pub struct Now {
-    /// The programs.
-    pub users: BTreeSet<User>,
-    /// Why PipeWire did not answer, if it did not: those that go through it are then not known.
-    pub pipewire: Option<AskError>,
-}
-
 /// Looks at who uses them, with the rule and the configuration installed on this machine.
 ///
 /// # Errors
 ///
 /// Fails if it cannot be said who is expected.
 pub fn now() -> Result<Now, JudgeError> {
-    let mut finder = Finder::new(Judge::load(Path::new(RULE), Path::new(CONFIG))?);
+    let mut finder = Finder::new(Judge::installed()?);
     let mut users = finder.directly(Path::new("/proc"));
     let pipewire = match ask(Path::new(PROGRAM)) {
         Ok(graph) => {
             users.extend(finder.through_pipewire(&graph));
             None
         }
-        Err(error) => Some(error),
+        Err(error) => Some(error.to_string()),
     };
     Ok(Now { users, pipewire })
 }
