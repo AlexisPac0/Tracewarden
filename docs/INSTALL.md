@@ -6,6 +6,15 @@ nothing.
 It needs Linux with systemd and journald (Fedora, Debian, Ubuntu, Arch...). Packages will come; for now
 it is built from source, with [rustup](https://rustup.rs) and `clang` (`sudo dnf install clang`, or `sudo apt install clang`).
 
+## On Windows
+
+Only the audit works there for now ([ADR 0031](adr/0031-windows.md)). With [rustup](https://rustup.rs), in an administrator's terminal to check everything:
+
+```powershell
+cargo run --release -p tw-cli -- audit
+cargo run --release -p tw-cli -- ports
+```
+
 ## Install or update
 
 ```sh

@@ -7,20 +7,39 @@
 //! **Checks only read files**, under a root that tests replace ([`Machine`]). They run no command,
 //! open no connection and change nothing, so an audit is safe to run as root at any time. What
 //! they cannot read is [`Outcome::Unknown`], never a guess.
+//!
+//! That is Linux. On Windows (`windows`) they read the registry, and run `netstat` and `tasklist`, which only read too.
 
-mod checks;
-mod machine;
-mod packages;
-mod ports;
+mod check;
+mod open_port;
 mod score;
+mod services;
+
+#[cfg(unix)]
+mod checks;
+#[cfg(unix)]
+mod machine;
+#[cfg(unix)]
+mod packages;
+#[cfg(unix)]
+mod ports;
+#[cfg(any(windows, test))]
+mod windows;
 
 use serde::Serialize;
 use tw_schema::alert::Severity;
 
+#[cfg(unix)]
 pub use machine::Machine;
+pub use open_port::{OpenPort, Program};
+#[cfg(unix)]
 pub use packages::{Change, Comparison, Difference, PackagesError, compare_packages};
-pub use ports::{OpenPort, Program, Protocol, open_ports};
+#[cfg(unix)]
+pub use ports::open_ports;
 pub use score::Score;
+pub use tw_schema::Protocol;
+#[cfg(windows)]
+pub use windows::{Machine, open_ports};
 
 /// What a check found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -87,7 +106,10 @@ pub struct Report {
 /// Makes every check on `machine`.
 #[must_use]
 pub fn audit(machine: &Machine) -> Report {
+    #[cfg(unix)]
     let mut findings = checks::all(machine);
+    #[cfg(windows)]
+    let mut findings = windows::all(machine);
     // Stable: checks of the same severity stay grouped by feature.
     findings.sort_by_key(|finding| {
         let rank = match finding.outcome {

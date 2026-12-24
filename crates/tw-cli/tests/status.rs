@@ -9,8 +9,8 @@
 )]
 
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixListener;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use tw_api::Status;
 use tw_core::config::CoreConfig;
 use tw_core::daemon::Daemon;
+use tw_os::net::UnixListener;
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::heartbeat::Heartbeat;
 
@@ -55,6 +56,9 @@ fn assert_fails_with(output: &Output, expected: &str) {
 }
 
 fn my_group() -> String {
+    #[cfg(windows)]
+    return "not used".to_owned();
+    #[cfg(unix)]
     nix::unistd::Group::from_gid(nix::unistd::getegid())
         .unwrap()
         .expect("the test user's primary group has a name")
@@ -73,7 +77,7 @@ fn start_daemon(api_group: &str) -> Running {
     let sensor_socket = dir.path().join("run").join("sensor.sock");
     let mut config = CoreConfig::new(
         sensor_socket.clone(),
-        nix::unistd::getuid().as_raw(),
+        if cfg!(windows) { 0 } else { tw_os::user_id() },
         dir.path().join("journal"),
     );
     config.api.group = api_group.to_owned();
@@ -122,7 +126,9 @@ fn status_prints_the_right_counters_after_a_few_heartbeats() {
     let status: Status = serde_json::from_str(&stdout(&output)).unwrap();
     assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(status.sensor.connections.len(), 1);
-    assert_eq!(status.sensor.connections[0].pid, std::process::id());
+    // Windows does not say who connects (ADR 0031).
+    let pid = if cfg!(windows) { 0 } else { std::process::id() };
+    assert_eq!(status.sensor.connections[0].pid, pid);
     assert_eq!(status.listener.accepted, 1);
     assert_eq!(status.listener.events, sent);
     assert_eq!(status.bus.published, sent);
@@ -134,10 +140,7 @@ fn status_prints_the_right_counters_after_a_few_heartbeats() {
     let output = status_of(&running.api_socket, &[]);
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     let text = stdout(&output);
-    assert!(
-        text.contains(&format!("connected: pid {}", std::process::id())),
-        "{text}"
-    );
+    assert!(text.contains(&format!("connected: pid {pid}")), "{text}");
     assert!(
         // Delivered to storage and to the engine.
         text.contains(&format!(
@@ -151,8 +154,11 @@ fn status_prints_the_right_counters_after_a_few_heartbeats() {
         "{text}"
     );
     // The missing rules folder, in the rules and as an alert.
+    let root = if cfg!(windows) { "C:" } else { "/" };
     assert!(
-        text.contains("rules     0 loaded, 1 refused\n            refused /"),
+        text.contains(&format!(
+            "rules     0 loaded, 1 refused\n            refused {root}"
+        )),
         "{text}"
     );
     assert!(
@@ -183,6 +189,7 @@ fn status_says_when_tw_core_is_not_running() {
     assert_fails_with(&status_of(&missing, &[]), "tw-core is not running");
 }
 
+#[cfg(unix)]
 #[test]
 fn status_says_why_the_api_is_disabled() {
     let running = start_daemon("tw-test-no-such-group");
@@ -210,6 +217,7 @@ fn status_says_when_tw_core_refuses_the_request() {
     server.join().unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn status_says_when_the_socket_is_not_ours_to_use() {
     if nix::unistd::geteuid().is_root() {

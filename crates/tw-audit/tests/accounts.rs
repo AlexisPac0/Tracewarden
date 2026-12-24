@@ -1,5 +1,6 @@
 //! The checks of accounts (TW-IDN-003, TW-IDN-005) and of files (TW-FIL-003).
 
+#![cfg(unix)] // A made up Linux. The one of Windows is in `src/windows/checks/tests.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

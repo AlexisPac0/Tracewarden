@@ -2,10 +2,8 @@
 
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
-use std::process::Command;
-
 use tw_api::{PauseStatus, PausesStatus};
-use tw_cli::pauses::{is_paused, render_json, render_text};
+use tw_cli::pauses::{render_json, render_text};
 use tw_schema::{FilePath, Timestamp};
 
 fn pause(pid: u32, exe: Option<&str>, role: &str, paused: bool, outcome: &str) -> PauseStatus {
@@ -88,8 +86,12 @@ fn hostile_names_do_not_reach_the_terminal() {
     assert!(!render_text(&shown, |_| true).contains('\u{1b}'));
 }
 
+#[cfg(unix)]
 #[test]
 fn the_kernel_says_what_is_paused() {
+    use std::process::Command;
+    use tw_cli::pauses::is_paused;
+
     let mut child = Command::new("sleep").arg("60").spawn().unwrap();
     let signal = |name: &str| {
         let status = Command::new("kill")

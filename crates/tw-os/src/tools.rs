@@ -1,0 +1,33 @@
+//! The programs of Windows that we ask, always by their full path: one with the same name elsewhere is never started.
+
+use std::io;
+use std::os::windows::process::CommandExt as _;
+use std::process::{Command, Stdio};
+
+/// `CREATE_NO_WINDOW`: a program without a console, such as the application, would show one for each.
+const NO_WINDOW: u32 = 0x0800_0000;
+
+/// The program `name` of the system, such as `netstat`.
+#[must_use]
+pub fn command(name: &str) -> Command {
+    let mut command = Command::new(format!(r"C:\Windows\System32\{name}.exe"));
+    command.creation_flags(NO_WINDOW).stdin(Stdio::null());
+    command
+}
+
+/// Runs it, and gives what it printed.
+///
+/// # Errors
+///
+/// Fails if it cannot be started, or says that it failed.
+pub fn run(command: &mut Command) -> io::Result<String> {
+    let done = command.output()?;
+    if !done.status.success() {
+        let said = String::from_utf8_lossy(&done.stderr);
+        let program = command.get_program().to_string_lossy();
+        let message = format!("{program} failed ({}): {}", done.status, said.trim());
+        return Err(io::Error::other(message));
+    }
+    // In the characters of the console: only ASCII can be counted on.
+    Ok(String::from_utf8_lossy(&done.stdout).into_owned())
+}

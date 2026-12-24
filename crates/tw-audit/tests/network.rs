@@ -1,5 +1,6 @@
 //! The checks of what the machine offers to the network (TW-NET-001, TW-NET-003, TW-SVC-004).
 
+#![cfg(unix)] // A made up Linux. The one of Windows is in `src/windows/checks/tests.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

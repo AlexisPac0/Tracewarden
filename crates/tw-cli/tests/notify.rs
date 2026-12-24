@@ -1,5 +1,6 @@
 //! Desktop notifications, with a script in place of `notify-send`.
 
+#![cfg(unix)] // `notify-send` is the one of Linux.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -12,8 +13,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use tw_api::{AlertStatus, ShownValue};
+use tw_cli::capture::Spotted;
 use tw_cli::capture::User;
-use tw_cli::capture::follow::Spotted;
 use tw_cli::notify::{MAX_PER_PERIOD, Notification, Notifier, NotifyError, PERIOD, Urgency};
 use tw_cli::watch::News;
 use tw_schema::alert::{Severity, Value};

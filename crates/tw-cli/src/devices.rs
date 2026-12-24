@@ -5,6 +5,7 @@
 use std::fmt::{self, Write as _};
 
 use tw_api::{DeviceStatus, DevicesStatus};
+use tw_os::places::CONFIG;
 use tw_schema::escape::escaped;
 
 use crate::status::{escape, plural, to_json};
@@ -34,6 +35,7 @@ pub(crate) fn summary(devices: &DevicesStatus) -> String {
         ),
         "off" => "off".to_owned(),
         "failed" => "NOT WATCHED: see `journalctl -u tw-core`".to_owned(),
+        "unsupported" => "not on Windows yet".to_owned(),
         "" => "not in this version of tw-core".to_owned(),
         other => escape(other),
     }
@@ -49,7 +51,7 @@ fn write_text(out: &mut String, devices: &DevicesStatus) -> fmt::Result {
         "off" => {
             return writeln!(
                 out,
-                "USB is not watched: see `usb` under [devices] in /etc/tracewarden/config.toml."
+                "USB is not watched: see `usb` under [devices] in {CONFIG}."
             );
         }
         _ => return writeln!(out, "{}", summary(devices)),

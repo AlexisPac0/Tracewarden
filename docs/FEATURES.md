@@ -97,6 +97,9 @@ Entries the code needed before the detailed tables were imported.
 | TW-RSP-002 | Addresses never banned | P1 | This machine, private networks, those the owner allows, and where a key logs in from |
 | TW-RSP-004 | Simulation | P1 | What would have been blocked, and who would have been locked out, before anything is |
 | TW-RSP-005 | Ransomware is paused | P1 | The program that encrypts files gets `SIGSTOP`: it keeps its memory, and a mistake is undone by one command. Simulated until the owner says otherwise: `tracewarden pauses` (ADR 0030) |
+| TW-WIN-001 | Protections of Windows | PW | Antivirus, tamper protection, account control, SmartScreen, in `tracewarden audit` (ADR 0031) |
+| TW-WIN-005 | Remote Desktop | PW | Whether it is on, and whether it asks who it is first |
+| TW-WIN-011 | Theft of the passwords of a session | PW | The protection of LSASS, and passwords left in clear text |
 | TW-SELF-008 | Detection state saturation | P1 | A rule that drops tracked keys, or an engine that drops events, under load says so, since an attacker can flood it to hide (ADR 0012, ADR 0013) |
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |

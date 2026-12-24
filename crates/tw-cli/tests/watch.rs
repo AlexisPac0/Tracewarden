@@ -7,15 +7,15 @@
 )]
 
 use std::io::{BufRead as _, BufReader};
-use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use tw_api::{AlertStatus, AlertsStatus, Response, ShownValue, Status};
+use tw_cli::capture::Spotted;
 use tw_cli::capture::User;
-use tw_cli::capture::follow::Spotted;
 use tw_cli::status::StatusError;
 use tw_cli::watch::{self, News, PATIENCE, Watcher};
+use tw_os::net::UnixListener;
 use tw_schema::alert::{Severity, Value};
 use tw_schema::{RawText, Timestamp};
 

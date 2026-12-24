@@ -3,8 +3,9 @@
 use std::fs;
 
 use super::super::Judge;
-use super::super::tests::script;
+use super::super::linux::tests::script;
 use super::*;
+use tw_schema::alert::Severity;
 
 fn spotter() -> Spotter {
     let rule = concat!(

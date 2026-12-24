@@ -11,5 +11,6 @@ pub mod notify;
 pub mod pauses;
 pub mod ports;
 pub mod status;
+#[cfg(unix)]
 pub mod verify;
 pub mod watch;

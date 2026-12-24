@@ -11,8 +11,7 @@ use tw_api::{AlertStatus, Status};
 use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
-use crate::capture;
-use crate::capture::follow::{Heard, Spotted};
+use crate::capture::{self, Heard, Spotted};
 use crate::status::{self, StatusError};
 
 /// How often `tw-core` is asked.

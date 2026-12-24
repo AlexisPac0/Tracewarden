@@ -9,20 +9,18 @@
 //! with [`tw_schema::escape`], so a hostile string cannot move the cursor or forge a line.
 
 use std::fmt::{self, Write as _};
-use std::fs::File;
-use std::io::{self, Read};
-use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::net::UnixStream;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use nix::fcntl::{Flock, FlockArg};
 use tw_api::{
     AlertStatus, AlertsStatus, ApiError, History, LastOpen, ListenerStatus, LoginsStatus, Request,
     Response, RuleStatus, RulesStatus, SensorConnection, ShownValue, Status, WebStatus,
 };
+use tw_os::held;
+use tw_os::net::UnixStream;
 use tw_schema::alert::Value;
-use tw_schema::escape::{escaped, is_printable, quoted};
+use tw_schema::escape::{Escaped, escaped, is_printable, quoted};
 
 /// How long to wait for `tw-core`, for each of sending the request and reading the answer.
 pub const TIMEOUT: Duration = Duration::from_secs(5);
@@ -205,16 +203,8 @@ fn connect_error(socket: &Path, error: io::Error) -> StatusError {
 /// The reason `tw-core` recorded next to the socket, escaped; `None` if there is none, or if the
 /// `tw-core` that wrote it is gone.
 fn disabled_reason(socket: &Path) -> Option<String> {
-    let file = File::open(tw_api::disabled_marker(socket)).ok()?;
-    let file = match Flock::lock(file, FlockArg::LockSharedNonblock) {
-        // Nobody holds it: a crash left the file behind.
-        Ok(_) => return None,
-        Err((file, _)) => file,
-    };
-    let mut bytes = Vec::new();
-    file.take(tw_api::MAX_DISABLED_REASON_BYTES as u64)
-        .read_to_end(&mut bytes)
-        .ok()?;
+    let most = tw_api::MAX_DISABLED_REASON_BYTES as u64;
+    let bytes = held::read(&tw_api::disabled_marker(socket), most)?;
     let reason = escaped(bytes.trim_ascii()).to_string();
     Some(if reason.is_empty() {
         "no reason recorded".to_owned()
@@ -323,7 +313,7 @@ fn write_rules(out: &mut String, rules: &RulesStatus) -> fmt::Result {
         writeln!(
             out,
             "            refused {}: {}",
-            escaped(refused.file.as_bytes()),
+            for_reading(escaped(refused.file.as_bytes())),
             escape(&refused.reason)
         )?;
     }
@@ -552,10 +542,19 @@ pub(crate) fn plural(count: u64, one: &str, many: &str) -> String {
 }
 
 fn path(path: &Path) -> String {
-    escaped(path.as_os_str().as_bytes()).to_string()
+    for_reading(escaped(path.as_os_str().as_encoded_bytes()))
 }
 
 /// `text`, safe to print.
 pub(crate) fn escape(text: &str) -> String {
-    escaped(text).to_string()
+    for_reading(escaped(text))
+}
+
+/// On Windows, paths and commands are full of backslashes, and have to be the right ones when they are copied.
+fn for_reading(text: Escaped<'_>) -> String {
+    if cfg!(windows) {
+        text.with_plain_backslashes().to_string()
+    } else {
+        text.to_string()
+    }
 }

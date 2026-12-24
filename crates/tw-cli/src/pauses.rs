@@ -8,6 +8,7 @@ use std::fmt::{self, Write as _};
 use std::fs;
 
 use tw_api::{PauseStatus, PausesStatus};
+use tw_os::places::CONFIG;
 
 use crate::status::{escape, to_json};
 
@@ -67,13 +68,13 @@ fn write_text(
         "simulate" => writeln!(
             out,
             "SIMULATION: nothing is paused. This is what would be done about ransomware.\n\
-             For real: `mode = \"pause\"` under [ransomware] in /etc/tracewarden/config.toml."
+             For real: `mode = \"pause\"` under [ransomware] in {CONFIG}."
         )?,
         "pause" => writeln!(out, "A program that encrypts your files is paused.")?,
         "off" => {
             return writeln!(
                 out,
-                "Pauses are off: see `mode` under [ransomware] in /etc/tracewarden/config.toml."
+                "Pauses are off: see `mode` under [ransomware] in {CONFIG}."
             );
         }
         _ => return writeln!(out, "{}", summary(pauses)),

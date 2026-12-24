@@ -1,5 +1,6 @@
 //! The audit as a whole, and the checks of the kernel (TW-KRN-001).
 
+#![cfg(unix)] // A made up Linux. The one of Windows is in `src/windows/checks/tests.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

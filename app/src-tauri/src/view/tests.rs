@@ -159,7 +159,7 @@ fn the_page_gets_the_machine_it_is_tested_with() {
         protocol: tw_audit::Protocol::Tcp,
         address: address.parse().unwrap(),
         local,
-        uid: 1000,
+        uid: Some(1000),
         program: program.map(|name| tw_audit::Program {
             pid: 1,
             name: name.to_owned(),
