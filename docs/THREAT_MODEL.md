@@ -16,7 +16,7 @@ threat is handled. Update it with every new sensor, action or input format.
    (paths, command lines, log lines) is attacker-controlled.
 2. **`tw-sensor` to `tw-core`**: Unix socket. `tw-core` treats every event as untrusted input,
    and accepts only the uid set in its configuration (ADR 0009).
-3. **`tw-core` to `tw-act`**: a closed list of requests, on a socket that `tw-act` connects to; the kernel says who holds it (ADR 0030).
+3. **`tw-core` to `tw-act`**: a closed list of requests, on a socket that `tw-act` connects to; the kernel says who holds it (ADR 0030). On Windows, the access list of its folder says who could have made it (ADR 0035).
 4. **Users to `tw-core`**: local API on a Unix socket restricted to root and the configured
    group (`tracewarden` by default). Requests are untrusted input; today all are read-only
    (ADR 0010).
@@ -66,6 +66,7 @@ On Windows, the first three are the event log, whose records are attacker-contro
 | On Windows, an intruder empties the event log, or stops the sensor for a while | The emptying is a record of its own, and an alert (`TW-WIN-004`); what was written while the sensor was stopped is read when it starts again (ADR 0032) |
 | On Windows, the text of an alert becomes a command or markup in a notification | It is given to PowerShell in its environment, and put in the notification as text; the script never changes |
 | Abuse of `tw-act` to run actions | It opens no socket, and obeys only the user who owns the folder of that of `tw-core`. One request, to pause a process; 16 a minute; never outside the sessions of users, nor what they live by, whatever is asked (ADR 0030) |
+| On Windows, someone has a program of the user ended | It has to have changed two of the user's own files into noise, under its own number; the process is held while it is checked; simulated by default. Who can run code inside a program can also end it (ADR 0035) |
 | Unauthorised access to the API | Unix socket 0660 in the configured group, in a 0750 directory; `tw-core` checks each peer again with `SO_PEERCRED` before reading a byte (root, primary gid, or a listed member: the database can lag behind a peer's real groups, ADR 0010); refusals are counted and logged; every request is read-only; no network port by default |
 | A local client sends hostile requests to the API | Length checked before allocation (4 KiB), strict decoding, one request per connection, 2 s per connection in total, at most 8 at once; each fault closes the connection and is counted |
 | A misconfigured API group switches off detection | `tw-core` starts without the API instead, logs the reason at error level and records it for `tracewarden status`; the reason file is only written in a private directory of its own, never through a link |

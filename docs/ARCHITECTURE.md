@@ -11,7 +11,7 @@ on the model of OpenSSH's privilege separation. Decisions behind this design are
 | --- | --- | --- |
 | `tw-sensor` | root, reduced to what is needed after loading | Loads eBPF programs, reads journald, fanotify, udev and network sources, normalises events and sends them to `tw-core`. Little logic, little code. |
 | `tw-core` | Dedicated `tracewarden` user, no privileges | Event bus, rule engine, correlation, provenance graph, storage, local API, learning sheets. Most of the code. |
-| `tw-act` | root, closed list of actions | Pauses processes ([ADR 0030](adr/0030-pausing-ransomware.md)); later bans, quarantines files, snapshots VMs. Only when `tw-core` asks, and it checks each request itself. Small enough to be audited line by line. |
+| `tw-act` | root, closed list of actions | Pauses processes ([ADR 0030](adr/0030-pausing-ransomware.md)), or ends them on Windows ([ADR 0035](adr/0035-ending-ransomware-on-windows.md)); later bans, quarantines files, snapshots VMs. Only when `tw-core` asks, and it checks each request itself. Small enough to be audited line by line. |
 
 Interfaces (CLI, terminal UI, web dashboard) only talk to the `tw-core` API, over a Unix socket
 restricted to the `tracewarden` group. No network port is open by default. The audit-only mode
@@ -259,8 +259,9 @@ disabled sensors, enabled blocking) need explicit confirmation.
 ## Windows
 
 What differs between the systems is in `tw-os`: local sockets, access lists, where things are. `tw-core` and everything above it are the same code on
-both, and CI tests them on both ([ADR 0031](adr/0031-windows.md)). The sources of `tw-sensor` and all of `tw-act` depend on the system: on Windows they
-do not exist yet. No kernel driver: Windows only loads kernel drivers signed through
+both, and CI tests them on both ([ADR 0031](adr/0031-windows.md)). The sources of `tw-sensor`, and how `tw-act` stops a program, depend on the system:
+on Windows, the event log, the homes, the webcam ([ADR 0032](adr/0032-event-log-of-windows.md), [ADR 0034](adr/0034-homes-of-windows.md)), and ending instead of pausing
+([ADR 0035](adr/0035-ending-ransomware-on-windows.md)). No kernel driver: Windows only loads kernel drivers signed through
 Microsoft's portal, which requires an EV code-signing certificate.
 
 ## Performance budget

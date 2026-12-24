@@ -9,7 +9,7 @@ $password = 'Tw-' + [guid]::NewGuid().ToString().Substring(0, 11)  # net user as
 
 function Show-Logs {
     Get-Service Tracewarden* | Format-Table Name, Status
-    foreach ($log in "$data\state\tw-core.log", "$data\sensor-state\tw-sensor.log") {
+    foreach ($log in "$data\act-state\tw-act.log", "$data\state\tw-core.log", "$data\sensor-state\tw-sensor.log") {
         "== $log"
         Get-Content $log -ErrorAction Continue
     }
@@ -22,7 +22,8 @@ $home_ = $env:USERPROFILE
 New-Item -ItemType Directory -Force "$home_\.ssh", "$home_\Pictures\2026", "$home_\Documents\work" | Out-Null
 'not a key' | Set-Content "$home_\.ssh\id_ed25519"
 $text = 'All work and no play. ' * 40
-1..150 | ForEach-Object { $text | Set-Content "$home_\Pictures\2026\$_.svg"; $text | Set-Content "$home_\Documents\work\$_.txt" }
+function New-Files { 1..150 | ForEach-Object { $text | Set-Content "$home_\Pictures\2026\$_.svg"; $text | Set-Content "$home_\Documents\work\$_.txt" } }
+New-Files
 $install = 'packaging\windows\install.ps1'
 & powershell -NoProfile -ExecutionPolicy Bypass -File $install -User tw-reader
 if ($LASTEXITCODE -ne 0) { Show-Logs; throw 'the installation failed' }
@@ -48,7 +49,7 @@ reg delete 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' /v tw-test /f
 Copy-Item C:\Windows\System32\whoami.exe "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\tw-test.exe"
 Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\tw-test.exe"
 # Turns those photos and documents to noise, and renames them.
-cmd /c 'powershell -NoProfile -File packaging\windows\noise.ps1'
+$noise = Start-Process powershell '-NoProfile -File packaging\windows\noise.ps1' -PassThru
 1..9 | ForEach-Object { net use "\\$address\ipc$" /user:tw-other "wrong$_" /persistent:no }
 $ErrorActionPreference = 'Stop'
 
@@ -72,11 +73,36 @@ $said
 Show-Logs
 if ($missing.Count -ne 0) { throw "no alert for $missing" }
 
+# At first, it only says what it would have done.
+$said = (& $cli pauses) -join "`n"
+$said
+if ($said -notmatch 'SIMULATION' -or $said -notmatch "powershell.exe \(process $($noise.Id) .*\n.*would have been ended") { throw 'nothing would have been ended' }
+if ($noise.HasExited) { throw 'a simulation ended the program' }
+$noise | Stop-Process -Force
+# Then for real, on new files.
+Remove-Item "$home_\Pictures\2026\*", "$home_\Documents\work\*"
+New-Files
+"[ransomware]`nmode = `"end`"" | Set-Content -Encoding ascii "$data\config.toml"
+Restart-Service TracewardenCore
+Restart-Service TracewardenSensor
+Start-Sleep 20
+$noise = Start-Process powershell '-NoProfile -File packaging\windows\noise.ps1' -PassThru
+$since = Get-Date
+if (-not $noise.WaitForExit(40000)) { Show-Logs; throw 'the program goes on' }
+$left = @(Get-ChildItem "$home_\Pictures\2026\*.svg", "$home_\Documents\work\*.txt").Count
+"== ended after $([int]((Get-Date) - $since).TotalSeconds) s, $left files of 300 saved"
+Start-Sleep 3
+$said = (& $cli pauses) -join "`n"
+$said
+if ($said -notmatch 'encrypted files: ended') { throw 'it was not Tracewarden that ended it' }
+Remove-Item "$data\config.toml"
+Restart-Service TracewardenCore
+
 $reader = Ask 'tw-reader' @('status')
 "== tw-reader: $($reader.Code)"
 $other = Ask 'tw-other' @('status')
 "== tw-other: $($other.Code) $($other.Text)"
-if ($reader.Code -ne 0 -or $reader.Text -notmatch 'TW-WIN-012') { throw "tw-reader cannot see the alerts: $($reader.Text)" }
+if ($reader.Code -ne 0 -or $reader.Text -notmatch 'rules     \d+ loaded') { throw "tw-reader cannot see the alerts: $($reader.Text)" }
 if ($other.Code -eq 0) { throw 'tw-other sees the alerts' }
 
 # The webcam, as this user would see it, and a notification.
