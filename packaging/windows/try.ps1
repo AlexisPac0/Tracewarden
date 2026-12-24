@@ -48,6 +48,11 @@ reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' /v tw-test /d 'C:\U
 reg delete 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' /v tw-test /f
 Copy-Item C:\Windows\System32\whoami.exe "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\tw-test.exe"
 Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\tw-test.exe"
+# Programs that wait: one of PowerShell for everyone, one of PowerShell for this machine only, and a small server.
+$doors = foreach ($door in 'Any, 4444', 'Loopback, 4445') {
+    Start-Process powershell "-NoProfile -Command `$door = [Net.Sockets.TcpListener]::new([Net.IPAddress]::$door); `$door.Start(); Start-Sleep 900" -PassThru
+}
+$doors += Start-Process python '-m http.server 8765' -PassThru
 # Turns those photos and documents to noise, and renames them.
 $noise = Start-Process powershell '-NoProfile -File packaging\windows\noise.ps1' -PassThru
 1..9 | ForEach-Object { net use "\\$address\ipc$" /user:tw-other "wrong$_" /persistent:no }
@@ -62,16 +67,19 @@ function Ask([string]$name, [string[]]$question) {
     [pscustomobject]@{ Code = $done.ExitCode; Text = (Get-Content -Raw $out) + (Get-Content -Raw "$out.err") }
 }
 
-$wanted = 'TW-WIN-002', 'TW-WIN-003', 'TW-WIN-004', 'TW-WIN-005', 'TW-WIN-012', 'TW-WIN-019', 'TW-FIL-007', 'TW-FIL-014', 'target.name "tw-test"', 'target.name "tw-test.exe"', 'actor.exe.*powershell'
+# A rule that raised something: status shows them all.
+function Raised([string]$rule) { "$rule \([^)]*\): [1-9]" }
+$wanted = 'TW-WIN-002', 'TW-WIN-003', 'TW-WIN-004', 'TW-WIN-005', 'TW-WIN-012', 'TW-WIN-019', 'TW-FIL-007', 'TW-FIL-014', 'TW-NET-002', 'TW-NET-017', 'target.name "tw-test"', 'target.name "tw-test.exe"', 'actor.exe.*powershell'
 for ($turn = 0; $turn -lt 20; $turn++) {
     Start-Sleep 2
     $said = (& $cli status) -join "`n"
-    $missing = @($wanted | Where-Object { $said -notmatch $_ })
+    $missing = @($wanted | Where-Object { $said -notmatch $(if ($_ -like 'TW-*') { Raised $_ } else { $_ }) })
     if ($missing.Count -eq 0) { break }
 }
 $said
 Show-Logs
 if ($missing.Count -ne 0) { throw "no alert for $missing" }
+if ($said -match '4445') { throw 'a port for this machine only is an alert' }
 
 # At first, it only says what it would have done.
 $said = (& $cli pauses) -join "`n"
@@ -108,6 +116,9 @@ $other = Ask 'tw-other' @('status')
 "== tw-other: $($other.Code) $($other.Text)"
 if ($reader.Code -ne 0 -or $reader.Text -notmatch 'rules     \d+ loaded') { throw "tw-reader cannot see the alerts: $($reader.Text)" }
 if ($other.Code -eq 0) { throw 'tw-other sees the alerts' }
+# Both services started again, and the programs still wait.
+if ($reader.Text -match (Raised 'TW-NET-0\d+')) { throw 'a program that is known is new again' }
+$doors | Stop-Process -Force
 
 # The webcam, as this user would see it, and a notification.
 $spy = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam\NonPackaged\C:#Users#Public#tw-spy.exe'
@@ -135,7 +146,7 @@ Start-Service TracewardenSensor
 Start-Sleep 12
 $said = (& $cli status) -join "`n"
 $said
-if ($said -notmatch 'TW-WIN-009') { Show-Logs; throw 'what happened while the sensor was stopped is lost' }
+if ($said -notmatch (Raised 'TW-WIN-009')) { Show-Logs; throw 'what happened while the sensor was stopped is lost' }
 
 & powershell -NoProfile -ExecutionPolicy Bypass -File $install -Remove
 if ($LASTEXITCODE -ne 0) { throw 'the removal failed' }

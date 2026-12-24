@@ -10,7 +10,7 @@ programme et le port.
 | Alerte | Quoi | Quoi en penser |
 | --- | --- | --- |
 | TW-NET-002 | N'importe quel nouveau programme | Moyenne : souvent un programme que tu viens de lancer ou d'installer |
-| TW-NET-017 | Un programme dans `/tmp` ou un dossier du même genre, ou un outil comme `ncat` | Haute : une porte dérobée ressemble à ça |
+| TW-NET-017 | Un programme dans `/tmp` ou un dossier du même genre, ou un outil comme `ncat` ; sur Windows, `Temp`, ou PowerShell | Haute : une porte dérobée ressemble à ça |
 
 Sais-tu pourquoi ? Les raisons honnêtes :
 
@@ -28,6 +28,17 @@ sudo tracewarden ports                       # tous les ports, et le programme d
 sudo ss -tnp 'sport = :4444'                 # qui y est connecté en ce moment
 ps -o user,lstart,args -p PID                # qui l'a lancé, quand, et sa commande
 ```
+
+Sur Windows, dans un terminal d'administrateur :
+
+```powershell
+tracewarden ports
+Get-NetTCPConnection -LocalPort 4444 | Select-Object State, RemoteAddress, OwningProcess
+Get-CimInstance Win32_Process -Filter 'ProcessId = PID' | Select-Object CommandLine, ParentProcessId
+```
+
+`System` est Windows lui-même, pour les dossiers partagés (445) ou pour un serveur web qui utilise le sien : `netsh http show servicestate`. `svchost.exe` fait tourner ses services : 7680 partage ses mises à jour. Si tu n'as pas
+installé de tunnel, `netsh interface portproxy show all` ne doit rien dire.
 
 Si tu n'en veux pas, arrête-le, puis trouve ce qui l'a lancé, sinon il revient : `systemctl status PID`, `crontab -l`,
 `~/.config/autostart`, et `tracewarden learn persistence`.
@@ -61,9 +72,11 @@ monde, dans un café ou sur le réseau d'une école. N'importe qui sur place le 
 
   Partager des fichiers ou un écran sur ton réseau ne marche plus tant que tu ne l'ajoutes pas.
   `sudo firewall-cmd --set-default-zone=FedoraWorkstation` revient en arrière.
+- Sur Windows, le pare-feu demande la première fois qu'un programme attend. **Dis non, sauf si d'autres ont besoin de venir**, et dis que ton réseau est public quand tu n'es pas chez toi. Ce que tu as autorisé est dans
+  Sécurité Windows, Pare-feu et protection du réseau, Autoriser une application via le pare-feu.
 - Sur Debian et Ubuntu : `sudo ufw allow ssh` si tu l'utilises, puis `sudo ufw enable`. Docker contourne `ufw` : utilise `127.0.0.1`.
 
-**Ce que fait Tracewarden :** il lit la liste des ports du noyau toutes les 2 secondes. Ce qui attendait à son premier démarrage est tenu pour
+**Ce que fait Tracewarden :** il lit la liste des ports du système toutes les 2 secondes. Ce qui attendait à son premier démarrage est tenu pour
 connu. Il ne sait pas ce que ton pare-feu laisse entrer : un port qu'il signale est peut-être déjà fermé aux autres.
 
 **Ce qu'il ne voit pas :**
@@ -84,9 +97,15 @@ Sur ta propre machine :
 5. `ncat -l 8767` (`sudo dnf install nmap-ncat`) : TW-NET-017. Il ne donne de ligne de commande à personne : il affiche seulement ce qu'il
    reçoit. Ctrl-C.
 
+Sur Windows, `py` remplace `python3`, et ceci attend une minute à la place de `ncat` :
+
+```powershell
+$door = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Any, 8767); $door.Start(); Start-Sleep 60; $door.Stop()
+```
+
 ## Pour aller plus loin
 
 - [MITRE ATT&CK T1571](https://attack.mitre.org/techniques/T1571/)
 - [Pourquoi Fedora Workstation laisse ces ports ouverts](https://lwn.net/Articles/626441)
 - [BPFDoor, une porte dérobée sans port](https://www.elastic.co/security-labs/a-peek-behind-the-bpfdoor)
-- `docs/adr/0024-who-waits-on-a-port.md` : comment on le sait, et ce qu'on ne sait pas
+- `docs/adr/0024-who-waits-on-a-port.md` : comment on le sait, et ce qu'on ne sait pas ; `docs/adr/0037-who-waits-on-a-port-on-windows.md` pour Windows

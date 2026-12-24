@@ -297,11 +297,11 @@ export const words: Record<string, Record<Language, Words>> = {
   },
   "TW-NET-017": {
     en: {
-      what: "It waits for someone to connect, from a place or with a tool that attackers use to come back.",
+      what: "It waits for someone to connect, from a place or with a tool that attackers use to come back. On Windows, PowerShell is one.",
       you: "Only if you started it yourself, for a course or to send a file.",
     },
     fr: {
-      what: "Il attend que quelqu’un se connecte, depuis un endroit ou avec un outil que les attaquants utilisent pour revenir.",
+      what: "Il attend que quelqu’un se connecte, depuis un endroit ou avec un outil que les attaquants utilisent pour revenir. Sous Windows, PowerShell en est un.",
       you: "Seulement si tu l’as lancé toi-même, pour un cours ou pour envoyer un fichier.",
     },
   },
