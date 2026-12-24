@@ -63,6 +63,13 @@ pub enum StatusError {
     },
 }
 
+/// What to do when the socket refuses us.
+const WHO_MAY_ASK: &str = if cfg!(windows) {
+    "run as an administrator, or run the installation again with `-User` and your name"
+} else {
+    "run as root or as a member of tw-core's API group (tracewarden by default)"
+};
+
 impl fmt::Display for StatusError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -86,12 +93,9 @@ impl fmt::Display for StatusError {
                 f,
                 "tw-core runs, but its local API is disabled: {reason} (see the tw-core log)"
             ),
-            Self::PermissionDenied { socket } => write!(
-                f,
-                "permission denied on {}: run as root or as a member of tw-core's API group \
-                 (tracewarden by default)",
-                path(socket)
-            ),
+            Self::PermissionDenied { socket } => {
+                write!(f, "permission denied on {}: {WHO_MAY_ASK}", path(socket))
+            }
             Self::Refused => f.write_str(
                 "tw-core refused the request: only root and members of its API group \
                  (tracewarden by default) may ask",

@@ -2,6 +2,7 @@
 
 - [install.sh](install.sh) installs a release build, see [docs/INSTALL.md](../docs/INSTALL.md). With
   `DESTDIR`, it copies the files for a package.
+- [windows/](windows/) installs it on Windows. `try.ps1` does what an intruder would on a machine of the CI, and looks for the alerts.
 - [desktop/](desktop/) holds the entry of the application in the menu of the desktop.
 - [systemd/](systemd/) holds the units of `tw-core`, `tw-sensor` and the notifications, and the user
   `tracewarden`. Each restriction in them was tried on a running systemd: a filter too strict
