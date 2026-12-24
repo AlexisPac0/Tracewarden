@@ -1,6 +1,9 @@
 //! The public rules loader trusts only what root alone can write, from `/` down (ADR 0013).
 //! A folder anyone can write is refused whoever runs the test, root included.
 
+#![cfg(unix)]
+// Windows has its own tests, in `src/rules/windows.rs`.
+
 // Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 

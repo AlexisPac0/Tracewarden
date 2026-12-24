@@ -45,7 +45,7 @@ pub const MAX_REQUEST_BYTES: usize = 4 * 1024;
 pub const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 
 /// Default path of the API socket.
-pub const DEFAULT_SOCKET: &str = "/run/tracewarden/api.sock";
+pub const DEFAULT_SOCKET: &str = tw_os::places::API_SOCKET;
 
 /// Largest reason `tw-core` writes in the [`disabled_marker`]; readers read no more.
 pub const MAX_DISABLED_REASON_BYTES: usize = 1024;

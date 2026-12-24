@@ -47,7 +47,7 @@ fn paths() -> Paths {
 fn config(paths: &Paths) -> CoreConfig {
     let mut config = CoreConfig::new(
         paths.socket.clone(),
-        nix::unistd::getuid().as_raw(),
+        if cfg!(windows) { 0 } else { tw_os::user_id() },
         paths.journal.clone(),
     );
     config.rules.dir = paths.rules.clone();
@@ -227,7 +227,9 @@ fn status_shows_the_sensor_the_counters_and_the_journal() {
 
     let sent = client.stats().sent;
     assert_eq!(status.sensor.connections.len(), 1);
-    assert_eq!(status.sensor.connections[0].pid, std::process::id());
+    // Windows does not say who connects (ADR 0031).
+    let pid = if cfg!(windows) { 0 } else { std::process::id() };
+    assert_eq!(status.sensor.connections[0].pid, pid);
     assert!(status.sensor.connections[0].since >= status.started_at);
     assert_eq!(status.listener.accepted, 1);
     assert_eq!(status.bus.published, sent);
@@ -340,6 +342,9 @@ fn status_reports_a_quarantine_at_the_last_open() {
 
 /// The name of our primary group, which we can give the API socket without root.
 fn my_group() -> String {
+    #[cfg(windows)]
+    return "not used".to_owned();
+    #[cfg(unix)]
     nix::unistd::Group::from_gid(nix::unistd::getegid())
         .unwrap()
         .expect("the test user's primary group has a name")
@@ -347,7 +352,7 @@ fn my_group() -> String {
 }
 
 fn ask(socket: &Path, request: &tw_api::Request) -> tw_api::Response {
-    let mut stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
+    let mut stream = tw_os::net::UnixStream::connect(socket).unwrap();
     stream.set_read_timeout(Some(PATIENCE)).unwrap();
     tw_api::write_request(&mut stream, request).unwrap();
     tw_api::read_response(&mut stream).unwrap()
@@ -377,11 +382,11 @@ fn the_api_answers_with_the_daemon_status() {
     // A reason left by an earlier run is cleared once the API starts.
     std::fs::create_dir_all(api_socket.parent().unwrap()).unwrap();
     std::fs::write(&marker, "stale").unwrap();
-    std::fs::set_permissions(
-        api_socket.parent().unwrap(),
-        std::os::unix::fs::PermissionsExt::from_mode(0o750),
-    )
-    .unwrap();
+    let dir = api_socket.parent().unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o750)).unwrap();
+    #[cfg(windows)]
+    tw_os::access::make_private(dir).unwrap();
 
     let daemon = Daemon::start(&config).unwrap();
     assert!(!marker.exists(), "a stale reason is removed");
@@ -420,6 +425,7 @@ fn the_history_survives_a_restart() {
     assert_eq!(kept.matches("TW-SELF-009").count(), 2, "{kept}");
 }
 
+#[cfg(unix)]
 #[test]
 fn without_its_group_tw_core_runs_without_the_api_and_says_why() {
     let paths = paths();
@@ -475,7 +481,9 @@ fn rules_the_daemon_cannot_load_are_reported_in_the_journal() {
     assert!(paths.rules.starts_with(refused), "{refused:?}");
     let reason = &body.refused[0].reason;
     assert!(
-        reason == "does not exist" || reason.contains("writable by group or others"),
+        reason == "does not exist"
+            || reason.contains("writable by group or others")
+            || (cfg!(windows) && reason.starts_with("cannot open")),
         "{reason}"
     );
 }
@@ -551,6 +559,7 @@ fn a_login_record_reaches_the_journal_with_the_attempt_it_reports() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn what_is_plugged_in_reaches_the_journal() {
     let paths = paths();

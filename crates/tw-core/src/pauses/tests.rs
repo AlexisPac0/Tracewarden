@@ -1,8 +1,8 @@
 //! Whom `tw-core` asks to pause: the other end of the link is the test.
 
 use std::io::BufReader;
-use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{self, Sender, SyncSender};
+use tw_os::net::UnixStream;
 
 use tw_schema::act::{self, Seen};
 use tw_schema::{Action, EventId, FileTarget, Hostname, Process, Source};

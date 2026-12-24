@@ -341,7 +341,8 @@ fn an_alert_the_journal_refuses_is_counted_and_storage_goes_on() {
 }
 
 /// Sends 40 alerts to a journal whose folder was moved away, so that no segment can be created
-/// once the current one is full; `back` puts it back before storage stops.
+/// once the current one is full; `back` puts it back before storage stops. Windows does not let a folder in use be moved.
+#[cfg(unix)]
 fn alerts_without_a_folder(back: bool) -> (storage::StorageReport, usize) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("journal");
@@ -382,6 +383,7 @@ fn alerts_without_a_folder(back: bool) -> (storage::StorageReport, usize) {
     (report, journal::read(&dir).unwrap().count())
 }
 
+#[cfg(unix)]
 #[test]
 fn alerts_the_journal_refused_are_written_when_it_works_again() {
     let (report, in_journal) = alerts_without_a_folder(true);
@@ -389,6 +391,7 @@ fn alerts_the_journal_refused_are_written_when_it_works_again() {
     assert_eq!(in_journal, 40);
 }
 
+#[cfg(unix)]
 #[test]
 fn alerts_the_journal_never_took_are_counted_as_lost() {
     let (report, in_journal) = alerts_without_a_folder(false);

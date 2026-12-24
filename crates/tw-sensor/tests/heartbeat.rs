@@ -8,10 +8,10 @@
 )]
 
 use std::io::BufReader;
-use std::os::unix::net::UnixListener;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use tw_os::net::UnixListener;
 use tw_schema::{Event, Target, framing};
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::heartbeat::{Heartbeat, SOURCE};
@@ -38,11 +38,12 @@ fn a_heartbeat_describes_the_sensor_and_counts() {
     assert_eq!(SOURCE, "tw-sensor.heartbeat");
     assert_eq!(first.action.as_str(), "heartbeat");
     assert_eq!(first.actor().unwrap().pid, std::process::id());
-    assert_eq!(
-        first.actor().unwrap().ppid,
-        Some(std::os::unix::process::parent_id())
-    );
-    assert_eq!(first.actor().unwrap().uid, nix::unistd::getuid().as_raw());
+    #[cfg(unix)]
+    let parent = Some(std::os::unix::process::parent_id());
+    #[cfg(windows)]
+    let parent = None;
+    assert_eq!(first.actor().unwrap().ppid, parent);
+    assert_eq!(first.actor().unwrap().uid, tw_os::user_id());
     let exe = first.actor().unwrap().exe.as_str().to_owned();
     assert_eq!(argv(&first), [exe.as_str(), "heartbeat", "0"]);
     assert_eq!(argv(&second), [exe.as_str(), "heartbeat", "1"]);

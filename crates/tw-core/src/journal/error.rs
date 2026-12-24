@@ -32,6 +32,15 @@ pub enum JournalError {
         mode: u32,
     },
 
+    /// The journal directory can be accessed by others, or its access list cannot be read. Only on Windows.
+    #[error("{} must be left to the administrators and to tw-core; {who} has rights on it", path.display())]
+    OpenToOthers {
+        /// The directory.
+        path: PathBuf,
+        /// Who: a SID, or why it cannot be known.
+        who: String,
+    },
+
     /// A path that must be a regular file or directory is something else, such as a symbolic
     /// link.
     #[error(

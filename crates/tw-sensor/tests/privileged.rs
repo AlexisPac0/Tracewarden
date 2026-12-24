@@ -1,6 +1,7 @@
 //! The source of programs with more rights, on a folder that looks like a machine, with a plain `UnixListener` in place
 //! of tw-core. Files of whoever runs the tests stand for those of the system: `first_person` is moved.
 
+#![cfg(unix)] // A source of Linux.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

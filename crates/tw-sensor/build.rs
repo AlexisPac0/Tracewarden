@@ -9,6 +9,9 @@ const PROGRAM: &str = "../tw-ebpf/exec.bpf.c";
 fn main() -> Result<(), String> {
     println!("cargo::rerun-if-changed=../tw-ebpf");
     println!("cargo::rerun-if-env-changed=CLANG");
+    if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os != "linux") {
+        return Ok(());
+    }
     let clang = env::var("CLANG").unwrap_or_else(|_| "clang".to_owned());
     let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("cargo did not say where to write")?);
     let is_big_endian = env::var("CARGO_CFG_TARGET_ENDIAN").is_ok_and(|endian| endian == "big");

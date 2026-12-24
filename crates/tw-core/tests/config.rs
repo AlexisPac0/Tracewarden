@@ -1,5 +1,8 @@
 //! tw-core's configuration: strict TOML, a missing file means defaults.
 
+#![cfg(unix)]
+// With paths of Linux: see `config_windows.rs`.
+
 // Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 

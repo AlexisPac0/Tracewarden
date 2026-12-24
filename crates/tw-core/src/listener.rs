@@ -18,21 +18,19 @@
 //! [`DRAIN_DEADLINE`], so a hostile or stuck peer cannot delay shutdown or the final journal
 //! sync; a connection still being read then is cut, logged and counted.
 
-use std::io::BufReader;
-use std::os::unix::net::UnixStream;
+use std::io::{self, BufReader};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use nix::errno::Errno;
-use nix::sys::socket::UnixCredentials;
+use tw_os::net::UnixStream;
 use tw_schema::Timestamp;
 use tw_schema::framing::{self, FrameError};
 
 use crate::EventBus;
 use crate::auth::{self, AuthCounts};
-use crate::socket::{Server, ServerEvent, Service, Socket, SocketError};
+use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 use crate::web::{self, WebCounts};
 
 /// Most sensor connections served at once; more are refused and counted.
@@ -322,15 +320,14 @@ struct Sensors {
 }
 
 impl Service for Sensors {
-    fn admit(&self, credentials: Result<UnixCredentials, Errno>) -> bool {
-        // The pid is 0 when the peer is outside our pid namespace; it is only logged.
-        match credentials {
-            Ok(cred) if cred.uid() == self.allowed_uid => true,
-            Ok(cred) => {
+    fn admit(&self, peer: &io::Result<Peer>) -> bool {
+        match peer {
+            Ok(peer) if peer.uid == self.allowed_uid => true,
+            Ok(peer) => {
                 bump(&self.counters.refused_peer);
                 tracing::warn!(
-                    uid = cred.uid(),
-                    pid = cred.pid(),
+                    uid = peer.uid,
+                    pid = peer.pid,
                     allowed_uid = self.allowed_uid,
                     "refused a sensor connection from another user"
                 );
@@ -362,9 +359,8 @@ impl Service for Sensors {
         }
     }
 
-    fn serve(&self, stream: UnixStream, peer: UnixCredentials) {
-        let pid = u32::try_from(peer.pid()).unwrap_or(0);
-        let _listed = Listed::new(&self.connected, pid);
+    fn serve(&self, stream: UnixStream, peer: Peer) {
+        let _listed = Listed::new(&self.connected, peer.pid);
         serve(
             &stream,
             &self.bus,

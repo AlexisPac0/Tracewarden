@@ -393,9 +393,7 @@ impl Journal {
     /// Cuts the active segment back to its last good length after a failed write, so the next
     /// record never follows a partial one. If even that fails, refuses further writes.
     fn undo_partial_write(&mut self) {
-        let undone = self
-            .file
-            .set_len(self.segment_len)
+        let undone = fs::cut(&self.file, &self.segment_path, self.segment_len)
             .and_then(|()| self.file.sync_data());
         if undone.is_err() {
             self.poisoned = true;
@@ -640,7 +638,7 @@ fn repair_torn_tail(dir: &Path, torn: TornTail) -> Result<CrashRepair, JournalEr
         fs::sync_dir(dir)?;
     } else {
         let file = fs::open_for_append(&torn.segment)?;
-        file.set_len(torn.offset)
+        fs::cut(&file, &torn.segment, torn.offset)
             .and_then(|()| file.sync_all())
             .map_err(io_error(&torn.segment))?;
     }

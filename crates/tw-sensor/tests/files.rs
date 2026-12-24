@@ -1,6 +1,7 @@
 //! The files source, on a folder that looks like a machine, with a plain `UnixListener` in place of
 //! tw-core.
 
+#![cfg(unix)] // A source of Linux.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

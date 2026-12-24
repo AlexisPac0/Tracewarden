@@ -1,5 +1,6 @@
 //! tw-sensor's command line: flags only, so the root process parses no file.
 
+#![cfg(unix)] // The command line names the sources of Linux.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -75,7 +75,7 @@ impl Default for BansConfig {
             ban_private: false,
             first: Duration::from_secs(10 * 60),
             longest: Duration::from_secs(7 * 24 * 3600),
-            file: PathBuf::from("/var/lib/tracewarden/bans.json"),
+            file: PathBuf::from(tw_os::places::BANS),
         }
     }
 }

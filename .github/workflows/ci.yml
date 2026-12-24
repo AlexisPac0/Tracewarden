@@ -50,6 +50,25 @@ jobs:
       # Every rule against its test events, learning sheet and catalogue entry (ADR 0012).
       - run: cargo xtask test-rules
 
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    env:
+      # What exists for Windows (ADR 0031).
+      PACKAGES: -p tw-os -p tw-schema -p tw-engine -p tw-api -p tw-core -p tw-sensor
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@nextest
+      - run: cargo clippy $PACKAGES --all-targets -- -D warnings
+      - run: cargo nextest run $PACKAGES
+
   kernel:
     name: Programs in the kernel
     runs-on: ubuntu-latest

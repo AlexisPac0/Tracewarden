@@ -5,7 +5,8 @@
 
 use std::fs;
 use std::num::NonZeroU32;
-use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -81,8 +82,16 @@ fn segment_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn mode(path: &Path) -> u32 {
-    fs::metadata(path).unwrap().permissions().mode() & 0o777
+/// Checks that nobody else can open `path`: a mode on Linux, an access list on Windows.
+fn assert_private(path: &Path) {
+    #[cfg(unix)]
+    {
+        let meta = fs::metadata(path).unwrap();
+        let expected = if meta.is_dir() { 0o700 } else { 0o600 };
+        assert_eq!(meta.permissions().mode() & 0o777, expected);
+    }
+    #[cfg(windows)]
+    assert_eq!(tw_os::access::stranger(path).unwrap(), None);
 }
 
 #[test]
@@ -90,11 +99,11 @@ fn a_new_journal_is_a_private_directory_with_one_empty_segment() {
     let (_tmp, dir) = journal_dir();
     let _journal = open(&dir, JournalConfig::default());
 
-    assert_eq!(mode(&dir), 0o700);
+    assert_private(&dir);
     let segments = segment_files(&dir);
     assert_eq!(segments.len(), 1);
     assert!(segments[0].ends_with("00000000000000000001.twj"));
-    assert_eq!(mode(&segments[0]), 0o600);
+    assert_private(&segments[0]);
     assert_eq!(
         fs::metadata(&segments[0]).unwrap().len(),
         journal::SEGMENT_HEADER_LEN as u64
@@ -133,7 +142,7 @@ fn rotation_spreads_records_over_several_segments() {
     assert!(segments.len() > 3, "only {} segments", segments.len());
     for segment in &segments {
         assert!(fs::metadata(segment).unwrap().len() <= 4096);
-        assert_eq!(mode(segment), 0o600);
+        assert_private(segment);
     }
     // Each file is named after the sequence number of its first record.
     let read = read_events(&dir);
@@ -246,6 +255,25 @@ fn default_policy_is_1000_records_or_1_second_and_64_mib_segments() {
     assert_eq!(config.fsync.max_delay, Duration::from_secs(1));
 }
 
+#[cfg(windows)]
+#[test]
+fn a_directory_others_can_read_is_refused() {
+    let (_guard, dir) = journal_dir();
+    fs::create_dir(&dir).unwrap();
+    let done = std::process::Command::new("icacls")
+        .arg(&dir)
+        .args(["/grant", "*S-1-5-32-545:R"])
+        .output()
+        .unwrap();
+    assert!(done.status.success());
+    let refused = Journal::open(&dir, JournalConfig::default());
+    assert!(
+        matches!(&refused, Err(JournalError::OpenToOthers { who, .. }) if who == "S-1-5-32-545"),
+        "{refused:?}"
+    );
+}
+
+#[cfg(unix)]
 #[test]
 fn a_directory_others_can_access_is_refused() {
     let (_tmp, dir) = journal_dir();
@@ -257,6 +285,7 @@ fn a_directory_others_can_access_is_refused() {
     ));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_symbolic_link_is_refused_as_journal_directory() {
     let (tmp, dir) = journal_dir();

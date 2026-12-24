@@ -6,7 +6,9 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
+#[cfg(unix)]
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 
@@ -69,6 +71,8 @@ fn has_error(errors: &[String], expected: &[&str]) {
     assert!(
         errors
             .iter()
+            // Windows separates folders its own way.
+            .map(|error| error.replace("\\\\", "/"))
             .any(|error| expected.iter().all(|part| error.contains(part))),
         "no error with {expected:?} in:\n{}",
         errors.join("\n")
@@ -166,6 +170,7 @@ fn only_rule_files_docs_and_test_folders_are_expected() {
     assert_eq!(errors.len(), 2, "{errors:?}");
 }
 
+#[cfg(unix)]
 #[test]
 fn symlinks_are_never_followed() {
     let tree = TempDir::new().unwrap();
@@ -188,6 +193,7 @@ fn symlinks_are_never_followed() {
     assert_eq!(errors.len(), 3, "{errors:?}");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_rule_file_must_be_a_regular_file() {
     let tree = TempDir::new().unwrap();

@@ -24,8 +24,6 @@
 
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
-use std::os::fd::AsRawFd;
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
@@ -33,8 +31,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use nix::errno::Errno;
-use nix::sys::socket::{MsgFlags, recv};
+use tw_os::net::UnixStream;
 use tw_schema::Event;
 use tw_schema::framing;
 
@@ -421,6 +418,11 @@ impl Writer {
                     self.shared
                         .queued_bytes
                         .fetch_sub(queued.frame.len(), Ordering::SeqCst);
+                    // On Windows, a write to a connection that tw-core closes succeeds, and is lost.
+                    if cfg!(windows) && peer_closed(stream) {
+                        self.interrupted = Some(Interrupted { queued, resends: 0 });
+                        return Outcome::Broken;
+                    }
                     let mut writer = stream;
                     if !deliver(&self.shared, &mut self.interrupted, &mut writer, queued, 0) {
                         return Outcome::Broken;
@@ -486,13 +488,19 @@ fn deliver(
 
 /// Whether `tw-core` closed the connection. It never sends anything, so readable means closed;
 /// the check does not wait.
-fn peer_closed(stream: &UnixStream) -> bool {
-    let mut byte = [0_u8; 1];
-    match recv(stream.as_raw_fd(), &mut byte, MsgFlags::MSG_DONTWAIT) {
-        Err(Errno::EAGAIN | Errno::EINTR) => false,
-        // End of stream, an error, or bytes tw-core should never send.
-        Ok(_) | Err(_) => true,
+fn peer_closed(mut stream: &UnixStream) -> bool {
+    // Nothing else uses the stream meanwhile: this thread is the one that writes.
+    if stream.set_nonblocking(true).is_err() {
+        return true;
     }
+    let read = io::Read::read(&mut stream, &mut [0_u8; 1]);
+    let waits_again = stream.set_nonblocking(false).is_ok();
+    let quiet = matches!(
+        read.map_err(|error| error.kind()),
+        Err(io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
+    );
+    // Otherwise: the end of the stream, an error, or bytes tw-core should never send.
+    !(quiet && waits_again)
 }
 
 #[cfg(test)]

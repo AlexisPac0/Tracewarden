@@ -11,8 +11,8 @@
 )]
 
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -21,10 +21,12 @@ use tw_api::{
     SensorStatus, Status,
 };
 use tw_core::api::{Access, ApiCounts, ApiServer, DEADLINE, MAX_CONNECTIONS};
+use tw_os::net::UnixStream;
 use tw_schema::Timestamp;
 
 const PATIENCE: Duration = Duration::from_secs(5);
 
+#[cfg(unix)]
 /// A gid nobody holds: no group database entry, not our primary group.
 const FOREIGN_GID: u32 = u32::MAX - 7;
 
@@ -65,7 +67,10 @@ fn answer(request: Request) -> Response {
 }
 
 fn my_gid() -> u32 {
-    nix::unistd::getegid().as_raw()
+    #[cfg(unix)]
+    return nix::unistd::getegid().as_raw();
+    #[cfg(windows)]
+    0
 }
 
 struct Setup {
@@ -137,6 +142,7 @@ fn a_member_of_the_group_gets_the_status() {
     assert_eq!((counts.accepted, counts.faults()), (1, 0));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_peer_outside_the_allowed_group_is_refused_before_reading() {
     if nix::unistd::geteuid().is_root() {
@@ -226,6 +232,7 @@ fn connections_beyond_the_cap_are_refused() {
     assert_eq!(counts.refused_busy, 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn the_socket_is_0660_in_the_configured_group_and_removed_at_stop() {
     // Any group we hold works without root; prefer one that is not our primary group, so the

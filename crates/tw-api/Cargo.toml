@@ -13,6 +13,7 @@ publish.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tw-os.workspace = true
 tw-schema.workspace = true
 
 [lints]

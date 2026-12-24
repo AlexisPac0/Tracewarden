@@ -1,6 +1,7 @@
 //! The secrets source with the real kernel, on homes made for the test. It takes the rights of an administrator:
 //! without them, each test says that it was skipped.
 
+#![cfg(unix)] // A source of Linux.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

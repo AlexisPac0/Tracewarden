@@ -1,5 +1,6 @@
 //! From files turned to noise to a process that is paused: the real rule, the engine, the socket, and `tw-act` on a real process.
 
+#![cfg(unix)] // `tw-act` only exists for Linux.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -1,7 +1,6 @@
 //! Errors in a rule file: which file, where in it, and why.
 
 use std::fmt;
-use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use tw_schema::escape::{escaped, quoted};
@@ -66,7 +65,7 @@ impl RuleError {
 
 impl fmt::Display for RuleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let file = escaped(self.file.as_os_str().as_bytes());
+        let file = escaped(self.file.as_os_str().as_encoded_bytes());
         match self.position {
             Some(Position { line, column }) => write!(f, "{file}:{line}:{column}: "),
             None => write!(f, "{file}: "),
