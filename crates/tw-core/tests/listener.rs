@@ -9,8 +9,8 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::num::NonZeroUsize;
+#[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use tw_core::EventBus;
 use tw_core::bus::{Recv, Subscriber};
 use tw_core::listener::{DRAIN_DEADLINE, Listener, ListenerCounts, ListenerError, MAX_CONNECTIONS};
+use tw_os::net::{UnixListener, UnixStream};
 use tw_schema::framing::{self, PREAMBLE};
 use tw_schema::{
     Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,
@@ -29,8 +30,17 @@ const PATIENCE: Duration = Duration::from_secs(5);
 /// Picks one counter out of the listener's counts.
 type Counter = fn(&ListenerCounts) -> u64;
 
+/// The uid that the listener sees of us: Windows gives none (ADR 0031).
 fn my_uid() -> u32 {
-    nix::unistd::getuid().as_raw()
+    if cfg!(windows) { 0 } else { tw_os::user_id() }
+}
+
+/// Leaves the directory `dir` to us.
+fn close_to_others(dir: &Path) {
+    #[cfg(unix)]
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o750)).unwrap();
+    #[cfg(windows)]
+    tw_os::access::make_private(dir).unwrap();
 }
 
 fn event(n: usize) -> Event {
@@ -212,6 +222,7 @@ fn a_bad_frame_after_good_ones_keeps_the_good_ones() {
     assert_eq!(counts.events, 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_peer_with_another_uid_is_refused_before_anything_is_read() {
     let setup = start_as(my_uid().wrapping_add(1));
@@ -251,6 +262,7 @@ fn connections_beyond_the_cap_are_refused_until_one_closes() {
     assert_eq!(received(&setup.events).target(), event(7).target());
 }
 
+#[cfg(unix)]
 #[test]
 fn the_directory_is_created_0750_and_the_socket_is_0660_then_removed() {
     let setup = start();
@@ -264,6 +276,7 @@ fn the_directory_is_created_0750_and_the_socket_is_0660_then_removed() {
     assert!(!path.exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn an_existing_directory_open_to_others_is_refused_and_left_alone() {
     let tmp = tempfile::tempdir().unwrap();
@@ -288,6 +301,7 @@ fn an_existing_directory_open_to_others_is_refused_and_left_alone() {
         .stop();
 }
 
+#[cfg(unix)]
 #[test]
 fn a_symlink_in_place_of_the_directory_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
@@ -300,11 +314,41 @@ fn a_symlink_in_place_of_the_directory_is_refused() {
     assert!(matches!(result, Err(ListenerError::NotADirectory(_))));
 }
 
+#[cfg(windows)]
+#[test]
+fn a_directory_where_others_can_put_a_file_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    tw_os::access::make_private(tmp.path()).unwrap();
+    let dir = tmp.path().join("run");
+    fs::create_dir(&dir).unwrap();
+    let icacls = |args: &[&str]| {
+        let done = std::process::Command::new("icacls")
+            .arg(&dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(done.status.success());
+    };
+    // What every folder of ProgramData has.
+    icacls(&["/grant", "*S-1-5-32-545:(CI)(WD,AD,WEA,WA)"]);
+    let result = Listener::start(&dir.join("sensor.sock"), my_uid(), bus().0);
+    assert!(
+        matches!(&result, Err(ListenerError::DirectoryNotPrivate { who, .. }) if who == "S-1-5-32-545"),
+        "{result:?}"
+    );
+    // Those who may only write to the socket were chosen.
+    icacls(&["/remove", "*S-1-5-32-545"]);
+    icacls(&["/grant", "*S-1-5-32-545:(OI)(IO)(W)"]);
+    Listener::start(&dir.join("sensor.sock"), my_uid(), bus().0)
+        .unwrap()
+        .stop();
+}
+
 #[test]
 fn a_stale_socket_is_replaced() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("sensor.sock");
-    fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o750)).unwrap();
+    close_to_others(tmp.path());
     // A crashed tw-core leaves its socket file behind; nobody listens on it.
     drop(UnixListener::bind(&path).unwrap());
     assert!(path.exists());
@@ -385,7 +429,9 @@ fn open_sensor_connections_are_listed_with_their_pid_and_start() {
     let sensors = setup.listener.sensors();
     assert_eq!(sensors.len(), 2);
     for sensor in &sensors {
-        assert_eq!(sensor.pid, std::process::id());
+        // Windows does not say who connects (ADR 0031).
+        let pid = if cfg!(windows) { 0 } else { std::process::id() };
+        assert_eq!(sensor.pid, pid);
         assert!(before <= sensor.since && sensor.since <= after);
     }
     assert!(sensors[0].since <= sensors[1].since, "oldest first");
@@ -458,6 +504,8 @@ fn a_peer_that_never_closes_its_side_cannot_hold_up_stop() {
     drop(dir);
 }
 
+// On Windows a peer must look before it writes, as tw-sensor does: see the test across a restart, below.
+#[cfg(unix)]
 #[test]
 fn every_frame_written_before_stop_is_published() {
     let Setup {

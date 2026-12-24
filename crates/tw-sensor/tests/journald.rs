@@ -1,6 +1,7 @@
 //! The journald source, with a script in place of `journalctl` and a plain `UnixListener` in place
 //! of tw-core.
 
+#![cfg(unix)] // A source of Linux.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

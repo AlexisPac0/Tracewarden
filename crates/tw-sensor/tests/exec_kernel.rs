@@ -3,6 +3,7 @@
 //! They need root, and load something into the kernel of the machine they run on: they are ignored, and
 //! `cargo xtask vm-test` runs them in a virtual machine. CI runs them on its own, which is thrown away.
 
+#![cfg(unix)] // A source of Linux.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

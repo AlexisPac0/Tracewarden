@@ -1,6 +1,7 @@
 //! The capture source with the real kernel, on devices made for the test: `/dev/null` under the name of a
 //! webcam. It takes the rights of an administrator: without them, each test says that it was skipped.
 
+#![cfg(unix)] // A source of Linux.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

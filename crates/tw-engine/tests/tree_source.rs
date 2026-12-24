@@ -43,7 +43,7 @@ impl TreeSource for Picky {
     fn check_folder(&self, folder: &Path) -> Result<(), String> {
         self.calls
             .borrow_mut()
-            .push(format!("folder {}", folder.display()));
+            .push(format!("folder {}", as_text(folder)));
         if self.refused_folders.iter().any(|f| f == folder) {
             return Err("writable by group or others".to_owned());
         }
@@ -53,12 +53,17 @@ impl TreeSource for Picky {
     fn open_file(&self, file: &Path) -> Result<File, String> {
         self.calls
             .borrow_mut()
-            .push(format!("file {}", file.display()));
+            .push(format!("file {}", as_text(file)));
         if self.refused_files.iter().any(|f| f == file) {
             return Err("owned by uid 1000, not by root".to_owned());
         }
         File::open(file).map_err(|error| error.to_string())
     }
+}
+
+/// A path as Linux writes it.
+fn as_text(path: &Path) -> String {
+    path.display().to_string().replace('\\', "/")
 }
 
 fn messages(load: &TreeLoad) -> Vec<String> {
@@ -86,7 +91,7 @@ fn every_folder_is_checked_before_any_file_is_opened_and_every_file_opened_by_th
     let load = load_tree_from(&source, root, TreeKind::Rules).unwrap();
     assert_eq!(ids(&load), ["TW-IDN-001", "TW-NET-001"]);
     assert!(load.refused.is_empty());
-    let show = |p: &Path| p.display().to_string();
+    let show = as_text;
     assert_eq!(
         *source.calls.borrow(),
         [
@@ -133,6 +138,7 @@ fn a_refused_folder_means_nothing_loads() {
         assert!(
             shown
                 .iter()
+                .map(|error| error.replace("\\\\", "\\"))
                 .any(|e| e.starts_with(&format!("{}: ", folder.display()))
                     && e.contains("writable by group or others")),
             "{shown:?}"
@@ -199,7 +205,11 @@ fn a_refused_or_broken_file_is_skipped_and_the_others_load() {
     let errors = messages(&load);
     let expect = |parts: &[&str]| {
         assert!(
-            errors.iter().any(|e| parts.iter().all(|p| e.contains(p))),
+            errors
+                .iter()
+                // Windows separates folders its own way.
+                .map(|error| error.replace("\\\\", "/"))
+                .any(|e| parts.iter().all(|p| e.contains(p))),
             "no {parts:?} in {errors:?}"
         );
     };

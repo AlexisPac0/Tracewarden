@@ -57,8 +57,8 @@ impl Heartbeat {
             action: Action::new(ACTION)?,
             actor: Process {
                 pid: std::process::id(),
-                ppid: Some(std::os::unix::process::parent_id()),
-                uid: nix::unistd::getuid().as_raw(),
+                ppid: parent_id(),
+                uid: tw_os::user_id(),
                 exe: exe.map_or_else(|| FilePath::new("/proc/self/exe"), Ok)?,
             },
             counter: 0,
@@ -116,6 +116,14 @@ impl Heartbeat {
             thread: Some(thread),
         })
     }
+}
+
+/// Who started this process. The standard library does not say it on Windows.
+fn parent_id() -> Option<u32> {
+    #[cfg(unix)]
+    return Some(std::os::unix::process::parent_id());
+    #[cfg(windows)]
+    None
 }
 
 /// A running heartbeat. Stop it with [`Beating::stop`]; dropping it stops it too.

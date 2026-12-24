@@ -1,7 +1,6 @@
 //! Alerts in format `tw.alert/1`, built from what the engine reports, and their log line.
 
 use std::fmt::Write as _;
-use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
 use tw_engine::{Firing, KeyValue, LoadedRule};
@@ -51,7 +50,7 @@ pub(crate) fn file_name(file: &Path, rules_dir: &Path) -> RawText {
         .ok()
         .filter(|relative| !relative.as_os_str().is_empty())
         .unwrap_or(file);
-    RawText::truncating_to(shown.as_os_str().as_bytes(), MAX_FILE_BYTES).0
+    RawText::truncating_to(shown.as_os_str().as_encoded_bytes(), MAX_FILE_BYTES).0
 }
 
 /// An alert of `feature` raised on `host` at `time`.

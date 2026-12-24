@@ -173,7 +173,7 @@ fn source(rules: Vec<RuleStatus>, refused: Refused, alerts: AlertsStatus) -> Sta
     let dir = tempfile::tempdir().unwrap();
     let bus = crate::EventBus::builder().build();
     let monitor = bus.monitor();
-    let uid = nix::unistd::getuid().as_raw();
+    let uid = tw_os::user_id();
     let listener =
         crate::listener::Listener::start(&dir.path().join("run").join("s.sock"), uid, bus).unwrap();
     let view = listener.view();

@@ -11,7 +11,8 @@
 )]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use tw_core::journal::{self, Anchor, Digest, Entry, Journal, JournalConfig, Verification};
@@ -24,11 +25,13 @@ fn copy_of_fixture() -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("journal");
     fs::create_dir(&dir).unwrap();
+    #[cfg(unix)]
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
     for segment in fs::read_dir(Path::new(FIXTURE).join("journal")).unwrap() {
         let segment = segment.unwrap().path();
         let copy = dir.join(segment.file_name().unwrap());
         fs::copy(&segment, &copy).unwrap();
+        #[cfg(unix)]
         fs::set_permissions(&copy, fs::Permissions::from_mode(0o600)).unwrap();
     }
     (tmp, dir)

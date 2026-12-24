@@ -3,19 +3,17 @@
 //! `tw-core` asks, `tw-act` answers. There is one connection at a time, from the only user allowed: root. If `tw-act` is not there, nothing
 //! is paused, and [`ActorLink::ask`] says so at once: the engine never waits for it.
 
-use std::io::BufReader;
-use std::os::unix::net::UnixStream;
+use std::io::{self, BufReader};
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use nix::errno::Errno;
-use nix::sys::socket::UnixCredentials;
+use tw_os::net::UnixStream;
 use tw_schema::act::{self, Answer, Ask, PREAMBLE};
 use tw_schema::framing::{self, FrameError};
 
-use crate::socket::{Server, ServerEvent, Service, Socket, SocketError};
+use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 
 /// Answers that can wait for the engine, which takes them at each turn.
 const ANSWERS: usize = 256;
@@ -126,11 +124,11 @@ impl Actors {
 }
 
 impl Service for Actors {
-    fn admit(&self, credentials: Result<UnixCredentials, Errno>) -> bool {
-        let admitted = credentials.is_ok_and(|cred| cred.uid() == self.allowed_uid);
+    fn admit(&self, peer: &io::Result<Peer>) -> bool {
+        let admitted = matches!(peer, Ok(peer) if peer.uid == self.allowed_uid);
         if !admitted {
             tracing::warn!(
-                ?credentials,
+                ?peer,
                 allowed_uid = self.allowed_uid,
                 "refused a connection in the place of tw-act"
             );
@@ -150,7 +148,7 @@ impl Service for Actors {
         }
     }
 
-    fn serve(&self, stream: UnixStream, _: UnixCredentials) {
+    fn serve(&self, stream: UnixStream, _: Peer) {
         let ended = self.listen(&stream);
         self.link.set(None);
         match ended {

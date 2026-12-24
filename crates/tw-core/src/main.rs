@@ -12,11 +12,10 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use signal_hook::consts::{SIGINT, SIGTERM};
-use signal_hook::iterator::Signals;
 use tw_core::cli::{self, Run, USAGE};
 use tw_core::config::CoreConfig;
 use tw_core::daemon::Daemon;
+use tw_os::stop::Stop;
 
 /// How often the main thread checks for signals and for a stopped storage thread.
 const TICK: Duration = Duration::from_millis(200);
@@ -64,14 +63,14 @@ fn run(config_path: &Path) -> ExitCode {
 fn serve(config_path: &Path) -> Result<bool, Box<dyn std::error::Error>> {
     let config = CoreConfig::load(config_path)?;
     // Registered before anything starts, so a signal during start-up is not lost.
-    let mut signals = Signals::new([SIGTERM, SIGINT])?;
+    let stop = Stop::listen()?;
     let daemon = Daemon::start(&config)?;
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "tw-core started");
 
     let mut healthy = true;
     loop {
-        if let Some(signal) = signals.pending().next() {
-            tracing::info!(signal, "stopping");
+        if stop.asked() {
+            tracing::info!("stopping");
             break;
         }
         if daemon.storage_stopped() {

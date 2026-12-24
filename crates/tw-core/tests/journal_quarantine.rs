@@ -5,12 +5,13 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use tw_core::journal::{
-    self, Anchor, BreakReason, Digest, Entry, HeaderFault, Journal, JournalConfig, JournalError,
-    RECORD_OVERHEAD, SEGMENT_HEADER_LEN, Verification,
+    self, Anchor, BreakReason, Digest, Entry, HeaderFault, Journal, JournalConfig, RECORD_OVERHEAD,
+    SEGMENT_HEADER_LEN, Verification,
 };
 use tw_schema::{
     Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,
@@ -82,8 +83,16 @@ fn record_ranges(bytes: &[u8]) -> Vec<std::ops::Range<usize>> {
     ranges
 }
 
-fn mode(path: &Path) -> u32 {
-    fs::metadata(path).unwrap().permissions().mode() & 0o777
+/// Checks that nobody else can open `path`: a mode on Linux, an access list on Windows.
+fn assert_private(path: &Path) {
+    #[cfg(unix)]
+    {
+        let meta = fs::metadata(path).unwrap();
+        let expected = if meta.is_dir() { 0o700 } else { 0o600 };
+        assert_eq!(meta.permissions().mode() & 0o777, expected);
+    }
+    #[cfg(windows)]
+    assert_eq!(tw_os::access::stranger(path).unwrap(), None);
 }
 
 /// Flips a byte inside the event JSON of the last record of a one-segment journal, and returns
@@ -124,8 +133,8 @@ fn a_tampered_newest_segment_is_quarantined_and_a_new_chain_starts() {
         tampering.quarantine.parent().unwrap(),
         dir.join("quarantine")
     );
-    assert_eq!(mode(&dir.join("quarantine")), 0o700);
-    assert_eq!(mode(&tampering.quarantine), 0o700);
+    assert_private(&dir.join("quarantine"));
+    assert_private(&tampering.quarantine);
     assert_eq!(
         fs::read(tampering.quarantine.join(&old_name)).unwrap(),
         tampered_bytes
@@ -204,6 +213,7 @@ fn each_quarantine_gets_its_own_directory() {
     assert!(first.quarantine.is_dir() && second.quarantine.is_dir());
 }
 
+#[cfg(unix)]
 #[test]
 fn an_insecure_quarantine_directory_is_refused_and_nothing_moves() {
     let (_tmp, dir) = journal_with(10, 64 * 1024);
@@ -214,7 +224,7 @@ fn an_insecure_quarantine_directory_is_refused_and_nothing_moves() {
 
     assert!(matches!(
         Journal::open(&dir, config(64 * 1024)),
-        Err(JournalError::InsecureDirectory { .. })
+        Err(journal::JournalError::InsecureDirectory { .. })
     ));
     assert_eq!(segments(&dir).len(), 1);
     assert_eq!(fs::read_dir(&quarantine).unwrap().count(), 0);

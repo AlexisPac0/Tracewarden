@@ -55,13 +55,14 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 pub use tw_engine::allow::{AllowSection, Allowed};
+use tw_os::places;
 
 use crate::bans::BansConfig;
 use crate::devices::DevicesConfig;
 use crate::pauses::RansomwareSection;
 
 /// Default path of the configuration file.
-pub const DEFAULT_CONFIG_PATH: &str = "/etc/tracewarden/config.toml";
+pub const DEFAULT_CONFIG_PATH: &str = places::CONFIG;
 
 /// Why the configuration could not be loaded.
 #[derive(Debug, thiserror::Error)]
@@ -132,7 +133,7 @@ pub struct SensorSection {
 impl Default for SensorSection {
     fn default() -> Self {
         Self {
-            socket: PathBuf::from("/run/tracewarden/sensor.sock"),
+            socket: PathBuf::from(places::SENSOR_SOCKET),
             allowed_uid: 0,
         }
     }
@@ -150,7 +151,7 @@ pub struct JournalSection {
 impl Default for JournalSection {
     fn default() -> Self {
         Self {
-            dir: PathBuf::from("/var/lib/tracewarden/journal"),
+            dir: PathBuf::from(places::JOURNAL),
         }
     }
 }
@@ -190,7 +191,7 @@ pub struct RulesSection {
 impl Default for RulesSection {
     fn default() -> Self {
         Self {
-            dir: PathBuf::from("/etc/tracewarden/rules"),
+            dir: PathBuf::from(places::RULES),
         }
     }
 }

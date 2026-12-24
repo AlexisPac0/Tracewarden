@@ -123,6 +123,8 @@ impl AllowSection {
     }
 }
 
+// With paths of Linux.
+#[cfg(unix)]
 #[cfg(test)]
 mod tests {
     use super::*;

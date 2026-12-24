@@ -11,18 +11,15 @@
 //! counter and a warning.
 
 use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use nix::errno::Errno;
-use nix::sys::socket::UnixCredentials;
-use nix::unistd::{Gid, Group, Uid, User};
 use tw_api::{ApiError, Request, Response};
+use tw_os::net::UnixStream;
 
-use crate::socket::{Server, ServerEvent, Service, Socket, SocketError};
+use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 
 /// Most API connections served at once; more are refused and counted.
 pub const MAX_CONNECTIONS: usize = 8;
@@ -67,27 +64,6 @@ pub fn allowed(uid: u32, gid: u32, allowed_gid: u32, is_member: impl FnOnce() ->
     uid == 0 || gid == allowed_gid || is_member()
 }
 
-/// Whether the group database lists the user `uid` as a member of `gid`. A failed lookup is
-/// logged and counts as no.
-fn listed_member(uid: u32, gid: u32) -> bool {
-    let user = match User::from_uid(Uid::from_raw(uid)) {
-        Ok(Some(user)) => user,
-        Ok(None) => return false,
-        Err(error) => {
-            tracing::warn!(%error, uid, "local API: user lookup failed");
-            return false;
-        }
-    };
-    match Group::from_gid(Gid::from_raw(gid)) {
-        Ok(Some(group)) => group.mem.contains(&user.name),
-        Ok(None) => false,
-        Err(error) => {
-            tracing::warn!(%error, gid, "local API: group lookup failed");
-            false
-        }
-    }
-}
-
 /// Why the API could not start. `tw-core` then runs without it (ADR 0010).
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -101,7 +77,7 @@ pub enum ApiStartError {
         /// The configured group.
         group: String,
         /// The underlying error.
-        source: Errno,
+        source: io::Error,
     },
     /// The socket could not be set up.
     #[error("socket: {0}")]
@@ -249,7 +225,8 @@ impl ApiServer {
         Ok(Self { server, counters })
     }
 
-    /// As [`ApiServer::start`] for the group named `group`, which must exist.
+    /// As [`ApiServer::start`] for the group named `group`, which must exist. On Windows it is not used: the access list of the
+    /// directory says who may connect.
     ///
     /// # Errors
     ///
@@ -259,17 +236,7 @@ impl ApiServer {
         group: &str,
         answer: impl Fn(Request) -> Response + Send + Sync + 'static,
     ) -> Result<Self, ApiStartError> {
-        let gid = match Group::from_name(group) {
-            Ok(Some(found)) => found.gid.as_raw(),
-            Ok(None) => return Err(ApiStartError::NoSuchGroup(group.to_owned())),
-            Err(source) => {
-                return Err(ApiStartError::GroupLookup {
-                    group: group.to_owned(),
-                    source,
-                });
-            }
-        };
-        Ok(Self::start(path, Access::group(gid), answer)?)
+        Ok(Self::start(path, groups::access(group)?, answer)?)
     }
 
     /// The counters so far.
@@ -294,12 +261,11 @@ struct Api {
 }
 
 impl Service for Api {
-    fn admit(&self, credentials: Result<UnixCredentials, Errno>) -> bool {
-        match credentials {
-            Ok(cred) => {
-                let (uid, gid) = (cred.uid(), cred.gid());
-                if allowed(uid, gid, self.allowed_gid, || {
-                    listed_member(uid, self.allowed_gid)
+    fn admit(&self, peer: &io::Result<Peer>) -> bool {
+        match peer {
+            Ok(Peer { pid, uid, gid }) => {
+                if allowed(*uid, *gid, self.allowed_gid, || {
+                    groups::listed_member(*uid, self.allowed_gid)
                 }) {
                     return true;
                 }
@@ -307,7 +273,7 @@ impl Service for Api {
                 tracing::warn!(
                     uid,
                     gid,
-                    pid = cred.pid(),
+                    pid,
                     allowed_gid = self.allowed_gid,
                     "local API: refused a peer outside the group"
                 );
@@ -339,7 +305,7 @@ impl Service for Api {
         }
     }
 
-    fn serve(&self, stream: UnixStream, _peer: UnixCredentials) {
+    fn serve(&self, stream: UnixStream, _peer: Peer) {
         let mut stream = Deadline {
             stream,
             at: Instant::now() + DEADLINE,
@@ -396,6 +362,62 @@ impl Write for Deadline {
 
     fn flush(&mut self) -> io::Result<()> {
         self.stream.flush()
+    }
+}
+
+/// The group database of Linux.
+#[cfg(unix)]
+mod groups {
+    use nix::unistd::{Gid, Group, Uid, User};
+
+    use super::{Access, ApiStartError};
+
+    /// Root and the members of the group named `group`.
+    pub(super) fn access(group: &str) -> Result<Access, ApiStartError> {
+        match Group::from_name(group) {
+            Ok(Some(found)) => Ok(Access::group(found.gid.as_raw())),
+            Ok(None) => Err(ApiStartError::NoSuchGroup(group.to_owned())),
+            Err(source) => Err(ApiStartError::GroupLookup {
+                group: group.to_owned(),
+                source: source.into(),
+            }),
+        }
+    }
+
+    /// Whether the group database lists the user `uid` as a member of `gid`. A failed lookup is
+    /// logged and counts as no.
+    pub(super) fn listed_member(uid: u32, gid: u32) -> bool {
+        let user = match User::from_uid(Uid::from_raw(uid)) {
+            Ok(Some(user)) => user,
+            Ok(None) => return false,
+            Err(error) => {
+                tracing::warn!(%error, uid, "local API: user lookup failed");
+                return false;
+            }
+        };
+        match Group::from_gid(Gid::from_raw(gid)) {
+            Ok(Some(group)) => group.mem.contains(&user.name),
+            Ok(None) => false,
+            Err(error) => {
+                tracing::warn!(%error, gid, "local API: group lookup failed");
+                false
+            }
+        }
+    }
+}
+
+/// Windows asks its access lists before a peer gets here.
+#[cfg(windows)]
+mod groups {
+    use super::{Access, ApiStartError};
+
+    #[expect(clippy::unnecessary_wraps, reason = "it can fail on Linux")]
+    pub(super) fn access(_: &str) -> Result<Access, ApiStartError> {
+        Ok(Access::new(None, 0))
+    }
+
+    pub(super) fn listed_member(_: u32, _: u32) -> bool {
+        false
     }
 }
 

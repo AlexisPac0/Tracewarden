@@ -8,8 +8,7 @@ use tw_schema::{Hostname, ValidationError};
 ///
 /// Only if the placeholder no longer satisfies the schema.
 pub(crate) fn this_host() -> Result<Hostname, ValidationError> {
-    nix::unistd::gethostname()
-        .ok()
-        .and_then(|name| Hostname::new(name.to_string_lossy()).ok())
+    tw_os::host_name()
+        .and_then(|name| Hostname::new(name).ok())
         .map_or_else(|| Hostname::new("unknown"), Ok)
 }

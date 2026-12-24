@@ -11,11 +11,11 @@
 use std::fs;
 use std::io::BufReader;
 use std::num::NonZeroUsize;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use tw_os::net::{UnixListener, UnixStream};
 use tw_schema::framing;
 use tw_schema::{
     Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,

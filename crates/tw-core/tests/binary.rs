@@ -1,6 +1,7 @@
 //! The tw-core binary: command line, start-up, and a clean stop on SIGTERM with a journal that
 //! verifies.
 
+#![cfg(unix)] // Stopped by a signal, which Windows does not have.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

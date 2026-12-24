@@ -22,16 +22,15 @@
 //! drains its queue, raises its last alerts and stops; the storage thread drains its queue and
 //! the engine's last alerts, syncs the journal a last time, and stops.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::num::NonZeroUsize;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Instant;
 
-use nix::fcntl::{Flock, FlockArg};
 use tw_api::{Request, Response};
+use tw_os::held::Held;
 use tw_schema::alert::{JournalRestarted, Sha256};
 use tw_schema::{Hostname, Timestamp, ValidationError};
 
@@ -311,7 +310,10 @@ fn restarted(tampering: &Tampering, dir: &Path) -> JournalRestarted {
         .strip_prefix(dir)
         .unwrap_or(&tampering.quarantine);
     JournalRestarted {
-        quarantine: quarantine.to_string_lossy().into_owned(),
+        // As the restart record writes it, on every system.
+        quarantine: quarantine
+            .to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/"),
         last_seq: tampering.last_valid.map(|anchor| anchor.seq),
         last_hash: tampering
             .last_valid
@@ -322,10 +324,7 @@ fn restarted(tampering: &Tampering, dir: &Path) -> JournalRestarted {
 
 /// The host name alerts carry; `unknown` if it cannot be read, is empty or is too long.
 fn hostname() -> Result<Hostname, ValidationError> {
-    let name = nix::unistd::gethostname()
-        .ok()
-        .map(|name| name.to_string_lossy().into_owned())
-        .filter(|name| !name.is_empty() && name.len() <= Hostname::MAX_LEN);
+    let name = tw_os::host_name().filter(|name| name.len() <= Hostname::MAX_LEN);
     Hostname::new(name.as_deref().unwrap_or("unknown"))
 }
 
@@ -349,20 +348,10 @@ fn write_marker(marker: PathBuf, reason: &str) -> Option<Marker> {
     }
     // A leftover file is replaced; `create_new` never follows a link planted in its place.
     remove_marker(&marker);
-    let written = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .open(&marker)
-        .and_then(|mut file| {
-            file.write_all(&reason.as_bytes()[..end])?;
-            Flock::lock(file, FlockArg::LockExclusiveNonblock)
-                .map_err(|(_, error)| io::Error::from(error))
-        });
-    match written {
-        Ok(lock) => Some(Marker {
+    match Held::create(&marker, &reason.as_bytes()[..end]) {
+        Ok(held) => Some(Marker {
             path: marker,
-            _lock: lock,
+            _held: held,
         }),
         Err(error) => {
             tracing::warn!(path = %marker.display(), %error, "cannot record why the local API is disabled");
@@ -371,12 +360,11 @@ fn write_marker(marker: PathBuf, reason: &str) -> Option<Marker> {
     }
 }
 
-/// The reason file, locked while this process lives. The kernel lets go of the lock whatever ends
-/// the process, so a reader can tell a file that a crash left behind.
+/// The reason file, held while this process lives, so that a reader can tell a file that a crash left behind.
 #[derive(Debug)]
 struct Marker {
     path: PathBuf,
-    _lock: Flock<File>,
+    _held: Held,
 }
 
 /// Removes the reason file, if any.

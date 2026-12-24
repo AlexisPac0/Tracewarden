@@ -85,7 +85,7 @@ impl Default for RansomwareSection {
     fn default() -> Self {
         Self {
             mode: PauseMode::default(),
-            socket: PathBuf::from("/run/tracewarden/act.sock"),
+            socket: PathBuf::from(tw_os::places::ACT_SOCKET),
             allowed_uid: 0,
         }
     }

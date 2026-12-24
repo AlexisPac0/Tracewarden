@@ -60,7 +60,7 @@ impl Default for DevicesConfig {
     fn default() -> Self {
         Self {
             usb: true,
-            file: PathBuf::from("/var/lib/tracewarden/devices.json"),
+            file: PathBuf::from(tw_os::places::DEVICES),
             sys: PathBuf::from("/sys/bus/usb/devices"),
             interval: Duration::from_secs(1),
         }
@@ -86,7 +86,7 @@ impl DevicesView {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = devices;
     }
 
-    /// Says why there is nothing to show: `off`, or `failed`.
+    /// Says why there is nothing to show: `off`, `failed`, or `unsupported`.
     fn show_none(&self, mode: &str) {
         self.show(DevicesStatus {
             mode: mode.to_owned(),
@@ -105,7 +105,7 @@ pub struct Devices {
 
 impl Devices {
     /// Starts looking from a new thread, which publishes on `bus` and shows what is plugged in on `view`;
-    /// `None` if `config` says not to.
+    /// `None` if `config` says not to, and on Windows, where nothing is looked at yet.
     ///
     /// # Errors
     ///
@@ -118,6 +118,10 @@ impl Devices {
     ) -> io::Result<Option<Self>> {
         if !config.usb {
             view.show_none("off");
+            return Ok(None);
+        }
+        if cfg!(windows) {
+            view.show_none("unsupported");
             return Ok(None);
         }
         // Until the thread has looked, and for good if it cannot start.
@@ -382,5 +386,6 @@ impl Watcher {
     }
 }
 
+#[cfg(unix)]
 #[cfg(test)]
 mod tests;

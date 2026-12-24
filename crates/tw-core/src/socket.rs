@@ -12,21 +12,27 @@
 //! is never changed, so a wrong path such as `/tmp/x.sock` cannot make a root process loosen or
 //! break a system directory. A stale socket left by a crash is replaced, a live one or any
 //! other file is not.
+//!
+//! What differs between the two systems is in `files`. On Windows there are no modes: the access list of the directory says who
+//! may connect, and the installation writes it (ADR 0031).
 
-use std::fs::{self, DirBuilder, Permissions};
+use std::fs;
 use std::io;
 use std::net::Shutdown;
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use nix::errno::Errno;
-use nix::sys::socket::sockopt::PeerCredentials;
-use nix::sys::socket::{UnixCredentials, getsockopt};
+use tw_os::net::{UnixListener, UnixStream};
+
+#[cfg_attr(unix, path = "socket/linux.rs")]
+#[cfg_attr(windows, path = "socket/windows.rs")]
+mod files;
+
+pub(crate) use files::check_directory;
+use files::{Identity, prepare_directory};
 
 /// How often the accept thread checks whether it must stop.
 const ACCEPT_POLL: Duration = Duration::from_millis(100);
@@ -69,6 +75,16 @@ pub enum SocketError {
         /// Its permission bits.
         mode: u32,
     },
+    /// The socket's directory lets somebody else in, or its access list cannot be read. Only on Windows.
+    #[error(
+        "{path} can be written by {who}; it must be left to the administrators and to this program"
+    )]
+    DirectoryNotPrivate {
+        /// The directory.
+        path: PathBuf,
+        /// Who: a SID, or why it cannot be known.
+        who: String,
+    },
     /// Something other than a socket exists at the socket path.
     #[error("{0} exists and is not a socket; refusing to replace it")]
     NotASocket(PathBuf),
@@ -77,13 +93,27 @@ pub enum SocketError {
     AlreadyRunning(PathBuf),
 }
 
+/// Who is at the other end, as the kernel says it when they connect.
+///
+/// On Windows it says nothing, and all are zero: whoever could connect was let in by the access list of the directory, which only the
+/// administrators write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Peer {
+    /// Their process; 0 when it is not known, or outside our pid namespace.
+    pub(crate) pid: u32,
+    /// Their user.
+    pub(crate) uid: u32,
+    /// Their first group.
+    pub(crate) gid: u32,
+}
+
 /// A bound socket, not yet served.
 #[derive(Debug)]
 pub(crate) struct Socket {
     listener: UnixListener,
     path: PathBuf,
-    /// Device and inode of the socket file, so only our own file is ever removed.
-    identity: (u64, u64),
+    /// Tells the socket file from another at the same path, so only our own file is ever removed.
+    identity: Identity,
 }
 
 impl Socket {
@@ -105,19 +135,12 @@ impl Socket {
         replace_stale(path)?;
 
         let listener = UnixListener::bind(path).map_err(io_error("bind"))?;
-        // Until these calls the socket has the umask's mode and our group; the 0750 directory
-        // and the peer checks guard it meanwhile.
-        fs::set_permissions(path, Permissions::from_mode(0o660))
-            .map_err(io_error("set the mode of"))?;
-        if let Some(gid) = group {
-            std::os::unix::fs::chown(path, None, Some(gid))
-                .map_err(io_error("set the group of"))?;
-        }
+        files::give_to(path, group)?;
         listener
             .set_nonblocking(true)
             .map_err(io_error("set non-blocking mode on"))?;
         let identity = fs::symlink_metadata(path)
-            .map(|meta| (meta.dev(), meta.ino()))
+            .map(|meta| files::identity(&meta))
             .map_err(io_error("inspect"))?;
         Ok(Self {
             listener,
@@ -136,7 +159,7 @@ impl Socket {
     fn remove_if_ours(&self) {
         // Another instance may have replaced the file meanwhile.
         let ours = fs::symlink_metadata(&self.path)
-            .is_ok_and(|meta| (meta.dev(), meta.ino()) == self.identity);
+            .is_ok_and(|meta| files::identity(&meta) == self.identity);
         if ours {
             if let Err(error) = fs::remove_file(&self.path) {
                 tracing::warn!(path = %self.path.display(), %error, "could not remove the socket");
@@ -159,13 +182,12 @@ pub(crate) enum ServerEvent<'a> {
 
 /// What differs between the sockets: who gets in, and what is done with a connection.
 pub(crate) trait Service: Send + Sync + 'static {
-    /// Whether to serve a peer with these credentials. Called before a byte is read; a refusal
-    /// should be counted and logged here.
-    fn admit(&self, credentials: Result<UnixCredentials, Errno>) -> bool;
+    /// Whether to serve this peer. Called before a byte is read; a refusal should be counted and logged here.
+    fn admit(&self, peer: &io::Result<Peer>) -> bool;
     /// Counts and logs what the accept loop saw.
     fn note(&self, event: ServerEvent<'_>);
     /// Serves one admitted connection, on its own thread, until it ends.
-    fn serve(&self, stream: UnixStream, peer: UnixCredentials);
+    fn serve(&self, stream: UnixStream, peer: Peer);
     /// Called once at stop, after the socket stopped listening and before the connections are
     /// closed and joined: a service can bound how long its connections may still run.
     fn stopping(&self) {}
@@ -273,9 +295,9 @@ impl<S: Service> AcceptLoop<S> {
 
     fn admit(&mut self, stream: UnixStream) {
         // Checked first: a refused peer gets neither a thread nor a single byte read.
-        let credentials = getsockopt(&stream, PeerCredentials);
-        let admitted = self.service.admit(credentials);
-        let (true, Ok(peer)) = (admitted, credentials) else {
+        let peer = files::peer(&stream);
+        let admitted = self.service.admit(&peer);
+        let (true, Ok(peer)) = (admitted, peer) else {
             return;
         };
         if self.connections.len() >= self.max_connections {
@@ -290,8 +312,8 @@ impl<S: Service> AcceptLoop<S> {
         }
     }
 
-    fn spawn_connection(&mut self, stream: UnixStream, peer: UnixCredentials) -> io::Result<()> {
-        // Linux does not pass non-blocking mode to accepted sockets, but say so anyway.
+    fn spawn_connection(&mut self, stream: UnixStream, peer: Peer) -> io::Result<()> {
+        // Windows passes the non-blocking mode to accepted sockets. Linux does not.
         stream.set_nonblocking(false)?;
         let handle = stream.try_clone()?;
         let service = Arc::clone(&self.service);
@@ -343,9 +365,7 @@ fn replace_stale(path: &Path) -> Result<(), SocketError> {
     match fs::symlink_metadata(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(source) => Err(io_error("inspect")(source)),
-        Ok(meta) if !meta.file_type().is_socket() => {
-            Err(SocketError::NotASocket(path.to_path_buf()))
-        }
+        Ok(meta) if !files::is_socket(&meta) => Err(SocketError::NotASocket(path.to_path_buf())),
         Ok(_) => match UnixStream::connect(path) {
             Ok(_) => Err(SocketError::AlreadyRunning(path.to_path_buf())),
             // Nobody listens: a crashed instance left it behind.
@@ -356,54 +376,4 @@ fn replace_stale(path: &Path) -> Result<(), SocketError> {
             Err(source) => Err(io_error("probe the existing socket")(source)),
         },
     }
-}
-
-/// Creates the directory with mode 0750 if missing; otherwise checks it without changing it.
-fn prepare_directory(dir: &Path) -> Result<(), SocketError> {
-    let io_error = |action| {
-        move |source| SocketError::Io {
-            action,
-            path: dir.to_path_buf(),
-            source,
-        }
-    };
-    match DirBuilder::new().mode(0o750).create(dir) {
-        Ok(()) => {
-            // The umask may have removed bits; this directory is ours, so set them exactly.
-            return fs::set_permissions(dir, Permissions::from_mode(0o750))
-                .map_err(io_error("set the mode of"));
-        }
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(source) => return Err(io_error("create")(source)),
-    }
-    check_directory(dir)
-}
-
-/// Checks, without changing it, that `dir` is a real directory owned by this process's user,
-/// that its group cannot write and others cannot enter: safe to create files in.
-pub(crate) fn check_directory(dir: &Path) -> Result<(), SocketError> {
-    let meta = fs::symlink_metadata(dir).map_err(|source| SocketError::Io {
-        action: "inspect",
-        path: dir.to_path_buf(),
-        source,
-    })?;
-    if !meta.file_type().is_dir() {
-        return Err(SocketError::NotADirectory(dir.to_path_buf()));
-    }
-    let expected = nix::unistd::geteuid().as_raw();
-    if meta.uid() != expected {
-        return Err(SocketError::DirectoryOwner {
-            path: dir.to_path_buf(),
-            owner: meta.uid(),
-            expected,
-        });
-    }
-    let mode = meta.mode() & 0o7777;
-    if mode & 0o027 != 0 {
-        return Err(SocketError::DirectoryTooOpen {
-            path: dir.to_path_buf(),
-            mode,
-        });
-    }
-    Ok(())
 }
