@@ -112,6 +112,7 @@ fn keys_and_keyrings_are_found_and_their_public_halves_left_out() {
         "/home/alice/.ssh/config",
         "/home/alice/.local/share/keyrings/login.keyring",
         "/home/alice/.local/share/keyrings/user.keystore",
+        "/home/alice/.local/share/keyrings/v1/login.keyring",
         "/home/alice/.local/share/keyrings/default",
         "/home/alice/.local/share/kwalletd/kdewallet.kwl",
         "/home/alice/.gnupg/private-keys-v1.d/0A.key",
@@ -126,6 +127,10 @@ fn keys_and_keyrings_are_found_and_their_public_halves_left_out() {
             ("gpg_key", "/home/alice/.gnupg/private-keys-v1.d/0A.key"),
             ("keyring", "/home/alice/.local/share/keyrings/login.keyring"),
             ("keyring", "/home/alice/.local/share/keyrings/user.keystore"),
+            (
+                "keyring",
+                "/home/alice/.local/share/keyrings/v1/login.keyring"
+            ),
             ("keyring", "/home/alice/.local/share/kwalletd/kdewallet.kwl"),
             ("ssh_key", "/home/alice/.ssh/id_ed25519"),
             ("ssh_key", "/home/alice/.ssh/id_work"),

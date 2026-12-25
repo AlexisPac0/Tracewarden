@@ -42,7 +42,7 @@ A program that waits for an answer that never comes is stuck. So:
 | --- | --- |
 | `browser` | the passwords, their key and the cookies of Firefox and its family, Thunderbird, Chrome, Chromium, Brave, Edge, Vivaldi and Opera, installed from packages, Flatpak or Snap |
 | `ssh_key` | `~/.ssh/id_*`, but not the public halves |
-| `keyring` | GNOME Keyring and KWallet |
+| `keyring` | GNOME Keyring, oo7 and KWallet |
 | `gpg_key` | the private keys of GnuPG |
 
 The files themselves are watched, so a hard link or a new name leads to them all the same, and so are their folders, as

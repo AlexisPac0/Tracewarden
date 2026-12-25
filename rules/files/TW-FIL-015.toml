@@ -17,6 +17,9 @@ in = ["keyring", "gpg_key"]
 field = "actor.exe"
 in = [
     "/usr/bin/gnome-keyring-daemon",
+    # In its place since Fedora 45; the second is where Arch puts it.
+    "/usr/libexec/oo7-daemon",
+    "/usr/lib/oo7-daemon",
     "/usr/bin/seahorse",
     "/usr/bin/kwalletd5",
     "/usr/bin/kwalletd6",
