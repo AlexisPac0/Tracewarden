@@ -431,6 +431,40 @@ fn under_is_a_path_and_what_is_in_it() {
 }
 
 #[test]
+fn a_star_stands_for_any_home_and_for_nothing_else() {
+    for condition in [
+        "under = \"/home/*/.config\"",
+        "prefix = \"/home/*/.config/\"",
+        "in = [\"/home/*/.config/x/agent\"]",
+    ] {
+        let rule = one("process", "actor.exe", condition);
+        for (path, expected) in [
+            ("/home/al/.config/x/agent", true),
+            // Where Fedora Silverblue keeps them.
+            ("/var/home/al/.config/x/agent", true),
+            ("/home/al/dev/.config/x/agent", false),
+            ("/home/.config/x/agent", false),
+            ("/srv/home/al/.config/x/agent", false),
+            ("/home/Al/.CONFIG/x/agent", false),
+        ] {
+            let event = exec("ebpf.exec", path);
+            assert_eq!(rule.matches(&event), expected, "{condition} {path}");
+        }
+    }
+    for refused in ["/home/*", "/home/a*/x", "/home/*/*/x", "/opt/*/x", "/usr/*"] {
+        let text = format!(
+            "format = \"tw.rule/1\"\nid = \"TW-IDN-902\"\ntitle = \"t\"\nseverity = \"low\"\nattack = [\"T1110\"]\n\
+             learn = \"ssh-bruteforce\"\ncategory = \"process\"\n[[match]]\nfield = \"actor.exe\"\nunder = \"{refused}\"\n"
+        );
+        let error = Rule::from_toml(Path::new("TW-IDN-902.toml"), text.as_bytes()).unwrap_err();
+        assert!(
+            error.to_string().contains("only stands for a user"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn an_exception_under_a_folder_does_not_trust_a_path_that_leaves_it() {
     let rule = rule(
         "process",

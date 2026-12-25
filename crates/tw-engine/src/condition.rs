@@ -183,11 +183,22 @@ fn fold(path: &[u8]) -> Cow<'_, [u8]> {
 /// Where Windows keeps the homes, whatever the disk, in lower case.
 const HOMES: &[u8] = b":\\users\\";
 
-/// What stands for any user in a path of a rule: `C:\Users\*\AppData`. Windows has no file of this name.
+/// Where Linux keeps them. Fedora Silverblue and its family have the second, that the first leads to.
+const HOMES_OF_LINUX: [&[u8]; 2] = [b"/home/", b"/var/home/"];
+
+/// What stands for any user in a path of a rule: `/home/*/.config`, `C:\Users\*\AppData`.
 const ANYONE: &[u8] = b"*";
 
-/// `path`, in lower case, with `*` for the name of the user; `None` if it is not in a home. The folder that all share is not one.
+/// `path`, in lower case on Windows, with `*` for the name of the user; `None` if it is not in a home. The folder that all share on Windows is not
+/// one.
 fn of_anyone(path: &[u8]) -> Option<Vec<u8>> {
+    if let Some(rest) = HOMES_OF_LINUX
+        .iter()
+        .find_map(|homes| path.strip_prefix(*homes))
+    {
+        let end = rest.iter().position(|byte| *byte == b'/')?;
+        return Some([HOMES_OF_LINUX[0], ANYONE, &rest[end..]].concat());
+    }
     let (disk, rest) = path.split_first()?;
     let rest = rest.strip_prefix(HOMES)?;
     let end = rest.iter().position(|byte| *byte == b'\\')?;
@@ -195,10 +206,10 @@ fn of_anyone(path: &[u8]) -> Option<Vec<u8>> {
     (name != b"public").then(|| [&[*disk], HOMES, ANYONE, rest].concat())
 }
 
-/// Refuses a `*` anywhere else in a path of Windows: it would match nothing.
+/// Refuses a `*` anywhere else in a path: it would match nothing, or only a file with this odd name.
 fn check_anyone(path: &str) -> Result<(), String> {
     let folded = fold(path.as_bytes());
-    if !is_of_windows(&folded) || !folded.contains(&b'*') {
+    if !folded.contains(&b'*') {
         return Ok(());
     }
     let is_user = of_anyone(&folded).is_some_and(|same| same == folded.as_ref());
@@ -207,7 +218,7 @@ fn check_anyone(path: &str) -> Result<(), String> {
     }
     Err(never(
         path,
-        "`*` only stands for a user, as in 'C:\\Users\\*\\AppData'",
+        "`*` only stands for a user, as in \"/home/*/.config\" or 'C:\\Users\\*\\AppData'",
     ))
 }
 
