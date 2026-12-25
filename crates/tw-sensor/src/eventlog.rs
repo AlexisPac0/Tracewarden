@@ -392,12 +392,7 @@ impl Reader {
         ports: bool,
         connections: bool,
     ) -> io::Result<Self> {
-        let mut child = tools::command(r"WindowsPowerShell\v1.0\powershell")
-            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
-            .arg(script(places, list, ports, connections))
-            // Nothing in it can change what the script does.
-            .env_clear()
-            .env("SystemRoot", r"C:\Windows")
+        let mut child = tools::powershell(&script(places, list, ports, connections))
             .stdout(Stdio::piped())
             .spawn()?;
         let output = child.stdout.take();

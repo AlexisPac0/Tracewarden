@@ -12,7 +12,8 @@
 //! - `tools` (Windows only): the programs of the system that we ask;
 //! - [`secrets`]: where passwords, keys and tokens are in a home of Windows;
 //! - [`accounts`]: the users, as numbers;
-//! - [`command`]: the words of a command;
+//! - [`command`]: the words of a command of Windows, and what it looks like;
+//! - [`xml`]: what Windows writes in XML;
 //! - [`host_name`], [`user_id`] and [`is_admin`].
 
 pub mod accounts;
@@ -25,6 +26,7 @@ mod sddl;
 pub mod secrets;
 pub mod service;
 pub mod stop;
+pub mod xml;
 
 #[cfg(windows)]
 pub mod access;

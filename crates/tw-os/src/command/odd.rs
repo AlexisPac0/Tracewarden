@@ -1,20 +1,22 @@
-//! What a command of Windows looks like: whether it does what intruders do with the tools of the system.
+//! What a command of Windows looks like (TW-WIN-003, TW-WIN-004): whether it does what intruders do with the tools of the system.
 //!
 //! Those tools are signed by Microsoft and on every machine, so the program says little, and what it is asked says everything. This only looks at
 //! the text. A command can be written in ways that are not known here: it is one net among others.
 
-use tw_os::command::words;
 use tw_schema::Trace;
+
+use super::words;
 
 /// Longest part of a command that is looked at.
 const MAX_LOOKED_AT: usize = 16 * 1024;
 
 /// What was recognised.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Seen {
-    pub(super) what: Trace,
+pub struct Seen {
+    /// What it does.
+    pub what: Trace,
     /// The command, decoded if it was in a code.
-    pub(super) command: String,
+    pub command: String,
 }
 
 /// What opens documents: none of them has a reason to open a command line.
@@ -60,7 +62,8 @@ const OPEN_TO_ALL: &[&str] = &[
 ];
 
 /// Looks at a program `exe` that `parent` started with the command `line`.
-pub(super) fn look(exe: &str, line: &str, parent: Option<&str>) -> Option<Seen> {
+#[must_use]
+pub fn look(exe: &str, line: &str, parent: Option<&str>) -> Option<Seen> {
     let name = base(exe).to_ascii_lowercase();
     let shown = cut(line);
     let is_powershell = matches!(name.as_str(), "powershell.exe" | "pwsh.exe");
@@ -227,12 +230,14 @@ fn decode(code: &str) -> Option<String> {
 }
 
 /// The name of the file of a path.
-pub(super) fn base(path: &str) -> &str {
+#[must_use]
+pub fn base(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
 }
 
 /// The program that a service or a task runs. Without quotes, `C:\Program Files\x.exe -k` has a space in its path.
-pub(super) fn program(command: &str) -> &str {
+#[must_use]
+pub fn program(command: &str) -> &str {
     let command = command.trim();
     if let Some(quoted) = command.strip_prefix('"') {
         return quoted.split('"').next().unwrap_or(quoted);
@@ -254,26 +259,40 @@ pub(super) fn program(command: &str) -> &str {
 }
 
 /// Whether a program has no reason to start by itself: a command line, a script, or something in a folder where anyone writes.
-pub(super) fn is_odd_to_start_by_itself(program: &str, command: &str) -> bool {
+#[must_use]
+pub fn is_odd_to_start_by_itself(program: &str, command: &str) -> bool {
     let name = base(program).to_ascii_lowercase();
     let name = name.strip_suffix(".exe").unwrap_or(&name);
-    let is_interpreter = name == "%comspec%"
+    runs_commands(program)
+        || is_open_to_all(command)
+        || known(&format!("{name}.exe"), &simple(command), false).is_some()
+}
+
+/// Whether `program` runs commands or scripts: what it is asked says everything.
+#[must_use]
+pub fn runs_commands(program: &str) -> bool {
+    let name = base(program).to_ascii_lowercase();
+    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    name == "%comspec%"
         || INTERPRETERS
             .iter()
-            .any(|one| one.strip_suffix(".exe") == Some(name));
-    let text = simple(command);
-    let place = text
+            .any(|one| one.strip_suffix(".exe") == Some(name))
+}
+
+/// Whether `text`, a path or a command, names a folder where anyone writes.
+#[must_use]
+pub fn is_open_to_all(text: &str) -> bool {
+    let place = simple(text)
         .replace('/', "\\")
         .replace("%temp%", r"\appdata\local\temp\")
         .replace("%public%", r"\users\public\");
-    is_interpreter
-        || OPEN_TO_ALL.iter().any(|open| place.contains(open))
-        || known(&format!("{name}.exe"), &text, false).is_some()
+    OPEN_TO_ALL.iter().any(|open| place.contains(open))
 }
 
 /// Whether the file `path`, in lower case, has no reason to be among what starts with a session, put there by `writer`: a program or a script instead of a
 /// link to one, or anything that a command line leaves there.
-pub(super) fn is_odd_in_startup(path: &str, writer: &str) -> bool {
+#[must_use]
+pub fn is_odd_in_startup(path: &str, writer: &str) -> bool {
     let is_link = [".lnk", ".url", ".ini", ".tmp"]
         .iter()
         .any(|kind| path.ends_with(kind));

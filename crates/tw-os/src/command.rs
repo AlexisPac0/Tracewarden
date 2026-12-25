@@ -1,5 +1,7 @@
 //! The command of a program of Windows, which is one text there, and not a list.
 
+pub mod odd;
+
 /// The words of a command, cut as Windows programs do: a word between quotes can hold spaces.
 #[must_use]
 pub fn words(line: &str) -> Vec<String> {

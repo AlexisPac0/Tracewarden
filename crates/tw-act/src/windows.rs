@@ -126,12 +126,7 @@ struct Script {
 
 impl Script {
     fn start(pid: u32) -> io::Result<Self> {
-        let mut child = tools::command(r"WindowsPowerShell\v1.0\powershell")
-            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
-            .arg(SCRIPT.replace("NUMBER", &pid.to_string()))
-            // Nothing in it can change what the script does.
-            .env_clear()
-            .env("SystemRoot", r"C:\Windows")
+        let mut child = tools::powershell(&SCRIPT.replace("NUMBER", &pid.to_string()))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
