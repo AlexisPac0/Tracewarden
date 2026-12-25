@@ -6,8 +6,9 @@ Ce que cette installation change :
 
 - Trois services démarrent avec le PC.
 - Windows écrit plus de choses dans son journal d'événements : chaque programme qui démarre avec sa commande, chaque connexion, et qui ouvre les mots de passe enregistrés ou change environ 200 fichiers personnels. Une commande peut contenir un mot de passe. Seuls les administrateurs lisent ce journal.
+- Le pare-feu de Windows écrit quel programme va à quelle adresse, dans un fichier d'un mégaoctet au plus, où les plus récentes remplacent les plus anciennes. Seuls les administrateurs le lisent.
 - Une notification affiche chaque alerte.
 
 Au début, il ne bloque rien : il prévient. Il ne remplace ni un antivirus ni une sauvegarde.
 
-Le supprimer, dans les paramètres de Windows, remet le journal d'événements comme avant. La configuration et le journal de Tracewarden restent dans C:\ProgramData\Tracewarden.
+Le supprimer, dans les paramètres de Windows, remet le journal d'événements et le pare-feu comme avant. La configuration et le journal de Tracewarden restent dans C:\ProgramData\Tracewarden.

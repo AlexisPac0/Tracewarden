@@ -6,8 +6,9 @@ What this installation changes:
 
 - Three services start with the PC.
 - Windows writes more in its event log: each program that starts with its command, each login, and who opens your passwords or changes about 200 of your files. A command can hold a password. Only administrators read that log.
+- The firewall of Windows writes which program goes to which address, in a file of one megabyte at most, where the latest replace the oldest. Only administrators read it.
 - A notification shows each alert.
 
 It blocks nothing at first: it tells. It does not replace an antivirus or a backup.
 
-Removing it, in the settings of Windows, puts the event log back as it was. The configuration and the journal stay in C:\ProgramData\Tracewarden.
+Removing it, in the settings of Windows, puts the event log and the firewall back as they were. The configuration and the journal stay in C:\ProgramData\Tracewarden.

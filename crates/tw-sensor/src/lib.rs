@@ -9,13 +9,12 @@
 //! [`web`]) are in place, and so is what tells which programs start ([`exec`]).
 //!
 //! Those sources are for Linux. On Windows, the event log tells a lot (`eventlog`, ADR 0032), and its script also
-//! looks at the ports (ADR 0037).
+//! looks at the ports (ADR 0037) and at who goes to other machines (ADR 0040).
 
 #[cfg(unix)]
 pub mod capture;
 pub mod cli;
 pub mod client;
-#[cfg(unix)]
 pub mod connect;
 #[cfg(windows)]
 pub mod eventlog;

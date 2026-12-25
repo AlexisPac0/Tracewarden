@@ -7,7 +7,18 @@
 /// the path of one that is not where it says; the folder that an AppImage or `go run` makes at each start; and versions.
 pub(crate) fn lasting(program: &str) -> String {
     if program.contains('\\') {
-        let parts: Vec<String> = program.split('\\').map(lasting_folder).collect();
+        let parts: Vec<&str> = program.split('\\').collect();
+        let parts: Vec<String> = parts
+            .iter()
+            .enumerate()
+            .map(|(at, part)| {
+                if is_shelf(part, parts.get(at + 1).copied().unwrap_or_default()) {
+                    "*".to_owned()
+                } else {
+                    lasting_folder(part)
+                }
+            })
+            .collect();
         return parts.join("\\");
     }
     let mut parts: Vec<&str> = program.split('/').collect();
@@ -25,10 +36,9 @@ pub(crate) fn lasting(program: &str) -> String {
                 .enumerate()
                 .map(|(at, part)| {
                     let next = parts.get(at + 1).copied().unwrap_or_default();
-                    // A cache in folders by the first letters of a hash, `43/4361eea4…`, or where `uv` keeps what it fetched.
-                    let is_shelf = part.len() == 2 && is_hash(next) && next.starts_with(part);
+                    // Where `uv` keeps what it fetched.
                     let is_fetched = at > 0 && parts.get(at - 1) == Some(&"archive-v0");
-                    if is_shelf || is_fetched {
+                    if is_shelf(part, next) || is_fetched {
                         "*".to_owned()
                     } else {
                         unversioned(part)
@@ -42,6 +52,11 @@ pub(crate) fn lasting(program: &str) -> String {
         *part = "*";
     }
     parts.join("/")
+}
+
+/// Whether it is a folder of a cache made by the first letters of a hash, that `next` in it starts with: `43/4361eea4…`.
+fn is_shelf(part: &str, next: &str) -> bool {
+    part.len() == 2 && is_hash(next) && next.starts_with(part)
 }
 
 /// Whether it begins with a hash in hexadecimal, that names a thing after what is in it.
@@ -98,11 +113,73 @@ fn lasting_folder(name: &str) -> String {
     if name.strip_prefix("app-").is_some_and(is_version) {
         return "app-*".to_owned();
     }
+    if let Some(start) = made_by_chance(&name) {
+        return format!("{start}*");
+    }
+    // The number of a build, as in `chromium-1260`.
+    if let Some((start, number)) = name.rsplit_once('-') {
+        if number.len() >= 4 && number.bytes().all(|b| b.is_ascii_digit()) {
+            return format!("{start}-*");
+        }
+    }
     let parts: Vec<&str> = name
         .split('_')
         .map(|part| if is_version(part) { "*" } else { part })
         .collect();
     parts.join("_")
+}
+
+/// How the name of a folder that a program of Windows makes at each start begins, if `name`, in lower case, is one: installers, archives that are opened,
+/// programs in one file.
+fn made_by_chance(name: &str) -> Option<&'static str> {
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    let is_hex = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_hexdigit());
+    let is_word = |text: &str| text.bytes().all(|b| b.is_ascii_alphanumeric());
+    if is_hash(name) {
+        return Some("");
+    }
+    // `{0F3A…}`.
+    let inside = name.strip_prefix('{').and_then(|rest| rest.split_once('}'));
+    if inside.is_some_and(|(id, _)| id.len() == 36) {
+        return Some("{");
+    }
+    let stem = name.strip_suffix(".tmp");
+    // Inno Setup, then NSIS.
+    if stem
+        .and_then(|stem| stem.strip_prefix("is-"))
+        .is_some_and(|rest| rest.len() == 5 && is_word(rest))
+    {
+        return Some("is-");
+    }
+    if stem
+        .and_then(|stem| stem.strip_prefix("ns"))
+        .is_some_and(|rest| (2..=6).contains(&rest.len()) && is_word(rest))
+    {
+        return Some("ns");
+    }
+    // 7-Zip, for an archive that installs and for one that is open, then WinRAR.
+    for start in ["7zs", "7zo"] {
+        if name
+            .strip_prefix(start)
+            .is_some_and(|rest| is_hex(rest.strip_suffix(".tmp").unwrap_or(rest)))
+        {
+            return Some(start);
+        }
+    }
+    if name.starts_with("rar$") {
+        return Some("rar$");
+    }
+    // PyInstaller, Go, and what Python makes.
+    if name.strip_prefix("_mei").is_some_and(is_number) {
+        return Some("_mei");
+    }
+    if name.strip_prefix("go-build").is_some_and(is_number) {
+        return Some("go-build");
+    }
+    let is_tmp = name
+        .strip_prefix("tmp")
+        .is_some_and(|rest| rest.len() == 8 && !rest.contains('.'));
+    is_tmp.then_some("tmp")
 }
 
 #[cfg(test)]
@@ -217,6 +294,32 @@ mod tests {
                 r"c:\x\platform\*\x.exe",
             ),
             (r"C:\A.B_1.2.3.0_x64__zp\B.exe", r"c:\a.b_*_x64__zp\b.exe"),
+            (r"C:\T\is-K3F0Q.tmp\setup.tmp", r"c:\t\is-*\setup.tmp"),
+            (r"C:\T\nsw8A1B.tmp\x.exe", r"c:\t\ns*\x.exe"),
+            (r"C:\T\7zS4F2B01AC\x.exe", r"c:\t\7zs*\x.exe"),
+            (r"C:\T\7zO0C1D2E3F\x.exe", r"c:\t\7zo*\x.exe"),
+            (r"C:\T\Rar$EXa1234.5678\x.exe", r"c:\t\rar$*\x.exe"),
+            (
+                r"C:\T\{0A1B2C3D-0A1B-0A1B-0A1B-0A1B2C3D4E5F}\.cr\x.exe",
+                r"c:\t\{*\.cr\x.exe",
+            ),
+            (r"C:\T\_MEI123402\x.exe", r"c:\t\_mei*\x.exe"),
+            (r"C:\T\tmpab1_d2ef\x.exe", r"c:\t\tmp*\x.exe"),
+            (
+                r"C:\Al\go-build\7e\7e6a398b7f166b6ba8468d70-d\x.exe",
+                r"c:\al\go-build\*\*\x.exe",
+            ),
+            (r"C:\T\go-build12\b001\x.exe", r"c:\t\go-build*\b001\x.exe"),
+            (
+                r"C:\ms-playwright\chromium-1260\chrome-win\chrome.exe",
+                r"c:\ms-playwright\chromium-*\chrome-win\chrome.exe",
+            ),
+            // Names that people chose.
+            (
+                r"C:\T\ns.tmp\is-it.tmp\x.exe",
+                r"c:\t\ns.tmp\is-it.tmp\x.exe",
+            ),
+            (r"C:\7zip\{x}\tmpfiles\x.exe", r"c:\7zip\{x}\tmpfiles\x.exe"),
             (
                 r"C:\python3.12\2024\app-x\1.exe",
                 r"c:\python3.12\2024\app-x\1.exe",

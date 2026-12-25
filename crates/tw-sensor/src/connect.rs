@@ -1,48 +1,39 @@
-//! The connections source: tells which programs go to other machines (TW-NET-004, ADR 0039).
+//! The connections source: tells which programs go to other machines (TW-NET-004, ADR 0039, ADR 0040).
 //!
-//! A small program of ours in the kernel, in `crates/tw-ebpf/exec.bpf.c`, says it when a process asks for a TCP connection, before anything is sent.
+//! On Linux, a small program of ours in the kernel says it (`linux`). On Windows, the firewall writes it, and the script of the `eventlog` module reads it.
 //!
 //! - **What an interpreter runs is told, not the interpreter**: everything written in Python is not one program.
 //! - **It is told once an hour**, and as new once for each program: what a browser visits is nobody's business, and does not fill the journal.
 //! - **It decides nothing**: rules do, in `tw-core`.
 
+#[cfg(unix)]
+mod linux;
+#[cfg(unix)]
 mod record;
 pub(crate) mod script;
 
-use std::fmt;
-use std::fs;
 use std::io;
 use std::net::IpAddr;
-use std::os::fd::{AsFd as _, OwnedFd};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::{self, JoinHandle};
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use aya::maps::{MapData, RingBuf};
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use serde::{Deserialize, Serialize};
-use tw_program::{Programs, Running, homes_of, machine};
 use tw_schema::{ConnectionTarget, FilePath, Process, Protocol, Target};
 
 use crate::client::EventSender;
-use crate::exec::{Recent, UNKNOWN};
 use crate::lasting::lasting;
 use crate::store::Store;
-use crate::teller::{Subject, Teller};
-use record::Record;
+use crate::teller::{self, Subject};
+#[cfg(unix)]
+pub use linux::{Connections, Line};
 
 /// The `source` of every event of this module.
-pub const SOURCE: &str = "ebpf.connect";
-
-/// Longest wait between two checks for [`Connections::stop`], in milliseconds.
-const TICK: u8 = 100;
-
-/// How long the start of a program that just connected may take to be read, from the other list of the kernel.
-const LATE: Duration = Duration::from_millis(100);
-
-/// Most bytes read of the arguments of a process.
-const MAX_ARGS: usize = 4096;
+pub const SOURCE: &str = if cfg!(windows) {
+    "firewall.connect"
+} else {
+    "ebpf.connect"
+};
 
 static CONNECTIONS: Subject = Subject {
     source: SOURCE,
@@ -63,124 +54,50 @@ struct Way {
     exe: String,
     /// Whether it left the local network.
     far: bool,
+    /// Whether PowerShell, told what to do without a script, goes elsewhere than to a site. It goes to sites every day, which must not hide the rest.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    odd: bool,
 }
 
-/// What the kernel says of connections. See [`crate::exec::Probes`].
-pub struct Line {
-    pub(crate) records: RingBuf<MapData>,
-    /// The same, to wait for the next one.
-    pub(crate) ready: OwnedFd,
-}
-
-impl Line {
-    /// The next record, `None` in it if it is not one.
-    fn next(&mut self) -> Option<Option<Record>> {
-        let item = self.records.next()?;
-        Some(Record::read(&item))
+impl Way {
+    fn of(exe: &str, program: &str, ip: IpAddr, port: u16) -> Self {
+        Self {
+            program: lasting(program),
+            exe: lasting(exe),
+            far: !is_near(ip),
+            odd: program == exe && script::is_powershell(exe) && !matches!(port, 80 | 443),
+        }
     }
 }
 
-impl fmt::Debug for Line {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Line").finish_non_exhaustive()
-    }
-}
+/// Tells who goes out, and remembers whom it told.
+pub(crate) struct Teller(teller::Teller<Way>);
 
-/// The running source. Stop it with [`Connections::stop`]; dropping it stops it too.
-#[derive(Debug)]
-pub struct Connections {
-    stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
-}
-
-impl Connections {
-    /// Starts telling what `line` says, from a new thread. `recent` has the programs that started, from [`crate::exec::Exec`].
-    ///
-    /// # Errors
-    ///
-    /// Fails if the thread cannot be started.
-    pub fn start(
-        line: Line,
-        recent: Recent,
+impl Teller {
+    pub(crate) fn new(
         store: Store,
         sender: EventSender,
+        stop: Arc<AtomicBool>,
     ) -> io::Result<Self> {
-        let stop = Arc::new(AtomicBool::new(false));
-        let mut teller = Teller::new(&CONNECTIONS, store, sender, Arc::clone(&stop))?;
+        let mut teller = teller::Teller::new(&CONNECTIONS, store, sender, stop)?;
+        // Nobody can say who went out before.
         teller.first_look_is_over();
-        let watcher = Watcher {
-            line,
-            who: Who {
-                recent,
-                programs: Programs::default(),
-                unknown: FilePath::new(UNKNOWN).map_err(io::Error::other)?,
-            },
-            teller,
-            stop: Arc::clone(&stop),
-        };
-        let thread = thread::Builder::new()
-            .name("tw-sensor-connect".to_owned())
-            .spawn(move || watcher.run())?;
-        Ok(Self {
-            stop,
-            thread: Some(thread),
-        })
+        Ok(Self(teller))
     }
 
-    /// Stops telling, and waits a moment for `tw-core` to have the last events. Call it before the client stops.
-    pub fn stop(mut self) {
-        self.shut_down();
-    }
-
-    fn shut_down(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        if let Some(thread) = self.thread.take() {
-            crate::thread::join_soon(thread, "connections");
+    /// Tells that `actor`, which runs `program`, goes there, if it is another machine; returns `false` if the source stopped first.
+    pub(crate) fn tell(
+        &mut self,
+        actor: Process,
+        program: FilePath,
+        ip: IpAddr,
+        port: u16,
+    ) -> bool {
+        if is_here(ip) {
+            return true;
         }
-    }
-}
-
-impl Drop for Connections {
-    fn drop(&mut self) {
-        self.shut_down();
-    }
-}
-
-struct Watcher {
-    line: Line,
-    who: Who,
-    teller: Teller<Way>,
-    stop: Arc<AtomicBool>,
-}
-
-impl Watcher {
-    fn run(mut self) {
-        while !self.stop.load(Ordering::SeqCst) {
-            // Its room goes back to the kernel before anything slower.
-            while let Some(record) = self.line.next() {
-                let record = record.filter(|record| !is_here(record.ip));
-                if record.is_some_and(|record| !self.tell(&record)) {
-                    break;
-                }
-            }
-            self.teller.save();
-            let mut wait = [PollFd::new(self.line.ready.as_fd(), PollFlags::POLLIN)];
-            // An error is a signal, or nothing the next turn does not say.
-            let _ = poll(&mut wait, PollTimeout::from(TICK));
-        }
-        self.teller.finish();
-    }
-
-    /// Returns `false` if the source stopped first.
-    fn tell(&mut self, record: &Record) -> bool {
-        let (actor, program) = self.who.goes(record);
-        let way = Way {
-            program: lasting(program.as_str()),
-            exe: lasting(actor.exe.as_str()),
-            far: !is_near(record.ip),
-        };
-        let (ip, port) = (record.ip, record.port);
-        self.teller.tell(way, false, actor, |is_new| {
+        let way = Way::of(actor.exe.as_str(), program.as_str(), ip, port);
+        self.0.tell(way, false, actor, |is_new| {
             Target::Connection(ConnectionTarget {
                 protocol: Protocol::Tcp,
                 program,
@@ -190,71 +107,16 @@ impl Watcher {
             })
         })
     }
-}
 
-/// Finds which program it is.
-struct Who {
-    recent: Recent,
-    programs: Programs,
-    unknown: FilePath,
-}
-
-impl Who {
-    /// The process, and what it really runs.
-    fn goes(&mut self, record: &Record) -> (Process, FilePath) {
-        let found = self.exe(record).or_else(|| {
-            // It started and ended at once, and its start is still to be read.
-            thread::sleep(LATE);
-            self.exe(record)
-        });
-        let exe = found.unwrap_or_else(|| self.unknown.clone());
-        let program = self.script(record, &exe);
-        let actor = Process {
-            pid: record.pid,
-            ppid: Some(record.ppid),
-            uid: record.uid,
-            exe: exe.clone(),
-        };
-        (actor, program.unwrap_or(exe))
+    /// See [`teller::Teller::save`].
+    pub(crate) fn save(&mut self) {
+        self.0.save();
     }
 
-    fn exe(&mut self, record: &Record) -> Option<FilePath> {
-        // Where the kernel saw it start. It may be gone since.
-        if let Some(path) = self.recent.path(record.inode) {
-            return Some(path);
-        }
-        // It started before us.
-        let running = Running::of(record.pid)?;
-        let root = machine();
-        let path = self.programs.path(&running, root, &homes_of(root));
-        FilePath::new(path).ok()
+    /// See [`teller::Teller::finish`].
+    pub(crate) fn finish(&mut self) {
+        self.0.finish();
     }
-
-    /// The script that the interpreter `exe` runs, if it is one.
-    fn script(&self, record: &Record, exe: &FilePath) -> Option<FilePath> {
-        // A copy of a process runs the same as the one it comes from, until it starts something.
-        for pid in [record.pid, record.ppid] {
-            if let Some((process, script)) = self.recent.running(pid) {
-                if process.exe == *exe {
-                    return script;
-                }
-            }
-        }
-        let args = args(record.pid);
-        let typed = script::typed(exe.as_str(), &args)?;
-        let folder = || fs::read_link(format!("/proc/{}/cwd", record.pid)).ok();
-        FilePath::new(script::placed(typed, folder)).ok()
-    }
-}
-
-/// The arguments of a process, as it says them now.
-fn args(pid: u32) -> Vec<String> {
-    let mut bytes = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-    bytes.truncate(MAX_ARGS);
-    bytes
-        .split(|byte| *byte == 0)
-        .map(|arg| String::from_utf8_lossy(arg).into_owned())
-        .collect()
 }
 
 /// Whether it is this machine.
@@ -296,37 +158,22 @@ mod tests {
             assert_eq!(is_near(ip.parse().unwrap()), near, "{ip}");
         }
         assert!(is_here("127.8.8.8".parse().unwrap()) && is_here("::1".parse().unwrap()));
+        assert!(!is_here("192.168.1.1".parse().unwrap()));
     }
 
-    /// A process that is not in `recent`: this one.
     #[test]
-    fn a_program_that_started_before_us_is_found() {
-        let mut who = Who {
-            recent: Recent::default(),
-            programs: Programs::default(),
-            unknown: FilePath::new(UNKNOWN).unwrap(),
-        };
-        let record = Record {
-            inode: 1,
-            pid: std::process::id(),
-            ppid: 1,
-            uid: 0,
-            ip: "203.0.113.7".parse().unwrap(),
-            port: 443,
-        };
-        let (actor, program) = who.goes(&record);
-        let me = std::env::current_exe().unwrap();
-        assert!(
-            actor
-                .exe
-                .as_str()
-                .ends_with(me.file_name().unwrap().to_str().unwrap())
-        );
-        assert_eq!(program, actor.exe);
-        let gone = Record {
-            pid: u32::MAX,
-            ..record
-        };
-        assert_eq!(who.goes(&gone).0.exe.as_str(), UNKNOWN);
+    fn a_powershell_that_goes_elsewhere_than_to_a_site_is_another_way() {
+        let exe = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+        let ip = "203.0.113.7".parse().unwrap();
+        let site = Way::of(exe, exe, ip, 443);
+        assert_eq!(site, Way::of(exe, exe, "203.0.113.9".parse().unwrap(), 80));
+        assert_ne!(site, Way::of(exe, exe, ip, 4444));
+        // Its script is known, and may go anywhere.
+        let script = r"C:\x\a.ps1";
+        assert_eq!(Way::of(exe, script, ip, 443), Way::of(exe, script, ip, 22));
+        // What was written before this was told apart.
+        let old = r#"{"program":"/usr/bin/a","exe":"/usr/bin/a","far":true}"#;
+        let old: Way = serde_json::from_str(old).unwrap();
+        assert_eq!(old, Way::of("/usr/bin/a", "/usr/bin/a", ip, 22));
     }
 }

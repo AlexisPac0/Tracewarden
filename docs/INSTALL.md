@@ -56,11 +56,14 @@ tracewarden capture                                      # who films or listens 
 of your home or changes about 200 of your files, which get an audit rule
 ([ADR 0032](adr/0032-event-log-of-windows.md)). A command can hold a password; only administrators read that log.
 
-`install.ps1 -Remove` removes the programs and the services, and Windows writes what it did before. The configuration and the journal stay in
+**It also asks the firewall of Windows to write which program goes to which address**, in `C:\ProgramData\Tracewarden\firewall`: 1 MB at most, that only administrators read
+([ADR 0040](adr/0040-who-goes-to-the-internet-on-windows.md)). If the firewall is off, or replaced by the one of another antivirus, this is not watched, and `sensor-state\tw-sensor.log` says so.
+
+`install.ps1 -Remove` removes the programs and the services, and Windows and its firewall write what they did before. The configuration and the journal stay in
 `C:\ProgramData\Tracewarden`.
 
 What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, who opens passwords and keys, files that a ransomware encrypts, the webcam and the
-microphone, what is plugged into USB, the ports that open, the notifications, the application and the audit. A ransomware is only named at first: `tracewarden pauses`, and [how to have it ended](../learn/ransomware.md). Not yet: bans. If something is wrong, the logs are `state\tw-core.log`,
+microphone, what is plugged into USB, the ports that open, the programs that go to the Internet, the notifications, the application and the audit. A ransomware is only named at first: `tracewarden pauses`, and [how to have it ended](../learn/ransomware.md). Not yet: bans. If something is wrong, the logs are `state\tw-core.log`,
 `sensor-state\tw-sensor.log` and `act-state\tw-act.log` in that folder.
 
 ## On Fedora, with a package
@@ -219,7 +222,7 @@ See `tracewarden learn suspicious-programs`.
 ## Programs that go to the Internet
 
 An alert says when a shell is connected to another machine, or when a program goes to the Internet for the first time from a place where none should be: a cache, the settings, a temporary
-folder. A tool of yours that makes a new folder there each time goes in `[programs] allow`, as above. See `tracewarden learn outgoing-connections`.
+folder. On Windows, it comes up to half a minute later. A tool of yours that makes a new folder there each time goes in `[programs] allow`, as above. See `tracewarden learn outgoing-connections`.
 
 What your browser visits is not kept: the journal has one address an hour for each program, at most.
 

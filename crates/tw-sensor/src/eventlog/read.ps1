@@ -1,6 +1,6 @@
 # Writes each new record of the logs that are watched, one per line: the number of the log, that of the record, then the record.
 # Also asks Windows to write there who opens or changes the files of a list, and what is added to the keys that start with a session (ADR 0034).
-# Also says which programs wait on a port (ADR 0037).
+# Also says which programs wait on a port (ADR 0037), and which go to other machines (ADR 0040).
 # Started by tw-sensor, which puts values in place of the words in capitals below. No quote other than ' can be used here,
 # and no command of a module.
 $ErrorActionPreference = 'Stop'
@@ -26,6 +26,40 @@ function Send($number, $record) {
 function Open($log, $where) {
     $query = [Diagnostics.Eventing.Reader.EventLogQuery]::new($log.Name, 'LogName', $where)
     [Diagnostics.Eventing.Reader.EventLogReader]::new($query)
+}
+
+# The processes that started lately, by their number: the firewall says who went out up to half a minute later, often once it is gone.
+$ran = @{}
+$ranBefore = @{}
+
+function Remember($id, $at, $who) {
+    if ($ran.Count -ge 4000) { $script:ranBefore = $ran; $script:ran = @{} }
+    $one = @{ At = $at; Who = $who; Last = $ran[$id] }
+    $ran[$id] = $one
+    # Windows gives the number of a process that ended to another, sometimes within seconds: those of the last minute are kept, with the one before.
+    $old = $at.AddSeconds(-60)
+    while ($null -ne $one.Last) {
+        if ($one.At -lt $old) { $one.Last = $null } else { $one = $one.Last }
+    }
+}
+
+# The process that started it, its account, its program and its command.
+function About($from, $user, $path, $command) {
+    # The short name that Windows still gives to each file: C:\Users\RUNNER~1.
+    if ($path -like '?:\*~*') { try { $path = [IO.Path]::GetFullPath($path) } catch { } }
+    $command = $ends.Replace([string]$command, ' ')
+    if ($command.Length -gt 4000) { $command = $command.Substring(0, 4000) }
+    '{0} {1} {2}|{3}' -f $from, $user, $path, $command
+}
+
+# From the record of a program that starts.
+function Started($record) {
+    $said = $record.Properties
+    if ($said.Count -lt 10) { return }
+    $user = [string]$said[9].Value
+    # For the one who started it, unless it says for whom.
+    if ($user -eq 'S-1-0-0') { $user = $said[0].Value }
+    Remember ([int]$said[4].Value) $record.TimeCreated (About $said[7].Value $user $said[5].Value $said[8].Value)
 }
 
 function Look($number, $log, $reader) {
@@ -54,6 +88,7 @@ function Look($number, $log, $reader) {
         while ($null -ne ($record = $reader.ReadEvent())) {
             if ($record.RecordId -gt $log.At) {
                 if ($log.Ids -contains $record.Id) { Send $number $record }
+                if ($connections -and $number -eq 0 -and $record.Id -eq 4688) { Started $record }
                 $log.At = $record.RecordId
                 $log.Mark = $record.Bookmark
             }
@@ -186,6 +221,132 @@ function LookAtPorts {
     if ($first) { $out.WriteLine('+') }
 }
 
+# The files where the firewall writes who goes out: how much of each was read (-1 for one that was just found), and the lines kept for the next look.
+$ways = @{}
+# Whether it writes it, and whether it says the number of the process, which old versions of Windows do not.
+$tells = $null
+$nameless = $false
+
+# Looks for those files; returns whether the firewall is on and writes there, for the networks that this machine is on.
+function FindWays {
+    $policy = [Activator]::CreateInstance([type]::GetTypeFromProgID('HNetCfg.FwPolicy2'))
+    $now = $policy.CurrentProfileTypes
+    $all = $true
+    foreach ($one in @(@(1, 'DomainProfile'), @(2, 'StandardProfile'), @(4, 'PublicProfile'))) {
+        if (-not ($now -band $one[0])) { continue }
+        $path = $null
+        if ($policy.FirewallEnabled($one[0])) {
+            $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\' + $one[1] + '\Logging')
+            if ($null -ne $key) {
+                if ($key.GetValue('LogSuccessfulConnections') -eq 1) { $path = $key.GetValue('LogFilePath') }
+                $key.Dispose()
+            }
+        }
+        if (-not $path) { $all = $false; continue }
+        $path = [Environment]::ExpandEnvironmentVariables($path)
+        if (-not $ways.ContainsKey($path)) { $ways[$path] = @{ Read = [long]-1; Kept = ''; Since = $null } }
+    }
+    return $all -and -not $nameless
+}
+
+function Size($path) {
+    try { $file = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete') } catch { return [long]-1 }
+    try { return $file.Length } finally { $file.Dispose() }
+}
+
+# The whole lines of a file, from a place.
+function Tail($path, $from) {
+    try { $file = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete') } catch { return '' }
+    try {
+        if ($file.Length -lt $from) { return '' }
+        $null = $file.Seek($from, 0)
+        $text = [IO.StreamReader]::new($file, [Text.Encoding]::ASCII).ReadToEnd()
+        return $text.Substring(0, $text.LastIndexOf([char]10) + 1)
+    } catch { return '' } finally { $file.Dispose() }
+}
+
+# Who had this number then; $null if nothing says it any more.
+function WhoWent($id, $at) {
+    if ($id -eq 4) { return '0 S-1-5-18 System|' }
+    # The firewall writes whole seconds.
+    $late = $at.AddSeconds(1)
+    foreach ($one in $ran[$id], $ranBefore[$id]) {
+        while ($null -ne $one) {
+            if ($one.At -lt $late) { return $one.Who }
+            $one = $one.Last
+        }
+    }
+    if ($gone.ContainsKey($id)) { return $null }
+    try {
+        # It started before us.
+        $process = [wmi]('Win32_Process.Handle=''' + $id + '''')
+        $since = [Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate)
+        if ($since -lt $late) {
+            $path = $process.ExecutablePath
+            if (-not $path) { $path = $process.Name }
+            $who = About $process.ParentProcessId $process.GetOwnerSid().Sid $path $process.CommandLine
+            Remember $id $since $who
+            return $who
+        }
+    } catch { }
+    $gone[$id] = $true
+    return $null
+}
+
+# Says who went out before the last look, once for each address. What was written since waits for the next one: by then, the event log said which programs
+# started.
+function LookAtConnections {
+    if ($turn % 120 -eq 2) {
+        $all = FindWays
+        if ($all -ne $tells) {
+            $script:tells = $all
+            $out.WriteLine($(if ($all) { '>' } else { '> !' }))
+        }
+    }
+    $gone = @{}
+    $told = @{}
+    foreach ($path in @($ways.Keys)) {
+        $way = $ways[$path]
+        $lines = $way.Kept
+        $since = $way.Since
+        $way.Kept = ''
+        $way.Since = $null
+        $size = Size $path
+        if ($size -ge 0 -and $size -ne $way.Read) {
+            if ($way.Read -lt 0) {
+                # The first look of this run: from the start of the machine if it just started, or two minutes back.
+                $up = [Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency
+                $way.Since = [DateTime]::Now.AddSeconds(-$(if ($up -lt 600) { $up } else { 120 }))
+                $way.Read = [Math]::Max([long]0, $size - 262144)
+            } elseif ($size -lt $way.Read) {
+                # It was full: Windows starts another, and keeps it beside.
+                $way.Kept = Tail ($path + '.old') $way.Read
+                $way.Read = [long]0
+            }
+            $new = Tail $path $way.Read
+            $way.Read += $new.Length
+            $way.Kept += $new
+        }
+        foreach ($line in $lines.Split([char]10)) {
+            # date time ALLOW TCP from to port port size flags syn ack window type code info SEND process
+            $said = $line.Trim([char]0, [char]13, [char]32).Split([char]32)
+            if ($said.Count -lt 17 -or $said[2] -ne 'ALLOW' -or $said[3] -ne 'TCP' -or $said[16] -ne 'SEND') { continue }
+            if ($said.Count -lt 18) { $script:nameless = $true; continue }
+            $at = [DateTime]::ParseExact($said[0] + ' ' + $said[1], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+            if ($null -ne $since -and $at -lt $since) { continue }
+            $id = [int]$said[17]
+            $who = WhoWent $id $at
+            if ($null -eq $who) {
+                if ($null -ne $since) { continue }
+                $who = '0 - unknown|'
+            }
+            $line = '> {0} {1} {2} {3}' -f ($said[5] -replace '%.*'), $said[7], $id, $who
+            if (-not $told.ContainsKey($line)) { $told[$line] = $true; $out.WriteLine($line) }
+        }
+    }
+}
+
+$connections = CONNECTIONS
 $ports = PORTS
 $blind = $false
 $listed = $null
@@ -222,6 +383,14 @@ while (-not $parent.HasExited) {
         catch {
             if (-not $blind) { $out.WriteLine('+ !') }
             $blind = $true
+        }
+    }
+    if ($connections -and $turn % 4 -eq 2) {
+        try { LookAtConnections }
+        catch [IO.IOException] { exit 3 }
+        catch {
+            if ($tells -ne $false) { $out.WriteLine('> !') }
+            $tells = $false
         }
     }
     # Says that it is alive, every five seconds.

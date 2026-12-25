@@ -83,7 +83,7 @@ it in `/sys`, which takes no privilege. Nobody knows whose hand it was, so it ha
 A `port` event ([ADR 0024](adr/0024-who-waits-on-a-port.md)) says that a program waits for others: its protocol, its address, the
 number of the port, and whether it was never seen there on this machine.
 
-A `connection` event ([ADR 0039](adr/0039-who-goes-to-the-internet.md)) says that a program goes to another machine: its protocol, the address and the port there, what
+A `connection` event ([ADR 0039](adr/0039-who-goes-to-the-internet.md), [ADR 0040](adr/0040-who-goes-to-the-internet-on-windows.md) on Windows) says that a program goes to another machine: its protocol, the address and the port there, what
 really runs (`program`: the script, when the actor is an interpreter), and whether it was never seen going out.
 
 A `process` event ([ADR 0027](adr/0027-which-programs-start.md)) says that a program started: its `actor` is what the process ran before, its
