@@ -17,6 +17,9 @@ pub(super) fn number(word: &str) -> Option<u64> {
         .filter(|number| i64::try_from(*number).is_ok())
 }
 
+/// The longest reason that is kept, in characters.
+const MAX_WHY: usize = 300;
+
 /// What a line of the script says.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Said {
@@ -24,8 +27,8 @@ pub(super) enum Said {
     Alive,
     /// How many files Windows could not be asked to watch.
     Unwatched(u32),
-    /// That this log cannot be read.
-    Unreadable(usize),
+    /// That this log cannot be read, and why.
+    Unreadable(usize, String),
     /// This program waits there.
     Waits(Protocol, SocketAddr, Process),
     /// All that waited when the script started was said.
@@ -67,7 +70,10 @@ pub(super) fn said(line: &[u8]) -> Option<Said> {
     let mut word = || parts.next().and_then(|part| std::str::from_utf8(part).ok());
     let log = word()?.parse().ok().filter(|log| *log < LOGS.len())?;
     match word()? {
-        "!" => Some(Said::Unreadable(log)),
+        "!" => {
+            let why = String::from_utf8_lossy(parts.next().unwrap_or_default());
+            Some(Said::Unreadable(log, why.chars().take(MAX_WHY).collect()))
+        }
         at => Some(Said::Record(
             log,
             number(at)?,
@@ -133,7 +139,13 @@ mod tests {
     fn a_line_says_one_thing() {
         assert_eq!(said(b"."), Some(Said::Alive));
         assert_eq!(said(b"= 3"), Some(Said::Unwatched(3)));
-        assert_eq!(said(b"2 !"), Some(Said::Unreadable(2)));
+        assert_eq!(said(b"2 !"), Some(Said::Unreadable(2, String::new())));
+        let why = "The system cannot find the file specified.".to_owned();
+        let line = format!("2 ! {why}");
+        assert_eq!(said(line.as_bytes()), Some(Said::Unreadable(2, why)));
+        let long = format!("2 ! {}", "é".repeat(MAX_WHY + 1));
+        let cut = Said::Unreadable(2, "é".repeat(MAX_WHY));
+        assert_eq!(said(long.as_bytes()), Some(cut));
         assert_eq!(said(b"1 42 "), Some(Said::Record(1, 42, Vec::new())));
         let record = b"0 7 <Event a='b c'> </Event>";
         let found = Said::Record(0, 7, b"<Event a='b c'> </Event>".to_vec());
