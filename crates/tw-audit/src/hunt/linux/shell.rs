@@ -3,6 +3,8 @@
 //! It is not a shell. Quotes count for nothing, since what they hold is often a command too (`sh -c "…"`), variables are not followed, and
 //! someone who wants to be missed here will be. Most do not try.
 
+use super::shortened;
+
 /// Most programs looked at in a text.
 const MAX_STEPS: usize = 20_000;
 
@@ -11,9 +13,6 @@ const MAX_AHEAD: usize = 200;
 
 /// Most programs that read one from the other.
 const MAX_CHAIN: usize = 64;
-
-/// Longest part of a line shown.
-const MAX_SHOWN: usize = 160;
 
 const SHELLS: &[&str] = &[
     "sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "fish", "busybox",
@@ -176,14 +175,6 @@ pub(super) fn odd(text: &str, is_settings: bool) -> Vec<Found> {
         text: shortened(lines.get(line - 1).unwrap_or(&"").trim()),
     };
     found.into_iter().map(show).collect()
-}
-
-/// The start of `text`, and whether there is more.
-pub(super) fn shortened(text: &str) -> String {
-    match text.char_indices().nth(MAX_SHOWN) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_owned(),
-    }
 }
 
 /// The lines of the settings of a shell that put something in place of `sudo` or `su`, which are given a password.
@@ -797,6 +788,7 @@ fn mines(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::MAX_SHOWN;
     use super::*;
 
     fn kinds(text: &str) -> Vec<Odd> {

@@ -471,7 +471,7 @@ fn command(place: &Place<'_>, path: &str, what: &str, is_mine: bool, notes: &mut
     if is_mine && !is_of_snap {
         notes.done.starts.push(Start {
             place: path.to_owned(),
-            runs: shell::shortened(what),
+            runs: super::shortened(what),
         });
     }
     judge(path, what, false, notes);

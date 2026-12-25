@@ -66,7 +66,7 @@ pub(super) fn look(_: &Place<'_>, notes: &mut Notes) {
     match fs::read_to_string("/sys/kernel/tracing/enabled_functions") {
         Ok(text) => {
             for line in text.lines().filter(|line| is_replaced(line)) {
-                notes.sign(&REPLACED, super::shell::shortened(line.trim()));
+                notes.sign(&REPLACED, super::shortened(line.trim()));
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {

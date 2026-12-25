@@ -4,8 +4,7 @@ use std::collections::BTreeSet;
 
 use tw_schema::alert::Severity;
 
-use super::shell::{self, shortened};
-use super::{Key, Kind, Notes, Place};
+use super::{Key, Kind, Notes, Place, key_shown, shell, shortened};
 use crate::checks::accounts::{Account, FIRST_USER, accounts};
 
 const SECOND_ROOT: Kind = Kind {
@@ -182,7 +181,7 @@ fn keys(place: &Place<'_>, accounts: &[Account], notes: &mut Notes) {
                 .map(str::trim)
                 .filter(|line| !line.is_empty() && !line.starts_with('#'))
             {
-                let key = key(line);
+                let key = key_shown(line);
                 if is_a_service(account) {
                     notes.sign(&SERVICE_KEY, format!("{path}: {key}"));
                 }
@@ -199,26 +198,6 @@ fn keys(place: &Place<'_>, accounts: &[Account], notes: &mut Notes) {
             }
         }
     }
-}
-
-/// `ssh-ed25519 …Vx3k al@laptop` for a line of `authorized_keys`, without its options.
-fn key(line: &str) -> String {
-    let words: Vec<&str> = line.split_whitespace().collect();
-    let is_kind = |word: &&str| {
-        word.starts_with("ssh-") || word.starts_with("ecdsa-") || word.starts_with("sk-")
-    };
-    let Some(at) = words.iter().position(is_kind) else {
-        return shortened(line);
-    };
-    let kind = words.get(at).copied().unwrap_or_default();
-    let body = words.get(at + 1).copied().unwrap_or_default();
-    let end = body
-        .char_indices()
-        .rev()
-        .nth(7)
-        .map_or(body, |(start, _)| &body[start..]);
-    let comment = words.get(at + 2..).unwrap_or_default().join(" ");
-    shortened(format!("{kind} …{end} {comment}").trim_end())
 }
 
 /// A line of `/etc/pam.d`: `auth sufficient pam_x.so arg`.
@@ -358,15 +337,15 @@ mod tests {
     fn a_key_is_shown_by_its_end_and_its_comment() {
         let body = "AAAAC3NzaC1lZDI1NTE5AAAAIJ0123456789abcdefghijklmnopqrstuvwxyzABCDEF";
         assert_eq!(
-            key(&format!("ssh-ed25519 {body} al@laptop")),
+            key_shown(&format!("ssh-ed25519 {body} al@laptop")),
             "ssh-ed25519 …yzABCDEF al@laptop"
         );
         assert_eq!(
-            key(&format!("command=\"/x y\",no-pty ssh-rsa {body}")),
+            key_shown(&format!("command=\"/x y\",no-pty ssh-rsa {body}")),
             "ssh-rsa …yzABCDEF"
         );
-        assert_eq!(key("ssh-rsa é"), "ssh-rsa …é");
-        assert_eq!(key("odd"), "odd");
+        assert_eq!(key_shown("ssh-rsa é"), "ssh-rsa …é");
+        assert_eq!(key_shown("odd"), "odd");
     }
 
     #[test]
