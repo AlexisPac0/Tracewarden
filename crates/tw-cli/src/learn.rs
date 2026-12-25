@@ -78,6 +78,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("web-attacks": "TW-SVC-001", "TW-SVC-002", "TW-SVC-009", "TW-SVC-010"),
     sheet!("web-login-guessing": "TW-SVC-011"),
     sheet!("webcam-microphone": "TW-PHY-006"),
+    sheet!("windows-already-inside": "TW-AUD-005", "TW-EXE-007", "TW-EXE-013"),
     sheet!("windows-commands": "TW-WIN-009", "TW-WIN-011", "TW-WIN-012", "TW-WIN-016", "TW-WIN-019"),
     sheet!("windows-logins": "TW-WIN-005", "TW-WIN-015", "TW-WIN-018"),
     sheet!("windows-persistence": "TW-WIN-002", "TW-WIN-003"),
@@ -120,16 +121,20 @@ impl fmt::Display for UnknownTopic {
 impl std::error::Error for UnknownTopic {}
 
 /// Finds a sheet by its topic, or by the ID an alert shows, such as `TW-IDN-002`; the case does
-/// not matter.
+/// not matter. If an ID has one sheet for Linux and one for Windows, the one of this system.
 ///
 /// # Errors
 ///
 /// If there is none.
 pub fn find(name: &str) -> Result<&'static Sheet, UnknownTopic> {
     let is = |candidate: &str| candidate.eq_ignore_ascii_case(name);
+    let is_about = |sheet: &&Sheet| sheet.features.iter().any(|id| is(id));
+    let is_ours = |sheet: &&Sheet| sheet.topic.starts_with("windows-") == cfg!(windows);
     SHEETS
         .iter()
-        .find(|sheet| is(sheet.topic) || sheet.features.iter().any(|id| is(id)))
+        .find(|sheet| is(sheet.topic))
+        .or_else(|| SHEETS.iter().filter(is_ours).find(is_about))
+        .or_else(|| SHEETS.iter().find(is_about))
         .ok_or_else(|| UnknownTopic(name.to_owned()))
 }
 

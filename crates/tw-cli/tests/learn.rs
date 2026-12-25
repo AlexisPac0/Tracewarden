@@ -85,7 +85,13 @@ fn every_rule_and_what_tw_core_bans_lead_to_a_sheet_and_nothing_else_does() {
     ];
     features.extend(hunted);
     for id in hunted {
-        assert_eq!(learn::find(id).unwrap().topic, "already-inside");
+        let on_windows = cfg!(windows) && ["TW-AUD-005", "TW-EXE-007", "TW-EXE-013"].contains(&id);
+        let topic = if on_windows {
+            "windows-already-inside"
+        } else {
+            "already-inside"
+        };
+        assert_eq!(learn::find(id).unwrap().topic, topic, "{id}");
     }
     let listed: BTreeSet<&str> = SHEETS.iter().flat_map(|s| s.features).copied().collect();
     assert_eq!(listed, features);
