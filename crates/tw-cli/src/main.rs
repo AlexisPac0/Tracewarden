@@ -120,7 +120,7 @@ enum Command {
         root: PathBuf,
     },
     /// Look for signs that someone is already inside: what starts by itself, what hides, programs that were replaced. Only reads; run it
-    /// as root to see everything.
+    /// as root, or as an administrator, to see everything.
     Hunt {
         /// Print what was found as JSON.
         #[arg(long)]
@@ -128,7 +128,7 @@ enum Command {
         /// Leave nothing out of the lists.
         #[arg(long)]
         all: bool,
-        /// The disk of another machine, such as `/mnt`, from a live USB key: nothing on it can lie then.
+        /// The disk of another machine, such as `/mnt`, from a live USB key: nothing on it can lie then. Not on Windows.
         #[arg(long, value_name = "PATH", default_value = "/")]
         root: PathBuf,
     },

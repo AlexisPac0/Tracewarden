@@ -8,6 +8,8 @@
 
 #[cfg(unix)]
 mod linux;
+#[cfg(any(windows, test))]
+mod windows;
 
 use std::collections::BTreeMap;
 
@@ -16,6 +18,8 @@ use tw_schema::alert::Severity;
 
 #[cfg(unix)]
 pub use linux::hunt;
+#[cfg(windows)]
+pub use windows::hunt;
 
 /// Longest text shown of a line or of a command.
 const MAX_SHOWN: usize = 160;
@@ -44,13 +48,30 @@ pub struct Sign {
     pub next: &'static str,
 }
 
-/// Something that starts by itself, and that no package installed.
+/// Something that starts by itself, and that no package installed. On Windows, that Microsoft did not sign.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Start {
     /// The file that says so. Escape it.
     pub place: String,
     /// What it runs. Escape it.
     pub runs: String,
+    /// Who made it. Only Windows says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<Maker>,
+}
+
+/// Who made a program, by its signature. The first to look at come first.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Maker {
+    /// Nobody signed it, or someone that Windows does not know.
+    Nobody,
+    /// The file is not there any more.
+    Gone,
+    /// It runs a command, or a file that was not found: nothing to look at.
+    Unknown,
+    /// This one did. Escape it.
+    Known(String),
 }
 
 /// A key that opens an account of this machine over SSH.
@@ -73,6 +94,8 @@ pub struct Hunted {
     pub starts: Vec<Start>,
     /// The keys that open this machine, for its owner to recognise.
     pub keys: Vec<Key>,
+    /// On Windows, what the antivirus was told not to look at, for its owner to recognise.
+    pub unwatched: Vec<String>,
     /// How many files that make something start were read.
     pub start_files: u64,
     /// How many programs were compared with their packages.
@@ -81,6 +104,10 @@ pub struct Hunted {
     pub processes: u64,
     /// How many files of the disk were looked at.
     pub files: u64,
+    /// On Windows, how many things that start by themselves were looked at.
+    pub begins: u64,
+    /// On Windows, how many files had their signature checked.
+    pub signatures: u64,
 }
 
 /// What a sign says whatever it finds (see [`Sign`]).
@@ -133,8 +160,18 @@ impl Notes {
         hunted
             .signs
             .sort_by_key(|sign| std::cmp::Reverse(sign.severity));
-        hunted.starts.sort();
+        // What nobody signed comes first.
+        let rank = |start: &Start| match start.made_by {
+            None | Some(Maker::Nobody) => 0,
+            Some(Maker::Gone | Maker::Unknown) => 1,
+            Some(Maker::Known(_)) => 2,
+        };
+        hunted
+            .starts
+            .sort_by(|a, b| (rank(a), a).cmp(&(rank(b), b)));
         hunted.starts.dedup();
+        hunted.unwatched.sort();
+        hunted.unwatched.dedup();
         hunted.keys.sort();
         hunted.keys.dedup();
         hunted

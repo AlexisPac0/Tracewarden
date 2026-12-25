@@ -40,6 +40,21 @@ fn line(line: &str) -> Option<Waiting> {
     })
 }
 
+/// The connections with another machine: the number of the process, and who is at the other end.
+pub(crate) fn connected(netstat: &str) -> impl Iterator<Item = (u32, SocketAddr)> + '_ {
+    let one = |line: &str| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let ["TCP", _, with, _, .., pid] = words.as_slice() else {
+            return None;
+        };
+        let with = address(with)?;
+        // One that is closing has no process any more.
+        let pid = pid.parse().ok().filter(|&pid| pid != 0)?;
+        (with.port() != 0 && !with.ip().is_loopback()).then_some((pid, with))
+    };
+    netstat.lines().filter_map(one)
+}
+
 /// An address, whose network card is written after a `%`.
 fn address(text: &str) -> Option<SocketAddr> {
     let Some((ip, rest)) = text.split_once('%') else {
@@ -129,6 +144,15 @@ Connexions actives\r
                 "5353/udp 0.0.0.0 open ?",
             ]
         );
+    }
+
+    #[test]
+    fn who_is_connected_and_to_whom_is_read() {
+        let more = format!(
+            "{NETSTAT}  TCP    127.0.0.1:5000    127.0.0.1:6000    ESTABLISHED     1\r\n  TCP    10.0.0.2:1    203.0.113.7:443    TIME_WAIT       0\r\n"
+        );
+        let found: Vec<_> = connected(&more).collect();
+        assert_eq!(found, [(9001, "140.82.121.4:443".parse().unwrap())]);
     }
 
     #[test]

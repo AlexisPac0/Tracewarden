@@ -326,6 +326,7 @@ fn script(place: &Place<'_>, path: &str, notes: &mut Notes) {
         notes.done.starts.push(Start {
             place: path.to_owned(),
             runs: "itself".to_owned(),
+            made_by: None,
         });
     }
     inside(place, path, path, notes);
@@ -472,6 +473,7 @@ fn command(place: &Place<'_>, path: &str, what: &str, is_mine: bool, notes: &mut
         notes.done.starts.push(Start {
             place: path.to_owned(),
             runs: super::shortened(what),
+            made_by: None,
         });
     }
     judge(path, what, false, notes);

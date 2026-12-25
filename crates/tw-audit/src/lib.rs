@@ -13,7 +13,6 @@
 //! That is Linux. On Windows (`windows`) they read the registry, and run `netstat` and `tasklist`, which only read too.
 
 mod check;
-#[cfg(unix)]
 mod hunt;
 mod open_port;
 mod score;
@@ -35,8 +34,7 @@ mod windows;
 use serde::Serialize;
 use tw_schema::alert::Severity;
 
-#[cfg(unix)]
-pub use hunt::{Hunted, Key, Sign, Start, hunt};
+pub use hunt::{Hunted, Key, Maker, Sign, Start, hunt};
 #[cfg(unix)]
 pub use machine::Machine;
 pub use open_port::{OpenPort, Program};
