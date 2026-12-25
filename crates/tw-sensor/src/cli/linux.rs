@@ -10,8 +10,8 @@ use crate::store::DEFAULT_STATE_DIR;
 /// Help text.
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
-                 [--no-secrets] [--no-writes] [--no-capture] [--no-exec] [--no-ports]
-                 [--no-privileged] [--no-web | --web-log PATH …] [--heartbeat-secs N]
+                 [--no-secrets] [--no-writes] [--no-capture] [--no-exec] [--no-connections]
+                 [--no-ports] [--no-privileged] [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
 
@@ -24,7 +24,8 @@ Options:
   --no-secrets         do not watch who opens passwords and private keys
   --no-writes          do not watch for files turned to noise, as ransomware does
   --no-capture         do not watch who opens the webcams and the microphones
-  --no-exec            do not watch which programs start
+  --no-exec            do not watch which programs start, nor which go to other machines
+  --no-connections     do not watch which programs go to other machines
   --no-ports           do not watch which programs wait on a port
   --no-privileged      do not look for new programs with more rights (setuid)
   --no-web             do not read the access logs of web servers
@@ -54,6 +55,8 @@ pub struct Options {
     pub capture: bool,
     /// Whether to watch which programs start (default: yes).
     pub exec: bool,
+    /// Whether to watch which programs go to other machines. It takes `exec` too.
+    pub connections: bool,
     /// Whether to watch which programs wait on a port.
     pub ports: bool,
     /// Whether to look for new programs with more rights than whoever starts them.
@@ -77,6 +80,7 @@ impl Default for Options {
             writes: true,
             capture: true,
             exec: true,
+            connections: true,
             ports: true,
             privileged: true,
             web: true,
@@ -100,6 +104,7 @@ impl Options {
             "--no-writes" => self.writes = false,
             "--no-capture" => self.capture = false,
             "--no-exec" => self.exec = false,
+            "--no-connections" => self.connections = false,
             "--no-ports" => self.ports = false,
             "--no-privileged" => self.privileged = false,
             "--no-web" => self.web = false,

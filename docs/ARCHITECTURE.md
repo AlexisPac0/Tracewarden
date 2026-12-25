@@ -83,6 +83,9 @@ it in `/sys`, which takes no privilege. Nobody knows whose hand it was, so it ha
 A `port` event ([ADR 0024](adr/0024-who-waits-on-a-port.md)) says that a program waits for others: its protocol, its address, the
 number of the port, and whether it was never seen there on this machine.
 
+A `connection` event ([ADR 0039](adr/0039-who-goes-to-the-internet.md)) says that a program goes to another machine: its protocol, the address and the port there, what
+really runs (`program`: the script, when the actor is an interpreter), and whether it was never seen going out.
+
 A `process` event ([ADR 0027](adr/0027-which-programs-start.md)) says that a program started: its `actor` is what the process ran before, its
 target the program, its arguments and its user (`uid`). When it is so, it also has the script an interpreter runs (`script`), `fileless` for a
 program that is in no folder, `gained_root` when nothing gave it the right to be root, and the other end of the connection that is its input or its
@@ -119,10 +122,10 @@ then reads what each sensor already wrote, within 1 s; the sensor resends the on
 connection interrupted, so a clean restart of `tw-core` loses no event. A crash still can, until
 acknowledgements come. Design and limits: [ADR 0009](adr/0009-sensor-socket.md).
 
-`tw-sensor` has ten sources today: the system journal (`tw_sensor::journald`), for the records of
+`tw-sensor` has eleven sources today: the system journal (`tw_sensor::journald`), for the records of
 the programs that check logins, the files that matter (`tw_sensor::files`), the access logs of web servers
 (`tw_sensor::web`), who opens secrets (`tw_sensor::secrets`) and webcams (`tw_sensor::capture`), who waits on a port
-(`tw_sensor::ports`), new programs with more rights (`tw_sensor::privileged`), which programs start (`tw_sensor::exec`), files turned to
+(`tw_sensor::ports`), new programs with more rights (`tw_sensor::privileged`), which programs start (`tw_sensor::exec`) and which go to other machines (`tw_sensor::connect`), files turned to
 noise (`tw_sensor::writes`, [ADR 0029](adr/0029-files-turned-to-noise.md)), and a heartbeat (`tw-sensor.heartbeat`), which rules must ignore. The first runs `journalctl` as a child process
 ([ADR 0014](adr/0014-authentication-from-journald.md)); the second compares about a hundred files
 with what they were, every 10 seconds ([ADR 0017](adr/0017-watching-files.md)); the third follows the logs of nginx and Apache

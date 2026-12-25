@@ -85,6 +85,9 @@ jobs:
           uname -r
           tests=$(cargo test -p tw-sensor --test exec_kernel --no-run --message-format=json |
             jq -r 'select(.executable != null and .target.name == "exec_kernel") | .executable')
+          # They stand for other machines, and nothing leaves this one.
+          for address in 192.0.2.1 192.0.2.2 10.99.0.1; do sudo ip addr add $address/32 dev lo; done
+          sudo ip -6 addr add 2001:db8::1/128 dev lo
           sudo "$tests" --ignored --test-threads=1
 
   msrv:

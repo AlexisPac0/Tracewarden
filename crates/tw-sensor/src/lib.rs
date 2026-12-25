@@ -15,6 +15,8 @@
 pub mod capture;
 pub mod cli;
 pub mod client;
+#[cfg(unix)]
+pub mod connect;
 #[cfg(windows)]
 pub mod eventlog;
 #[cfg(unix)]

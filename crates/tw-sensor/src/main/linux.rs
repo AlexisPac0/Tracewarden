@@ -7,6 +7,7 @@ use signal_hook::iterator::Signals;
 use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
+use tw_sensor::connect::Connections;
 use tw_sensor::exec::{Exec, Probes, Recent};
 use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::heartbeat::Heartbeat;
@@ -65,21 +66,29 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
-    let probes = match probes.transpose() {
+    let mut probes = match probes.transpose() {
         Ok(probes) => probes,
         Err(error) => {
             tracing::error!(%error, "which programs start is NOT WATCHED");
             None
         }
     };
+    let line = probes
+        .as_mut()
+        .filter(|_| options.connections)
+        .and_then(Probes::line);
     let mut watchdog = Watchdog::from_env()?;
     // Registered first, so a signal arriving during start-up is not lost.
     let mut signals = Signals::new([SIGTERM, SIGINT])?;
     // Refused before anything starts: a sensor that watches less than asked must not look fine.
-    let store =
-        (options.journald || options.files || options.ports || options.privileged || options.web)
-            .then(|| Store::open(&options.state_dir))
-            .transpose()?;
+    let store = (options.journald
+        || options.files
+        || options.ports
+        || options.privileged
+        || options.web
+        || line.is_some())
+    .then(|| Store::open(&options.state_dir))
+    .transpose()?;
     let client = Client::start(ClientConfig::new(options.socket))?;
     let heartbeat = Heartbeat::for_this_process()?.spawn(client.sender(), options.heartbeat)?;
     tracing::info!(
@@ -91,6 +100,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         writes = closings.is_some(),
         capture = lines.is_some(),
         exec = probes.is_some(),
+        connections = line.is_some(),
         ports = options.ports,
         privileged = options.privileged,
         web = options.web,
@@ -129,6 +139,11 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let recent = Recent::default();
     let exec = probes
         .map(|probes| Exec::start(probes, client.sender(), recent.clone()))
+        .transpose()?;
+    let connections = store
+        .clone()
+        .zip(line)
+        .map(|(store, line)| Connections::start(line, recent.clone(), store, client.sender()))
         .transpose()?;
     let writes = closings
         .map(|closings| Writes::start(WritesConfig::default(), closings, recent, client.sender()))
@@ -180,6 +195,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(writes) = writes {
         writes.stop();
+    }
+    if let Some(connections) = connections {
+        connections.stop();
     }
     if let Some(exec) = exec {
         exec.stop();

@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0 OR MIT */
 /*
- * Tells which program each process starts, and what led to it (TW-EXE-001, ADR 0027).
+ * Tells which program each process starts, and what led to it (TW-EXE-001, ADR 0027), and which goes to another machine
+ * (TW-NET-004, ADR 0039).
  *
- * It runs inside the kernel at each start of a program, and changes nothing. The kernel proved before loading it that it
- * ends and reads nothing out of bounds. What it says is read by `src/exec/record.rs` of `tw-sensor`: keep both the same.
+ * It runs inside the kernel at each start of a program and at each connection, and changes nothing. The kernel proved before loading it that it
+ * ends and reads nothing out of bounds. What it says is read by `src/exec/record.rs` and
+ * `src/connect/record.rs` of `tw-sensor`: keep them the same.
  */
 #include "kernel.h"
 
@@ -72,10 +74,10 @@ struct {
 	TYPE(value, struct image);
 } IMAGES SEC(".maps");
 
-/* How many starts could not be told, for lack of room. */
+/* How many starts, then how many connections, could not be told for lack of room. */
 struct {
 	UINT(type, BPF_MAP_TYPE_ARRAY);
-	UINT(max_entries, 1);
+	UINT(max_entries, 2);
 	TYPE(key, u32);
 	TYPE(value, u64);
 } LOST SEC(".maps");
@@ -272,6 +274,95 @@ INLINE int on_exec(u64 *ctx)
 	return 0;
 }
 
+/* A process that goes to another machine. */
+struct connection {
+	u64 inode;
+	u32 pid;
+	u32 ppid;
+	u32 uid;
+	u16 family;
+	/* In the order of the network, as the address. */
+	u16 port;
+	u8 remote[16];
+};
+
+struct {
+	UINT(type, BPF_MAP_TYPE_RINGBUF);
+	UINT(max_entries, 256 * 1024);
+} CONNECTIONS SEC(".maps");
+
+struct reached {
+	u32 pid;
+	u32 family;
+	u8 remote[16];
+};
+
+/* When a process was last told going to a machine: a browser goes a thousand times to the same. The oldest go when it is full. */
+struct {
+	UINT(type, BPF_MAP_TYPE_LRU_HASH);
+	UINT(max_entries, 8192);
+	TYPE(key, struct reached);
+	TYPE(value, u64);
+} REACHED SEC(".maps");
+
+#define TCP_SYN_SENT 2
+#define QUIET_NS (3600ull * 1000 * 1000 * 1000)
+
+/*
+ * At each change of state of a TCP connection. The one that asks for it is changed by the process that asks, before anything is
+ * sent: what others do to it later is not our business.
+ */
+INLINE int on_connect(u64 *ctx)
+{
+	struct sock *sock = (void *)ctx[0];
+
+	if ((int)ctx[2] != TCP_SYN_SENT)
+		return 0;
+	struct task_struct *task = (void *)bpf_get_current_task();
+	/* The kernel itself, for a shared folder. */
+	if (!READ(task, mm))
+		return 0;
+
+	struct reached to = {};
+	to.pid = READ(task, tgid);
+	to.family = READ(sock, __sk_common.skc_family);
+	if (to.family == AF_INET) {
+		*(u32 *)to.remote = READ(sock, __sk_common.skc_daddr);
+		/* This machine: 127.0.0.0/8. */
+		if (to.remote[0] == 127)
+			return 0;
+	} else if (to.family == AF_INET6) {
+		struct in6_addr address = READ(sock, __sk_common.skc_v6_daddr);
+		__builtin_memcpy(to.remote, &address, sizeof(address));
+	} else {
+		return 0;
+	}
+	u64 now = bpf_ktime_get_ns();
+	u64 *last = bpf_map_lookup_elem(&REACHED, &to);
+	if (last && now - *last < QUIET_NS)
+		return 0;
+
+	struct connection *told = bpf_ringbuf_reserve(&CONNECTIONS, sizeof(*told), 0);
+	if (!told) {
+		u32 second = 1;
+		u64 *lost = bpf_map_lookup_elem(&LOST, &second);
+		if (lost)
+			__sync_fetch_and_add(lost, 1);
+		return 0;
+	}
+	struct image image = image_of(task);
+	told->inode = image.inode;
+	told->uid = image.uid;
+	told->pid = to.pid;
+	told->ppid = READ(READ(task, real_parent), tgid);
+	told->family = to.family;
+	told->port = READ(sock, __sk_common.skc_dport);
+	__builtin_memcpy(told->remote, to.remote, sizeof(told->remote));
+	bpf_ringbuf_submit(told, 0);
+	bpf_map_update_elem(&REACHED, &to, &now, 0);
+	return 0;
+}
+
 /*
  * The kernel skips a program on a processor that is already in the middle of it. Where tracepoints can be interrupted (seen on
  * 7.0, not on 6.8), a process that starts just then would not be told. So there are several copies: where one is busy, the
@@ -285,5 +376,12 @@ COPY(1)
 COPY(2)
 COPY(3)
 COPY(4)
+
+/* Two are enough here: what is missed once is nearly always tried again. */
+#define COPY_CONNECT(n)                                                                            \
+	SEC("tp_btf/inet_sock_set_state") int on_connect_##n(u64 *ctx) { return on_connect(ctx); }
+
+COPY_CONNECT(1)
+COPY_CONNECT(2)
 
 char LICENSE[] SEC("license") = "Dual MIT/GPL";

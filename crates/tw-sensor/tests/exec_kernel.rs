@@ -2,6 +2,8 @@
 //!
 //! They need root, and load something into the kernel of the machine they run on: they are ignored, and
 //! `cargo xtask vm-test` runs them in a virtual machine. CI runs them on its own, which is thrown away.
+//!
+//! That machine must have the addresses 192.0.2.1, 192.0.2.2, 10.99.0.1 and 2001:db8::1: they stand for others, and nothing leaves it.
 
 #![cfg(unix)] // A source of Linux.
 #![allow(
@@ -23,9 +25,11 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use nix::sys::memfd::{MFdFlags, memfd_create};
-use tw_schema::{Body, Process, ProcessTarget, Target, framing};
+use tw_schema::{Body, ConnectionTarget, Process, ProcessTarget, Target, framing};
 use tw_sensor::client::{Client, ClientConfig};
+use tw_sensor::connect::{self, Connections};
 use tw_sensor::exec::{Exec, Probes, Recent, SOURCE};
+use tw_sensor::store::Store;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -33,6 +37,7 @@ struct Bench {
     dir: tempfile::TempDir,
     conn: BufReader<UnixStream>,
     exec: Exec,
+    connections: Connections,
     client: Client,
 }
 
@@ -47,12 +52,18 @@ impl Bench {
         stream.set_read_timeout(Some(PATIENCE)).unwrap();
         let mut conn = BufReader::new(stream);
         framing::read_preamble(&mut conn).unwrap();
-        let probes = Probes::load().expect("the kernel takes our programs");
-        let exec = Exec::start(probes, client.sender(), Recent::default()).unwrap();
+        let mut probes = Probes::load().expect("the kernel takes our programs");
+        let line = probes.line().expect("the kernel takes the second one too");
+        assert!(probes.line().is_none());
+        let recent = Recent::default();
+        let exec = Exec::start(probes, client.sender(), recent.clone()).unwrap();
+        let store = Store::open(&dir.path().join("state")).unwrap();
+        let connections = Connections::start(line, recent, store, client.sender()).unwrap();
         Self {
             dir,
             conn,
             exec,
+            connections,
             client,
         }
     }
@@ -68,15 +79,13 @@ impl Bench {
     /// The next start that `is_it`. The machine starts others.
     fn next(&mut self, is_it: impl Fn(&ProcessTarget) -> bool) -> (Process, ProcessTarget) {
         loop {
-            let event = framing::read_frame(&mut self.conn)
-                .unwrap_or_else(|error| panic!("{error}, with {:?}", self.client.stats()))
-                .unwrap();
-            assert_eq!(event.source.as_str(), SOURCE);
+            let event = self.event();
             if let Body::Act {
                 actor,
                 target: Target::Process(target),
             } = event.body
             {
+                assert_eq!(event.source.as_str(), SOURCE);
                 if is_it(&target) {
                     return (actor, target);
                 }
@@ -84,7 +93,31 @@ impl Bench {
         }
     }
 
+    fn event(&mut self) -> tw_schema::Event {
+        framing::read_frame(&mut self.conn)
+            .unwrap_or_else(|error| panic!("{error}, with {:?}", self.client.stats()))
+            .unwrap()
+    }
+
+    /// The next connection of a program in the folder of the test.
+    fn next_way(&mut self) -> (Process, ConnectionTarget) {
+        loop {
+            let event = self.event();
+            if let Body::Act {
+                actor,
+                target: Target::Connection(target),
+            } = event.body
+            {
+                assert_eq!(event.source.as_str(), connect::SOURCE);
+                if Path::new(actor.exe.as_str()).starts_with(self.dir.path()) {
+                    return (actor, target);
+                }
+            }
+        }
+    }
+
     fn stop(self) {
+        self.connections.stop();
         self.exec.stop();
         self.client.stop();
     }
@@ -249,5 +282,78 @@ fn a_burst_of_starts_is_told_whole() {
     for mut child in running {
         child.wait().unwrap();
     }
+    bench.stop();
+}
+
+/// Where the test below goes, when it runs in a process of its own.
+const GO: &str = "TW_TEST_GO";
+
+#[test]
+#[ignore = "started by the next one"]
+fn goes_out() {
+    for to in std::env::var(GO).unwrap_or_default().split_whitespace() {
+        TcpStream::connect(to).unwrap();
+    }
+}
+
+/// Runs `program`, a copy of this file, which goes to each of `to`. `script` is its first argument.
+fn go(program: &Path, folder: &Path, script: &str, to: &[&TcpListener]) {
+    let to: Vec<String> = to
+        .iter()
+        .map(|listener| listener.local_addr().unwrap().to_string())
+        .collect();
+    let mut command = Command::new(program);
+    let status = command
+        .args([script, "goes_out", "--ignored"])
+        .env(GO, to.join(" "))
+        .current_dir(folder)
+        .stdout(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+#[test]
+#[ignore = "loads programs into the kernel: cargo xtask vm-test"]
+fn a_program_that_goes_to_another_machine_is_told_once() {
+    let mut bench = Bench::new();
+    let there = |address: &str| {
+        TcpListener::bind(address).unwrap_or_else(|error| panic!("{address}: {error}"))
+    };
+    let here = there("127.0.0.1:0");
+    let far = there("192.0.2.1:0");
+    let farther = there("192.0.2.2:0");
+    let near = there("10.99.0.1:0");
+    let other = there("[2001:db8::1]:0");
+    let folder = bench.dir.path().to_owned();
+
+    let program = bench.program("a folder/program");
+    // The first is this machine, and the third is known by then.
+    go(&program, &folder, "x", &[&here, &far, &farther, &near]);
+    // Gone before anyone looks.
+    fs::remove_file(&program).unwrap();
+    for (listener, ip) in [(&far, "192.0.2.1"), (&near, "10.99.0.1")] {
+        let (actor, way) = bench.next_way();
+        assert_eq!(Path::new(actor.exe.as_str()), program);
+        assert_eq!(way.program, actor.exe);
+        assert_eq!((way.ip, way.is_new), (ip.parse().unwrap(), true));
+        assert_eq!(way.port, listener.local_addr().unwrap().port());
+        assert_eq!((actor.uid, actor.ppid), (0, Some(std::process::id())));
+    }
+
+    // What an interpreter runs is another program each time.
+    let python = bench.program("bin/python3.14");
+    for script in ["agent.py", "./tools/../other.py"] {
+        go(&python, &folder, script, &[&other]);
+        let (actor, way) = bench.next_way();
+        assert_eq!(Path::new(actor.exe.as_str()), python);
+        let name = Path::new(script).file_name().unwrap();
+        assert_eq!(Path::new(way.program.as_str()), folder.join(name));
+        assert_eq!((way.ip, way.is_new), ("2001:db8::1".parse().unwrap(), true));
+    }
+
+    // A copy of a process, which started nothing itself, and a socket for both kinds of addresses.
+    let mapped = format!("[::ffff:192.0.2.1]:{}", far.local_addr().unwrap().port());
+    TcpStream::connect(mapped).unwrap();
     bench.stop();
 }

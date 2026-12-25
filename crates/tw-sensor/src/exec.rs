@@ -32,6 +32,7 @@ use tw_schema::{
 };
 
 use crate::client::EventSender;
+use crate::connect::{Line, script};
 use record::Record;
 
 /// The `source` of every event of this module.
@@ -54,6 +55,12 @@ const COPIES: [(&str, &str); 8] = [
     ("on_exec_2", "sched_process_exec"),
     ("on_exec_3", "sched_process_exec"),
     ("on_exec_4", "sched_process_exec"),
+];
+
+/// The same for what tells who goes to another machine (ADR 0039).
+const CONNECT_COPIES: [(&str, &str); 2] = [
+    ("on_connect_1", "inet_sock_set_state"),
+    ("on_connect_2", "inet_sock_set_state"),
 ];
 
 /// Longest wait between two checks for [`Exec::stop`], in milliseconds.
@@ -81,6 +88,7 @@ pub struct Probes {
     /// The same, to wait for the next one.
     ready: OwnedFd,
     lost: Array<MapData, u64>,
+    line: Option<Line>,
 }
 
 impl fmt::Debug for Probes {
@@ -99,38 +107,60 @@ impl Probes {
         let mut programs = Ebpf::load(OBJECT).map_err(io::Error::other)?;
         let btf = Btf::from_sys_fs().map_err(io::Error::other)?;
         // The forks first: what a process was is then known at its first start.
-        for (name, tracepoint) in COPIES {
-            let program: &mut BtfTracePoint = programs
-                .program_mut(name)
-                .ok_or_else(|| io::Error::other(format!("{name} is not in the object")))?
-                .try_into()
-                .map_err(io::Error::other)?;
-            program
-                .load(tracepoint, &btf)
-                .map_err(|error| io::Error::other(with_causes(&error)))?;
-            program
-                .attach()
-                .map_err(|error| io::Error::other(with_causes(&error)))?;
-        }
+        attach(&mut programs, &btf, &COPIES)?;
+        let connects = attach(&mut programs, &btf, &CONNECT_COPIES);
         let mut map = |name: &str| {
             programs
                 .take_map(name)
                 .ok_or_else(|| io::Error::other(format!("{name} is not in the object")))
         };
-        let records = map("RECORDS")?;
-        let ready = match &records {
-            Map::RingBuf(data) => data.fd().as_fd().try_clone_to_owned()?,
-            _ => return Err(io::Error::other("RECORDS is not a ring")),
-        };
-        let records = RingBuf::try_from(records).map_err(io::Error::other)?;
+        let (records, ready) = ring(map("RECORDS")?)?;
         let lost = Array::try_from(map("LOST")?).map_err(io::Error::other)?;
+        let line = connects
+            .and_then(|()| ring(map("CONNECTIONS")?))
+            .map(|(records, ready)| Line { records, ready })
+            // The starts are worth more: they go on without it.
+            .map_err(|error| tracing::error!(%error, "who goes to other machines is NOT WATCHED"));
         Ok(Self {
             _programs: programs,
             records,
             ready,
             lost,
+            line: line.ok(),
         })
     }
+
+    /// What says who goes to other machines, for [`crate::connect::Connections`]. `None` the second time, or if the kernel refused it.
+    pub fn line(&mut self) -> Option<Line> {
+        self.line.take()
+    }
+}
+
+/// Loads each program and attaches it.
+fn attach(programs: &mut Ebpf, btf: &Btf, copies: &[(&str, &str)]) -> io::Result<()> {
+    for (name, tracepoint) in copies {
+        let program: &mut BtfTracePoint = programs
+            .program_mut(name)
+            .ok_or_else(|| io::Error::other(format!("{name} is not in the object")))?
+            .try_into()
+            .map_err(io::Error::other)?;
+        program
+            .load(tracepoint, btf)
+            .map_err(|error| io::Error::other(with_causes(&error)))?;
+        program
+            .attach()
+            .map_err(|error| io::Error::other(with_causes(&error)))?;
+    }
+    Ok(())
+}
+
+/// The ring in `map`, and the same to wait for what comes in it.
+fn ring(map: Map) -> io::Result<(RingBuf<MapData>, OwnedFd)> {
+    let ready = match &map {
+        Map::RingBuf(data) => data.fd().as_fd().try_clone_to_owned()?,
+        _ => return Err(io::Error::other("this map is not a ring")),
+    };
+    Ok((RingBuf::try_from(map).map_err(io::Error::other)?, ready))
 }
 
 /// Most lines of a message: the kernel writes one for each instruction it checked, and says why it refused in the last.
@@ -154,24 +184,44 @@ fn with_causes(error: &dyn std::error::Error) -> String {
 /// Most processes remembered in [`Recent`]: a build starts a few thousand a minute.
 const MAX_RECENT: usize = 8192;
 
-/// The processes that started lately, for another source that meets one after its end (ADR 0029). Empty when this
+/// The processes that started lately, for the sources that meet one after its end (ADR 0029, ADR 0039). Empty when this
 /// source does not run.
 #[derive(Debug, Clone, Default)]
 pub struct Recent(Arc<Mutex<Started>>);
 
 #[derive(Debug, Default)]
 struct Started {
-    /// What each process runs.
-    programs: HashMap<u32, Process>,
+    /// What each process runs, and the script if it is an interpreter.
+    programs: HashMap<u32, (Process, Option<FilePath>)>,
     /// In the order they started.
     order: VecDeque<u32>,
+    /// The path of each program that started, by the number the kernel gives it.
+    paths: HashMap<u64, FilePath>,
 }
 
 impl Recent {
     /// What the process `pid` ran, if it started lately. A number is used again after a long time: it is the last one.
     #[must_use]
     pub fn get(&self, pid: u32) -> Option<Process> {
+        self.running(pid).map(|(process, _)| process)
+    }
+
+    /// The same, with the script that it interprets.
+    pub(crate) fn running(&self, pid: u32) -> Option<(Process, Option<FilePath>)> {
         self.lock().programs.get(&pid).cloned()
+    }
+
+    /// Where the program that the kernel numbers so was, when it started.
+    pub(crate) fn path(&self, inode: u64) -> Option<FilePath> {
+        self.lock().paths.get(&inode).cloned()
+    }
+
+    fn name(&self, inode: u64, path: FilePath) {
+        let paths = &mut self.lock().paths;
+        if paths.len() >= MAX_NAMES {
+            paths.clear();
+        }
+        paths.insert(inode, path);
     }
 
     /// Whether no start was ever seen.
@@ -180,10 +230,10 @@ impl Recent {
         self.lock().order.is_empty()
     }
 
-    fn add(&self, process: Process) {
+    fn add(&self, process: Process, script: Option<FilePath>) {
         let mut started = self.lock();
         let pid = process.pid;
-        if started.programs.insert(pid, process).is_none() {
+        if started.programs.insert(pid, (process, script)).is_none() {
             started.order.push_back(pid);
         }
         if started.order.len() > MAX_RECENT {
@@ -246,7 +296,7 @@ impl Drop for Exec {
 }
 
 fn run(mut probes: Probes, mut teller: Teller, sender: &EventSender, stop: &AtomicBool) {
-    let mut lost = 0;
+    let mut lost = [0; 2];
     let mut last_report: Option<Instant> = None;
     while !stop.load(Ordering::SeqCst) {
         while let Some(item) = probes.records.next() {
@@ -258,11 +308,13 @@ fn run(mut probes: Probes, mut teller: Teller, sender: &EventSender, stop: &Atom
                 sender.send(&event);
             }
         }
-        let now_lost = probes.lost.get(&0, 0).unwrap_or(lost);
-        if now_lost > lost && last_report.is_none_or(|at| at.elapsed() >= LOST_REPORT_INTERVAL) {
+        let count = |index: u32, before: u64| probes.lost.get(&index, 0).unwrap_or(before);
+        let now_lost = [count(0, lost[0]), count(1, lost[1])];
+        if now_lost != lost && last_report.is_none_or(|at| at.elapsed() >= LOST_REPORT_INTERVAL) {
             tracing::warn!(
-                missed = now_lost - lost,
-                "programs started faster than they could be told"
+                starts = now_lost[0].saturating_sub(lost[0]),
+                connections = now_lost[1].saturating_sub(lost[1]),
+                "programs did more than could be told"
             );
             lost = now_lost;
             last_report = Some(Instant::now());
@@ -280,8 +332,6 @@ struct Teller {
     source: Source,
     action: Action,
     unknown: FilePath,
-    /// The path of each program that started, by the number the kernel gives it.
-    names: HashMap<u64, FilePath>,
     /// When each different start was told, by its hash.
     told: HashMap<u64, Instant>,
     recent: Recent,
@@ -294,7 +344,6 @@ impl Teller {
             source: Source::new(SOURCE).map_err(io::Error::other)?,
             action: Action::new("exec").map_err(io::Error::other)?,
             unknown: FilePath::new(UNKNOWN).map_err(io::Error::other)?,
-            names: HashMap::new(),
             told: HashMap::new(),
             recent: Recent::default(),
         })
@@ -306,28 +355,34 @@ impl Teller {
             let path = std::fs::read_link(format!("/proc/{pid}/{name}")).ok()?;
             FilePath::new(readable(path.as_os_str())).ok()
         };
-        let before = self.names.get(&record.before_inode).cloned();
+        let before = self.recent.path(record.before_inode);
         // It ran before us. It nearly always comes from its parent, which is still there.
         let before = before.or_else(|| link(record.ppid, "exe"));
         let exe = record.path.and_then(|path| FilePath::new(path).ok());
         let exe = exe.or_else(|| link(record.pid, "exe"));
         if let Some(exe) = &exe {
-            if self.names.len() >= MAX_NAMES {
-                self.names.clear();
-            }
-            self.names.insert(record.inode, exe.clone());
+            self.recent.name(record.inode, exe.clone());
         }
         let exe = exe.unwrap_or_else(|| self.unknown.clone());
-        self.recent.add(Process {
-            pid: record.pid,
-            ppid: Some(record.ppid),
-            uid: record.uid,
-            exe: exe.clone(),
-        });
-        let script = record.script.as_deref().and_then(|script| {
-            let folder = || std::fs::read_link(format!("/proc/{}/cwd", record.pid)).ok();
-            whole(script, folder).and_then(|path| FilePath::new(path).ok())
-        });
+        let folder = || std::fs::read_link(format!("/proc/{}/cwd", record.pid)).ok();
+        let script = record
+            .script
+            .as_deref()
+            .and_then(|script| whole(script, folder))
+            .and_then(|path| FilePath::new(path).ok());
+        // Whoever goes to the Internet a moment later is this, more than its interpreter.
+        let runs = record.script.as_deref();
+        let runs = runs.or_else(|| script::typed(exe.as_str(), &record.args));
+        let runs = runs.and_then(|path| FilePath::new(script::placed(path, folder)).ok());
+        self.recent.add(
+            Process {
+                pid: record.pid,
+                ppid: Some(record.ppid),
+                uid: record.uid,
+                exe: exe.clone(),
+            },
+            runs,
+        );
         let start = Start {
             uid: Some(record.uid),
             script,
