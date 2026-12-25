@@ -259,18 +259,19 @@ fn every_french_sheet_has_the_five_sections() {
 #[test]
 fn a_sheet_is_in_the_language_of_the_session_or_the_one_asked() {
     let session = |values: &'static [(&str, &str)]| {
-        Language::of_session(|name| {
+        Language::of_variables(|name| {
             let found = values.iter().find(|(key, _)| *key == name);
             found.map(|(_, value)| (*value).to_owned())
         })
     };
-    assert_eq!(session(&[]), Language::English);
-    assert_eq!(session(&[("LANG", "fr_FR.UTF-8")]), Language::French);
-    assert_eq!(session(&[("LANG", "fy_NL.UTF-8")]), Language::English);
-    assert_eq!(session(&[("LC_ALL", ""), ("LANG", "fr")]), Language::French);
+    let (french, english) = (Some(Language::French), Some(Language::English));
+    assert_eq!(session(&[]), None);
+    assert_eq!(session(&[("LANG", "fr_FR.UTF-8")]), french);
+    assert_eq!(session(&[("LANG", "fy_NL.UTF-8")]), english);
+    assert_eq!(session(&[("LC_ALL", ""), ("LANG", "fr")]), french);
     assert_eq!(
         session(&[("LC_ALL", "C.UTF-8"), ("LANG", "fr_FR")]),
-        Language::English
+        english
     );
 
     let french = tracewarden(&["learn", "--lang", "fr", "open-ports"]);

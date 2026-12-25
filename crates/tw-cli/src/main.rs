@@ -200,7 +200,7 @@ fn main() -> ExitCode {
         let language = match lang {
             Some(Lang::En) => Language::English,
             Some(Lang::Fr) => Language::French,
-            None => Language::of_session(|name| std::env::var(name).ok()),
+            None => Language::of_this_session(),
         };
         return match topic.as_deref().map(learn::find).transpose() {
             Ok(None) => print(&learn::list(language)),

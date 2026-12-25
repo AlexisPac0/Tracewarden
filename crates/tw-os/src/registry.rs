@@ -2,18 +2,20 @@
 
 use std::io;
 
-use windows_registry::{Key, LOCAL_MACHINE, Type, USERS, Value};
+use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE, Type, USERS, Value};
 
 /// The values of a key, by name, each as a list of texts: see [`Hive::values`].
 pub type Values = Vec<(String, Vec<String>)>;
 
-/// The two parts of the registry that hold something of their own.
+/// The parts of the registry that are read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hive {
     /// The settings of the machine: `HKEY_LOCAL_MACHINE`.
     Machine,
     /// Those of the people whose session is open, each under their SID: `HKEY_USERS`.
     Users,
+    /// Those of whoever runs this program: `HKEY_CURRENT_USER`.
+    Mine,
 }
 
 impl Hive {
@@ -66,6 +68,7 @@ impl Hive {
         let root = match self {
             Self::Machine => LOCAL_MACHINE,
             Self::Users => USERS,
+            Self::Mine => CURRENT_USER,
         };
         match root.open(key).and_then(|key| read(&key)) {
             Ok(value) => Ok(Some(value)),
@@ -127,6 +130,8 @@ mod tests {
         assert!(major.unwrap().unwrap() >= 10);
         let users = Hive::Users.keys("").unwrap().unwrap();
         assert!(users.iter().any(|sid| sid == "S-1-5-18"), "{users:?}");
+        let mine = Hive::Mine.keys("Control Panel").unwrap().unwrap();
+        assert!(mine.iter().any(|key| key == "Desktop"), "{mine:?}");
     }
 
     #[test]
