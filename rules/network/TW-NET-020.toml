@@ -1,0 +1,34 @@
+# They carry anything from one machine to another. Whoever does not know them did not start them; an administrator is told once for each.
+format = "tw.rule/1"
+id = "TW-NET-020"
+title = "A tool that attackers use goes to the Internet"
+severity = "medium"
+attack = ["T1095", "T1048"]             # Non-Application Layer Protocol, Exfiltration Over Alternative Protocol
+learn = "outgoing-connections"
+category = "connection"
+about = ["actor.exe", "target.remote_ip", "target.remote_port"]
+
+[[match]]
+field = "target.new"
+present = true
+
+[[match]]
+field = "actor.exe"
+in = [
+    "/usr/bin/nc",
+    "/usr/bin/nc.openbsd",
+    "/usr/bin/nc.traditional",
+    "/bin/nc.openbsd",
+    "/bin/nc.traditional",
+    "/usr/bin/ncat",
+    "/usr/bin/netcat",
+    "/usr/bin/socat",
+    "/usr/bin/socat1",
+    "/usr/bin/telnet",
+    "/usr/bin/inetutils-telnet",
+    "/usr/bin/telnet.netkit",
+]
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]

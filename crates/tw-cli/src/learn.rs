@@ -64,6 +64,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("developer-tokens": "TW-FIL-016", "TW-FIL-017", "TW-FIL-018", "TW-FIL-019"),
     sheet!("local-password-guessing": "TW-IDN-012"),
     sheet!("open-ports": "TW-NET-002", "TW-NET-017"),
+    sheet!("outgoing-connections": "TW-NET-004", "TW-NET-018", "TW-NET-019", "TW-NET-020"),
     sheet!("persistence": "TW-EXE-008", "TW-EXE-009"),
     sheet!("ransomware": "TW-FIL-007", "TW-RSP-005"),
     sheet!("setuid-programs": "TW-EXE-010", "TW-EXE-018"),

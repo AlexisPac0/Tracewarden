@@ -90,7 +90,7 @@ This starts three services, now and with the machine:
 | Service | Runs as | Does |
 | --- | --- | --- |
 | `tw-core` | `tracewarden`, without any right | detects, keeps the journal, answers `tracewarden` |
-| `tw-sensor` | root, with the rights to read files and to see which program a process runs | reads the logins in journald and the logs of web servers, watches the files that matter, who opens your passwords or your webcam, which programs start, and who waits on a port |
+| `tw-sensor` | root, with the rights to read files and to see which program a process runs | reads the logins in journald and the logs of web servers, watches the files that matter, who opens your passwords or your webcam, which programs start or go to other machines, and who waits on a port |
 | `tw-act` | root, with the right to pause a program | says which ransomware it would have paused, or pauses it if you asked for it |
 
 ### For your own user
@@ -215,6 +215,13 @@ allow = ["/home/alice/Applications", "/home/alice/.rustup"]
 ```
 
 See `tracewarden learn suspicious-programs`.
+
+## Programs that go to the Internet
+
+An alert says when a shell is connected to another machine, or when a program goes to the Internet for the first time from a place where none should be: a cache, the settings, a temporary
+folder. A tool of yours that makes a new folder there each time goes in `[programs] allow`, as above. See `tracewarden learn outgoing-connections`.
+
+What your browser visits is not kept: the journal has one address an hour for each program, at most.
 
 ## Open ports
 

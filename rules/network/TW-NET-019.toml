@@ -1,0 +1,34 @@
+# Told once for each, without a notification: most are installed there by their owner, as Steam and the tools of developers are. It is here to look at
+# when something else is wrong.
+format = "tw.rule/1"
+id = "TW-NET-019"
+title = "A program that you installed yourself goes to the Internet"
+severity = "low"
+attack = ["T1071"]                      # Application Layer Protocol
+learn = "outgoing-connections"
+category = "connection"
+about = ["target.program", "target.remote_ip", "target.remote_port"]
+
+[[match]]
+field = "target.new"
+present = true
+
+[[match]]
+field = "target.program"
+under = [
+    "/home/*/.local",
+    "/home/*/Downloads",
+    "/home/*/Téléchargements",
+    "/home/*/Desktop",
+    "/home/*/Bureau",
+    "/root/.local",
+]
+
+# TW-NET-018 is about this one.
+[[except]]
+field = "target.program"
+under = "/home/*/.local/share/Trash"
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]
