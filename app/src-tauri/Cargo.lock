@@ -3536,6 +3536,7 @@ name = "tw-program"
 version = "0.0.0"
 dependencies = [
  "nix",
+ "rustix",
  "tw-schema",
 ]
 

@@ -1225,6 +1225,7 @@ name = "tw-program"
 version = "0.0.0"
 dependencies = [
  "nix",
+ "rustix",
  "tempfile",
  "tw-schema",
 ]
@@ -1249,7 +1250,6 @@ dependencies = [
  "caps",
  "nix",
  "notify",
- "rustix",
  "serde",
  "serde_json",
  "sha2",
