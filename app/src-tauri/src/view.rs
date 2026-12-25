@@ -4,7 +4,9 @@
 //! line, so nothing hides or turns around what is next to it. The page then only has to show it as text.
 
 use serde::Serialize;
-use tw_api::{Activity, AlertStatus, DeviceStatus, History, ShownValue, Status};
+use tw_api::{
+    Activity, AlertStatus, DeviceStatus, History, ProfileStatus, SeverityStatus, ShownValue, Status,
+};
 use tw_audit::{Finding, OpenPort, Outcome, Report};
 use tw_cli::capture::{Now, User};
 use tw_cli::learn::{Language, Sheet};
@@ -65,6 +67,7 @@ pub struct State {
     usb: bool,
     devices: Vec<Device>,
     devices_more: u64,
+    profile: Profile,
 }
 
 impl State {
@@ -80,6 +83,50 @@ impl State {
             usb: status.devices.mode == "on",
             devices: status.devices.present.iter().map(Device::from).collect(),
             devices_more: status.devices.present_more,
+            profile: Profile::from(&status.profile),
+        }
+    }
+}
+
+/// What this machine is said to be (ADR 0043).
+#[derive(Debug, Serialize)]
+struct Profile {
+    /// `pc`, `server` or `lab`; empty if `tw-core` does not say it.
+    name: String,
+    /// The rules that are more or less serious here than their file says.
+    changes: Vec<Change>,
+    changes_more: u64,
+}
+
+/// A rule that is more or less serious here.
+#[derive(Debug, Serialize)]
+struct Change {
+    feature: String,
+    title: String,
+    from: String,
+    to: String,
+    /// Whether the owner chose it, and not the profile.
+    own: bool,
+}
+
+impl From<&ProfileStatus> for Profile {
+    fn from(profile: &ProfileStatus) -> Self {
+        Self {
+            name: safe(&profile.name),
+            changes: profile.changes.iter().map(Change::from).collect(),
+            changes_more: profile.changes_more,
+        }
+    }
+}
+
+impl From<&SeverityStatus> for Change {
+    fn from(changed: &SeverityStatus) -> Self {
+        Self {
+            feature: safe(&changed.rule),
+            title: safe(&changed.title),
+            from: safe(&changed.from),
+            to: safe(&changed.to),
+            own: changed.own,
         }
     }
 }

@@ -1,7 +1,17 @@
 import type { ReactNode } from "react";
-import type { CaptureUser, Device, Machine, Port, Score, State } from "./api";
+import {
+  type CaptureUser,
+  type Device,
+  type Machine,
+  type Port,
+  PROFILES,
+  type Profile,
+  type ProfileName,
+  type Score,
+  type State,
+} from "./api";
 import { Words } from "./Markdown";
-import { Command } from "./parts";
+import { Command, Level } from "./parts";
 import { commands, fileName } from "./system";
 import { useText } from "./text";
 import { when } from "./time";
@@ -18,6 +28,7 @@ export function MachineNow({ state, machine, score, now }: Props) {
       {machine && <Ports ports={machine.ports} />}
       <Devices state={state} now={now} />
       {score && <Security score={score} />}
+      {state.profile.name && <WhatItIs profile={state.profile} />}
     </main>
   );
 }
@@ -126,6 +137,71 @@ function Devices({ state, now }: { state: State; now: number }) {
             </tr>
           ))}
         </Table>
+      )}
+    </Panel>
+  );
+}
+
+/** A screen, a rack and a flask. */
+const PICTURES: Record<ProfileName, string> = {
+  pc: "M8 12h48v32H8ZM32 44v10M20 54h24",
+  server: "M10 10h44v18H10ZM10 36h44v18H10ZM20 19h.1M20 45h.1M32 19h14M32 45h14",
+  lab: "M24 8h16M27 8v18L12 50a4 4 0 0 0 4 6h32a4 4 0 0 0 4-6L37 26V8M20 40h24",
+};
+
+/** What this machine is said to be, what that changes, and how to choose another. */
+function WhatItIs({ profile }: { profile: Profile }) {
+  const text = useText();
+  const count = profile.changes.length + profile.changes_more;
+  return (
+    <Panel name={text.profile} note={text.profileNote}>
+      <ul className="profiles">
+        {PROFILES.map((name) => {
+          const isChosen = name === profile.name;
+          return (
+            <li
+              key={name}
+              className={isChosen ? "profile profile-chosen" : "profile"}
+              aria-current={isChosen}
+            >
+              <svg aria-hidden="true" width="56" height="56" viewBox="0 0 64 64">
+                <path d={PICTURES[name]} />
+              </svg>
+              <h3>{text.profiles[name].name}</h3>
+              <p>{text.profiles[name].about}</p>
+              {isChosen ? (
+                <p className="profile-now">{text.chosen}</p>
+              ) : (
+                <details>
+                  <summary>{text.choose}</summary>
+                  <Command>{commands().profile(name)}</Command>
+                </details>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {count === 0 ? (
+        <p className="quiet under">{text.asWritten}</p>
+      ) : (
+        <details className="under">
+          <summary>{text.changed(count)}</summary>
+          <Table head={[text.alert, text.usually, text.here]}>
+            {profile.changes.map((change) => (
+              <tr key={change.feature}>
+                <th scope="row">{text.title(change.feature, change.title)}</th>
+                <td>
+                  <Level severity={change.from} />
+                </td>
+                <td>
+                  <Level severity={change.to} />
+                  {change.own && <span className="quiet"> {text.youChose}</span>}
+                </td>
+              </tr>
+            ))}
+          </Table>
+          {profile.changes_more > 0 && <p className="quiet">{text.more(profile.changes_more)}</p>}
+        </details>
       )}
     </Panel>
   );

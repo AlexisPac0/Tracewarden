@@ -111,6 +111,15 @@ fn status() -> Status {
             ],
             "present_more": 0,
         },
+        "profile": {
+            "name": "pc",
+            "changes": [{
+                "rule": "TW-NET-019", "title": "A program that you installed yourself goes to the Internet",
+                "from": "low", "to": "info", "own": true,
+            }],
+            "changes_more": 0,
+            "unknown": [],
+        },
     }))
     .unwrap()
 }

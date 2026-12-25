@@ -26,7 +26,7 @@ export function Home({ state, machine, score, waiting, look, now }: Props) {
     <main className="home">
       <header>
         <h1>
-          {state.sensor ? text.watched : text.notWatched}
+          {state.sensor ? text.watched[state.profile.name || "pc"] : text.notWatched}
           <br />
           {/* Without the sensor, "nothing" only means that nobody looks. */}
           {(state.sensor || waiting.length > 0) && text.toLookAt(waiting.length)}
