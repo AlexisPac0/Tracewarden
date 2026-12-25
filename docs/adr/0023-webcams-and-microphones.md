@@ -53,7 +53,8 @@ make them up, or stop the one that tells.
 ### The service sees the devices
 
 `PrivateDevices` hid them. `DevicePolicy=closed` replaces it: the kernel refuses the sensor every device, except to read webcams and
-sound cards, which it needs to be told about them.
+sound cards, which it needs to be told about them. They are allowed by their numbers, 81 and 116, not by their names: systemd looks for a name
+when the service starts, and there is none before the first webcam is plugged in.
 
 ## Consequences
 

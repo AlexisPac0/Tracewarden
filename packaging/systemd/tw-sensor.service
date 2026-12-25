@@ -35,9 +35,11 @@ ProtectHome=read-only
 PrivateTmp=yes
 # Not PrivateDevices: it must see the webcams and the microphones to be told who opens them (ADR 0023). It opens
 # none, but the kernel wants whoever asks to have the right to read them. No other device is allowed.
+# By their numbers, which never change: video4linux, then alsa. A name is only known to systemd once the driver is
+# there, and that of a webcam comes with the first one that is plugged in.
 DevicePolicy=closed
-DeviceAllow=char-video4linux r
-DeviceAllow=char-alsa r
+DeviceAllow=char-81 r
+DeviceAllow=char-116 r
 InaccessiblePaths=-/dev/shm -/dev/mqueue
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
