@@ -73,7 +73,7 @@ fn user(bytes: &[u8], cut: bool) -> ShownValue {
 
 #[test]
 fn a_detection_is_shown_with_its_key_and_three_values() {
-    let long = [b'u'; 65];
+    let long = [b'u'; 129];
     let status = alert_status(42, &detection(&[b"root", &long, b"\xff", b"d", b"e"], 7));
     assert_eq!((status.seq, status.time), (42, time(1_797_000_000)));
     assert_eq!(
@@ -85,10 +85,14 @@ fn a_detection_is_shown_with_its_key_and_three_values() {
     assert_eq!((status.count, status.repeat), (Some(5), true));
     let expected = [
         user(b"root", false),
-        user(&[b'u'; 64], true),
+        user(&[b'u'; 128], true),
         user(b"\xff", false),
     ];
     assert_eq!(status.values, expected);
+    // Less of what takes more room in an answer.
+    let odd = alert_status(1, &detection(&[&[0x1b; 65], &[0xff; 65]], 0));
+    let expected = [user(&[0x1b; 64], true), user(&[0xff; 64], true)];
+    assert_eq!(odd.values, expected);
     // Two more kept, and seven the rule had not kept.
     assert_eq!(status.values_more, 9);
     assert_eq!(status.note, "");

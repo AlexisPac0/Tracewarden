@@ -43,8 +43,10 @@ const MAX_SPARED_BYTES: usize = 2 * 1024;
 const MAX_PAUSES_BYTES: usize = 4 * 1024;
 const MAX_DEVICES_BYTES: usize = 5 * 1024;
 
-/// Most of a text value shown, in bytes.
-const MAX_VALUE_BYTES: usize = 64;
+/// Most of a text value shown, in bytes: enough for the file of a browser in a profile, whose name comes last. Less of a text with characters
+/// that take up to six bytes each in an answer: someone could fill it with them, and hide the other alerts.
+const MAX_VALUE_BYTES: usize = 128;
+const MAX_ODD_VALUE_BYTES: usize = 64;
 
 /// Most values shown of each field a detection collected, and most keys of a suppression.
 const MAX_VALUES: usize = 3;
@@ -359,7 +361,14 @@ pub(crate) fn alert_status(seq: u64, alert: &Alert) -> AlertStatus {
 fn shown(field: &str, value: &Value, cut: bool) -> ShownValue {
     let (value, cut) = match value {
         Value::Text(text) => {
-            let (text, original) = RawText::truncating_to(text.as_bytes(), MAX_VALUE_BYTES);
+            let is_plain = std::str::from_utf8(text.as_bytes())
+                .is_ok_and(|text| !text.contains(char::is_control));
+            let most = if is_plain {
+                MAX_VALUE_BYTES
+            } else {
+                MAX_ODD_VALUE_BYTES
+            };
+            let (text, original) = RawText::truncating_to(text.as_bytes(), most);
             (Value::Text(text), cut || original.is_some())
         }
         other => (other.clone(), cut),
