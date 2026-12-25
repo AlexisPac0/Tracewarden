@@ -1,6 +1,6 @@
 //! Every check of Linux, one module per feature of the catalogue.
 
-mod accounts;
+pub(crate) mod accounts;
 mod files;
 mod kernel;
 mod network;

@@ -9,8 +9,8 @@ use nix::errno::Errno;
 use nix::fcntl::{OFlag, readlinkat};
 use sha2::{Digest, Sha256, Sha512};
 
-use super::tree::Tree;
 use super::{Change, Content, Expected};
+use crate::tree::Tree;
 
 /// The kind of a file, in `st_mode`, and those that matter here.
 pub(super) const KIND: u32 = 0o170_000;

@@ -6,9 +6,9 @@
 
 mod compare;
 mod dpkg;
+mod owned;
 mod rpm;
 mod sqlite;
-mod tree;
 
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,8 +19,9 @@ use serde::Serialize;
 use tw_schema::RawText;
 
 use crate::Machine;
+use crate::tree::Tree;
 use compare::Seen;
-use tree::Tree;
+pub(crate) use owned::Owned;
 
 /// Packages read and not compared yet: enough for no thread to wait.
 const QUEUE: usize = 32;
@@ -159,6 +160,15 @@ impl PackagesError {
 ///
 /// Fails if there is no known database of packages, or if it cannot be read.
 pub fn compare_packages(machine: &Machine, done: &AtomicU64) -> Result<Comparison, PackagesError> {
+    compare_some(machine, done, |_| true)
+}
+
+/// The same for the files whose path `is_wanted` only.
+pub(crate) fn compare_some(
+    machine: &Machine,
+    done: &AtomicU64,
+    is_wanted: impl Fn(&[u8]) -> bool,
+) -> Result<Comparison, PackagesError> {
     let tree = Tree::open(machine.root()).map_err(|error| PackagesError::read("/", error))?;
     let (has_dpkg, rpm) = (dpkg::is_there(&tree), rpm::place(&tree));
     if !has_dpkg && rpm.is_none() {
@@ -187,7 +197,10 @@ pub fn compare_packages(machine: &Machine, done: &AtomicU64) -> Result<Compariso
         };
         let workers: Vec<_> = (0..threads).map(|_| scope.spawn(compare)).collect();
         // A thread that is gone panicked, and is reported below.
-        let mut each = |package| drop(packages.send(package));
+        let mut each = |mut package: Package| {
+            package.files.retain(|file| is_wanted(&file.path));
+            drop(packages.send(package));
+        };
         let mut read = || {
             if let Some(place) = rpm {
                 rpm::packages(&tree, place, &mut each)?;

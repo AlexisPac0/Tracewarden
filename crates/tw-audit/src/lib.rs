@@ -8,9 +8,13 @@
 //! open no connection and change nothing, so an audit is safe to run as root at any time. What
 //! they cannot read is [`Outcome::Unknown`], never a guess.
 //!
+//! [`hunt()`] looks for something else, under the same rules: signs that someone is already inside (ADR 0041).
+//!
 //! That is Linux. On Windows (`windows`) they read the registry, and run `netstat` and `tasklist`, which only read too.
 
 mod check;
+#[cfg(unix)]
+mod hunt;
 mod open_port;
 mod score;
 mod services;
@@ -23,12 +27,16 @@ mod machine;
 mod packages;
 #[cfg(unix)]
 mod ports;
+#[cfg(unix)]
+mod tree;
 #[cfg(any(windows, test))]
 mod windows;
 
 use serde::Serialize;
 use tw_schema::alert::Severity;
 
+#[cfg(unix)]
+pub use hunt::{Hunted, Key, Sign, Start, hunt};
 #[cfg(unix)]
 pub use machine::Machine;
 pub use open_port::{OpenPort, Program};

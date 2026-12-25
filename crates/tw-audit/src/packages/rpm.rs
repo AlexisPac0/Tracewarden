@@ -13,8 +13,8 @@ use nix::fcntl::OFlag;
 
 use super::compare::{FILE, KIND, LINK};
 use super::sqlite::{Database, Value};
-use super::tree::Tree;
 use super::{Content, Expected, Package, PackagesError, Role, hexadecimal};
+use crate::tree::Tree;
 
 /// Where the database is: on Fedora, on older systems, and on those whose `/usr` cannot be changed.
 const PLACES: [&str; 3] = [
@@ -83,6 +83,39 @@ pub(super) fn packages(
     place: &'static str,
     mut each: impl FnMut(Package),
 ) -> Result<(), PackagesError> {
+    headers(tree, place, |header| {
+        if let Some(package) = package(header)? {
+            each(package);
+        }
+        Some(())
+    })
+}
+
+/// Gives the path of each file of each package to `each`, those that it only claims as its own included.
+pub(super) fn paths(
+    tree: &Tree,
+    place: &'static str,
+    mut each: impl FnMut(Vec<u8>),
+) -> Result<(), PackagesError> {
+    headers(tree, place, |header| {
+        let header = Header::read(header)?;
+        let Some(names) = header.texts(BASE_NAMES) else {
+            return Some(());
+        };
+        let folders = header.texts(FOLDERS)?;
+        for (name, folder) in names.iter().zip(header.numbers(FOLDER_OF)?) {
+            each([folders.get(usize::try_from(folder).ok()?)?, *name].concat());
+        }
+        Some(())
+    })
+}
+
+/// Gives the header of each package to `each`, which says `None` of one that is damaged.
+fn headers(
+    tree: &Tree,
+    place: &'static str,
+    mut each: impl FnMut(&[u8]) -> Option<()>,
+) -> Result<(), PackagesError> {
     let failed = |error: io::Error| PackagesError::read(place, error);
     let open = |path: &str| tree.at(path.as_bytes(), OFlag::O_RDONLY | OFlag::O_NONBLOCK);
     let file = open(place).map_err(|error| failed(error.into()))?;
@@ -96,10 +129,7 @@ pub(super) fn packages(
         let [_, Value::Bytes(header), ..] = row else {
             return Err(damaged());
         };
-        if let Some(package) = package(header).ok_or_else(damaged)? {
-            each(package);
-        }
-        Ok(())
+        each(header).ok_or_else(damaged)
     });
     read.map_err(failed)
 }

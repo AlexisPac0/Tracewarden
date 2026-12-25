@@ -58,6 +58,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-IDN-002 | Success after failures | P1 | A password that works after many that did not: critical when the account is one of those tried |
 | TW-IDN-003 | Accounts changed | P1 | A second root, a new account or a changed password, in `/etc/passwd`, `shadow` or `group` |
 | TW-IDN-004 | SSH key added | P1 | A key in `authorized_keys` opens an account for good, whatever its password becomes |
+| TW-IDN-005 | Accounts of services | P1 | One that has a password is an account that nobody looks at. `tracewarden audit` and `tracewarden hunt` |
 | TW-IDN-009 | Login checks changed | P1 | One line of PAM can accept any password, or keep a copy of each |
 | TW-IDN-012 | Local password guessing | P1 | Failures of `sudo`, `su` and console logins: someone already inside wants more rights |
 | TW-IDN-013 | Login to an account under attack | P1 | Success after failures on the same account from any address, for an attacker who changes address |
@@ -68,10 +69,13 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-003 | Shell started by a service or by a document | P2 | A web server, a database or LibreOffice has no need of one: this is how a break-in begins |
 | TW-EXE-004 | Reverse shell | P2 | A shell whose input or output is a connection: someone elsewhere types |
 | TW-EXE-005 | Program in a temporary folder | P2 | Anyone can write there, so this is where things are dropped |
+| TW-EXE-006 | Program that runs and whose file was removed | P2 | From a temporary folder: it does not want to be found. `tracewarden hunt` (ADR 0041) |
+| TW-EXE-007 | Program that passes for another | P2 | `[kworker/0:1]` with a file, a service that is not the one it says, a `sudo` in a home. `tracewarden hunt` |
 | TW-EXE-008 | Library loaded into every program | P1 | `/etc/ld.so.preload`, used by rootkits and by almost nobody else |
 | TW-EXE-009 | What starts by itself changed | P1 | Cron, systemd, udev, shell profiles: how an intruder comes back after a restart |
 | TW-EXE-010 | New program with more rights | P1 | The setuid or setgid bit, or a capability, anywhere on the disk (ADR 0025) |
 | TW-EXE-011 | Program without a file | P2 | It was only ever in memory: nothing to find, to send or to remove |
+| TW-EXE-013 | Miner of cryptocurrency | P2 | By its command, in what runs and in what starts by itself. `tracewarden hunt` |
 | TW-EXE-018 | Way to become root | P1 | The same in a home or a folder anyone can write, or on a shell or a tool that gives one |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
@@ -83,6 +87,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-017 | Token of Git or GitHub read | P1 | It opens private code, and writes in it |
 | TW-FIL-018 | Keys of a cloud or of servers read | P1 | AWS, Google Cloud, Azure, Kubernetes, the registries of Docker |
 | TW-FIL-019 | Several kinds of secrets read | P1 | A tool reads its own. A thief takes all it finds, whatever program it runs as |
+| TW-SUP-003 | Program of no package among those of the system | P2 | By hand, they go to `/usr/local`. `tracewarden hunt` |
 | TW-NET-002 | New program that others can connect to | P1 | Told once for each port, with the program (ADR 0024, ADR 0037 on Windows). On a PC, the firewall often lets it in |
 | TW-NET-004 | Shell connected to another machine | P2 | A backdoor calls its owner more often than it waits: no box stops what goes out (ADR 0039) |
 | TW-NET-017 | Program that looks like a backdoor | P1 | `ncat`, a program in `/tmp`, or PowerShell on Windows, that waits for connections |
@@ -91,10 +96,14 @@ Entries the code needed before the detailed tables were imported.
 | TW-NET-020 | Tool that carries anything out | P2 | `ncat`, `socat`, `telnet`, and on Windows what runs scripts, `mshta` or `rundll32`, for the first time |
 | TW-NET-021 | Program of Windows that never goes to the Internet | PW | `RegAsm`, `cmd`: thieves of passwords empty one and hide in it (ADR 0040) |
 | TW-NET-022 | PowerShell connected, and not to a site | PW | Someone may be typing in it from elsewhere (ADR 0040) |
+| TW-NET-023 | Program that reads every packet | P2 | BPFDoor waits this way, without an open port. `tracewarden hunt` |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
 | TW-PHY-014 | USB stick that can also type | P1 | Attack tools do both, and very few honest devices |
+| TW-KRN-002 | Hidden module of the kernel | P2 | Loaded, and left out of a list, or without a file. `tracewarden hunt` |
+| TW-KRN-006 | Function of the kernel replaced | P2 | What rootkits of these years do to lie about files and processes. `tracewarden hunt` |
+| TW-KRN-007 | Hidden process | P2 | The kernel answers for it, and `/proc` does not show it. `tracewarden hunt` |
 | TW-SVC-001 | Web attacks | P1 | Requests in the logs of nginx and Apache that look like attacks, several from one address (ADR 0018) |
 | TW-SVC-002 | Probing of a site | P1 | Many pages that do not exist asked for by one address |
 | TW-SVC-009 | Secret file served | P1 | `/.env` or a dump was given: its passwords are known |
@@ -121,6 +130,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
 | TW-SELF-011 | Settings of Tracewarden changed | P1 | Removing a rule is simpler than hiding from it |
+| TW-AUD-005 | Is someone already inside? | P2 | `tracewarden hunt`: what starts by itself, who can come in, what hides, what was replaced. Each sign says when it is honest (ADR 0041) |
 | TW-UI-006 | Desktop application | P1 | A window for whoever does not live in a terminal: what is to look at, what it means, what to do. It opens no port (ADR 0026) |
 
 ## Ideas for later
