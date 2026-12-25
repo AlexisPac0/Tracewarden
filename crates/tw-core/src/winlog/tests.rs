@@ -316,6 +316,71 @@ fn an_emptied_log_is_told_by_the_log_itself_and_by_nobody_else() {
     assert!(parse(&record(("Security", "Evil"), 1102, data)).is_empty());
 }
 
+/// A setting of Defender that changed, as Windows 11 wrote it.
+fn setting(old: &str, new: &str) -> String {
+    let fields = [
+        ("Product Name", "Microsoft Defender Antivirus"),
+        ("Old Value", old),
+        ("New Value", new),
+    ];
+    record(DEFENDER, 5007, &data(&fields))
+}
+
+#[test]
+fn an_exclusion_that_was_added_is_told_even_without_a_command() {
+    let key = r"HKLM\SOFTWARE\Microsoft\Windows Defender";
+    for (kind, what) in [
+        ("Paths", r"C:\Users\al\AppData"),
+        ("Processes", "x.exe"),
+        ("Extensions", "scr"),
+    ] {
+        let value = format!(r"{key}\Exclusions\{kind}\{what} = 0x0");
+        let events = parse(&setting("", &value));
+        let found = change(&events);
+        assert_eq!(found.what, Trace::AntivirusWeakened);
+        assert_eq!(named(&found.name), what);
+        assert!(found.is_suspicious && found.command.is_none() && found.user.is_none());
+        // Taken away: the antivirus looks there again.
+        assert!(parse(&setting(&value, "")).is_empty());
+    }
+    // By the rules of a company.
+    let value = r"HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Exclusions\Paths\D:\ = 0x0";
+    assert_eq!(named(&change(&parse(&setting("", value))).name), r"D:\");
+    // Defender changes other settings by itself, all day.
+    for value in [r"\Features\Controls\432 = 0x1", r"\Exclusions\Paths", ""] {
+        assert!(parse(&setting("", &format!("{key}{value}"))).is_empty());
+    }
+}
+
+#[test]
+fn an_exclusion_whose_command_was_told_is_not_told_again() {
+    let parser = Parser::default();
+    let read = |text: &str| parser.parse(&event(text)).unwrap();
+    let added = |what: &str| {
+        let value =
+            format!(r"HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\{what} = 0x0");
+        read(&setting("", &value))
+    };
+    let command = data(&[
+        (
+            "NewProcessName",
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+        ),
+        (
+            "CommandLine",
+            r"powershell Add-MpPreference -ExclusionPath c:\games",
+        ),
+        ("ParentProcessName", r"C:\Users\al\Downloads\setup.exe"),
+    ]);
+    // The program that starts, and what its command looks like.
+    assert_eq!(read(&record(SECURITY, 4688, &command)).len(), 2);
+    assert!(added(r"C:\Games").is_empty());
+    // Another one is another one, even when the command begins like it.
+    for other in [r"C:\Users", r"C:\", r"C:\Games\x", "Games"] {
+        assert_eq!(added(other).len(), 1, "{other}");
+    }
+}
+
 #[test]
 fn what_the_antivirus_says_is_told() {
     let events = parse(&record(

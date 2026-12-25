@@ -14,14 +14,14 @@ mod xml;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tw_os::command::{odd, words};
 use tw_os::{accounts, secrets};
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, FileTarget,
-    Keyword, Outcome, Process, ProcessTarget, Remote, Source, Start, SystemChange, SystemName,
-    Target, Trace, UserName, ValidationError,
+    Keyword, Outcome, Process, ProcessTarget, RawText, Remote, Source, Start, SystemChange,
+    SystemName, Target, Trace, UserName, ValidationError,
 };
 
 use openings::Openings;
@@ -42,6 +42,9 @@ const DEFENDER: (&str, &str) = (
     "Microsoft-Windows-Windows Defender/Operational",
     "Microsoft-Windows-Windows Defender",
 );
+
+/// How long after its command an exclusion is still the same one.
+const SAME_EXCLUSION: Duration = Duration::from_secs(60);
 
 /// The path of a program that is not known, as the sensor writes it.
 const UNKNOWN: &str = "unknown";
@@ -70,6 +73,8 @@ pub struct Parser {
     counters: Arc<Counters>,
     writers: Arc<Mutex<Writers>>,
     openings: Arc<Mutex<Openings>>,
+    /// The last command that told the antivirus to look away, in small letters, and when it was read.
+    weakened: Arc<Mutex<Option<(String, Instant)>>>,
 }
 
 #[derive(Debug, Default)]
@@ -111,10 +116,11 @@ impl Parser {
             return Some(Vec::new());
         }
         // Values that the schema refuses are not what Windows writes.
-        let Ok(bodies) = bodies(&record) else {
+        let Ok(mut bodies) = bodies(&record) else {
             self.counters.malformed.fetch_add(1, Ordering::Relaxed);
             return Some(Vec::new());
         };
+        bodies.retain(|(_, body)| !self.is_the_command_again(body, Instant::now()));
         if bodies.is_empty() {
             self.counters.ignored.fetch_add(1, Ordering::Relaxed);
         }
@@ -143,6 +149,24 @@ impl Parser {
     }
 }
 
+/// `text` in small letters: Windows makes no difference.
+fn small(text: &RawText) -> String {
+    String::from_utf8_lossy(text.as_bytes()).to_lowercase()
+}
+
+/// Whether `command` names `what`, and not something that only begins or ends like it: `C:\Games` does not name `C:\`.
+fn names(command: &str, what: &str) -> bool {
+    /// What is around a word: `-ExclusionPath:'C:\x',"C:\y"`.
+    const AROUND: [char; 9] = [' ', '\'', '"', ',', ';', '(', ')', '=', ':'];
+    command.match_indices(what).any(|(at, found)| {
+        let before = command[..at].chars().next_back();
+        let after = command[at + found.len()..].chars().next();
+        [before, after]
+            .iter()
+            .all(|next| next.is_none_or(|next| AROUND.contains(&next)))
+    })
+}
+
 /// Whether `record` tells of a file that was opened.
 fn is_opening(record: &Record) -> bool {
     (record.log.as_str(), record.provider.as_str()) == SECURITY && record.number == 4663
@@ -161,6 +185,28 @@ impl Parser {
             let mut openings = self.openings.lock().unwrap_or_else(PoisonError::into_inner);
             openings.is_known(program, file, writes, Instant::now())
         }
+    }
+
+    /// Whether `body` is an exclusion that Defender wrote down, and whose command was told a moment ago: the command says more.
+    fn is_the_command_again(&self, body: &Body, now: Instant) -> bool {
+        let Body::System(change) = body else {
+            return false;
+        };
+        if change.what != Trace::AntivirusWeakened {
+            return false;
+        }
+        let mut weakened = self.weakened.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(command) = &change.command {
+            *weakened = Some((small(command.text()), now));
+            return false;
+        }
+        let excluded = change.name.as_ref().map(|name| small(name.text()));
+        weakened
+            .as_ref()
+            .zip(excluded)
+            .is_some_and(|((command, at), excluded)| {
+                now.duration_since(*at) < SAME_EXCLUSION && names(command, &excluded)
+            })
     }
 
     /// Keeps who changed a file, for [`Self::name_writer`].
@@ -220,6 +266,7 @@ fn bodies(record: &Record) -> Built {
             Ok(cleared(record, &log))
         }
         (DEFENDER, 5001 | 5010 | 5012) => Ok(vec![system(simple(Trace::AntivirusOff))]),
+        (DEFENDER, 5007) => Ok(excluded(record)),
         (DEFENDER, 1116) => malware(record),
         _ => Ok(Vec::new()),
     }
@@ -526,6 +573,24 @@ fn cleared(record: &Record, log: &str) -> Vec<(&'static str, Body)> {
         name: Some(SystemName::truncating(log)),
         user: who(record),
         ..simple(Trace::LogCleared)
+    })]
+}
+
+/// A setting of Defender that changed. The only one told is an exclusion that was added: a program can add one without any command, and
+/// Defender does not say who asked.
+fn excluded(record: &Record) -> Vec<(&'static str, Body)> {
+    // `HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users = 0x0`; empty when it was taken away.
+    let new = record.get("New Value").unwrap_or_default();
+    let what = new.split_once(r"\Exclusions\").and_then(|(_, rest)| {
+        let (_kind, what) = rest.split_once('\\')?;
+        Some(what.rsplit_once(" = ").map_or(what, |(what, _)| what))
+    });
+    let Some(what) = what.filter(|what| !what.is_empty()) else {
+        return Vec::new();
+    };
+    vec![system(SystemChange {
+        name: Some(SystemName::truncating(what)),
+        ..simple(Trace::AntivirusWeakened)
     })]
 }
 

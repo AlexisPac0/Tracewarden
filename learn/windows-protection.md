@@ -4,8 +4,8 @@ For the alerts TW-WIN-001, TW-WIN-004 and TW-WIN-017.
 
 ## What happened
 
-- **TW-WIN-001, the antivirus was turned off, or told to look away.** The alert shows the command if there was one. An exclusion tells Defender to never
-  look in a folder.
+- **TW-WIN-001, the antivirus was turned off, or told to look away.** The alert shows the command if there was one, or what Defender
+  no longer looks at. An exclusion tells it to never look in a folder, at a program or at a kind of file.
 - **TW-WIN-004, a log was emptied.** Windows removes the oldest records by itself, so nobody has to.
 - **TW-WIN-017, the antivirus found something.** Its name and its file are in the alert. Defender has usually put it aside already.
 

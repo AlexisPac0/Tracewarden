@@ -6,7 +6,7 @@ severity = "high"
 attack = ["T1562.001"]   # Impair Defenses: Disable or Modify Tools
 learn = "windows-protection"
 category = "system"
-about = ["target.what", "target.command", "target.user"]
+about = ["target.what", "target.name", "target.command", "target.user"]
 
 [[match]]
 field = "target.what"

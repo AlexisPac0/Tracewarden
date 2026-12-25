@@ -8,7 +8,7 @@ $parent = [Diagnostics.Process]::GetProcessById(PARENT)
 $logs = @(
     @{ Name = 'Security'; Ids = @(1102, 4624, 4625, 4657, 4663, 4688, 4697, 4698, 4720, 4732); Failed = 0; At = [long]AT0 },
     @{ Name = 'System'; Ids = @(104); Failed = 0; At = [long]AT1 },
-    @{ Name = 'Microsoft-Windows-Windows Defender/Operational'; Ids = @(1116, 5001, 5010, 5012); Failed = 0; At = [long]AT2 }
+    @{ Name = 'Microsoft-Windows-Windows Defender/Operational'; Ids = @(1116, 5001, 5007, 5010, 5012); Failed = 0; At = [long]AT2 }
 )
 $out = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), [Text.UTF8Encoding]::new($false))
 $out.NewLine = [string][char]10
@@ -62,6 +62,11 @@ function Started($record) {
     Remember ([int]$said[4].Value) $record.TimeCreated (About $said[7].Value $user $said[5].Value $said[8].Value)
 }
 
+# Defender writes 5007 for each of its own settings, hundreds after an update: only what it no longer looks at is wanted.
+function IsWanted($record) {
+    $record.Id -ne 5007 -or ($record.Properties.Count -gt 3 -and [string]$record.Properties[3].Value -like '*\Exclusions\*')
+}
+
 function Look($number, $log, $reader) {
     $reader.Seek('End', 0)
     $last = $reader.ReadEvent()
@@ -91,7 +96,7 @@ function Look($number, $log, $reader) {
     try {
         while ($null -ne ($record = $reader.ReadEvent())) {
             if ($record.RecordId -gt $log.At) {
-                if ($log.Ids -contains $record.Id) { Send $number $record }
+                if ($log.Ids -contains $record.Id -and (IsWanted $record)) { Send $number $record }
                 if ($connections -and $number -eq 0 -and $record.Id -eq 4688) { Started $record }
                 $log.At = $record.RecordId
                 $log.Mark = $record.Bookmark
