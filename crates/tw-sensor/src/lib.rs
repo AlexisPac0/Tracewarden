@@ -28,6 +28,7 @@ pub mod homes;
 mod host;
 #[cfg(unix)]
 pub mod journald;
+mod lasting;
 mod lines;
 mod noise;
 pub mod ports;
@@ -39,6 +40,7 @@ pub mod rights;
 #[cfg(unix)]
 pub mod secrets;
 pub mod store;
+mod teller;
 #[cfg(unix)]
 mod thread;
 #[cfg(unix)]
