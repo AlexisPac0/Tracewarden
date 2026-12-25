@@ -97,6 +97,37 @@ fn a_link_or_a_pipe_in_place_of_a_file_is_not_followed_nor_opened() {
 }
 
 #[test]
+fn a_program_chosen_among_those_of_packages_is_not_a_change() {
+    let fake = Fake::new();
+    fake.dpkg("binutils", &["/usr/bin/ld", "/usr/bin/ld.bfd"]);
+    fake.write("/etc/alternatives/README", "");
+    fake.remove("/usr/bin/ld");
+    symlink("/etc/alternatives/ld", fake.path("/usr/bin/ld")).unwrap();
+    let choose = |to: &str| {
+        let _ = fs::remove_file(fake.path("/etc/alternatives/ld"));
+        symlink(to, fake.path("/etc/alternatives/ld")).unwrap();
+        let found = fake.compare();
+        paths(&found.changed).join(" ")
+    };
+    assert_eq!(choose("/usr/bin/ld.bfd"), "");
+    // From another package.
+    fake.dpkg("mold", &["/usr/bin/ld.mold"]);
+    assert_eq!(choose("/usr/bin/ld.mold"), "");
+    // What it leads to is compared for itself.
+    fake.write("/usr/bin/ld.mold", "changed");
+    assert_eq!(choose("/usr/bin/ld.mold"), "/usr/bin/ld.mold");
+    // To what no package installed, or to nothing.
+    fake.write("/usr/bin/ld.evil", "");
+    let both = "/usr/bin/ld /usr/bin/ld.mold";
+    assert_eq!(choose("/usr/bin/ld.evil"), both);
+    assert_eq!(choose("/usr/bin/nothing"), both);
+    // Straight to a program of a package: nobody does that.
+    fake.remove("/usr/bin/ld");
+    symlink("/usr/bin/ld.bfd", fake.path("/usr/bin/ld")).unwrap();
+    assert_eq!(choose("/usr/bin/ld.bfd"), both);
+}
+
+#[test]
 fn links_to_folders_mean_those_of_the_machine_not_ours() {
     let fake = Fake::new();
     fake.dpkg("bash", &["/usr/bin/bash"]);

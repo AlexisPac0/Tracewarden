@@ -79,6 +79,17 @@ pub(super) fn look(tree: &Tree, expected: &Expected, root_uid: u32) -> Seen {
     }
 }
 
+/// Whether `path` is a link made by `alternatives`, which lets the owner choose between programs that do the same.
+pub(super) fn is_a_choice(tree: &Tree, path: &[u8]) -> bool {
+    let link = tree
+        .at(path, OFlag::O_PATH)
+        .and_then(|held| readlinkat(&held, ""));
+    link.is_ok_and(|to| {
+        let name = to.as_bytes().strip_prefix(b"/etc/alternatives/");
+        name.is_some_and(|name| !name.is_empty() && !name.contains(&b'/'))
+    })
+}
+
 /// The hash of an ordinary file.
 fn hash<D: Digest>(tree: &Tree, path: &[u8]) -> io::Result<Vec<u8>> {
     // Not to wait, should it have become a pipe since it was looked at.
