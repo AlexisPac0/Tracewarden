@@ -23,10 +23,20 @@ use tw_schema::alert::{Severity, Value};
 use tw_schema::{RawText, Timestamp};
 
 fn alert(severity: &str, user: &[u8]) -> News {
+    alert_of("TW-IDN-002", severity, user)
+}
+
+/// Alerts that are not of the same kind.
+fn flood(severity: &str) -> Vec<News> {
+    let one = |n| alert_of(&format!("TW-NEW-{n}"), severity, b"x");
+    (100..130).map(one).collect()
+}
+
+fn alert_of(feature: &str, severity: &str, user: &[u8]) -> News {
     News::Alert(Box::new(AlertStatus {
         seq: 12,
         time: Timestamp::now(),
-        feature: "TW-IDN-002".to_owned(),
+        feature: feature.to_owned(),
         severity: severity.to_owned(),
         title: "SSH login after many failures".to_owned(),
         key: Vec::new(),
@@ -223,7 +233,7 @@ fn the_urgency_follows_the_severity() {
 fn a_flood_is_told_in_one_notification_once_the_minute_is_over() {
     let mut desktop = Desktop::new();
     let start = Instant::now();
-    let flood = vec![alert("medium", b"x"); 30];
+    let flood = flood("medium");
     desktop.notifier.show(&flood, start).unwrap();
     desktop
         .notifier
@@ -246,10 +256,58 @@ fn a_flood_is_told_in_one_notification_once_the_minute_is_over() {
 }
 
 #[test]
+fn small_alerts_do_not_take_the_place_of_a_serious_one() {
+    let mut desktop = Desktop::new();
+    let now = Instant::now();
+    let mut news = flood("medium");
+    news.push(alert("high", b"root"));
+    desktop.notifier.show(&news, now).unwrap();
+    let shown = desktop.summaries();
+    assert_eq!(shown.len(), MAX_PER_PERIOD as usize + 1);
+    assert_eq!(
+        shown.last().unwrap(),
+        "SSH login after many failures",
+        "the rule says it in English"
+    );
+    // What is serious has its limit too.
+    desktop.notifier.show(&flood("high"), now).unwrap();
+    assert_eq!(desktop.shown().len(), 2 * MAX_PER_PERIOD as usize);
+    desktop.notifier.show(&[], now + PERIOD).unwrap();
+    assert_eq!(desktop.summaries().last().unwrap(), "51 more alerts");
+}
+
+#[test]
+fn what_one_act_raised_is_one_notification() {
+    let mut desktop = Desktop::new();
+    let news = [
+        alert_of("TW-IDN-002", "high", b"root"),
+        alert_of("TW-IDN-013", "high", b"al"),
+        alert_of("TW-IDN-002", "high", b"admin"),
+        alert_of("TW-IDN-002", "high", b"x"),
+        alert_of("TW-IDN-002", "critical", b"y"),
+    ];
+    desktop.notifier.show(&news, Instant::now()).unwrap();
+    let first_lines: Vec<String> = desktop
+        .shown()
+        .into_iter()
+        .map(|args| args[5].lines().next().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        first_lines,
+        [
+            "accounts tried: root, and 2 more",
+            "Account al",
+            // More serious: on its own.
+            "accounts tried: y",
+        ]
+    );
+}
+
+#[test]
 fn losing_tw_core_is_told_even_in_a_flood() {
     let mut desktop = Desktop::new();
     let now = Instant::now();
-    let flood = vec![alert("medium", b"x"); 30];
+    let flood = flood("medium");
     desktop.notifier.show(&flood, now).unwrap();
     let news = [gone(), News::Back];
     desktop.notifier.show(&news, now).unwrap();
@@ -266,7 +324,7 @@ fn losing_tw_core_is_told_even_in_a_flood() {
 fn a_failure_is_an_error_and_does_not_stop_the_others() {
     let mut desktop = Desktop::new();
     fs::write(desktop.dir.path().join("fail"), "").unwrap();
-    let news = [alert("high", b"x"), alert("high", b"y")];
+    let news = [alert("high", b"x"), alert_of("TW-IDN-013", "high", b"y")];
     let result = desktop.notifier.show(&news, Instant::now());
     assert!(matches!(result, Err(NotifyError::Failed)), "{result:?}");
     assert_eq!(desktop.shown().len(), 2);

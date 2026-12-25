@@ -27,8 +27,8 @@ use crate::words::{Told, Words};
 
 pub use system::PROGRAM;
 
-/// Most notifications in [`PERIOD`]. Past that, alerts are counted and told together: a desktop
-/// covered in notifications hides the one that matters.
+/// Most notifications in [`PERIOD`], and as many more for what is serious: small ones must not take its place. Past that, alerts are counted
+/// and told together: a desktop covered in notifications hides the one that matters.
 pub const MAX_PER_PERIOD: u32 = 5;
 
 /// See [`MAX_PER_PERIOD`].
@@ -83,13 +83,18 @@ impl Notification {
     /// What to show for `news`, in these `words`; `None` if it is not worth interrupting anyone.
     #[must_use]
     pub fn of(news: &News, words: &Words) -> Option<Self> {
+        Self::of_several(news, 0, words)
+    }
+
+    /// The same, when `others` alerts of the same kind came with it.
+    fn of_several(news: &News, others: u64, words: &Words) -> Option<Self> {
         let notice = &words.notice;
         match news {
             // A session without PipeWire is not worth a notification at each login: it is in the log.
             News::Started { .. } | News::Deaf(_) => None,
             News::Alert(alert) => {
                 let urgency = Urgency::of(watch::severity(alert));
-                Some(Self::new(words.alert(alert), urgency))
+                Some(Self::new(words.alerts(alert, others), urgency))
             }
             News::Spotted(spotted) => {
                 let urgency = Urgency::of(Some(spotted.severity));
@@ -171,7 +176,8 @@ pub struct Notifier {
     icon: bool,
     words: Words,
     period_start: Option<Instant>,
-    shown: u32,
+    /// How many were shown in this period: small ones, then serious ones.
+    shown: [u32; 2],
     held_back: u64,
 }
 
@@ -203,7 +209,7 @@ impl Notifier {
             icon: false,
             words,
             period_start: None,
-            shown: 0,
+            shown: [0; 2],
             held_back: 0,
         })
     }
@@ -221,27 +227,29 @@ impl Notifier {
             .is_none_or(|start| now.duration_since(start) >= PERIOD)
         {
             self.period_start = Some(now);
-            self.shown = 0;
+            self.shown = [0; 2];
             if self.held_back > 0 {
-                self.shown = 1;
+                self.shown[0] = 1;
                 let more = Notification::more(std::mem::take(&mut self.held_back), &self.words);
                 result = result.and(self.run(&more));
             }
         }
-        for item in news {
-            let Some(notification) = Notification::of(item, &self.words) else {
+        for (item, others) in together(news) {
+            let Some(notification) = Notification::of_several(item, others, &self.words) else {
                 continue;
             };
+            let serious = !matches!(item, News::Missed(_));
+            let serious = usize::from(serious && notification.urgency == Urgency::Critical);
             // Whether anyone watches is said whatever happens: at most twice in 10 seconds.
             let always = matches!(item, News::Silent { .. } | News::Back);
-            if !always && self.shown >= MAX_PER_PERIOD {
+            if !always && self.shown[serious] >= MAX_PER_PERIOD {
                 self.held_back = self.held_back.saturating_add(match item {
                     News::Missed(count) => *count,
-                    _ => 1,
+                    _ => 1 + others,
                 });
                 continue;
             }
-            self.shown += 1;
+            self.shown[serious] += 1;
             result = result.and(self.run(&notification));
         }
         result
@@ -269,4 +277,24 @@ impl Notifier {
             }
         }
     }
+}
+
+/// `news`, where alerts of the same kind are one: the first, with how many others came with it. One act often raises several, such as an
+/// account that is added, which changes three files.
+fn together(news: &[News]) -> Vec<(&News, u64)> {
+    let mut out: Vec<(&News, u64)> = Vec::new();
+    for item in news {
+        let same = |known: &&mut (&News, u64)| match (known.0, item) {
+            (News::Alert(known), News::Alert(alert)) => {
+                (&known.feature, &known.title, &known.severity)
+                    == (&alert.feature, &alert.title, &alert.severity)
+            }
+            _ => false,
+        };
+        match out.iter_mut().find(same) {
+            Some((_, others)) => *others += 1,
+            None => out.push((item, 0)),
+        }
+    }
+    out
 }

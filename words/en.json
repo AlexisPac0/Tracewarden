@@ -584,6 +584,7 @@
     },
     "unknown_program": "a program that is already gone",
     "again": "once more",
+    "and_more": "and {count} more",
     "others": "and others",
     "quotes": [
       "“",

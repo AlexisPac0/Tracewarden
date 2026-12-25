@@ -61,6 +61,7 @@ pub(crate) struct Notice {
     actions: BTreeMap<String, String>,
     unknown_program: String,
     again: String,
+    and_more: String,
     others: String,
     quotes: [String; 2],
     by_its_word: String,
@@ -118,11 +119,20 @@ impl Words {
     /// What to say of `alert`.
     #[must_use]
     pub fn alert(&self, alert: &AlertStatus) -> Told {
+        self.alerts(alert, 0)
+    }
+
+    /// What to say of `alert`, and of `others` of the same kind that came with it.
+    #[must_use]
+    pub fn alerts(&self, alert: &AlertStatus, others: u64) -> Told {
+        let and_more = (others > 0).then(|| with_count(&self.notice.and_more, others));
         let Some(said) = self.alerts.get(&alert.feature) else {
             // From a newer `tw-core`: better in its own words than not at all.
+            let mut facts = vec![status::alert_detail(alert)];
+            facts.extend(and_more);
             return Told {
                 title: self.other_title(&alert.title),
-                body: status::alert_detail(alert),
+                body: facts.join(", "),
             };
         };
         let title = self
@@ -139,6 +149,7 @@ impl Words {
                     facts.extend(said.otherwise.as_ref().and_then(fill));
                 }
                 facts.extend(alert.repeat.then(|| self.notice.again.clone()));
+                facts.extend(and_more);
                 lines(&facts, &said.tip)
             }
         };
