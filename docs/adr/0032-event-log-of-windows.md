@@ -41,6 +41,9 @@ By default it says little. The installation turns on, with `auditpol`, by GUID b
 
 and, in the registry, the commands of the programs in 4688. 1102 and 104, a log that was emptied, and those of Defender are always written.
 
+Of what Defender writes, these are read: what it found (1116), that it was turned off (5001, 5010, 5012), and, among the settings that changed (5007), what
+it no longer looks at. A program can add such an exclusion without any command.
+
 **A command can hold a password.** They become readable in the Security log, by administrators only, and in our journal, whose folder has the same
 readers.
 

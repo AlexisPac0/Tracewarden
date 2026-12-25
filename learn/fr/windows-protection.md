@@ -4,8 +4,8 @@ Pour les alertes TW-WIN-001, TW-WIN-004 et TW-WIN-017.
 
 ## Ce qui s'est passé
 
-- **TW-WIN-001, l'antivirus a été éteint, ou on lui a dit de regarder ailleurs.** L'alerte montre la commande s'il y en a eu une. Une exclusion dit à Defender de ne jamais
-  regarder dans un dossier.
+- **TW-WIN-001, l'antivirus a été éteint, ou on lui a dit de regarder ailleurs.** L'alerte montre la commande s'il y en a eu une, ou ce que
+  Defender ne regarde plus. Une exclusion lui dit de ne jamais regarder un dossier, un programme ou un type de fichier.
 - **TW-WIN-004, un journal a été vidé.** Windows enlève lui-même les lignes les plus anciennes, donc personne n'a besoin de le faire.
 - **TW-WIN-017, l'antivirus a trouvé quelque chose.** Son nom et son fichier sont dans l'alerte. En général, Defender l'a déjà mis de côté.
 

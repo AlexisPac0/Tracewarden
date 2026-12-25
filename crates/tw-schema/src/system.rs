@@ -10,7 +10,7 @@ use crate::{CutText, FilePath, UserName};
 pub struct SystemChange {
     /// What it is.
     pub what: Trace,
-    /// The name of the service, the task, the account, the log or the malware.
+    /// The name of the service, the task, the account, the log or the malware, or what the antivirus no longer looks at.
     pub name: Option<SystemName>,
     /// The program that did it, or that will run.
     pub exe: Option<FilePath>,
