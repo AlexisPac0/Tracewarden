@@ -119,8 +119,19 @@ enum Command {
         #[arg(long, value_name = "PATH", default_value = "/")]
         root: PathBuf,
     },
-    /// Hunt for signs of a past compromise: persistence, rootkits, modified binaries.
-    Hunt,
+    /// Look for signs that someone is already inside: what starts by itself, what hides, programs that were replaced. Only reads; run it
+    /// as root to see everything.
+    Hunt {
+        /// Print what was found as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Leave nothing out of the lists.
+        #[arg(long)]
+        all: bool,
+        /// The disk of another machine, such as `/mnt`, from a live USB key: nothing on it can lie then.
+        #[arg(long, value_name = "PATH", default_value = "/")]
+        root: PathBuf,
+    },
     /// Explain an attack: what happened, how it works, how to defend. Lists the sheets if no
     /// topic is given.
     Learn {
@@ -157,7 +168,7 @@ impl Command {
             | Self::Verify { .. }
             | Self::Learn { .. }
             | Self::Watch { .. } => "P1",
-            Self::Hunt => "P2",
+            Self::Hunt { .. } => "P2",
             Self::Lab => "P3",
         }
     }
@@ -209,6 +220,9 @@ fn main() -> ExitCode {
     }
     if let Command::Verify { json, all, root } = &cli.command {
         return system::verify(*json, *all, root);
+    }
+    if let Command::Hunt { json, all, root } = &cli.command {
+        return system::hunt(*json, *all, root);
     }
     if let Command::Watch {
         notify,

@@ -6,6 +6,8 @@ pub mod audit;
 pub mod bans;
 pub mod capture;
 pub mod devices;
+#[cfg(unix)]
+pub mod hunt;
 pub mod learn;
 pub mod notify;
 pub mod pauses;

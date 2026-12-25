@@ -70,6 +70,23 @@ fn every_rule_and_what_tw_core_bans_lead_to_a_sheet_and_nothing_else_does() {
     assert_eq!(learn::find("TW-RSP-005").unwrap().topic, "ransomware");
     // What `tracewarden verify` finds.
     features.insert("TW-FIL-002");
+    // What only `tracewarden hunt` finds.
+    let hunted = [
+        "TW-AUD-005",
+        "TW-EXE-006",
+        "TW-EXE-007",
+        "TW-EXE-013",
+        "TW-IDN-005",
+        "TW-KRN-002",
+        "TW-KRN-006",
+        "TW-KRN-007",
+        "TW-NET-023",
+        "TW-SUP-003",
+    ];
+    features.extend(hunted);
+    for id in hunted {
+        assert_eq!(learn::find(id).unwrap().topic, "already-inside");
+    }
     let listed: BTreeSet<&str> = SHEETS.iter().flat_map(|s| s.features).copied().collect();
     assert_eq!(listed, features);
 }

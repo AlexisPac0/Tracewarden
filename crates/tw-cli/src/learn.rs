@@ -59,6 +59,7 @@ macro_rules! sheet {
 /// Every sheet, by topic. The tests check that none is missing.
 pub const SHEETS: &[Sheet] = &[
     sheet!("accounts-changed": "TW-IDN-003", "TW-IDN-015"),
+    sheet!("already-inside": "TW-AUD-005", "TW-EXE-006", "TW-EXE-007", "TW-EXE-013", "TW-IDN-005", "TW-KRN-002", "TW-KRN-006", "TW-KRN-007", "TW-NET-023", "TW-SUP-003"),
     sheet!("bans": "TW-RSP-001", "TW-RSP-002", "TW-RSP-004"),
     sheet!("changed-programs": "TW-FIL-002"),
     sheet!("developer-tokens": "TW-FIL-016", "TW-FIL-017", "TW-FIL-018", "TW-FIL-019"),
