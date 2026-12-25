@@ -13,7 +13,8 @@ use clap::{Parser, Subcommand};
 use tw_audit::Machine;
 use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
-use tw_cli::{audit, bans, devices, learn, pauses, ports, session, status};
+use tw_cli::{audit, bans, devices, learn, pauses, ports, profile, session, status};
+use tw_engine::profile::ProfileName;
 use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
@@ -132,6 +133,24 @@ enum Command {
         #[arg(long, value_name = "PATH", default_value = "/")]
         root: PathBuf,
     },
+    /// Show what this machine is said to be, a PC, a server or a lab, and which rules are more or less serious there.
+    Profile {
+        /// `pc`, `server` or `lab`: say what this one changes.
+        #[arg(value_name = "NAME", conflicts_with = "json")]
+        name: Option<ProfileName>,
+        /// Choose it. Run it as root, or as an administrator.
+        #[arg(long, requires = "name")]
+        set: bool,
+        /// Print the profile of this machine as JSON.
+        #[arg(long)]
+        json: bool,
+        /// The configuration of tw-core.
+        #[arg(long, value_name = "PATH", default_value = tw_os::places::CONFIG)]
+        config: PathBuf,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
     /// Explain an attack: what happened, how it works, how to defend. Lists the sheets if no
     /// topic is given.
     Learn {
@@ -165,6 +184,7 @@ impl Command {
             | Self::Capture { .. }
             | Self::Devices { .. }
             | Self::Ports { .. }
+            | Self::Profile { .. }
             | Self::Verify { .. }
             | Self::Learn { .. }
             | Self::Watch { .. } => "P1",
@@ -265,6 +285,35 @@ fn main() -> ExitCode {
             } else {
                 devices::render_text(&found.devices)
             }),
+            Err(error) => {
+                eprintln!("tracewarden: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if let Command::Profile {
+        name,
+        set,
+        json,
+        config,
+        socket,
+    } = &cli.command
+    {
+        let said = match name {
+            Some(name) if *set => profile::set(config, *name),
+            Some(name) => profile::render_one(*name),
+            None => status::fetch(socket)
+                .map_err(|error| error.to_string())
+                .and_then(|found| {
+                    if *json {
+                        Ok(profile::render_json(&found.profile))
+                    } else {
+                        profile::render_now(&found.profile, profile::is_server())
+                    }
+                }),
+        };
+        return match said {
+            Ok(text) => print(&text),
             Err(error) => {
                 eprintln!("tracewarden: {error}");
                 ExitCode::FAILURE

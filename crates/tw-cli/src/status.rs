@@ -14,8 +14,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tw_api::{
-    AlertStatus, AlertsStatus, ApiError, History, LastOpen, ListenerStatus, LoginsStatus, Request,
-    Response, RuleStatus, RulesStatus, SensorConnection, ShownValue, Status, WebStatus,
+    AlertStatus, AlertsStatus, ApiError, History, LastOpen, ListenerStatus, LoginsStatus,
+    ProfileStatus, Request, Response, RuleStatus, RulesStatus, SensorConnection, ShownValue,
+    Status, WebStatus,
 };
 use tw_os::held;
 use tw_os::net::UnixStream;
@@ -299,6 +300,7 @@ fn write_text(out: &mut String, status: &Status) -> fmt::Result {
         None => writeln!(out, "journal   empty, {segments}")?,
     }
     writeln!(out, "          last open: {}", last_open(journal.last_open))?;
+    writeln!(out, "profile   {}", profile(&status.profile))?;
     write_rules(out, &status.rules)?;
     writeln!(out, "bans      {}", crate::bans::summary(&status.bans))?;
     writeln!(out, "pauses    {}", crate::pauses::summary(&status.pauses))?;
@@ -308,6 +310,26 @@ fn write_text(out: &mut String, status: &Status) -> fmt::Result {
         crate::devices::summary(&status.devices)
     )?;
     write_alerts(out, &status.alerts)
+}
+
+/// `server, 10 rules changed; see …`.
+fn profile(profile: &ProfileStatus) -> String {
+    if profile.name.is_empty() {
+        return "not known".to_owned();
+    }
+    let changed = profile.changes.len() as u64 + profile.changes_more;
+    let changed = match changed {
+        0 => "each rule as its file says".to_owned(),
+        _ => format!("{} more or less serious", plural(changed, "rule", "rules")),
+    };
+    let unknown = match profile.unknown.len() {
+        0 => String::new(),
+        _ => "; [severity] NAMES RULES THAT ARE NOT LOADED".to_owned(),
+    };
+    format!(
+        "{}, {changed}{unknown}; see `tracewarden profile`",
+        escape(&profile.name)
+    )
 }
 
 fn write_rules(out: &mut String, rules: &RulesStatus) -> fmt::Result {

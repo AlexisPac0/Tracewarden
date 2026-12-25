@@ -141,6 +141,25 @@ Four commands need no service:
 - `sudo tracewarden hunt` looks for signs that someone is already inside: run it once now, and look at the list of what starts by itself. It takes from a second to a few minutes, and changes nothing. On Windows, `tracewarden hunt` in a terminal of an administrator.
 - `sudo tracewarden verify` finds the files that are not what their packages installed. It takes a minute or more.
 
+## A PC, a server or a lab
+
+The same alert is not as serious everywhere. Tracewarden takes this machine for a PC. If it is something else:
+
+```sh
+tracewarden profile server                               # what it would change, and why
+sudo tracewarden profile server --set                    # or lab
+sudo systemctl restart tw-core
+```
+
+No protection is turned off: what counts less is still written and shown, without a notification. To choose for one alert, in `/etc/tracewarden/config.toml`:
+
+```toml
+[severity]
+TW-NET-019 = "info"                                      # info, low, medium, high or critical
+```
+
+On Windows, in a terminal of an administrator, without `sudo`, then `Restart-Service TracewardenCore`.
+
 ## Bans, simulated
 
 `tracewarden bans` shows the addresses Tracewarden would have blocked, and the logins that would have been locked out.
