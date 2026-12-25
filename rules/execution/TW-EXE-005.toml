@@ -1,5 +1,5 @@
 # Anyone can write there, and it is emptied by itself: a good place to drop something, a poor one to keep a program. Some tools do it all
-# the same, such as AppImage and `cargo test`: see [programs] allow in /etc/tracewarden/config.toml.
+# the same, such as an AppImage and installers: see [programs] allow in /etc/tracewarden/config.toml.
 format = "tw.rule/1"
 id = "TW-EXE-005"
 title = "A program was started from a temporary folder"
@@ -16,4 +16,15 @@ under = ["/tmp", "/var/tmp", "/dev/shm", "/run/user"]
 # These build a program there, run it once and remove it.
 [[except]]
 field = "actor.exe"
-in = ["/usr/lib/golang/bin/go", "/usr/lib/go/bin/go", "/usr/local/go/bin/go", "/usr/bin/rustdoc"]
+in = [
+    "/usr/lib/golang/bin/go",
+    "/usr/lib/go/bin/go",
+    "/usr/local/go/bin/go",
+    "/usr/bin/rustdoc",
+    # `cargo install` does it for each library that it builds.
+    "/usr/bin/cargo",
+    "/home/*/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+    "/home/*/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/bin/cargo",
+    "/home/*/.rustup/toolchains/stable-aarch64-unknown-linux-gnu/bin/cargo",
+    "/home/*/.rustup/toolchains/nightly-aarch64-unknown-linux-gnu/bin/cargo",
+]
