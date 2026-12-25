@@ -655,6 +655,7 @@
     },
     "unknown_program": "un programme déjà terminé",
     "again": "encore une fois",
+    "and_more": "et {count} de plus",
     "others": "et d’autres",
     "quotes": [
       "« ",

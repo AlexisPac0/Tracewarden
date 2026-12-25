@@ -344,6 +344,8 @@ fn an_alert_of_a_newer_version_is_told_in_its_own_words() {
     let told = french().alert(&new);
     assert_eq!(told.title, r"Something\u{7} new");
     assert_eq!(told.body, "target.exe \"/tmp/x\"");
+    let told = french().alerts(&new, 2);
+    assert_eq!(told.body, "target.exe \"/tmp/x\", et 2 de plus");
     let mut paused = alert("TW-RSP-005", Vec::new());
     paused.title = "A program was paused".to_owned();
     let told = french().alert(&paused);

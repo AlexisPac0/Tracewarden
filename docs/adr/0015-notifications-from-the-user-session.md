@@ -22,7 +22,9 @@ without a desktop, and must stay that way ([ADR 0002](0002-three-process-privile
   another process, of another user, that notices.
 - **`notify-send` shows them**, by its full path, one run each. It is there on every common desktop
   and spares a D-Bus library.
-- **At most 5 per minute**, then one that counts the others. Losing `tw-core` is always told.
+- **At most 5 per minute, and 5 more for what is serious**, then one that counts the others: small alerts must not take the
+  place of a serious one. What one act raises at once, such as the three files that a new account changes, is one notification.
+  Losing `tw-core` is always told.
 
 The text of an alert holds what an attacker typed. It is escaped as everywhere (`tw_schema::escape`),
 then for the desktop, which reads `<b>` as markup, then for `notify-send`, which reads `\n` or `\377`
