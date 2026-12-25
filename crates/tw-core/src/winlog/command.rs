@@ -3,6 +3,7 @@
 //! Those tools are signed by Microsoft and on every machine, so the program says little, and what it is asked says everything. This only looks at
 //! the text. A command can be written in ways that are not known here: it is one net among others.
 
+use tw_os::command::words;
 use tw_schema::Trace;
 
 /// Longest part of a command that is looked at.
@@ -181,7 +182,7 @@ fn is_word(text: &str, word: &str) -> bool {
 
 /// The command that PowerShell was given in base 64: `-EncodedCommand`, or any start of it, such as `-e` or `/enc`.
 fn encoded(line: &str) -> Option<String> {
-    let mut words = split(line).into_iter();
+    let mut words = words(line).into_iter();
     while let Some(word) = words.next() {
         let Some(option) = word.strip_prefix(['-', '/', '\u{2013}', '\u{2014}']) else {
             continue;
@@ -223,40 +224,6 @@ fn decode(code: &str) -> Option<String> {
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
     Some(String::from_utf16_lossy(&units))
-}
-
-/// The words of a command, cut as Windows programs do: a word between quotes can hold spaces.
-pub(super) fn split(line: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let (mut word, mut is_open, mut is_quoted) = (String::new(), false, false);
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' if chars.peek() == Some(&'"') => {
-                chars.next();
-                word.push('"');
-                is_open = true;
-            }
-            '"' => {
-                is_quoted = !is_quoted;
-                is_open = true;
-            }
-            c if c.is_whitespace() && !is_quoted => {
-                if is_open {
-                    words.push(std::mem::take(&mut word));
-                    is_open = false;
-                }
-            }
-            c => {
-                word.push(c);
-                is_open = true;
-            }
-        }
-    }
-    if is_open {
-        words.push(word);
-    }
-    words
 }
 
 /// The name of the file of a path.
@@ -555,15 +522,6 @@ mod tests {
         );
         assert_eq!(program("\"C:\\a b\\x\" y"), r"C:\a b\x");
         assert_eq!(program("tool arg"), "tool");
-    }
-
-    #[test]
-    fn words_are_cut_as_windows_does() {
-        assert_eq!(
-            split(r#""C:\a b\x.exe"  -n "" "c \"d\"" e"f g""#),
-            [r"C:\a b\x.exe", "-n", "", "c \"d\"", "ef g"]
-        );
-        assert!(split("  ").is_empty());
     }
 
     #[test]

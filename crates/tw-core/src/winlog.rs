@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
+use tw_os::command::words;
 use tw_os::{accounts, secrets};
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, FileTarget,
@@ -281,7 +282,7 @@ fn started(record: &Record) -> Built {
             },
             target: Target::Process(ProcessTarget {
                 exe: exe.clone(),
-                argv: Argv::truncating(command::split(line)),
+                argv: Argv::truncating(words(line)),
                 start: Start {
                     uid: Some(target.unwrap_or(uid)),
                     ..Start::default()

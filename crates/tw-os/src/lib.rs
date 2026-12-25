@@ -12,9 +12,11 @@
 //! - `tools` (Windows only): the programs of the system that we ask;
 //! - [`secrets`]: where passwords, keys and tokens are in a home of Windows;
 //! - [`accounts`]: the users, as numbers;
+//! - [`command`]: the words of a command;
 //! - [`host_name`], [`user_id`] and [`is_admin`].
 
 pub mod accounts;
+pub mod command;
 pub mod held;
 pub mod net;
 pub mod places;
