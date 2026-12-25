@@ -134,11 +134,11 @@ A blank window is a known trouble between WebKitGTK and some NVIDIA drivers. Try
 `tracewarden learn ssh-bruteforce` and `tracewarden learn local-password-guessing` say how to set off
 each alert on your own machine. The shortest: `sudo -k; sudo true` with three wrong passwords, three times.
 
-Three commands need no service:
+Four commands need no service:
 
 - `sudo tracewarden audit` checks how well the machine is set up;
 - `sudo tracewarden ports` lists the open ports with their programs;
-- `sudo tracewarden hunt` looks for signs that someone is already inside: run it once now, and look at the list of what starts by itself. It takes from a second to a few minutes, and changes nothing.
+- `sudo tracewarden hunt` looks for signs that someone is already inside: run it once now, and look at the list of what starts by itself. It takes from a second to a few minutes, and changes nothing. On Windows, `tracewarden hunt` in a terminal of an administrator.
 - `sudo tracewarden verify` finds the files that are not what their packages installed. It takes a minute or more.
 
 ## Bans, simulated
