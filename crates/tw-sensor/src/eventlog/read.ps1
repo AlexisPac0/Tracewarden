@@ -6,9 +6,9 @@
 $ErrorActionPreference = 'Stop'
 $parent = [Diagnostics.Process]::GetProcessById(PARENT)
 $logs = @(
-    @{ Name = 'Security'; Ids = @(1102, 4624, 4625, 4657, 4663, 4688, 4697, 4698, 4720, 4732); At = [long]AT0 },
-    @{ Name = 'System'; Ids = @(104); At = [long]AT1 },
-    @{ Name = 'Microsoft-Windows-Windows Defender/Operational'; Ids = @(1116, 5001, 5010, 5012); At = [long]AT2 }
+    @{ Name = 'Security'; Ids = @(1102, 4624, 4625, 4657, 4663, 4688, 4697, 4698, 4720, 4732); Failed = 0; At = [long]AT0 },
+    @{ Name = 'System'; Ids = @(104); Failed = 0; At = [long]AT1 },
+    @{ Name = 'Microsoft-Windows-Windows Defender/Operational'; Ids = @(1116, 5001, 5010, 5012); Failed = 0; At = [long]AT2 }
 )
 $out = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), [Text.UTF8Encoding]::new($false))
 $out.NewLine = [string][char]10
@@ -65,7 +65,11 @@ function Started($record) {
 function Look($number, $log, $reader) {
     $reader.Seek('End', 0)
     $last = $reader.ReadEvent()
-    if ($null -eq $last) { return }
+    if ($null -eq $last) {
+        # Empty: whatever comes is new, the first one too.
+        if ($log.At -lt 0) { $log.At = [long]0; $out.WriteLine('{0} 0 ', $number) }
+        return
+    }
     # The first time ever: from now on.
     if ($log.At -lt 0) {
         $log.At = $last.RecordId
@@ -364,13 +368,15 @@ while (-not $parent.HasExited) {
         }
         catch [IO.IOException] { exit 3 }
         catch {
-            if (-not $log.Failed) { $out.WriteLine('{0} !', $number) }
-            $log.Failed = $true
+            # Windows refuses now and then, for an instant: told once it lasts, with why.
+            $log.Failed++
+            if ($log.Failed -lt 4) { continue }
+            if ($log.Failed -eq 4) { $out.WriteLine('{0} ! {1}', $number, $ends.Replace($_.Exception.GetBaseException().Message, ' ')) }
             $log.Rest = 120
             continue
         }
         finally { if ($null -ne $reader) { $reader.Dispose() } }
-        $log.Failed = $false
+        $log.Failed = 0
     }
     if ($list -ne '') {
         # Each half minute, and at once when the list changed.

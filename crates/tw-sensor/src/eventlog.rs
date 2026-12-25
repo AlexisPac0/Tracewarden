@@ -46,7 +46,7 @@ const SCRIPT: &str = include_str!("eventlog/read.ps1");
 const LOGS: [&str; 3] = [
     "programs and logins are NOT WATCHED",
     "whether a log is emptied is not watched",
-    "what the antivirus does is not watched: Windows Defender is not there",
+    "what Windows Defender does is not watched",
 ];
 
 /// Longest wait before looking again at the stop flag and the queue.
@@ -321,8 +321,8 @@ impl Follower {
                                 "who goes to other machines is NOT WATCHED: the firewall of Windows is off, or does not write it"
                             );
                         }
-                        Some(Said::Unreadable(log)) => {
-                            tracing::warn!("{}", LOGS[log]);
+                        Some(Said::Unreadable(log, why)) => {
+                            tracing::warn!(why = %why.escape_debug(), "{}", LOGS[log]);
                         }
                         Some(Said::Record(log, at, record)) => {
                             if !self.forward(log, at, record) {
