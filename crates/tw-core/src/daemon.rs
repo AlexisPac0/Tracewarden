@@ -47,7 +47,7 @@ use crate::listener::{Listener, ListenerCounts, ListenerError};
 use crate::pauses::{PauseMode, Pauses};
 use crate::rules;
 use crate::socket::check_directory;
-use crate::status::{self, Refused, StatusSource};
+use crate::status::{self, ProfileView, Refused, StatusSource};
 use crate::storage::{self, StorageError, StorageHandle, StorageReport};
 
 /// Events the storage thread can lag behind the bus before new ones are dropped and counted.
@@ -117,7 +117,8 @@ impl Daemon {
         let started_at = Timestamp::now();
         let started = Instant::now();
         let host = hostname().map_err(DaemonError::Hostname)?;
-        let rules = rules::load(&config.rules.dir);
+        let mut rules = rules::load(&config.rules.dir);
+        let profile = ProfileView::of(config, &mut rules);
         let mut builder = EventBus::builder();
         let storage_events = builder.subscribe("storage", STORAGE_QUEUE);
         let engine_events = builder.subscribe("engine", ENGINE_QUEUE);
@@ -204,6 +205,7 @@ impl Daemon {
             bans: engine.bans(),
             pauses: engine.pauses(),
             devices: devices_view,
+            profile,
         };
         let source = status.clone();
         let marker = tw_api::disabled_marker(&config.api.socket);

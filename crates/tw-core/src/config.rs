@@ -5,6 +5,11 @@
 //! root writes it.
 //!
 //! ```toml
+//! profile = "pc"              # or "server", or "lab"
+//!
+//! [severity]
+//! TW-NET-019 = "info"
+//!
 //! [sensor]
 //! socket = "/run/tracewarden/sensor.sock"
 //! allowed_uid = 0
@@ -55,6 +60,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 pub use tw_engine::allow::{AllowSection, Allowed};
+use tw_engine::profile::{OwnSeverities, ProfileName};
 use tw_os::places;
 
 use crate::bans::BansConfig;
@@ -91,6 +97,10 @@ pub enum ConfigError {
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct CoreConfig {
+    /// What this machine is, which says how serious each rule is (ADR 0043).
+    pub profile: ProfileName,
+    /// How serious the owner says that a rule is, whatever the profile says.
+    pub severity: OwnSeverities,
     /// The socket `tw-sensor` connects to.
     pub sensor: SensorSection,
     /// The event journal.
@@ -260,6 +270,8 @@ impl CoreConfig {
             ..DevicesConfig::default()
         };
         Self {
+            profile: ProfileName::default(),
+            severity: OwnSeverities::new(),
             sensor: SensorSection {
                 socket,
                 allowed_uid,

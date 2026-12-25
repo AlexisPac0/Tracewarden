@@ -54,6 +54,7 @@ fn detection(trigger: EventId) -> Alert {
         rule: Some(RuleRef {
             file: RawText::new("identity/TW-IDN-001.toml").unwrap(),
             sha256: "ab".repeat(32).parse().unwrap(),
+            severity: None,
         }),
         suppressed: None,
         body: Body::Detection(Detection {

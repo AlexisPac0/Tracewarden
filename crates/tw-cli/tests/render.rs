@@ -87,6 +87,7 @@ fn status() -> Status {
             segments: 2,
             last_open: LastOpen::CrashCut { crashes: 1 },
         },
+        profile: tw_api::ProfileStatus::default(),
         rules: RulesStatus {
             loaded: 2,
             rules: vec![RuleStatus {

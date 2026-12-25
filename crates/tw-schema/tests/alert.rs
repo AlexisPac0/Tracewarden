@@ -37,6 +37,7 @@ fn rule_ref() -> RuleRef {
     RuleRef {
         file: RawText::new("identity/TW-IDN-001.toml").unwrap(),
         sha256: HASH.parse().unwrap(),
+        severity: None,
     }
 }
 
@@ -481,6 +482,7 @@ fn every_limit_is_checked_when_encoding_and_decoding() {
             a.rule = Some(RuleRef {
                 file: RawText::new("f".repeat(MAX_FILE_BYTES + 1)).unwrap(),
                 sha256: HASH.parse().unwrap(),
+                severity: None,
             });
         },
         "rule.file",
@@ -689,6 +691,7 @@ fn the_largest_alerts_fit_in_the_bound() {
     largest.rule = Some(RuleRef {
         file: worst(MAX_FILE_BYTES),
         sha256: HASH.parse().unwrap(),
+        severity: None,
     });
     largest.suppressed = Some(Suppressed {
         count: u64::MAX,

@@ -25,6 +25,7 @@ use tw_core::journal::{self, Entry, Journal, JournalConfig};
 use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::{RefusedFile, RulesLoad};
 use tw_core::storage;
+use tw_engine::profile::{self, Profile};
 use tw_engine::{LoadedRule, MAX_COLLECTED, MAX_KEYS, Rule};
 use tw_schema::alert::{
     Alert, Body, EventsDropped, JournalRestarted, Severity, Sha256, Suppressed, Suppression, Value,
@@ -250,6 +251,30 @@ fn a_firing_becomes_a_detection_alert() {
     let (rest, report) = running.finish();
     assert!(rest.is_empty());
     assert_eq!((report.events, report.alerts), (1, 1));
+}
+
+#[test]
+fn an_alert_says_when_its_severity_is_not_the_one_of_the_file() {
+    let mut rules = vec![
+        loaded("TW-IDN-101", "medium", ""),
+        loaded("TW-IDN-102", "high", ""),
+    ];
+    let own = toml::from_str("TW-IDN-101 = \"low\"").unwrap();
+    profile::apply(&mut rules, &Profile::default(), &own);
+    let running = start(rules, Vec::new(), 16);
+    running.bus.publish(failure(b"root", "203.0.113.7"));
+    let mut severities = Vec::new();
+    for _ in 0..2 {
+        let alert = next(&running.alerts);
+        severities.push((alert.severity, alert.rule.unwrap().severity));
+    }
+    assert_eq!(
+        severities,
+        [
+            (Severity::Low, Some(Severity::Medium)),
+            (Severity::High, None)
+        ]
+    );
 }
 
 #[test]

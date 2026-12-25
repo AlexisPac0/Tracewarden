@@ -13,6 +13,7 @@ use std::time::Duration;
 use tw_core::bans::Mode;
 use tw_core::config::{Allowed, ConfigError, CoreConfig};
 use tw_core::pauses::PauseMode;
+use tw_engine::profile::ProfileName;
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
     Timestamp,
@@ -74,6 +75,21 @@ fn every_key_is_read() {
 }
 
 #[test]
+fn the_profile_is_a_pc_unless_told_otherwise() {
+    let tmp = tempfile::tempdir().unwrap();
+    let load = |text: &str| CoreConfig::load(&write(tmp.path(), text)).unwrap();
+    assert_eq!(load("").profile, ProfileName::Pc);
+    let chosen = load("profile = \"server\"\n\n[severity]\nTW-NET-019 = \"info\"\n");
+    assert_eq!(chosen.profile, ProfileName::Server);
+    let own: Vec<_> = chosen
+        .severity
+        .iter()
+        .map(|(rule, severity)| (rule.as_str(), severity.as_str()))
+        .collect();
+    assert_eq!(own, [("TW-NET-019", "info")]);
+}
+
+#[test]
 fn keys_left_out_keep_their_defaults() {
     let tmp = tempfile::tempdir().unwrap();
     let path = write(tmp.path(), "[sensor]\nallowed_uid = 42\n");
@@ -91,6 +107,10 @@ fn unknown_keys_and_sections_are_errors() {
         ("[sensor]\nallowed_ui = 1\n", "allowed_ui"),
         ("[sensors]\nallowed_uid = 1\n", "sensors"),
         ("top_level = true\n", "top_level"),
+        ("profile = \"phone\"\n", "phone"),
+        ("profile = \"Server\"\n", "Server"),
+        ("[severity]\nTW-NET-2 = \"low\"\n", "TW-NET-2"),
+        ("[severity]\nTW-NET-002 = \"off\"\n", "off"),
         ("[api]\ngroups = \"x\"\n", "groups"),
         ("[rules]\ndirs = \"/x\"\n", "dirs"),
     ] {

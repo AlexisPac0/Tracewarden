@@ -204,6 +204,9 @@ pub struct Status {
     /// The detection rules. Absent from older `tw-core` versions, read as none.
     #[serde(default)]
     pub rules: RulesStatus,
+    /// What this machine is said to be. Absent from older `tw-core` versions, read as empty.
+    #[serde(default)]
+    pub profile: ProfileStatus,
     /// The alerts. Absent from older `tw-core` versions, read as none.
     #[serde(default)]
     pub alerts: AlertsStatus,
@@ -216,6 +219,34 @@ pub struct Status {
     /// What is plugged in. Absent from older `tw-core` versions, read as nothing.
     #[serde(default)]
     pub devices: DevicesStatus,
+}
+
+/// The profile, and what it changes (ADR 0043).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileStatus {
+    /// `pc`, `server` or `lab`; empty if it is not known.
+    pub name: String,
+    /// The rules whose severity is not the one of their file, by ID: as many as fit in the answer.
+    pub changes: Vec<SeverityStatus>,
+    /// How many more there are.
+    pub changes_more: u64,
+    /// The rules that the owner names in the configuration and that are not loaded: as many as fit.
+    pub unknown: Vec<String>,
+}
+
+/// A rule whose severity is not the one of its file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeverityStatus {
+    /// The rule's catalogue ID.
+    pub rule: String,
+    /// What it is about, in one line.
+    pub title: String,
+    /// The severity in its file.
+    pub from: String,
+    /// The one it has.
+    pub to: String,
+    /// Whether the owner chose it, and not the profile.
+    pub own: bool,
 }
 
 /// The detection rules, loaded once when `tw-core` started (ADR 0013).
