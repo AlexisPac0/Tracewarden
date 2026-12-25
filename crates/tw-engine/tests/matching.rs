@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use proptest::prelude::*;
 use tw_engine::Rule;
 use tw_schema::{
-    Action, Argv, AuthenticationTarget, Body, Container, ContainerId, Event, EventId, FilePath,
-    FileTarget, Hostname, Keyword, Outcome, Process, ProcessTarget, Remote, Source, Start, Target,
-    Timestamp, UserName,
+    Action, Argv, AuthenticationTarget, Body, ConnectionTarget, Container, ContainerId, Event,
+    EventId, FilePath, FileTarget, Hostname, Keyword, Outcome, Process, ProcessTarget, Protocol,
+    Remote, Source, Start, Target, Timestamp, UserName,
 };
 
 fn fixture() -> Rule {
@@ -462,6 +462,41 @@ fn a_star_stands_for_any_home_and_for_nothing_else() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn a_connection_is_matched_by_what_really_runs_and_where_it_goes() {
+    let goes = |program: &str, ip: &str, is_new: bool| {
+        event(
+            "ebpf.connect",
+            Body::Act {
+                actor: Process {
+                    exe: FilePath::new("/usr/bin/python3.14").unwrap(),
+                    ..sshd()
+                },
+                target: Target::Connection(ConnectionTarget {
+                    protocol: Protocol::Tcp,
+                    program: FilePath::new(program).unwrap(),
+                    ip: ip.parse().unwrap(),
+                    port: 4444,
+                    is_new,
+                }),
+            },
+        )
+    };
+    let rule = rule(
+        "connection",
+        "[[match]]\nfield = \"target.program\"\nunder = \"/home/*/.config\"\n\
+         [[match]]\nfield = \"target.new\"\npresent = true\n\
+         [[match]]\nfield = \"target.remote_port\"\nequals = 4444\n\
+         [[match]]\nfield = \"target.protocol\"\nequals = \"tcp\"\n\
+         [[except]]\nfield = \"target.remote_ip\"\ncidr = [\"192.168.0.0/16\"]",
+    );
+    let agent = "/home/al/.config/x/agent.py";
+    assert!(rule.matches(&goes(agent, "203.0.113.7", true)));
+    assert!(!rule.matches(&goes(agent, "203.0.113.7", false)));
+    assert!(!rule.matches(&goes(agent, "192.168.1.2", true)));
+    assert!(!rule.matches(&goes("/usr/bin/python3.14", "203.0.113.7", true)));
 }
 
 #[test]

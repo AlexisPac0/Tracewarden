@@ -178,6 +178,7 @@ fn the_attacker_chooses_what_is_said_and_never_what_is_seen() {
             Field::TargetProduct,
             Field::TargetSerial,
             Field::TargetPortNumber,
+            Field::TargetRemotePort,
             Field::TargetName,
             Field::TargetCommand,
         ]

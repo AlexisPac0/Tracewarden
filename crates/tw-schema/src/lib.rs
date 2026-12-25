@@ -23,6 +23,7 @@ pub mod act;
 pub mod alert;
 mod argv;
 mod auth;
+mod connection;
 mod device;
 mod error;
 pub mod escape;
@@ -41,6 +42,7 @@ mod wire;
 
 pub use argv::{Argv, ArgvTruncation};
 pub use auth::{AUTH_PROGRAMS, AuthenticationTarget, Outcome, Remote, UserName};
+pub use connection::ConnectionTarget;
 pub use device::{Device, DeviceId, DeviceKind, DeviceKinds};
 pub use error::{JsonError, ValidationError};
 pub use event::{

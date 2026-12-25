@@ -56,11 +56,13 @@ pub(crate) enum Field {
     TargetProtocol,
     TargetAddress,
     TargetPortNumber,
+    TargetProgram,
     TargetUid,
     TargetScript,
     TargetFileless,
     TargetGainedRoot,
     TargetRemoteIp,
+    TargetRemotePort,
     TargetWhat,
     TargetName,
     TargetCommand,
@@ -109,7 +111,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 49] = [
+    pub(crate) const ALL: [Self; 51] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -150,11 +152,13 @@ impl Field {
         Self::TargetProtocol,
         Self::TargetAddress,
         Self::TargetPortNumber,
+        Self::TargetProgram,
         Self::TargetUid,
         Self::TargetScript,
         Self::TargetFileless,
         Self::TargetGainedRoot,
         Self::TargetRemoteIp,
+        Self::TargetRemotePort,
         Self::TargetWhat,
         Self::TargetName,
         Self::TargetCommand,
@@ -197,11 +201,13 @@ impl Field {
             Self::TargetProtocol => "target.protocol",
             Self::TargetAddress => "target.address",
             Self::TargetPortNumber => "target.port_number",
+            Self::TargetProgram => "target.program",
             Self::TargetUid => "target.uid",
             Self::TargetScript => "target.script",
             Self::TargetFileless => "target.fileless",
             Self::TargetGainedRoot => "target.gained_root",
             Self::TargetRemoteIp => "target.remote_ip",
+            Self::TargetRemotePort => "target.remote_port",
             Self::TargetWhat => "target.what",
             Self::TargetName => "target.name",
             Self::TargetCommand => "target.command",
@@ -234,8 +240,11 @@ impl Field {
             Self::TargetUid
             | Self::TargetScript
             | Self::TargetFileless
-            | Self::TargetGainedRoot
-            | Self::TargetRemoteIp => category == Category::Process,
+            | Self::TargetGainedRoot => category == Category::Process,
+            Self::TargetRemoteIp => {
+                matches!(category, Category::Process | Category::Connection)
+            }
+            Self::TargetProgram | Self::TargetRemotePort => category == Category::Connection,
             Self::TargetSecret | Self::TargetScrambled => category == Category::File,
             Self::TargetPath => matches!(category, Category::File | Category::FileChange),
             Self::TargetAfterKind | Self::TargetPrivilege => category == Category::FileChange,
@@ -259,10 +268,12 @@ impl Field {
             | Self::TargetProduct
             | Self::TargetSerial
             | Self::TargetIs(_) => category == Category::Device,
-            Self::TargetNew => matches!(category, Category::Device | Category::Port),
-            Self::TargetProtocol | Self::TargetAddress | Self::TargetPortNumber => {
-                category == Category::Port
-            }
+            Self::TargetNew => matches!(
+                category,
+                Category::Device | Category::Port | Category::Connection
+            ),
+            Self::TargetProtocol => matches!(category, Category::Port | Category::Connection),
+            Self::TargetAddress | Self::TargetPortNumber => category == Category::Port,
             Self::TargetService
             | Self::TargetMethod
             | Self::TargetOutcome
@@ -314,7 +325,11 @@ impl Field {
             Self::ContainerId => {
                 Kind::Text(|v| ContainerId::new(v).map(drop).map_err(|e| e.to_string()))
             }
-            Self::ActorExe | Self::TargetExe | Self::TargetPath | Self::TargetScript => {
+            Self::ActorExe
+            | Self::TargetExe
+            | Self::TargetPath
+            | Self::TargetProgram
+            | Self::TargetScript => {
                 Kind::Text(|v| FilePath::new(v).map(drop).map_err(|e| e.to_string()))
             }
             Self::TargetAfterKind => Kind::Text(|v| match v {
@@ -341,7 +356,9 @@ impl Field {
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::TargetUid => {
                 Kind::Integer(u32::MAX.into())
             }
-            Self::TargetSourcePort | Self::TargetPortNumber => Kind::Integer(u16::MAX.into()),
+            Self::TargetSourcePort | Self::TargetPortNumber | Self::TargetRemotePort => {
+                Kind::Integer(u16::MAX.into())
+            }
             Self::TargetSourceIp | Self::TargetAddress | Self::TargetRemoteIp => Kind::Ip,
             Self::TargetProtocol => Kind::Text(|v| match v {
                 "tcp" | "udp" => Ok(()),
@@ -417,6 +434,7 @@ impl Field {
             Self::TargetUser
                 | Self::TargetSourcePort
                 | Self::TargetPortNumber
+                | Self::TargetRemotePort
                 | Self::TargetUri
                 | Self::TargetVendor
                 | Self::TargetProduct
@@ -437,9 +455,11 @@ impl Field {
             | Self::TargetSerial
             | Self::TargetName
             | Self::TargetCommand => PrefixUse::Text,
-            Self::ActorExe | Self::TargetExe | Self::TargetPath | Self::TargetScript => {
-                PrefixUse::Path
-            }
+            Self::ActorExe
+            | Self::TargetExe
+            | Self::TargetPath
+            | Self::TargetProgram
+            | Self::TargetScript => PrefixUse::Path,
             _ => PrefixUse::Never,
         }
     }
@@ -468,6 +488,10 @@ impl Field {
         };
         let port = match event.target() {
             Some(Target::Port(port)) => Some(port),
+            _ => None,
+        };
+        let connection = match event.target() {
+            Some(Target::Connection(connection)) => Some(connection),
             _ => None,
         };
         let start = match event.target() {
@@ -557,11 +581,16 @@ impl Field {
             Self::TargetNew => device
                 .map(|d| d.is_new)
                 .or(port.map(|p| p.is_new))
+                .or(connection.map(|c| c.is_new))
                 .filter(|is_new| *is_new)
                 .map(|_| Value::True),
-            Self::TargetProtocol => port.map(|p| text(p.protocol.as_str())),
+            Self::TargetProtocol => port
+                .map(|p| p.protocol)
+                .or(connection.map(|c| c.protocol))
+                .map(|protocol| text(protocol.as_str())),
             Self::TargetAddress => port.map(|p| Value::Ip(p.address)),
             Self::TargetPortNumber => port.map(|p| Value::Integer(p.number.into())),
+            Self::TargetProgram => connection.map(|c| text(c.program.as_ref())),
             Self::TargetUid => start
                 .and_then(|s| s.uid)
                 .map(|uid| Value::Integer(uid.into())),
@@ -570,7 +599,12 @@ impl Field {
                 .map(|path| text(path.as_ref())),
             Self::TargetFileless => start.filter(|s| s.fileless).map(|_| Value::True),
             Self::TargetGainedRoot => start.filter(|s| s.gained_root).map(|_| Value::True),
-            Self::TargetRemoteIp => start.and_then(|s| s.remote).map(|r| Value::Ip(r.ip())),
+            Self::TargetRemoteIp => start
+                .and_then(|s| s.remote)
+                .map(|r| r.ip())
+                .or(connection.map(|c| c.ip))
+                .map(Value::Ip),
+            Self::TargetRemotePort => connection.map(|c| Value::Integer(c.port.into())),
             Self::TargetWhat => system.map(|s| text(s.what.as_str())),
             Self::TargetName => said(system.and_then(|s| s.name.as_ref()).map(CutText::text)),
             Self::TargetCommand => said(system.and_then(|s| s.command.as_ref()).map(CutText::text)),
