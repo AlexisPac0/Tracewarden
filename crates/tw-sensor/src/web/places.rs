@@ -37,10 +37,11 @@ enum Format {
 }
 
 /// A file that has or had the name of the log, and how much of it `tw-core` has.
+///
+/// Its disk is not kept: Btrfs, which Fedora uses, gives it another number each time the machine starts. The first versions wrote it, and what
+/// they wrote is still read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(super) struct Part {
-    pub(super) device: u64,
     pub(super) inode: u64,
     pub(super) read: u64,
 }
@@ -79,12 +80,16 @@ mod tests {
         assert_eq!(load(&store), None);
         let mut places = Places::default();
         let part = Part {
-            device: 1,
             inode: u64::MAX,
             read: 7,
         };
         places.logs.insert("/a \u{1}".to_owned(), vec![part, part]);
         save(&store, &places).unwrap();
+        assert_eq!(load(&store), Some(places.clone()));
+        // As the first versions wrote it.
+        let old = r#"{"format":"tw.web/1","logs":{"/a":[{"device":41,"inode":7,"read":9}]}}"#;
+        store.replace(FILE, old.as_bytes()).unwrap();
+        places.logs = [("/a".to_owned(), vec![Part { inode: 7, read: 9 }])].into();
         assert_eq!(load(&store), Some(places));
         for bad in ["", "{}", r#"{"format":"tw.web/2","logs":{}}"#, "[1"] {
             store.replace(FILE, bad.as_bytes()).unwrap();

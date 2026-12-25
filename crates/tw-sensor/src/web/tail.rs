@@ -86,14 +86,10 @@ impl Log {
         let current = Followed::open(&path, 0)?;
         let mut files = VecDeque::new();
         for part in parts.iter().take(MAX_PARTS - 1) {
-            let id = FileId {
-                device: part.device,
-                inode: part.inode,
-            };
-            if id == current.id {
+            if part.inode == current.id.inode {
                 break;
             }
-            match find_renamed(&path, id) {
+            match find_renamed(&path, part.inode) {
                 Some(mut file) => {
                     file.go_to(part.read)?;
                     files.push_back(file);
@@ -106,9 +102,7 @@ impl Log {
             }
         }
         let mut current = current;
-        let known = parts
-            .iter()
-            .find(|part| part.inode == current.id.inode && part.device == current.id.device);
+        let known = parts.iter().find(|part| part.inode == current.id.inode);
         // One that is not known came after the others: read whole.
         current.go_to(known.map_or(0, |part| part.read))?;
         files.push_back(current);
@@ -164,7 +158,6 @@ impl Log {
     /// How far `tw-core` has each file.
     pub(super) fn places(&self) -> Vec<Part> {
         let part = |file: &Followed| Part {
-            device: file.id.device,
             inode: file.id.inode,
             read: file.settled,
         };
@@ -281,8 +274,8 @@ impl Followed {
     }
 }
 
-/// The file `id`, under another name that starts with the one of the log.
-fn find_renamed(path: &Path, id: FileId) -> Option<Followed> {
+/// The file with this inode, under another name that starts with the one of the log.
+fn find_renamed(path: &Path, inode: u64) -> Option<Followed> {
     let name = path.file_name()?.to_str()?;
     let entries = fs::read_dir(path.parent()?).ok()?;
     entries
@@ -294,7 +287,7 @@ fn find_renamed(path: &Path, id: FileId) -> Option<Followed> {
                 .is_some_and(|n| n.starts_with(name))
         })
         .filter_map(|entry| Followed::open(&entry.path(), 0).ok())
-        .find(|file| file.id == id)
+        .find(|file| file.id.inode == inode)
 }
 
 #[cfg(test)]
