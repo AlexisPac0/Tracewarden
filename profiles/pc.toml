@@ -1,0 +1,5 @@
+# The rules are written for this one: it changes nothing. See ADR 0043.
+format = "tw.profile/1"
+name = "pc"
+title = "A PC"
+about = "Someone works, plays and browses on it. What counts is what steals passwords, files and the webcam."

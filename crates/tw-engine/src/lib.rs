@@ -16,6 +16,7 @@ mod count;
 mod error;
 mod field;
 mod meta;
+pub mod profile;
 mod rule;
 mod sequence;
 mod state;

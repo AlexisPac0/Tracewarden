@@ -1,0 +1,57 @@
+# A machine that serves others, often reached by the whole Internet. See ADR 0043.
+format = "tw.profile/1"
+name = "server"
+title = "A server"
+about = "Others connect to it, and nobody sits in front of it. Failed logins never stop, and what is new on it is rarely honest."
+
+# What never stops says nothing. The rules about what worked stay as they are: TW-IDN-002, TW-IDN-013, TW-SVC-009, TW-SVC-010, TW-WIN-015.
+[[change]]
+rule = "TW-IDN-001"
+severity = "low"
+why = "The whole Internet tries passwords on each SSH server, all day"
+
+[[change]]
+rule = "TW-SVC-011"
+severity = "low"
+why = "The same for the login pages of sites"
+
+[[change]]
+rule = "TW-WIN-005"
+severity = "low"
+why = "The same for Remote Desktop"
+
+# Nobody installs, tries or plugs in anything there without a plan.
+[[change]]
+rule = "TW-NET-002"
+severity = "high"
+why = "What a server opens is decided once. A new door is an administrator at work, or someone who stays"
+
+[[change]]
+rule = "TW-NET-018"
+severity = "high"
+why = "Nobody opens a browser or an AppImage there: a program in a cache that calls out is the usual end of a break-in"
+
+[[change]]
+rule = "TW-NET-019"
+severity = "medium"
+why = "Programs come from packages there, and not from a home"
+
+[[change]]
+rule = "TW-NET-020"
+severity = "high"
+why = "Nobody has a reason to scan others or to dig a tunnel from it"
+
+[[change]]
+rule = "TW-EXE-005"
+severity = "high"
+why = "What comes in through a site is dropped in a temporary folder and run from there: miners, most of the time"
+
+[[change]]
+rule = "TW-PHY-001"
+severity = "medium"
+why = "Nobody should plug anything into it"
+
+[[change]]
+rule = "TW-PHY-013"
+severity = "high"
+why = "Nobody types on it, except through the console of its host"

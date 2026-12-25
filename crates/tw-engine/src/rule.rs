@@ -39,6 +39,8 @@ pub struct Rule {
     title: String,
     description: Option<String>,
     severity: Severity,
+    /// The one of the file: a profile or the owner can choose another.
+    written: Severity,
     attack: Vec<Technique>,
     learn: LearnTopic,
     category: Category,
@@ -158,6 +160,7 @@ impl Rule {
             title: raw.title.into_inner(),
             description,
             severity: raw.severity,
+            written: raw.severity,
             attack,
             learn,
             category,
@@ -196,6 +199,17 @@ impl Rule {
     #[must_use]
     pub fn severity(&self) -> Severity {
         self.severity
+    }
+
+    /// How serious its file says that a match is: a profile or the owner may have chosen another (ADR 0043).
+    #[must_use]
+    pub fn written_severity(&self) -> Severity {
+        self.written
+    }
+
+    /// Chooses how serious a match is, here.
+    pub(crate) fn set_severity(&mut self, severity: Severity) {
+        self.severity = severity;
     }
 
     /// The ATT&CK techniques the rule detects; never empty.

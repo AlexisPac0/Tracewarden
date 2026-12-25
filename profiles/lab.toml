@@ -1,0 +1,70 @@
+# A machine on which its owner attacks, to learn. Nothing is hidden: what they do by hand is written and shown, without a notification. See ADR 0043.
+format = "tw.profile/1"
+name = "lab"
+title = "A lab"
+about = "Its owner attacks it, or attacks from it, to learn. What they do by hand is shown and does not ring. Passwords, files and accounts are watched as on a PC."
+
+[[change]]
+rule = "TW-IDN-001"
+severity = "low"
+why = "Guessing passwords is the first exercise"
+
+[[change]]
+rule = "TW-IDN-012"
+severity = "low"
+why = "The same with sudo"
+
+[[change]]
+rule = "TW-WIN-005"
+severity = "low"
+why = "The same on Windows"
+
+[[change]]
+rule = "TW-WIN-018"
+severity = "low"
+why = "The same at the keyboard"
+
+[[change]]
+rule = "TW-SVC-011"
+severity = "low"
+why = "The same on a site made to be attacked"
+
+[[change]]
+rule = "TW-EXE-005"
+severity = "low"
+why = "Tools are fetched and compiled in temporary folders"
+
+[[change]]
+rule = "TW-EXE-011"
+severity = "low"
+why = "Running from memory is a classic exercise"
+
+[[change]]
+rule = "TW-NET-002"
+severity = "low"
+why = "Services are opened to be attacked"
+
+[[change]]
+rule = "TW-NET-017"
+severity = "low"
+why = "`ncat -l` waits for each reverse shell"
+
+[[change]]
+rule = "TW-NET-018"
+severity = "low"
+why = "Tools run from odd places"
+
+[[change]]
+rule = "TW-NET-020"
+severity = "low"
+why = "Scanners and tunnels are what a lab is for"
+
+[[change]]
+rule = "TW-NET-022"
+severity = "low"
+why = "PowerShell connects to the other machines of the lab"
+
+[[change]]
+rule = "TW-WIN-019"
+severity = "low"
+why = "Most tools give PowerShell its command in a code"
