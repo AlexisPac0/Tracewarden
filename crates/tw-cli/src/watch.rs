@@ -34,8 +34,13 @@ pub enum News {
     Alert(Box<AlertStatus>),
     /// Alerts were raised but did not fit in the answer.
     Missed(u64),
-    /// `tw-core` does not answer any more, for the reason given.
-    Silent(String),
+    /// `tw-core` does not answer any more.
+    Silent {
+        /// Why.
+        reason: String,
+        /// Whether it runs, and does not answer this user.
+        refused: bool,
+    },
     /// `tw-core` answers again.
     Back,
     /// A program that is not expected uses the webcam or the microphone through PipeWire. It comes from this session, and is
@@ -93,7 +98,13 @@ impl Watcher {
             Err(error) => {
                 self.failures = self.failures.saturating_add(1);
                 let report = self.failures == PATIENCE;
-                return Vec::from_iter(report.then(|| News::Silent(error.to_string())));
+                return Vec::from_iter(report.then(|| News::Silent {
+                    reason: error.to_string(),
+                    refused: matches!(
+                        error,
+                        StatusError::PermissionDenied { .. } | StatusError::Refused
+                    ),
+                }));
             }
         };
         let mut news = Vec::new();
@@ -172,7 +183,7 @@ pub fn render(news: &News) -> String {
             "{} not shown, too many at once: they are in the journal\n",
             status::plural(*count, "alert", "alerts")
         ),
-        News::Silent(reason) => format!("NOT WATCHING: {reason}\n"),
+        News::Silent { reason, .. } => format!("NOT WATCHING: {reason}\n"),
         News::Back => "watching again\n".to_owned(),
         News::Spotted(spotted) => format!(
             "{} {} {} {}\n    {}; not in the journal\n",

@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 use tw_api::{AlertStatus, ShownValue};
 use tw_cli::capture::Spotted;
 use tw_cli::capture::User;
+use tw_cli::language::Language;
 use tw_cli::notify::{MAX_PER_PERIOD, Notification, Notifier, NotifyError, PERIOD, Urgency};
 use tw_cli::watch::News;
+use tw_cli::words::Words;
 use tw_schema::alert::{Severity, Value};
 use tw_schema::{RawText, Timestamp};
 
@@ -40,6 +42,17 @@ fn alert(severity: &str, user: &[u8]) -> News {
     }))
 }
 
+fn english() -> Words {
+    Words::new(Language::English, "/home/alice").unwrap()
+}
+
+fn gone() -> News {
+    News::Silent {
+        reason: "tw-core is gone".to_owned(),
+        refused: false,
+    }
+}
+
 struct Desktop {
     dir: tempfile::TempDir,
     notifier: Notifier,
@@ -53,7 +66,7 @@ impl Desktop {
         let program = dir.path().join("notify-send");
         symlink(script, &program).unwrap();
         Self {
-            notifier: Notifier::new(program).unwrap(),
+            notifier: Notifier::new(program, english()).unwrap(),
             dir,
         }
     }
@@ -104,8 +117,8 @@ fn a_program_seen_in_this_session_is_told_as_an_alert_is() {
             "--icon=security-high",
             "--urgency=normal",
             "--",
-            "A program opened the webcam or the microphone",
-            "microphone: /tmp/&lt;b&gt;\\\\u{7} (process 7), through PipeWire, by its own word\nmedium · tracewarden learn TW-PHY-006",
+            "A program is using your microphone",
+            "“/tmp/&lt;b&gt;\u{fffd}”, it is the name that it gives itself\nFine if you are recording or in a call. Otherwise, close it.",
         ]]
     );
 }
@@ -123,7 +136,7 @@ fn an_alert_becomes_one_notification() {
             "--urgency=critical",
             "--",
             "SSH login after many failures",
-            "5 events; target.user \"root\"\ncritical · tracewarden learn TW-IDN-002",
+            "accounts tried: root\nIf it is not you, unplug the network and change the password.",
         ]]
     );
 }
@@ -134,23 +147,57 @@ fn a_hostile_username_shows_as_it_is_and_cannot_hide_its_alert() {
     for (user, expected) in [
         (
             &b"<a href='http://evil'>x</a>"[..],
-            "\"&lt;a href='http://evil'&gt;x&lt;/a&gt;\"",
+            "“&lt;a href='http://evil'&gt;x&lt;/a&gt;”\n",
         ),
-        (b"a&amp;b", "\"a&amp;amp;b\""),
-        // Doubled once by our own escaping, and once more for notify-send.
-        (br"\377", r#""\\\\377""#),
-        (b"\x1b[31m\xff", r#""\\u{1b}[31m\\xff""#),
+        (b"a&amp;b;", "“a&amp;amp;b;”\n"),
+        // Doubled for notify-send, which shows one.
+        (br"\377", "\\\\377\n"),
+        (b"\x1b[31m\xff", "“\u{fffd}[31m\u{fffd}”\n"),
     ] {
-        let notification = Notification::of(&alert("high", user)).unwrap();
+        let notification = Notification::of(&alert("high", user), &english()).unwrap();
         let arguments = notification.arguments();
         let body = arguments[5].to_str().unwrap();
-        assert!(body.contains(expected), "{body}");
+        let start = format!("accounts tried: {expected}");
+        assert!(body.starts_with(&start), "{body}");
     }
 }
 
 #[test]
+fn it_speaks_the_language_of_the_session() {
+    let words = Words::new(Language::French, "/home/alice").unwrap();
+    let told = |news: &News| {
+        let told = Notification::of(news, &words).unwrap();
+        (told.summary, told.body)
+    };
+    let (title, body) = told(&alert("high", b"root"));
+    assert_eq!(
+        title,
+        "Connexion SSH réussie après beaucoup d’échecs depuis la même adresse"
+    );
+    assert!(
+        body.starts_with("comptes essayés : root\nSi ce n’est pas toi"),
+        "{body}"
+    );
+    let (title, body) = told(&gone());
+    assert_eq!(title, "Tracewarden ne surveille plus");
+    assert!(!body.contains("tw-core"), "{body}");
+    assert_eq!(told(&News::Missed(3)).0, "3 autres alertes");
+    assert_eq!(told(&News::Missed(1)).0, "Une autre alerte");
+    let refused = News::Silent {
+        reason: String::new(),
+        refused: true,
+    };
+    let (title, body) = told(&refused);
+    assert_eq!(title, "Tracewarden ne peut pas te montrer ses alertes");
+    assert!(body.contains("tracewarden status"), "{body}");
+}
+
+#[test]
 fn the_urgency_follows_the_severity() {
-    let urgency = |severity| Notification::of(&alert(severity, b"x")).unwrap().urgency;
+    let urgency = |severity| {
+        let told = Notification::of(&alert(severity, b"x"), &english());
+        told.unwrap().urgency
+    };
     assert_eq!(urgency("info"), Urgency::Low);
     assert_eq!(urgency("low"), Urgency::Low);
     assert_eq!(urgency("medium"), Urgency::Normal);
@@ -191,7 +238,7 @@ fn losing_tw_core_is_told_even_in_a_flood() {
     let now = Instant::now();
     let flood = vec![alert("medium", b"x"); 30];
     desktop.notifier.show(&flood, now).unwrap();
-    let news = [News::Silent("tw-core is gone".to_owned()), News::Back];
+    let news = [gone(), News::Back];
     desktop.notifier.show(&news, now).unwrap();
     assert_eq!(
         desktop.summaries()[MAX_PER_PERIOD as usize..],
@@ -211,7 +258,7 @@ fn a_failure_is_an_error_and_does_not_stop_the_others() {
     assert!(matches!(result, Err(NotifyError::Failed)), "{result:?}");
     assert_eq!(desktop.shown().len(), 2);
 
-    let missing = Notifier::new("/nonexistent/notify-send".into()).unwrap_err();
+    let missing = Notifier::new("/nonexistent/notify-send".into(), english()).unwrap_err();
     assert!(missing.to_string().contains("install libnotify"));
 }
 
