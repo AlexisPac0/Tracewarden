@@ -37,6 +37,8 @@ impl RuleInfo {
             file: RuleRef {
                 file: file_name(&loaded.file, rules_dir),
                 sha256: loaded.sha256,
+                severity: Some(loaded.rule.written_severity())
+                    .filter(|&written| written != loaded.rule.severity()),
             },
         })
     }

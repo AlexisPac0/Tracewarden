@@ -10,15 +10,18 @@ use std::time::Instant;
 use serde::Serialize;
 use tw_api::{
     AlertStatus, AlertsStatus, BansStatus, BusStatus, DevicesStatus, JournalHead, JournalStatus,
-    LastOpen, ListenerStatus, LoginsStatus, PausesStatus, RefusedRule, RuleStatus, RulesStatus,
-    SensorConnection, SensorStatus, ShownValue, Status, SubscriberStatus, WebStatus,
+    LastOpen, ListenerStatus, LoginsStatus, PausesStatus, ProfileStatus, RefusedRule, RuleStatus,
+    RulesStatus, SensorConnection, SensorStatus, SeverityStatus, ShownValue, Status,
+    SubscriberStatus, WebStatus,
 };
+use tw_engine::profile::{self, Profile};
 use tw_schema::alert::{Alert, Body, HeldKey, Value};
 use tw_schema::{Event, RawText, Timestamp};
 
 use crate::auth::AuthCounts;
 use crate::bans::BansView;
 use crate::bus::BusMonitor;
+use crate::config::CoreConfig;
 use crate::devices::DevicesView;
 use crate::engine::{RulesView, alerts};
 use crate::journal::OpenReport;
@@ -32,7 +35,9 @@ use crate::web::WebCounts;
 /// ([`tw_api::MAX_RESPONSE_BYTES`]), and what these leave is far more than the rest needs.
 const MAX_RULES_BYTES: usize = 16 * 1024;
 const MAX_REFUSED_BYTES: usize = 6 * 1024;
-const MAX_ALERTS_BYTES: usize = 26 * 1024;
+const MAX_ALERTS_BYTES: usize = 22 * 1024;
+const MAX_CHANGES_BYTES: usize = 3 * 1024;
+const MAX_UNKNOWN_BYTES: usize = 512;
 const MAX_BANS_BYTES: usize = 4 * 1024;
 const MAX_SPARED_BYTES: usize = 2 * 1024;
 const MAX_PAUSES_BYTES: usize = 4 * 1024;
@@ -65,6 +70,8 @@ pub(crate) struct StatusSource {
     pub(crate) pauses: PausesView,
     /// What is plugged in.
     pub(crate) devices: DevicesView,
+    /// What this machine is said to be.
+    pub(crate) profile: ProfileView,
 }
 
 impl StatusSource {
@@ -99,6 +106,7 @@ impl StatusSource {
                 last_open: self.last_open,
             },
             rules: self.rules_status(),
+            profile: self.profile.0.clone(),
             alerts: {
                 let alerts = self.alerts.read();
                 AlertsStatus {
@@ -215,6 +223,44 @@ pub(crate) fn last_open(report: &OpenReport) -> LastOpen {
         (Some(_), crashes) => LastOpen::Quarantined { crashes },
         (None, 0) => LastOpen::Clean,
         (None, crashes) => LastOpen::CrashCut { crashes },
+    }
+}
+
+/// The profile and what it changed, once: both are read when `tw-core` starts.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ProfileView(ProfileStatus);
+
+impl ProfileView {
+    /// Gives each rule of `load` the severity that `config` says, and remembers which changed.
+    pub(crate) fn of(config: &CoreConfig, load: &mut RulesLoad) -> Self {
+        let name = config.profile;
+        let profile = name.profile().unwrap_or_else(|error| {
+            // The tests read all of them, so this never happens. Detection must go on if it does.
+            tracing::error!(%name, %error, "the profile cannot be read: the rules keep their severity");
+            Profile::default()
+        });
+        let applied = profile::apply(&mut load.rules, &profile, &config.severity);
+        for rule in &applied.unknown {
+            tracing::warn!(%rule, "[severity] names a rule that is not loaded");
+        }
+        tracing::info!(%name, changed = applied.changed.len(), "profile");
+        let changes = applied.changed.iter().map(|changed| SeverityStatus {
+            rule: changed.rule.to_string(),
+            title: changed.title.clone(),
+            from: changed.from.to_string(),
+            to: changed.to.to_string(),
+            own: changed.is_own,
+        });
+        let changes = fit(changes, MAX_CHANGES_BYTES);
+        Self(ProfileStatus {
+            name: name.to_string(),
+            changes_more: (applied.changed.len() - changes.len()) as u64,
+            changes,
+            unknown: fit(
+                applied.unknown.iter().map(ToString::to_string),
+                MAX_UNKNOWN_BYTES,
+            ),
+        })
     }
 }
 

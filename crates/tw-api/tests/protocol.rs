@@ -56,6 +56,7 @@ fn status() -> Status {
             segments: 1,
             last_open: LastOpen::Clean,
         },
+        profile: tw_api::ProfileStatus::default(),
         rules: RulesStatus::default(),
         alerts: AlertsStatus::default(),
     }

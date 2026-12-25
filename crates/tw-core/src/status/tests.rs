@@ -29,6 +29,7 @@ fn alert(body: Body) -> Alert {
         rule: Some(RuleRef {
             file: RawText::new("a.toml").unwrap(),
             sha256: Sha256::from_bytes([1; 32]),
+            severity: None,
         }),
         suppressed: None,
         body,
@@ -191,7 +192,49 @@ fn source(rules: Vec<RuleStatus>, refused: Refused, alerts: AlertsStatus) -> Sta
         bans: crate::bans::BansView::default(),
         pauses: PausesView::default(),
         devices: crate::devices::DevicesView::default(),
+        profile: ProfileView::default(),
     }
+}
+
+/// The rules that ship.
+fn shipped() -> RulesLoad {
+    let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules");
+    RulesLoad {
+        rules: tw_engine::load_tree(&tree, tw_engine::TreeKind::Rules).unwrap(),
+        refused: Vec::new(),
+    }
+}
+
+/// The configuration of a machine that is not root's, with `text` in it.
+fn config(text: &str) -> CoreConfig {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, text).unwrap();
+    CoreConfig::load(&path).unwrap()
+}
+
+#[test]
+fn the_profile_gives_its_severities_to_the_rules_and_says_so() {
+    let mut load = shipped();
+    let config =
+        config("profile = \"server\"\n[severity]\nTW-NET-019 = \"info\"\nTW-NET-700 = \"low\"\n");
+    let mut source = source(Vec::new(), Refused::default(), AlertsStatus::default());
+    source.profile = ProfileView::of(&config, &mut load);
+    let profile = source.status().profile;
+    assert_eq!((profile.name.as_str(), profile.changes_more), ("server", 0));
+    assert_eq!(profile.unknown, ["TW-NET-700"]);
+    let changed = |rule: &str| {
+        let found = profile.changes.iter().find(|one| one.rule == rule)?;
+        Some((found.from.as_str(), found.to.as_str(), found.own))
+    };
+    assert_eq!(changed("TW-NET-002"), Some(("medium", "high", false)));
+    assert_eq!(changed("TW-NET-019"), Some(("low", "info", true)));
+    assert_eq!(changed("TW-FIL-007"), None);
+    let rule = load
+        .rules
+        .iter()
+        .find(|one| one.rule.id().as_str() == "TW-NET-002");
+    assert_eq!(rule.unwrap().rule.severity(), Severity::High);
 }
 
 fn rule(id: usize, alerts: u64, held_back: u64, keys: u64) -> RuleStatus {
@@ -264,7 +307,15 @@ fn the_largest_status_fits_in_an_answer_and_says_what_it_leaves_out() {
         lost: huge,
         latest: vec![alert_status(huge, &largest); 20],
     };
-    let source = source(rules, refused, alerts);
+    let mut source = source(rules, refused, alerts);
+    // The owner has something to say of every rule, and of many that do not exist.
+    let shipped_ids = shipped().rules;
+    let named = shipped_ids.iter().map(|one| one.rule.id().to_string());
+    let mut own = String::from("[severity]\n");
+    for id in named.chain((100..900).map(|n| format!("TW-AAAAA-{n}"))) {
+        own += &format!("{id} = \"info\"\n");
+    }
+    source.profile = ProfileView::of(&config(&own), &mut shipped());
     let device = tw_api::DeviceStatus {
         port: "1-2".to_owned(),
         vendor_id: "dead".to_owned(),
@@ -282,6 +333,13 @@ fn the_largest_status_fits_in_an_answer_and_says_what_it_leaves_out() {
         present_more: 0,
     });
     let status = source.status();
+    let profile = &status.profile;
+    assert!(profile.changes.len() > 25, "{}", profile.changes.len());
+    assert_eq!(
+        profile.changes.len() as u64 + profile.changes_more,
+        shipped_ids.len() as u64
+    );
+    assert!(!profile.unknown.is_empty());
     let devices = &status.devices;
     assert!(devices.present.len() >= 5);
     assert_eq!(devices.present.len() as u64 + devices.present_more, 127);

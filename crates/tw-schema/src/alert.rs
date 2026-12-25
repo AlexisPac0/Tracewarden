@@ -258,6 +258,9 @@ pub struct RuleRef {
     pub file: RawText,
     /// SHA-256 of the file as it was loaded.
     pub sha256: Sha256,
+    /// The severity in the file, if the profile or the owner chose another (ADR 0043).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severity: Option<Severity>,
 }
 
 /// Alerts held back by rate limiting.
