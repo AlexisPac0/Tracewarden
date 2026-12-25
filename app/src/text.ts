@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import type { Lane, ProfileName, Severity } from "./api";
 import { checks as frenchChecks } from "./checks.fr";
 import { onWindows } from "./system";
-import { titles as frenchTitles } from "./titles.fr";
+import { titleIn } from "./words";
 
 /** The words of the page, in one language. */
 export type Text = typeof en;
@@ -230,7 +230,7 @@ const fr: Text = {
   alertsToLookAt: "Alertes à regarder",
   more: (n) => `et ${n} de plus`,
   severity: { info: "Info", low: "Basse", medium: "Moyenne", high: "Haute", critical: "Critique" },
-  title: (feature, title) => frenchTitles[feature] ?? frenchTitles[title] ?? title,
+  title: (feature, title) => titleIn("fr", feature, title),
   port: (n) => `port ${n}`,
 
   day: "Tes dernières 24 heures",
