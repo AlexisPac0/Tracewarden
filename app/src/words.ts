@@ -318,31 +318,51 @@ export const words: Record<string, Record<Language, Words>> = {
   "TW-NET-018": {
     en: {
       what: "It is in a cache, in settings or among temporary files, where thieves of passwords hide. It is told once.",
-      you: "Likely, if you just started an AppImage or a tool that fetches others, such as uvx or puppeteer.",
+      you: "Likely, if you just started an installer, an AppImage or a tool that fetches others, such as uvx or puppeteer.",
     },
     fr: {
       what: "Il est dans un cache, dans des réglages ou parmi des fichiers temporaires, là où se cachent les voleurs de mots de passe. Il est signalé une fois.",
-      you: "Probablement, si tu viens de lancer une AppImage ou un outil qui en télécharge d’autres, comme uvx ou puppeteer.",
+      you: "Probablement, si tu viens de lancer un installateur, une AppImage ou un outil qui en télécharge d’autres, comme uvx ou puppeteer.",
     },
   },
   "TW-NET-019": {
     en: {
-      what: "It does not come from the packages of your system, so nobody else vouches for it. It is told once, to be found here if something else is wrong.",
-      you: "Very likely: Steam, an editor or a tool that you installed.",
+      what: "It was installed in your own folder, so nobody else vouches for it. It is told once, to be found here if something else is wrong.",
+      you: "Very likely: Steam, Discord, an editor or a tool that you installed.",
     },
     fr: {
-      what: "Il ne vient pas des paquets de ton système, donc personne d’autre ne s’en porte garant. Il est signalé une fois, pour le retrouver ici si autre chose ne va pas.",
-      you: "Très probablement : Steam, un éditeur ou un outil que tu as installé.",
+      what: "Il a été installé dans ton dossier personnel, donc personne d’autre ne s’en porte garant. Il est signalé une fois, pour le retrouver ici si autre chose ne va pas.",
+      you: "Très probablement : Steam, Discord, un éditeur ou un outil que tu as installé.",
     },
   },
   "TW-NET-020": {
     en: {
-      what: "This tool carries anything from one machine to another. Attackers use it to send files out or to get orders.",
+      what: "This tool carries anything from one machine to another, or runs a script. Attackers use it to send files out or to get orders.",
       you: "Yes, if you know this tool and just used it.",
     },
     fr: {
-      what: "Cet outil transporte n’importe quoi d’une machine à une autre. Les attaquants s’en servent pour sortir des fichiers ou recevoir des ordres.",
+      what: "Cet outil transporte n’importe quoi d’une machine à une autre, ou lance un script. Les attaquants s’en servent pour sortir des fichiers ou recevoir des ordres.",
       you: "Oui, si tu connais cet outil et que tu viens de l’utiliser.",
+    },
+  },
+  "TW-NET-021": {
+    en: {
+      what: "This program has nothing to do on the Internet. Thieves of passwords start one, empty it, and hide in it. Unplug the network first.",
+      you: "Very unlikely.",
+    },
+    fr: {
+      what: "Ce programme n’a rien à faire sur Internet. Les voleurs de mots de passe en lancent un, le vident et se cachent dedans. Débranche d’abord le réseau.",
+      you: "Très peu probable.",
+    },
+  },
+  "TW-NET-022": {
+    en: {
+      what: "PowerShell often goes to web sites, and rarely elsewhere. Someone may be typing in it from another machine.",
+      you: "Yes, if a script of yours sends mail, asks a database or tests a port.",
+    },
+    fr: {
+      what: "PowerShell va souvent sur des sites web, et rarement ailleurs. Quelqu’un y tape peut-être depuis une autre machine.",
+      you: "Oui, si un script à toi envoie un mail, interroge une base de données ou teste un port.",
     },
   },
   "TW-PHY-001": {

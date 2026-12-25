@@ -86,9 +86,11 @@ Entries the code needed before the detailed tables were imported.
 | TW-NET-002 | New program that others can connect to | P1 | Told once for each port, with the program (ADR 0024, ADR 0037 on Windows). On a PC, the firewall often lets it in |
 | TW-NET-004 | Shell connected to another machine | P2 | A backdoor calls its owner more often than it waits: no box stops what goes out (ADR 0039) |
 | TW-NET-017 | Program that looks like a backdoor | P1 | `ncat`, a program in `/tmp`, or PowerShell on Windows, that waits for connections |
-| TW-NET-018 | Program in an odd place that goes to the Internet | P2 | In a cache, in settings or in `/tmp`, for the first time: where thieves of passwords hide |
-| TW-NET-019 | Program of the user that goes to the Internet | P2 | Under `~/.local` or among downloads, for the first time. Low: to be found when something else is wrong |
-| TW-NET-020 | Tool that carries anything out | P2 | `ncat`, `socat`, `telnet`, for the first time |
+| TW-NET-018 | Program in an odd place that goes to the Internet | P2 | In a cache, in settings or in `/tmp`, for the first time: where thieves of passwords hide (ADR 0039, ADR 0040 on Windows) |
+| TW-NET-019 | Program of the user that goes to the Internet | P2 | Under `~/.local` or `AppData`, or among downloads, for the first time. Low: to be found when something else is wrong |
+| TW-NET-020 | Tool that carries anything out | P2 | `ncat`, `socat`, `telnet`, and on Windows what runs scripts, `mshta` or `rundll32`, for the first time |
+| TW-NET-021 | Program of Windows that never goes to the Internet | PW | `RegAsm`, `cmd`: thieves of passwords empty one and hide in it (ADR 0040) |
+| TW-NET-022 | PowerShell connected, and not to a site | PW | Someone may be typing in it from elsewhere (ADR 0040) |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |

@@ -22,12 +22,22 @@ under = [
     "/home/*/Desktop",
     "/home/*/Bureau",
     "/root/.local",
+    # Windows, where many programs are installed for one user only.
+    'C:\Users\*\AppData',
+    'C:\Users\*\Downloads',
+    'C:\Users\*\Desktop',
+    'C:\Users\*\Documents',
+    'C:\Users\*\OneDrive',
 ]
 
-# TW-NET-018 is about this one.
+# TW-NET-018 is about these.
 [[except]]
 field = "target.program"
-under = "/home/*/.local/share/Trash"
+under = [
+    "/home/*/.local/share/Trash",
+    'C:\Users\*\AppData\Local\Temp',
+    'C:\Users\*\AppData\Roaming\Microsoft',
+]
 
 [[except]]
 field = "target.remote_ip"

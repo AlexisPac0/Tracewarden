@@ -33,6 +33,8 @@ export const titles: Record<string, string> = {
   "TW-NET-018": "Un programme à un endroit étrange va sur Internet",
   "TW-NET-019": "Un programme que tu as installé toi-même va sur Internet",
   "TW-NET-020": "Un outil que les attaquants utilisent va sur Internet",
+  "TW-NET-021": "Un programme de Windows qui ne va jamais sur Internet y va",
+  "TW-NET-022": "PowerShell est connecté à une autre machine, et pas à un site",
   "TW-PHY-001": "Un nouvel appareil a été branché",
   "TW-PHY-006": "Un programme a ouvert la webcam ou le micro",
   "TW-PHY-013": "Un nouvel appareil peut taper au clavier",

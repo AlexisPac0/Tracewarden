@@ -1,0 +1,24 @@
+# PowerShell goes to web sites for good reasons: its modules, its updates, the scripts of installers. Someone who types in it from elsewhere uses a
+# connection of their own, and most often another port.
+format = "tw.rule/1"
+id = "TW-NET-022"
+title = "PowerShell is connected to another machine, and not to a site"
+severity = "medium"
+attack = ["T1059.001", "T1571"]         # PowerShell, Non-Standard Port
+learn = "outgoing-connections"
+category = "connection"
+about = ["target.program", "target.remote_ip", "target.remote_port"]
+
+[[match]]
+field = "actor.exe"
+# Wherever it is: from Windows, from the Store, or a copy.
+suffix = ['\powershell.exe', '\pwsh.exe', "/pwsh"]
+
+# Sites, then managing another machine, by SSH or as Windows does.
+[[except]]
+field = "target.remote_port"
+in = [80, 443, 22, 5985, 5986]
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]

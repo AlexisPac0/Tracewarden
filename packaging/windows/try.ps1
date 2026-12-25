@@ -24,6 +24,8 @@ New-Item -ItemType Directory -Force "$home_\.ssh", "$home_\Pictures\2026", "$hom
 $text = 'All work and no play. ' * 40
 function New-Files { 1..150 | ForEach-Object { $text | Set-Content "$home_\Pictures\2026\$_.svg"; $text | Set-Content "$home_\Documents\work\$_.txt" } }
 New-Files
+# What the firewall does before, to be found again after.
+$wall = Get-NetFirewallProfile | Select-Object Name, LogAllowed, LogBlocked, LogFileName, LogMaxSizeKilobytes | Out-String
 $install = 'packaging\windows\install.ps1'
 & powershell -NoProfile -ExecutionPolicy Bypass -File $install -User tw-reader
 if ($LASTEXITCODE -ne 0) { Show-Logs; throw 'the installation failed' }
@@ -55,6 +57,17 @@ $doors = foreach ($door in 'Any, 4444', 'Loopback, 4445') {
 $doors += Start-Process python '-m http.server 8765' -PassThru
 # Turns those photos and documents to noise, and renames them.
 $noise = Start-Process powershell '-NoProfile -File packaging\windows\noise.ps1' -PassThru
+# Programs that go out: a copy of an honest one where nobody installs any, by its short name, and gone at once; a script beside it; PowerShell, to a port
+# that is not of a site.
+$odd = "$env:LOCALAPPDATA\Temp\a folder of a lab"
+New-Item -ItemType Directory -Force $odd | Out-Null
+Copy-Item C:\Windows\System32\curl.exe "$odd\tw-lab-tool.exe"
+$short = (New-Object -ComObject Scripting.FileSystemObject).GetFile("$odd\tw-lab-tool.exe").ShortPath
+& $short -s -o NUL http://example.com/
+Remove-Item "$odd\tw-lab-tool.exe"
+'with CreateObject("MSXML2.ServerXMLHTTP") : .open "GET", "http://example.com/", false : .send : end with' | Set-Content "$odd\tw-lab-script.vbs"
+cscript //nologo "$odd\tw-lab-script.vbs"
+powershell -NoProfile -Command '$null = [Net.Sockets.TcpClient]::new().Connect(''example.com'', 2082)'
 1..9 | ForEach-Object { net use "\\$address\ipc$" /user:tw-other "wrong$_" /persistent:no }
 $ErrorActionPreference = 'Stop'
 
@@ -69,11 +82,11 @@ function Ask([string]$name, [string[]]$question) {
 
 # A rule that raised something: status shows them all.
 function Raised([string]$rule) { "$rule \([^)]*\): [1-9]" }
-$wanted = 'TW-WIN-002', 'TW-WIN-003', 'TW-WIN-004', 'TW-WIN-005', 'TW-WIN-012', 'TW-WIN-019', 'TW-FIL-007', 'TW-FIL-014', 'TW-NET-002', 'TW-NET-017', 'target.name "tw-test"', 'target.name "tw-test.exe"', 'actor.exe.*powershell'
+$wanted = 'TW-WIN-002', 'TW-WIN-003', 'TW-WIN-004', 'TW-WIN-005', 'TW-WIN-012', 'TW-WIN-019', 'TW-FIL-007', 'TW-FIL-014', 'TW-NET-002', 'TW-NET-017', 'TW-NET-018 \([^)]*\): [2-9]', 'TW-NET-020', 'TW-NET-022', 'target.name "tw-test"', 'target.name "tw-test.exe"', 'actor.exe.*powershell'
 for ($turn = 0; $turn -lt 20; $turn++) {
     Start-Sleep 2
     $said = (& $cli status) -join "`n"
-    $missing = @($wanted | Where-Object { $said -notmatch $(if ($_ -like 'TW-*') { Raised $_ } else { $_ }) })
+    $missing = @($wanted | Where-Object { $said -notmatch $(if ($_ -match '^TW-[A-Z]+-\d+$') { Raised $_ } else { $_ }) })
     if ($missing.Count -eq 0) { break }
 }
 $said
@@ -155,4 +168,7 @@ if (Get-ScheduledTask 'Tracewarden*' -ErrorAction SilentlyContinue) { throw 'a t
 $left = [IO.File]::GetAccessControl("$home_\.ssh\id_ed25519", 'Audit').GetAuditRules($true, $true, [Security.Principal.SecurityIdentifier])
 if ($left.Count -ne 0) { throw 'a file is still watched' }
 if (Test-Path 'C:\Program Files\Tracewarden') { throw 'the programs are left' }
+$now = Get-NetFirewallProfile | Select-Object Name, LogAllowed, LogBlocked, LogFileName, LogMaxSizeKilobytes | Out-String
+if ($now -ne $wall) { throw "the firewall is not as it was: $now" }
+if (Test-Path "$data\firewall") { throw 'where this PC went is still written there' }
 'All is well.'

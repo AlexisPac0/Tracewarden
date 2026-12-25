@@ -27,6 +27,24 @@ in = [
     "/usr/bin/telnet",
     "/usr/bin/inetutils-telnet",
     "/usr/bin/telnet.netkit",
+    # Windows: what runs a script or a library, and what carries files.
+    'C:\Program Files (x86)\Nmap\ncat.exe',
+    'C:\Windows\System32\cscript.exe',
+    'C:\Windows\SysWOW64\cscript.exe',
+    'C:\Windows\System32\wscript.exe',
+    'C:\Windows\SysWOW64\wscript.exe',
+    'C:\Windows\System32\mshta.exe',
+    'C:\Windows\SysWOW64\mshta.exe',
+    'C:\Windows\System32\rundll32.exe',
+    'C:\Windows\SysWOW64\rundll32.exe',
+    'C:\Windows\System32\regsvr32.exe',
+    'C:\Windows\SysWOW64\regsvr32.exe',
+    'C:\Windows\System32\telnet.exe',
+    'C:\Windows\System32\ftp.exe',
+    'C:\Windows\SysWOW64\ftp.exe',
+    'C:\Windows\System32\TFTP.EXE',
+    'C:\Windows\System32\finger.exe',
+    'C:\Windows\SysWOW64\finger.exe',
 ]
 
 [[except]]
