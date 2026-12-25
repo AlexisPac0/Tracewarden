@@ -1,0 +1,200 @@
+//! What the lines of the script say.
+
+use std::net::SocketAddr;
+
+use tw_os::accounts;
+use tw_os::command::words;
+use tw_schema::{FilePath, Process, Protocol};
+
+use super::LOGS;
+use crate::connect::script;
+use crate::ports::UNKNOWN;
+
+/// The number of a record: the script keeps it in 64 bits with a sign.
+pub(super) fn number(word: &str) -> Option<u64> {
+    word.parse()
+        .ok()
+        .filter(|number| i64::try_from(*number).is_ok())
+}
+
+/// What a line of the script says.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Said {
+    /// That it is there.
+    Alive,
+    /// How many files Windows could not be asked to watch.
+    Unwatched(u32),
+    /// That this log cannot be read.
+    Unreadable(usize),
+    /// This program waits there.
+    Waits(Protocol, SocketAddr, Process),
+    /// All that waited when the script started was said.
+    Waited,
+    /// That the ports cannot be read.
+    PortsUnreadable,
+    /// This program goes there; then what it runs, if it is an interpreter.
+    Goes(SocketAddr, Process, FilePath),
+    /// Whether the firewall of Windows says who goes out.
+    Tells(bool),
+    /// The record of this log with this number; empty when it is only where the log ends.
+    Record(usize, u64, Vec<u8>),
+}
+
+pub(super) fn said(line: &[u8]) -> Option<Said> {
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    if line == b"." {
+        return Some(Said::Alive);
+    }
+    if let Some(count) = line.strip_prefix(b"= ") {
+        let count = std::str::from_utf8(count).ok()?.parse().ok()?;
+        return Some(Said::Unwatched(count));
+    }
+    if let Some(port) = line.strip_prefix(b"+") {
+        return match port {
+            b"" => Some(Said::Waited),
+            b" !" => Some(Said::PortsUnreadable),
+            _ => waits(std::str::from_utf8(port).ok()?.strip_prefix(' ')?),
+        };
+    }
+    if let Some(way) = line.strip_prefix(b">") {
+        return match way {
+            b"" => Some(Said::Tells(true)),
+            b" !" => Some(Said::Tells(false)),
+            _ => goes(std::str::from_utf8(way).ok()?.strip_prefix(' ')?),
+        };
+    }
+    let mut parts = line.splitn(3, |byte| *byte == b' ');
+    let mut word = || parts.next().and_then(|part| std::str::from_utf8(part).ok());
+    let log = word()?.parse().ok().filter(|log| *log < LOGS.len())?;
+    match word()? {
+        "!" => Some(Said::Unreadable(log)),
+        at => Some(Said::Record(
+            log,
+            number(at)?,
+            parts.next().unwrap_or_default().to_vec(),
+        )),
+    }
+}
+
+/// `tcp 0.0.0.0 8765 4242 S-1-5-21-…-1001 C:\Program Files\x.exe`: the program is last, as it can have spaces.
+fn waits(line: &str) -> Option<Said> {
+    let mut parts = line.splitn(6, ' ');
+    let protocol = match parts.next()? {
+        "tcp" => Protocol::Tcp,
+        "udp" => Protocol::Udp,
+        _ => return None,
+    };
+    let on = SocketAddr::new(parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    let pid = parts.next()?.parse().ok()?;
+    // Nobody is known: neither is the account.
+    let uid = accounts::number(parts.next()?).unwrap_or_default();
+    // A path too long to be told must not hide the port.
+    let exe = FilePath::new(parts.next()?)
+        .or_else(|_| FilePath::new(UNKNOWN))
+        .ok()?;
+    let actor = Process {
+        pid,
+        ppid: None,
+        uid,
+        exe,
+    };
+    Some(Said::Waits(protocol, on, actor))
+}
+
+/// `203.0.113.7 443 4242 4120 S-1-5-21-…-1001 C:\Program Files\x.exe|x.exe --fast`: no path can have a `|`.
+fn goes(line: &str) -> Option<Said> {
+    let mut parts = line.splitn(6, ' ');
+    let to = SocketAddr::new(parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    let pid = parts.next()?.parse().ok()?;
+    let ppid = parts.next()?.parse().ok()?;
+    let uid = accounts::number(parts.next()?).unwrap_or_default();
+    let (exe, command) = parts.next()?.split_once('|')?;
+    let exe = FilePath::new(exe)
+        .or_else(|_| FilePath::new(UNKNOWN))
+        .ok()?;
+    let args = words(command);
+    let program = script::typed(exe.as_str(), &args)
+        .and_then(|typed| FilePath::new(script::placed_on_windows(typed)).ok())
+        .unwrap_or_else(|| exe.clone());
+    let actor = Process {
+        pid,
+        ppid: Some(ppid),
+        uid,
+        exe,
+    };
+    Some(Said::Goes(to, actor, program))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_says_one_thing() {
+        assert_eq!(said(b"."), Some(Said::Alive));
+        assert_eq!(said(b"= 3"), Some(Said::Unwatched(3)));
+        assert_eq!(said(b"2 !"), Some(Said::Unreadable(2)));
+        assert_eq!(said(b"1 42 "), Some(Said::Record(1, 42, Vec::new())));
+        let record = b"0 7 <Event a='b c'> </Event>";
+        let found = Said::Record(0, 7, b"<Event a='b c'> </Event>".to_vec());
+        assert_eq!(said(record), Some(found));
+        for bad in [&b""[..], b"3 7 x", b"0", b"0 -7 x", b"x 7 x", b"0 \xff x"] {
+            assert_eq!(said(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn who_waits_is_read_and_a_program_can_have_spaces() {
+        let line = r"+ tcp :: 8765 4242 S-1-5-21-1-2-3-1001 C:\Program Files\x y.exe";
+        let Some(Said::Waits(Protocol::Tcp, on, actor)) = said(line.as_bytes()) else {
+            panic!("{:?}", said(line.as_bytes()));
+        };
+        assert_eq!((on.to_string().as_str(), actor.pid), ("[::]:8765", 4242));
+        assert_eq!(actor.uid, 1001);
+        assert_eq!(actor.exe.as_str(), r"C:\Program Files\x y.exe");
+        let nobody = said(b"+ udp 0.0.0.0 53 0 - unknown");
+        assert!(matches!(nobody, Some(Said::Waits(_, _, actor)) if actor.uid == 0));
+        assert_eq!(said(b"+\r"), Some(Said::Waited));
+        assert_eq!(said(b"+ !"), Some(Said::PortsUnreadable));
+        for bad in [
+            "+ tcp 0.0.0.0 99999 1 - x",
+            "+ icmp :: 1 1 - x",
+            "+ tcp :: 1 1 -",
+            "+x",
+        ] {
+            assert_eq!(said(bad.as_bytes()), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn who_goes_out_is_read_with_its_script() {
+        let line = r"> 203.0.113.7 443 4242 4120 S-1-5-21-1-2-3-1001 C:\Program Files\Python\python.exe|python -u C:/x/../agent.py";
+        let Some(Said::Goes(to, actor, program)) = said(line.as_bytes()) else {
+            panic!("{:?}", said(line.as_bytes()));
+        };
+        assert_eq!(to.to_string(), "203.0.113.7:443");
+        assert_eq!((actor.pid, actor.ppid, actor.uid), (4242, Some(4120), 1001));
+        assert_eq!(actor.exe.as_str(), r"C:\Program Files\Python\python.exe");
+        assert_eq!(program.as_str(), r"C:\agent.py");
+        for alone in [
+            r"> 2001:db8::1 80 8 4 S-1-5-18 C:\x\a b.exe|",
+            r"> 2001:db8::1 80 8 4 - C:\x\a b.exe|a b.exe c|d",
+        ] {
+            let Some(Said::Goes(_, actor, program)) = said(alone.as_bytes()) else {
+                panic!("{alone}");
+            };
+            assert_eq!((actor.exe.as_str(), actor.uid), (r"C:\x\a b.exe", 0));
+            assert_eq!(program, actor.exe);
+        }
+        assert_eq!(said(b">"), Some(Said::Tells(true)));
+        assert_eq!(said(b"> !"), Some(Said::Tells(false)));
+        for bad in [
+            "> 1.2.3.4 80 8 4 - x",
+            "> 1.2.3 80 8 4 - x|",
+            "> 1.2.3.4 80 8 - x|",
+            ">x",
+        ] {
+            assert_eq!(said(bad.as_bytes()), None, "{bad}");
+        }
+    }
+}

@@ -44,5 +44,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0037](0037-who-waits-on-a-port-on-windows.md) | Knowing which program waits on a port on Windows | Accepted |
 | [0038](0038-installer-of-windows.md) | An installer for Windows | Accepted |
 | [0039](0039-who-goes-to-the-internet.md) | Knowing which programs go to the Internet | Accepted |
+| [0040](0040-who-goes-to-the-internet-on-windows.md) | Knowing which programs go to the Internet on Windows | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

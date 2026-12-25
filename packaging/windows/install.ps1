@@ -15,6 +15,8 @@ Set-Location (Join-Path $PSScriptRoot '..\..')
 $Program = 'C:\Program Files\Tracewarden'
 $Data = 'C:\ProgramData\Tracewarden'
 $Before = "$Data\audit-before.csv"
+$FirewallBefore = "$Data\firewall-before.csv"
+$Firewall = "$Data\firewall"
 $Shortcut = 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Tracewarden.lnk'
 $Core = 'TracewardenCore'
 $Sensor = 'TracewardenSensor'
@@ -31,6 +33,7 @@ $Programs = 'tw-core', 'tw-sensor', 'tw-act', 'tracewarden', 'tracewarden-notify
 $System = '*S-1-5-18'
 $Administrators = '*S-1-5-32-544'
 $Users = '*S-1-5-32-545'
+$FirewallService = '*S-1-5-80-3088073201-1464728630-1879813800-1107566885-823218052'  # NT SERVICE\mpssvc, the same everywhere
 
 # What Windows must write in its event log (ADR 0032), with what is asked of it: 1 success, 2 failure, 3 both.
 $Audits = [ordered]@{
@@ -96,6 +99,32 @@ function Remove-Watches {
     if ($left -ne 0) { Write-Host "$left files or keys are still marked to be watched. It changes nothing: Windows does not write about them any more." }
 }
 
+# Asks the firewall to write who goes out (ADR 0040), in a small file that only administrators read. If it wrote a log for someone already, it goes on there.
+function Set-FirewallLog {
+    if (-not (Test-Path $FirewallBefore)) {
+        Get-NetFirewallProfile | Select-Object Name, LogAllowed, LogBlocked, LogFileName, LogMaxSizeKilobytes |
+            Export-Csv $FirewallBefore -NoTypeInformation -Encoding UTF8
+    }
+    New-Private $Firewall @("${FirewallService}:(OI)(CI)M")
+    foreach ($one in Import-Csv $FirewallBefore) {
+        if ('True' -in $one.LogAllowed, $one.LogBlocked) { Set-NetFirewallProfile -Name $one.Name -LogAllowed True }
+        else { Set-NetFirewallProfile -Name $one.Name -LogAllowed True -LogFileName "$Firewall\connections.log" -LogMaxSizeKilobytes 512 }
+    }
+}
+
+function Reset-FirewallLog {
+    foreach ($one in Import-Csv $FirewallBefore) {
+        Set-NetFirewallProfile -Name $one.Name -LogAllowed $one.LogAllowed -LogFileName $one.LogFileName -LogMaxSizeKilobytes $one.LogMaxSizeKilobytes
+    }
+    Remove-Item $FirewallBefore
+    # It says where this PC went: not kept. The firewall lets go of it a moment later.
+    for ($turn = 0; $turn -lt 40 -and (Test-Path $Firewall); $turn++) {
+        Remove-Item $Firewall -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path $Firewall) { Start-Sleep 1 }
+    }
+    if (Test-Path $Firewall) { Write-Host "$Firewall is still held by the firewall. It can be removed after a restart." }
+}
+
 function Test-Service([string]$Name) {
     $null -ne (Get-Service -Name $Name -ErrorAction SilentlyContinue)
 }
@@ -152,6 +181,7 @@ if ($Remove) {
         if (Test-Service $service) { Run sc delete $service | Out-Null }
     }
     Remove-Watches
+    if (Test-Path $FirewallBefore) { Reset-FirewallLog }
     if (Test-Path $Before) {
         $values = Get-AuditBefore
         foreach ($guid in $Audits.Keys) {
@@ -167,7 +197,7 @@ if ($Remove) {
     # Its installer, if there is one, removes what is its own (ADR 0038).
     if (Test-Path $Program) { Get-ChildItem $Program -Force -Exclude setup | Remove-Item -Recurse -Force }
     if ((Test-Path $Program) -and -not (Test-Path "$Program\setup")) { Remove-Item $Program }
-    Write-Host "Removed. Windows writes in its event log what it did before."
+    Write-Host "Removed. Windows and its firewall write what they did before."
     Write-Host "Kept: $Data, with the configuration and the journal."
     exit 0
 }
@@ -254,6 +284,9 @@ foreach ($guid in $Audits.Keys) {
 }
 New-Item -Path $CommandsKey -Force | Out-Null
 Set-ItemProperty -Path $CommandsKey -Name $CommandsName -Value 1 -Type DWord
+
+try { Set-FirewallLog }
+catch { Write-Host "The firewall of Windows cannot say which programs go to the Internet, so nothing watches that: $_" }
 
 Set-Path $true
 Start-Service $Core

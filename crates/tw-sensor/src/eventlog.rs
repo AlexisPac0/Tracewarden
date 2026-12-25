@@ -3,10 +3,12 @@
 //! One `powershell.exe` runs `read.ps1`, which writes each new record on a line, after the number of its log and its own. `tw-core` reads the record;
 //! here, only the two numbers are.
 //!
-//! The same script says which programs wait on a port, for [`crate::ports`] (ADR 0037).
+//! The same script says which programs wait on a port, for [`crate::ports`] (ADR 0037), and which go to other machines, for [`crate::connect`] (ADR 0040).
 //!
 //! **Nothing is skipped in silence.** The numbers of the last records that left the queue are kept on disk, and reading resumes there. The first run
 //! starts at the end of each log. When the queue is full, reading waits: Windows keeps the rest.
+
+mod said;
 
 use std::io;
 use std::net::SocketAddr;
@@ -18,18 +20,19 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use tw_os::{accounts, tools};
+use tw_os::tools;
 use tw_schema::{
-    Action, Body, Event, EventId, FilePath, Hostname, LogRecord, Process, Protocol, Source,
-    Timestamp,
+    Action, Body, Event, EventId, Hostname, LogRecord, Process, Protocol, Source, Timestamp,
 };
 
 use crate::client::EventSender;
+use crate::connect;
 use crate::forward::Forwarder;
 use crate::homes;
 use crate::lines::{CHUNK, Lines, Next};
-use crate::ports::{FIRST_PICKED, Teller, UNKNOWN};
+use crate::ports::{self, FIRST_PICKED};
 use crate::store::Store;
+use said::{Said, number, said};
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "tw-sensor.eventlog";
@@ -67,7 +70,7 @@ pub struct EventLog {
 
 impl EventLog {
     /// Starts reading from a new thread, from the places in `store`. With `watch_homes`, also asks Windows to tell about the files that
-    /// [`crate::homes`] lists there; with `watch_ports`, tells who waits on a port.
+    /// [`crate::homes`] lists there; with `watch_ports`, tells who waits on a port; with `watch_connections`, who goes to other machines.
     ///
     /// # Errors
     ///
@@ -76,6 +79,7 @@ impl EventLog {
         store: Store,
         watch_homes: bool,
         watch_ports: bool,
+        watch_connections: bool,
         sender: EventSender,
     ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
@@ -84,9 +88,12 @@ impl EventLog {
             list: watch_homes.then(|| store.path(homes::LIST)),
             unwatched: 0,
             ports: watch_ports
-                .then(|| Teller::new(store.clone(), sender.clone(), Arc::clone(&stop)))
+                .then(|| ports::Teller::new(store.clone(), sender.clone(), Arc::clone(&stop)))
                 .transpose()?,
             ports_looked: false,
+            connections: watch_connections
+                .then(|| connect::Teller::new(store.clone(), sender.clone(), Arc::clone(&stop)))
+                .transpose()?,
             host: crate::host::this_host().map_err(io::Error::other)?,
             source: Source::new(SOURCE).map_err(io::Error::other)?,
             action: Action::new(ACTION).map_err(io::Error::other)?,
@@ -182,92 +189,14 @@ impl Places {
     }
 }
 
-/// The number of a record: the script keeps it in 64 bits with a sign.
-fn number(word: &str) -> Option<u64> {
-    word.parse()
-        .ok()
-        .filter(|number| i64::try_from(*number).is_ok())
-}
-
-/// What a line of the script says.
-#[derive(Debug, PartialEq, Eq)]
-enum Said {
-    /// That it is there.
-    Alive,
-    /// How many files Windows could not be asked to watch.
-    Unwatched(u32),
-    /// That this log cannot be read.
-    Unreadable(usize),
-    /// This program waits there.
-    Waits(Protocol, SocketAddr, Process),
-    /// All that waited when the script started was said.
-    Waited,
-    /// That the ports cannot be read.
-    PortsUnreadable,
-    /// The record of this log with this number; empty when it is only where the log ends.
-    Record(usize, u64, Vec<u8>),
-}
-
-fn said(line: &[u8]) -> Option<Said> {
-    let line = line.strip_suffix(b"\r").unwrap_or(line);
-    if line == b"." {
-        return Some(Said::Alive);
-    }
-    if let Some(count) = line.strip_prefix(b"= ") {
-        let count = std::str::from_utf8(count).ok()?.parse().ok()?;
-        return Some(Said::Unwatched(count));
-    }
-    if let Some(port) = line.strip_prefix(b"+") {
-        return match port {
-            b"" => Some(Said::Waited),
-            b" !" => Some(Said::PortsUnreadable),
-            _ => waits(std::str::from_utf8(port).ok()?.strip_prefix(' ')?),
-        };
-    }
-    let mut parts = line.splitn(3, |byte| *byte == b' ');
-    let mut word = || parts.next().and_then(|part| std::str::from_utf8(part).ok());
-    let log = word()?.parse().ok().filter(|log| *log < LOGS.len())?;
-    match word()? {
-        "!" => Some(Said::Unreadable(log)),
-        at => Some(Said::Record(
-            log,
-            number(at)?,
-            parts.next().unwrap_or_default().to_vec(),
-        )),
-    }
-}
-
-/// `tcp 0.0.0.0 8765 4242 S-1-5-21-…-1001 C:\Program Files\x.exe`: the program is last, as it can have spaces.
-fn waits(line: &str) -> Option<Said> {
-    let mut parts = line.splitn(6, ' ');
-    let protocol = match parts.next()? {
-        "tcp" => Protocol::Tcp,
-        "udp" => Protocol::Udp,
-        _ => return None,
-    };
-    let on = SocketAddr::new(parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
-    let pid = parts.next()?.parse().ok()?;
-    // Nobody is known: neither is the account.
-    let uid = accounts::number(parts.next()?).unwrap_or_default();
-    // A path too long to be told must not hide the port.
-    let exe = FilePath::new(parts.next()?)
-        .or_else(|_| FilePath::new(UNKNOWN))
-        .ok()?;
-    let actor = Process {
-        pid,
-        ppid: None,
-        uid,
-        exe,
-    };
-    Some(Said::Waits(protocol, on, actor))
-}
-
 /// The script, with where to start, and the list of the files to watch.
-fn script(places: Places, list: Option<&Path>, ports: bool) -> String {
+fn script(places: Places, list: Option<&Path>, ports: bool, connections: bool) -> String {
+    let as_said = |wanted: bool| if wanted { "$true" } else { "$false" };
     let list = list.map(|list| list.to_string_lossy().replace('\'', "''"));
     let mut script = SCRIPT
         .replace("PARENT", &std::process::id().to_string())
-        .replace("PORTS", if ports { "$true" } else { "$false" })
+        .replace("PORTS", as_said(ports))
+        .replace("CONNECTIONS", as_said(connections))
         .replace("PICKED", &FIRST_PICKED.to_string())
         .replace("'LIST'", &format!("'{}'", list.unwrap_or_default()));
     for (index, place) in places.0.iter().enumerate() {
@@ -296,9 +225,11 @@ struct Follower {
     /// How many it could not be asked for, the last time.
     unwatched: u32,
     /// `None` if nobody wants to know who waits on a port.
-    ports: Option<Teller>,
+    ports: Option<ports::Teller>,
     /// Whether the first look of this run is over: the script can start again.
     ports_looked: bool,
+    /// `None` if nobody wants to know who goes to other machines.
+    connections: Option<connect::Teller>,
 }
 
 impl Follower {
@@ -327,11 +258,19 @@ impl Follower {
         if let Some(ports) = &mut self.ports {
             ports.finish();
         }
+        if let Some(connections) = &mut self.connections {
+            connections.finish();
+        }
     }
 
     /// Runs the script and forwards what it reads until it ends or the source stops.
     fn follow(&mut self) -> io::Result<Outcome> {
-        let mut reader = Reader::spawn(self.places, self.list.as_deref(), self.ports.is_some())?;
+        let mut reader = Reader::spawn(
+            self.places,
+            self.list.as_deref(),
+            self.ports.is_some(),
+            self.connections.is_some(),
+        )?;
         tracing::info!("reading the event log");
         let mut heard = Instant::now();
         loop {
@@ -364,6 +303,24 @@ impl Follower {
                         Some(Said::PortsUnreadable) => {
                             tracing::error!("who waits on a port is NOT WATCHED");
                         }
+                        Some(Said::Goes(to, actor, program)) => {
+                            let told = |ways: &mut connect::Teller| {
+                                ways.tell(actor, program, to.ip(), to.port())
+                            };
+                            if !self.connections.as_mut().is_none_or(told) {
+                                return Ok(Outcome::Stopped);
+                            }
+                        }
+                        Some(Said::Tells(true)) => {
+                            tracing::info!(
+                                "the firewall of Windows says who goes to other machines"
+                            );
+                        }
+                        Some(Said::Tells(false)) => {
+                            tracing::error!(
+                                "who goes to other machines is NOT WATCHED: the firewall of Windows is off, or does not write it"
+                            );
+                        }
                         Some(Said::Unreadable(log)) => {
                             tracing::warn!("{}", LOGS[log]);
                         }
@@ -386,13 +343,16 @@ impl Follower {
             if let Some(ports) = &mut self.ports {
                 ports.save();
             }
+            if let Some(connections) = &mut self.connections {
+                connections.save();
+            }
         }
     }
 
     /// Tells who waits on a port; returns `false` if the source stopped first.
     fn tell(&mut self, protocol: Protocol, on: SocketAddr, actor: Process) -> bool {
         let at_first = !self.ports_looked;
-        let told = |ports: &mut Teller| ports.tell(protocol, on, actor, at_first);
+        let told = |ports: &mut ports::Teller| ports.tell(protocol, on, actor, at_first);
         self.ports.as_mut().is_none_or(told)
     }
 
@@ -426,10 +386,15 @@ struct Reader {
 }
 
 impl Reader {
-    fn spawn(places: Places, list: Option<&Path>, ports: bool) -> io::Result<Self> {
+    fn spawn(
+        places: Places,
+        list: Option<&Path>,
+        ports: bool,
+        connections: bool,
+    ) -> io::Result<Self> {
         let mut child = tools::command(r"WindowsPowerShell\v1.0\powershell")
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
-            .arg(script(places, list, ports))
+            .arg(script(places, list, ports, connections))
             // Nothing in it can change what the script does.
             .env_clear()
             .env("SystemRoot", r"C:\Windows")
@@ -516,43 +481,6 @@ mod tests {
     }
 
     #[test]
-    fn a_line_says_one_thing() {
-        assert_eq!(said(b"."), Some(Said::Alive));
-        assert_eq!(said(b"= 3"), Some(Said::Unwatched(3)));
-        assert_eq!(said(b"2 !"), Some(Said::Unreadable(2)));
-        assert_eq!(said(b"1 42 "), Some(Said::Record(1, 42, Vec::new())));
-        let record = b"0 7 <Event a='b c'> </Event>";
-        let found = Said::Record(0, 7, b"<Event a='b c'> </Event>".to_vec());
-        assert_eq!(said(record), Some(found));
-        for bad in [&b""[..], b"3 7 x", b"0", b"0 -7 x", b"x 7 x", b"0 \xff x"] {
-            assert_eq!(said(bad), None, "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn who_waits_is_read_and_a_program_can_have_spaces() {
-        let line = r"+ tcp :: 8765 4242 S-1-5-21-1-2-3-1001 C:\Program Files\x y.exe";
-        let Some(Said::Waits(Protocol::Tcp, on, actor)) = said(line.as_bytes()) else {
-            panic!("{:?}", said(line.as_bytes()));
-        };
-        assert_eq!((on.to_string().as_str(), actor.pid), ("[::]:8765", 4242));
-        assert_eq!(actor.uid, 1001);
-        assert_eq!(actor.exe.as_str(), r"C:\Program Files\x y.exe");
-        let nobody = said(b"+ udp 0.0.0.0 53 0 - unknown");
-        assert!(matches!(nobody, Some(Said::Waits(_, _, actor)) if actor.uid == 0));
-        assert_eq!(said(b"+\r"), Some(Said::Waited));
-        assert_eq!(said(b"+ !"), Some(Said::PortsUnreadable));
-        for bad in [
-            "+ tcp 0.0.0.0 99999 1 - x",
-            "+ icmp :: 1 1 - x",
-            "+ tcp :: 1 1 -",
-            "+x",
-        ] {
-            assert_eq!(said(bad.as_bytes()), None, "{bad}");
-        }
-    }
-
-    #[test]
     fn the_script_can_be_given_as_an_argument() {
         // The command line is read twice, and only this quote survives the first time.
         assert!(!SCRIPT.contains('"') && SCRIPT.is_ascii());
@@ -560,22 +488,23 @@ mod tests {
             Places([Some(12), None, Some(3)]),
             Some(Path::new(r"C:\it's\watched")),
             true,
+            true,
         );
         for at in ["At = [long]12 ", "At = [long]-1 ", "At = [long]3 "] {
             assert!(script.contains(at), "{at}");
         }
         assert!(script.contains(r"$list = 'C:\it''s\watched'"));
-        for word in ["PARENT", "AT0", "PORTS", "PICKED"] {
+        for word in ["PARENT", "AT0", "PORTS", "PICKED", "CONNECTIONS"] {
             assert!(!script.contains(word), "{word}");
         }
         // Windows takes at most 32767 characters.
-        assert!(script.len() < 16_000);
+        assert!(script.len() < 24_000);
     }
 
     #[test]
     fn the_real_log_is_read_from_a_place_and_in_order() {
         // As an administrator only: the machine that tests is one.
-        let first = Reader::spawn(Places::default(), None, false).unwrap();
+        let first = Reader::spawn(Places::default(), None, false, false).unwrap();
         let next = |reader: &Reader| loop {
             match reader.next(Duration::from_secs(60)) {
                 Next::Line(line) => {
@@ -593,6 +522,7 @@ mod tests {
             Places([Some(end.saturating_sub(5000)), None, None]),
             None,
             false,
+            false,
         )
         .unwrap();
         let mut last = end.saturating_sub(5000);
@@ -609,7 +539,7 @@ mod tests {
 
     #[test]
     fn a_port_that_opens_is_said_with_its_program() {
-        let reader = Reader::spawn(Places::default(), None, true).unwrap();
+        let reader = Reader::spawn(Places::default(), None, true, false).unwrap();
         let next = || loop {
             match reader.next(Duration::from_secs(60)) {
                 Next::Line(line) => match said(&line).unwrap() {
