@@ -3,12 +3,11 @@
 //! 1. `xml` reads a record: which log and which program wrote it, its number, and its fields. A field can hold anything, but not end itself:
 //!    Windows writes `<` as `&lt;`.
 //! 2. The number says what it is about, and only if it is in the log where Windows writes it: any program can write to some of them.
-//! 3. `command` says what a command looks like.
+//! 3. [`odd`] says what a command looks like.
 //!
 //! A program that started gives a `process` event, a login an `authentication` event, and the rest a `system` event. What is not kept is
 //! counted, never an error.
 
-mod command;
 mod openings;
 mod writers;
 mod xml;
@@ -17,7 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use tw_os::command::words;
+use tw_os::command::{odd, words};
 use tw_os::{accounts, secrets};
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, FileTarget,
@@ -292,10 +291,10 @@ fn started(record: &Record) -> Built {
         found.push(("exec", process));
     }
     let parent_name = parent.as_ref().map(FilePath::as_str);
-    if let Some(seen) = command::look(exe.as_str(), line, parent_name) {
+    if let Some(seen) = odd::look(exe.as_str(), line, parent_name) {
         found.push(system(SystemChange {
             what: seen.what,
-            name: parent_name.map(|parent| SystemName::truncating(command::base(parent))),
+            name: parent_name.map(|parent| SystemName::truncating(odd::base(parent))),
             exe: Some(exe),
             command: Some(CommandLine::truncating(seen.command)),
             user: who(record),
@@ -347,8 +346,8 @@ fn file(record: &Record) -> Built {
     let lower = name.to_ascii_lowercase();
     if access & CHANGE != 0 && access & DELETE == 0 && lower.contains(STARTUP) {
         return Ok(vec![system(SystemChange {
-            name: Some(SystemName::truncating(command::base(name))),
-            is_suspicious: command::is_odd_in_startup(&lower, actor.exe.as_str()),
+            name: Some(SystemName::truncating(odd::base(name))),
+            is_suspicious: odd::is_odd_in_startup(&lower, actor.exe.as_str()),
             exe: Some(actor.exe),
             command: Some(CommandLine::truncating(name)),
             user: who(record),
@@ -463,8 +462,8 @@ fn task(record: &Record) -> Built {
     // What the task is, in XML again.
     let content = record.get("TaskContent").unwrap_or_default();
     let command = match (
-        xml::inside(content, "Command"),
-        xml::inside(content, "Arguments"),
+        tw_os::xml::inside(content, "Command"),
+        tw_os::xml::inside(content, "Arguments"),
     ) {
         (Some(command), Some(arguments)) => format!("{command} {arguments}"),
         (Some(command), None) => command,
@@ -486,11 +485,11 @@ fn starts_later(
     command: &str,
     user: Option<UserName>,
 ) -> Result<SystemChange, ValidationError> {
-    let program = command::program(command);
+    let program = odd::program(command);
     Ok(SystemChange {
         what,
         name: name.map(SystemName::truncating),
-        is_suspicious: command::is_odd_to_start_by_itself(program, command),
+        is_suspicious: odd::is_odd_to_start_by_itself(program, command),
         exe: path(Some(program))?,
         command: Some(CommandLine::truncating(command)),
         user,

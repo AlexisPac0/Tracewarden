@@ -22,6 +22,18 @@ pub fn command_at(path: &Path) -> Command {
     command
 }
 
+/// The PowerShell of Windows, with `script`, which can hold `'` and no `"`. Nothing in the variables of whoever asks changes what it does.
+#[must_use]
+pub fn powershell(script: &str) -> Command {
+    let mut command = command(r"WindowsPowerShell\v1.0\powershell");
+    command
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
+        .arg(script)
+        .env_clear()
+        .env("SystemRoot", r"C:\Windows");
+    command
+}
+
 /// Runs it, and gives what it printed.
 ///
 /// # Errors

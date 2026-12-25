@@ -1,5 +1,6 @@
 //! Reads the XML that Windows writes for a record. It is always of the same shape, and flat: elements that hold text.
 
+use tw_os::xml::{attribute, inside, plain};
 use tw_schema::Timestamp;
 
 /// Most fields read of a record: real ones have fewer than fifty.
@@ -72,65 +73,6 @@ fn fields(mut data: &str) -> Vec<(String, String)> {
         fields.push((name, plain(text.trim())));
     }
     fields
-}
-
-/// What the first `<name …>` holds.
-pub(super) fn inside(text: &str, name: &str) -> Option<String> {
-    let mut rest = text;
-    loop {
-        rest = rest.split_once(&format!("<{name}"))?.1;
-        // `<Command>`, and not `<CommandLine>`.
-        if rest.starts_with(['>', ' ']) {
-            let text = rest.split_once('>')?.1.split('<').next()?;
-            return Some(plain(text.trim()));
-        }
-    }
-}
-
-/// The value of `name='…'` in a tag; Windows uses either kind of quotes.
-fn attribute(tag: &str, name: &str) -> Option<String> {
-    let rest = tag.split_once(&format!("{name}="))?.1;
-    let quote = rest.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
-    rest[1..].split_once(quote).map(|(value, _)| plain(value))
-}
-
-/// Undoes what XML does to a text.
-fn plain(text: &str) -> String {
-    let mut plain = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once('&') {
-        plain.push_str(before);
-        let named = after.split_once(';').and_then(|(name, after)| {
-            let c = match name {
-                "lt" => '<',
-                "gt" => '>',
-                "amp" => '&',
-                "quot" => '"',
-                "apos" => '\'',
-                _ => {
-                    let number = name.strip_prefix('#')?;
-                    let code = match number.strip_prefix('x') {
-                        Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                        None => number.parse().ok()?,
-                    };
-                    char::from_u32(code)?
-                }
-            };
-            Some((c, after))
-        });
-        rest = match named {
-            Some((c, after)) => {
-                plain.push(c);
-                after
-            }
-            None => {
-                plain.push('&');
-                after
-            }
-        };
-    }
-    plain.push_str(rest);
-    plain
 }
 
 #[cfg(test)]
