@@ -1,3 +1,5 @@
+import type { ProfileName } from "./api";
+
 /** What the page says another way on Windows: the commands to copy. */
 export type Commands = {
   /** Starts the sensor again. */
@@ -10,6 +12,8 @@ export type Commands = {
   ports: string;
   /** Makes every check. */
   audit: string;
+  /** Says what this machine is, and has tw-core read it. */
+  profile: (name: ProfileName) => string;
 };
 
 const LINUX: Commands = {
@@ -18,6 +22,7 @@ const LINUX: Commands = {
   join: 'sudo usermod -aG tracewarden "$USER"',
   ports: "sudo tracewarden ports",
   audit: "sudo tracewarden audit",
+  profile: (name) => `sudo tracewarden profile ${name} --set\nsudo systemctl restart tw-core`,
 };
 
 /** For PowerShell. */
@@ -27,6 +32,7 @@ const WINDOWS: Commands = {
   join: "powershell -ExecutionPolicy Bypass -File packaging\\windows\\install.ps1 -User $env:USERNAME",
   ports: "tracewarden ports",
   audit: "tracewarden audit",
+  profile: (name) => `tracewarden profile ${name} --set\nRestart-Service TracewardenCore`,
 };
 
 /** Whether the page is shown on Windows, as its engine says it. */

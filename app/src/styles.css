@@ -742,6 +742,74 @@ thead th {
   margin-top: 12px;
 }
 
+.profiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.profile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.profile svg {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.profile h3 {
+  margin-top: 6px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.profile details {
+  margin-top: auto;
+  padding: 10px 0 0;
+  border: 0;
+}
+
+/* No room for a button beside it. */
+.profile .command {
+  flex-direction: column;
+}
+
+.profile .command pre {
+  white-space: pre-wrap;
+}
+
+.profile .command button {
+  flex: none;
+  border-top: 1px solid #c9d2d6;
+  border-left: 0;
+}
+
+.profile-now {
+  margin-top: auto;
+  padding-top: 10px;
+  font-weight: 600;
+}
+
+.profile-chosen {
+  background: var(--accent);
+  color: #fff;
+}
+
+.profile-chosen svg {
+  stroke: #fff;
+}
+
 .boxed {
   min-width: 460px;
   border-radius: 12px;

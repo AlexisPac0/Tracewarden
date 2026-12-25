@@ -25,6 +25,15 @@ export type Slice = { at: number } & Record<Lane, number>;
 
 export type Device = { name: string; kinds: string[]; new: boolean; since: number | null };
 
+/** A rule that is more or less serious here than its file says. */
+export type Change = { feature: string; title: string; from: Severity; to: Severity; own: boolean };
+
+export const PROFILES = ["pc", "server", "lab"] as const;
+export type ProfileName = (typeof PROFILES)[number];
+
+/** What this machine is said to be. The name is empty if `tw-core` is too old to say it. */
+export type Profile = { name: ProfileName | ""; changes: Change[]; changes_more: number };
+
 export type State = {
   uptime_secs: number;
   sensor: boolean;
@@ -35,6 +44,7 @@ export type State = {
   usb: boolean;
   devices: Device[];
   devices_more: number;
+  profile: Profile;
 };
 
 export type Failure = { kind: "not_running" | "not_allowed" | "other"; message: string };

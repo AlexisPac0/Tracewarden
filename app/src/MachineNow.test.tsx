@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { App } from "./App";
-import type { Machine, Port } from "./api";
+import type { Machine, Port, Profile } from "./api";
 import { checks } from "./checks.fr";
 import { demo } from "./demo";
 import names from "./fixtures/checks.json";
@@ -75,4 +75,45 @@ it("tells what is to fix, and how", async () => {
 
 it("has each check in French, and no other", () => {
   expect(Object.keys(checks).sort()).toEqual([...new Set([...names, ...ofWindows])].sort());
+});
+
+const change = { feature: "TW-NET-002", title: "t", from: "medium", to: "high", own: false } as const;
+
+async function openAs(profile: Profile) {
+  const user = userEvent.setup();
+  render(<App api={{ ...demo, state: async () => ({ ...(await demo.state()), profile }) }} />);
+  await screen.findByRole("heading", { level: 1 });
+  return user;
+}
+
+it("says what this machine is, and how to say something else", async () => {
+  const user = await openAs({ name: "server", changes: [change], changes_more: 2 });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Your server is watched.");
+  await user.click(screen.getByRole("button", { name: "My PC now" }));
+  const chosen = screen.getByText("This machine").closest("li");
+  expect(chosen?.textContent).toContain("A server");
+  expect(chosen?.getAttribute("aria-current")).toBe("true");
+  // Only for the two others.
+  expect(screen.getAllByText("To choose it")).toHaveLength(2);
+  expect(screen.getByText(/tracewarden profile lab --set/)).toBeTruthy();
+  const row = screen.getByRole("rowheader", { name: "t" }).closest("tr");
+  expect(row?.textContent).toBe("tMediumHigh");
+  expect(screen.getByText("3 alerts are more or less serious here")).toBeTruthy();
+  expect(screen.getByText("and 2 more")).toBeTruthy();
+});
+
+it("says which alerts the owner changed, in French too", async () => {
+  const user = await openAs({ name: "pc", changes: [{ ...change, own: true }], changes_more: 0 });
+  await user.click(screen.getByRole("button", { name: "Français" }));
+  await user.click(screen.getByRole("button", { name: "Mon PC en ce moment" }));
+  expect(screen.getByText("Un nouveau programme accepte des connexions")).toBeTruthy();
+  expect(screen.getByText("tu l’as choisi")).toBeTruthy();
+  expect(screen.getByText("1 alerte est plus ou moins grave ici")).toBeTruthy();
+});
+
+it("shows no profile when tw-core is too old to have one", async () => {
+  const user = await openAs({ name: "", changes: [], changes_more: 0 });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Your PC is watched.");
+  await user.click(screen.getByRole("button", { name: "My PC now" }));
+  expect(screen.queryByText("What this machine is")).toBeNull();
 });

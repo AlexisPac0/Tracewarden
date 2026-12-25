@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { Lane, Severity } from "./api";
+import type { Lane, ProfileName, Severity } from "./api";
 import { checks as frenchChecks } from "./checks.fr";
 import { onWindows } from "./system";
 import { titles as frenchTitles } from "./titles.fr";
@@ -21,7 +21,11 @@ const en = {
   copy: "Copy",
   copied: "Copied",
 
-  watched: "Your PC is watched.",
+  watched: {
+    pc: "Your PC is watched.",
+    server: "Your server is watched.",
+    lab: "Your lab is watched.",
+  } as Record<ProfileName, string>,
   notWatched: "Your PC is not watched.",
   toLookAt: (n: number) =>
     n === 0 ? "Nothing to look at." : `${word(n, NUMBERS)} ${n === 1 ? "thing" : "things"} to look at.`,
@@ -166,6 +170,21 @@ const en = {
   } as Record<string, string>,
   otherKind: "something else",
   noDevices: "Nothing is plugged in.",
+  profile: "What this machine is",
+  profileNote: "It says how serious each alert is. No protection is turned off.",
+  profiles: {
+    pc: { name: "A PC", about: "Someone works, plays and browses on it." },
+    server: { name: "A server", about: "Others connect to it, and nobody sits in front of it." },
+    lab: { name: "A lab", about: "You attack it, or from it, to learn. What you do by hand does not ring." },
+  } as Record<ProfileName, { name: string; about: string }>,
+  chosen: "This machine",
+  choose: "To choose it",
+  asWritten: "Each alert is as serious as its rule says.",
+  changed: (n: number) => `${some(n, "alert is", "alerts are")} more or less serious here`,
+  alert: "Alert",
+  usually: "Usually",
+  here: "Here",
+  youChose: "you chose it",
   outOf100: "out of 100",
   checks: (good: number, toFix: number) => `${some(good, "check is", "checks are")} good, ${toFix} to fix.`,
   unknownChecks: (n: number) => `${some(n, "check needs", "checks need")} root:`,
@@ -190,7 +209,11 @@ const fr: Text = {
   copy: "Copier",
   copied: "Copié",
 
-  watched: "Ton PC est surveillé.",
+  watched: {
+    pc: "Ton PC est surveillé.",
+    server: "Ton serveur est surveillé.",
+    lab: "Ton labo est surveillé.",
+  },
   notWatched: "Ton PC n’est pas surveillé.",
   toLookAt: (n) =>
     n === 0 ? "Rien à regarder." : `${word(n, NOMBRES)} ${n === 1 ? "chose" : "choses"} à regarder.`,
@@ -332,6 +355,26 @@ const fr: Text = {
   },
   otherKind: "autre chose",
   noDevices: "Rien n’est branché.",
+  profile: "Ce qu’est cette machine",
+  profileNote: "Cela dit si une alerte est grave ou non. Aucune protection n’est éteinte.",
+  profiles: {
+    pc: { name: "Un PC", about: "Quelqu’un y travaille, y joue et navigue." },
+    server: { name: "Un serveur", about: "D’autres s’y connectent, et personne n’est devant." },
+    lab: {
+      name: "Un labo",
+      about:
+        "Tu l’attaques, ou tu attaques depuis lui, pour apprendre. Ce que tu fais à la main ne sonne pas.",
+    },
+  },
+  chosen: "C’est cette machine",
+  choose: "Pour le choisir",
+  asWritten: "Chaque alerte est aussi grave que le dit sa règle.",
+  changed: (n) =>
+    `${some(n, "alerte est", "alertes sont")} plus ou moins ${n === 1 ? "grave" : "graves"} ici`,
+  alert: "Alerte",
+  usually: "D’habitude",
+  here: "Ici",
+  youChose: "tu l’as choisi",
   outOf100: "sur 100",
   checks: (good, toFix) => `${some(good, "contrôle bon", "contrôles bons")}, ${toFix} à corriger.`,
   unknownChecks: (n) => `${some(n, "contrôle demande", "contrôles demandent")} root :`,
