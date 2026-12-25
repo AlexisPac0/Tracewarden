@@ -1,12 +1,12 @@
 //! What `tracewarden hunt` prints.
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
+#[cfg(unix)]
 use std::fs;
 use std::process::{Command, Output};
 
-use tw_audit::{Hunted, Key, Sign, Start};
-use tw_cli::hunt::{render_json, render_text};
+use tw_audit::{Hunted, Key, Maker, Sign, Start};
+use tw_cli::hunt::{SHEET, STARTS, render_json, render_text};
 use tw_schema::alert::Severity;
 
 fn tracewarden(args: &[&str]) -> Output {
@@ -37,10 +37,19 @@ fn a_sign_says_what_was_found_and_when_it_is_honest() {
             "/etc/b".to_owned(),
         ])],
         unknown: vec!["what only root can read".to_owned()],
-        starts: vec![Start {
-            place: "/etc/c".to_owned(),
-            runs: "/opt/c".to_owned(),
-        }],
+        starts: vec![
+            Start {
+                place: "/etc/c".to_owned(),
+                runs: "/opt/c".to_owned(),
+                made_by: Some(Maker::Nobody),
+            },
+            Start {
+                place: "/etc/d".to_owned(),
+                runs: "/opt/d".to_owned(),
+                made_by: Some(Maker::Known("Al".to_owned())),
+            },
+        ],
+        unwatched: vec!["folder D:".to_owned()],
         keys: vec![Key {
             place: "/root/.ssh/authorized_keys".to_owned(),
             key: "ssh-ed25519 …x al".to_owned(),
@@ -49,31 +58,36 @@ fn a_sign_says_what_was_found_and_when_it_is_honest() {
         programs: 2,
         ..Hunted::default()
     };
-    assert_eq!(
-        render_text(&found, false),
+    let expected = format!(
         "1 sign to look at, in 1 file that starts something, 2 programs of the system
 
 high      Something odd (TW-EXE-009)
-          found  /etc/a: \\u{1b}[31mred
+          found  /etc/a: \\u{{1b}}[31mred
                  /etc/b
           why    Because
           honest sometimes
           do     look
 
-STARTS BY ITSELF, and no package installed it. Do you know each one?
+{STARTS}
   /etc/c
-      /opt/c
+      /opt/c (nobody signed it)
+  /etc/d
+      /opt/d (made by Al)
 
 KEYS THAT OPEN THIS MACHINE. Do you know each one?
   /root/.ssh/authorized_keys
       ssh-ed25519 …x al
 
+THE ANTIVIRUS DOES NOT LOOK AT THIS. Did you ask for it?
+  folder D:
+
 NOT LOOKED AT
   what only root can read
 
-A sign is not a proof: each says when it is honest. `tracewarden learn already-inside` says what to do if it is not.
+A sign is not a proof: each says when it is honest. `tracewarden learn {SHEET}` says what to do if it is not.
 "
     );
+    assert_eq!(render_text(&found, false), expected);
     let json: serde_json::Value = serde_json::from_str(&render_json(&found)).unwrap();
     assert_eq!(json["signs"][0]["check"], "odd_place");
 }
@@ -84,6 +98,7 @@ fn long_lists_are_cut_unless_all_is_asked_for() {
     let start = |runs: String| Start {
         place: "/etc/c".to_owned(),
         runs,
+        made_by: None,
     };
     let found = Hunted {
         signs: vec![sign(many(9))],
@@ -103,6 +118,17 @@ fn long_lists_are_cut_unless_all_is_asked_for() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn only_this_machine_is_hunted_on() {
+    let refused = tracewarden(&["hunt", "--root", r"D:\"]);
+    assert_eq!(refused.status.code(), Some(1));
+    let found = tracewarden(&["hunt", "--json"]);
+    let json: serde_json::Value = serde_json::from_slice(&found.stdout).unwrap();
+    assert!(json["processes"].as_u64() > Some(10), "{json}");
+}
+
+#[cfg(unix)]
 #[test]
 fn a_disk_is_hunted_on_and_a_folder_that_is_not_one_is_refused() {
     let disk = tempfile::tempdir().unwrap();

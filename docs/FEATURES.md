@@ -70,7 +70,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-004 | Reverse shell | P2 | A shell whose input or output is a connection: someone elsewhere types |
 | TW-EXE-005 | Program in a temporary folder | P2 | Anyone can write there, so this is where things are dropped |
 | TW-EXE-006 | Program that runs and whose file was removed | P2 | From a temporary folder: it does not want to be found. `tracewarden hunt` (ADR 0041) |
-| TW-EXE-007 | Program that passes for another | P2 | `[kworker/0:1]` with a file, a service that is not the one it says, a `sudo` in a home. `tracewarden hunt` |
+| TW-EXE-007 | Program that passes for another | P2 | `[kworker/0:1]` with a file, a service that is not the one it says, a `sudo` in a home, `svchost.exe` elsewhere than in Windows, `invoice.pdf.exe`. `tracewarden hunt` |
 | TW-EXE-008 | Library loaded into every program | P1 | `/etc/ld.so.preload`, used by rootkits and by almost nobody else |
 | TW-EXE-009 | What starts by itself changed | P1 | Cron, systemd, udev, shell profiles: how an intruder comes back after a restart |
 | TW-EXE-010 | New program with more rights | P1 | The setuid or setgid bit, or a capability, anywhere on the disk (ADR 0025) |
@@ -115,7 +115,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-RSP-005 | Ransomware is paused | P1 | The program that encrypts files gets `SIGSTOP`: it keeps its memory, and a mistake is undone by one command. Windows cannot pause: there it is ended, and what it had not saved is lost (ADR 0035). Simulated until the owner says otherwise: `tracewarden pauses` (ADR 0030) |
 | TW-WIN-001 | Protections of Windows | PW | Antivirus, tamper protection, account control, SmartScreen, in `tracewarden audit` (ADR 0031); an alert when the antivirus is turned off or told to look away |
 | TW-WIN-002 | New account or administrator | PW | How an intruder comes back with a password of their own |
-| TW-WIN-003 | Something suspicious that starts by itself | PW | A service, a task, a `Run` key or the Startup folder, with a command line, a script or a temporary file |
+| TW-WIN-003 | Something suspicious that starts by itself | PW | A service, a task, a `Run` key or the Startup folder, with a command line, a script or a temporary file. `tracewarden hunt` looks at what was there before, and in rarer places: WMI, the login screen, hidden tasks |
 | TW-WIN-004 | Event log of Windows | PW | Read by `tw-core` (ADR 0032); an alert when a log is emptied, which hides what came before |
 | TW-WIN-005 | Passwords guessed from the network | PW | Remote Desktop and shared files; `tracewarden audit` says whether Remote Desktop is on |
 | TW-WIN-009 | Fetched and run at once | PW | PowerShell, `mshta`, `certutil`: the tools of Windows bring in the rest of the attack |
@@ -130,7 +130,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
 | TW-SELF-011 | Settings of Tracewarden changed | P1 | Removing a rule is simpler than hiding from it |
-| TW-AUD-005 | Is someone already inside? | P2 | `tracewarden hunt`: what starts by itself, who can come in, what hides, what was replaced. Each sign says when it is honest (ADR 0041) |
+| TW-AUD-005 | Is someone already inside? | P2 | `tracewarden hunt`: what starts by itself, who can come in, what hides, what was replaced. Each sign says when it is honest (ADR 0041). On Windows, who signed each program takes the place of packages (ADR 0042) |
 | TW-UI-006 | Desktop application | P1 | A window for whoever does not live in a terminal: what is to look at, what it means, what to do. It opens no port (ADR 0026) |
 
 ## Ideas for later

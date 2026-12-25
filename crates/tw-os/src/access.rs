@@ -133,11 +133,15 @@ pub fn make_private(folder: &Path) -> io::Result<()> {
 
 /// Whether this program runs as an administrator, or as Windows itself.
 pub(crate) fn is_admin() -> bool {
-    // The label of a program that was elevated, or of a service.
-    run(tools::command("whoami").args(["/groups", "/fo", "csv", "/nh"])).is_ok_and(|groups| {
-        ["\"S-1-16-12288\"", "\"S-1-16-16384\""]
-            .iter()
-            .any(|level| groups.contains(level))
+    // It does not change while a program runs.
+    static ARE_WE: OnceLock<bool> = OnceLock::new();
+    *ARE_WE.get_or_init(|| {
+        // The label of a program that was elevated, or of a service.
+        run(tools::command("whoami").args(["/groups", "/fo", "csv", "/nh"])).is_ok_and(|groups| {
+            ["\"S-1-16-12288\"", "\"S-1-16-16384\""]
+                .iter()
+                .any(|level| groups.contains(level))
+        })
     })
 }
 

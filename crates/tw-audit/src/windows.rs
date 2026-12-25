@@ -3,7 +3,7 @@
 //! Everything goes through [`Look`], so that the checks are tested on any system.
 
 mod checks;
-mod ports;
+pub(crate) mod ports;
 
 use crate::Outcome;
 
