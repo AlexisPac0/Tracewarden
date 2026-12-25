@@ -128,7 +128,7 @@ fn a_program_seen_in_this_session_is_told_as_an_alert_is() {
             "--urgency=normal",
             "--",
             "A program is using your microphone",
-            "“/tmp/&lt;b&gt;\u{fffd}”, it is the name that it gives itself\nFine if you are recording or in a call. Otherwise, close it.",
+            "“/tmp/&lt;b&gt;\u{fffd}”, it is the name that it gives itself.\nFine if you are recording or in a call. Otherwise, close it.",
         ]]
     );
 }
@@ -146,7 +146,7 @@ fn an_alert_becomes_one_notification() {
             "--urgency=critical",
             "--",
             "SSH login after many failures",
-            "accounts tried: root\nIf it is not you, unplug the network and change the password.",
+            "accounts tried: root.\nIf it is not you, unplug the network and change the password.",
         ]]
     );
 }
@@ -157,12 +157,12 @@ fn a_hostile_username_shows_as_it_is_and_cannot_hide_its_alert() {
     for (user, expected) in [
         (
             &b"<a href='http://evil'>x</a>"[..],
-            "“&lt;a href='http://evil'&gt;x&lt;/a&gt;”\n",
+            "“&lt;a href='http://evil'&gt;x&lt;/a&gt;”.\n",
         ),
-        (b"a&amp;b;", "“a&amp;amp;b;”\n"),
+        (b"a&amp;b;", "“a&amp;amp;b;”.\n"),
         // Doubled for notify-send, which shows one.
-        (br"\377", "\\\\377\n"),
-        (b"\x1b[31m\xff", "“\u{fffd}[31m\u{fffd}”\n"),
+        (br"\377", "\\\\377.\n"),
+        (b"\x1b[31m\xff", "“\u{fffd}[31m\u{fffd}”.\n"),
     ] {
         let notification = Notification::of(&alert("high", user), &english()).unwrap();
         let arguments = notification.arguments(false);
@@ -198,7 +198,7 @@ fn it_speaks_the_language_of_the_session() {
         "Connexion SSH réussie après beaucoup d’échecs depuis la même adresse"
     );
     assert!(
-        body.starts_with("comptes essayés : root\nSi ce n’est pas toi"),
+        body.starts_with("comptes essayés : root.\nSi ce n’est pas toi"),
         "{body}"
     );
     let (title, body) = told(&gone());
@@ -295,10 +295,10 @@ fn what_one_act_raised_is_one_notification() {
     assert_eq!(
         first_lines,
         [
-            "accounts tried: root, and 2 more",
-            "Account al",
+            "accounts tried: root, and 2 more.",
+            "Account al.",
             // More serious: on its own.
-            "accounts tried: y",
+            "accounts tried: y.",
         ]
     );
 }

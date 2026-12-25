@@ -268,7 +268,7 @@ fn on_windows_too() {
     ));
     assert_eq!(told.title, "Un programme a lu tes cookies Edge");
     assert!(
-        told.body.starts_with("Par ~\\Downloads\\crack.exe\n"),
+        told.body.starts_with("Par ~\\Downloads\\crack.exe.\n"),
         "{told:?}"
     );
     let told = words.alert(&alert(
@@ -279,7 +279,7 @@ fn on_windows_too() {
         ],
     ));
     assert_eq!(told.title, "On a dit à l’antivirus de regarder ailleurs");
-    assert!(told.body.starts_with("C:\\Games\n"), "{told:?}");
+    assert!(told.body.starts_with("C:\\Games.\n"), "{told:?}");
 }
 
 #[test]
@@ -291,7 +291,8 @@ fn what_someone_else_chose_cannot_pass_for_our_words() {
             told.title,
             "Un seul programme a fouillé plusieurs sortes de secrets"
         );
-        told.body.lines().next().unwrap().to_owned()
+        let line = told.body.lines().next().unwrap();
+        line.strip_suffix('.').unwrap().to_owned()
     };
     assert_eq!(body(b"/usr/bin/cat"), "Par /usr/bin/cat");
     assert_eq!(
@@ -318,7 +319,7 @@ fn what_is_missing_is_left_out() {
     let absent = shown("actor.exe", Value::Absent);
     let both = vec![text("target.exe", "/usr/bin/bash"), absent];
     let told = body(alert("TW-EXE-002", both));
-    assert!(told.starts_with("bash\nCoupe le réseau"), "{told}");
+    assert!(told.starts_with("bash.\nCoupe le réseau"), "{told}");
     // Nothing but the advice.
     assert!(body(alert("TW-EXE-002", Vec::new())).starts_with("Coupe le réseau"));
 
@@ -330,7 +331,7 @@ fn what_is_missing_is_left_out() {
     let told = body(many.clone());
     assert_eq!(
         told.lines().next().unwrap(),
-        "Depuis 203.0.113.7, comptes essayés : root, admin, al et d’autres, encore une fois"
+        "Depuis 203.0.113.7, comptes essayés : root, admin, al et d’autres, encore une fois."
     );
     many.note = "alerts held back by the rate limits".to_owned();
     many.count = Some(12);
@@ -371,14 +372,14 @@ fn whoever_films_is_told_as_an_alert_is() {
     let words = french();
     let told = words.spotted(&spotted);
     assert_eq!(told.title, "Un programme utilise ta webcam");
-    assert!(told.body.starts_with("~/bin/spy\nNormal si"), "{told:?}");
+    assert!(told.body.starts_with("~/bin/spy.\nNormal si"), "{told:?}");
     spotted.user.device = "microphone";
     spotted.user.by_its_word = true;
     let told = words.spotted(&spotted);
     assert_eq!(told.title, "Un programme utilise ton micro");
     assert!(
         told.body
-            .starts_with("~/bin/spy, c’est le nom qu’il se donne\n")
+            .starts_with("~/bin/spy, c’est le nom qu’il se donne.\n")
     );
     spotted.feature = "TW-NEW-001".to_owned();
     assert_eq!(words.spotted(&spotted).title, spotted.title);
