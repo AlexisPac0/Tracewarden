@@ -267,6 +267,37 @@ fn a_port_is_tested_by_protocol_address_and_number() {
 }
 
 #[test]
+fn a_connection_is_tested_by_program_and_where_it_goes() {
+    accepted(
+        "connection",
+        "field = \"target.program\"\nunder = \"/home/*/.config\"",
+    );
+    accepted(
+        "connection",
+        "field = \"target.protocol\"\nequals = \"tcp\"",
+    );
+    accepted(
+        "connection",
+        "field = \"target.remote_ip\"\ncidr = [\"10.0.0.0/8\"]",
+    );
+    accepted(
+        "connection",
+        "field = \"target.remote_port\"\nequals = 4444",
+    );
+    accepted("connection", "field = \"target.new\"\npresent = true");
+    refused(
+        "connection",
+        "field = \"target.address\"\nequals = \"::\"",
+        &["connection events do not have this field", "target.program"],
+    );
+    refused(
+        "process",
+        "field = \"target.remote_port\"\nequals = 1",
+        &["process events do not have this field"],
+    );
+}
+
+#[test]
 fn heartbeats_cannot_be_matched_on_purpose() {
     for condition in [
         "field = \"source\"\nequals = \"tw-sensor.heartbeat\"",

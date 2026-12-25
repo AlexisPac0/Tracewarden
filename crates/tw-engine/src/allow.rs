@@ -29,7 +29,7 @@ pub struct Allowed {
     pub encryption: AllowSection,
     /// Who may open the webcam and the microphone.
     pub capture: AllowSection,
-    /// Who may start from a temporary folder or from memory, start a shell, or start what does.
+    /// Who may start from a temporary folder or from memory, start a shell, or start what does; and go to the Internet from an odd place.
     pub programs: AllowSection,
 }
 
@@ -110,6 +110,9 @@ impl Allowed {
                     && target.start.remote.is_none()
                     && (self.programs.has(&actor.exe) || self.programs.has(&target.exe))
             }
+            Target::Connection(connection) => {
+                self.programs.has(&actor.exe) || self.programs.has(&connection.program)
+            }
             _ => false,
         }
     }
@@ -176,5 +179,23 @@ mod tests {
             "/usr/bin/bash",
             r#","remote_ip":"203.0.113.7""#
         )));
+    }
+
+    #[test]
+    fn a_program_the_owner_allows_may_go_to_the_internet() {
+        let goes = |exe: &str, program: &str| {
+            let json = format!(
+                r#"{{"schema":"tw.event/2","id":"01JF7Q2X9M4K8T3V5B6N0P1R2S","time":"2026-12-05T15:51:02Z","host":"pc",
+                "source":"ebpf.connect","category":"connection","action":"connect","actor":{{"pid":2,"ppid":1,"uid":1000,"exe":"{exe}"}},
+                "target":{{"protocol":"tcp","program":"{program}","remote_ip":"203.0.113.7","remote_port":443}},"container":null,"caused_by":null}}"#
+            );
+            Event::from_json(json.as_bytes()).unwrap()
+        };
+        let allowed = Allowed::in_config("[programs]\nallow = [\"/home/a/.cache/uv\"]").unwrap();
+        let python = "/usr/bin/python3";
+        assert!(allowed.allows(&goes(python, "/home/a/.cache/uv/x/bin/tool")));
+        assert!(allowed.allows(&goes("/home/a/.cache/uv/x/tool", "/home/a/y.py")));
+        assert!(!allowed.allows(&goes(python, "/home/a/.cache/uvx/tool")));
+        assert!(!allowed.allows(&goes(python, python)));
     }
 }

@@ -10,8 +10,8 @@
 //!   checks the rules that involve several fields (category against target and actor,
 //!   truncation) and the rules of the version the event declares.
 //!
-//! Version 2 is version 1 plus the `authentication`, `log`, `file_change`, `web_request`
-//! `device` and `port` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
+//! Version 2 is version 1 plus the `authentication`, `log`, `file_change`, `web_request`,
+//! `device`, `port`, `connection` and `system` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
 //! version 2 added. Journals written by older builds stay readable.
 
 use std::fmt;
@@ -23,9 +23,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Start, Target};
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CommandLine,
-    CutText, Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath, FileState,
-    Hostname, Keyword, LogRecord, Outcome, PortTarget, Privilege, Protocol, RawText, Remote,
-    SCHEMA_VERSION, Sign, Source, SystemChange, SystemName, Timestamp, Trace, UserName,
+    ConnectionTarget, CutText, Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath,
+    FileState, Hostname, Keyword, LogRecord, Outcome, PortTarget, Privilege, Protocol, RawText,
+    Remote, SCHEMA_VERSION, Sign, Source, SystemChange, SystemName, Timestamp, Trace, UserName,
     ValidationError, Verb, WebRequest,
 };
 
@@ -172,6 +172,7 @@ struct WireTarget {
     protocol: Option<Protocol>,
     address: Option<IpAddr>,
     port_number: Option<u16>,
+    program: Option<FilePath>,
     uid: Option<u32>,
     script: Option<FilePath>,
     fileless: Option<bool>,
@@ -321,7 +322,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 53] {
+    fn fields(&self) -> [(&'static str, bool); 54] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -382,6 +383,7 @@ impl WireTarget {
             ("target.protocol", self.protocol.is_some()),
             ("target.address", self.address.is_some()),
             ("target.port_number", self.port_number.is_some()),
+            ("target.program", self.program.is_some()),
             ("target.uid", self.uid.is_some()),
             ("target.script", self.script.is_some()),
             ("target.fileless", self.fileless.is_some()),
@@ -534,6 +536,28 @@ impl WireTarget {
                     number: self
                         .port_number
                         .ok_or_else(|| missing("target.port_number"))?,
+                    is_new: flag("target.new", self.new)?,
+                }))
+            }
+            Category::Connection => {
+                self.allow_only(
+                    category,
+                    &[
+                        "target.protocol",
+                        "target.program",
+                        "target.remote_ip",
+                        "target.remote_port",
+                        "target.new",
+                    ],
+                )?;
+                let ip = self.remote_ip.ok_or_else(|| missing("target.remote_ip"))?;
+                Ok(Target::Connection(ConnectionTarget {
+                    protocol: self.protocol.ok_or_else(|| missing("target.protocol"))?,
+                    program: self.program.ok_or_else(|| missing("target.program"))?,
+                    ip: canonical("target.remote_ip", ip)?,
+                    port: self
+                        .remote_port
+                        .ok_or_else(|| missing("target.remote_port"))?,
                     is_new: flag("target.new", self.new)?,
                 }))
             }
@@ -906,6 +930,8 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     port_number: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    program: Option<&'a FilePath>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     uid: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     script: Option<&'a FilePath>,
@@ -984,6 +1010,17 @@ impl<'a> WireTargetRef<'a> {
                 address: Some(port.address),
                 port_number: Some(port.number),
                 new: port.is_new.then_some(true),
+                ..Self::default()
+            },
+            Body::Act {
+                target: Target::Connection(connection),
+                ..
+            } => Self {
+                protocol: Some(connection.protocol),
+                program: Some(&connection.program),
+                remote_ip: Some(connection.ip),
+                remote_port: Some(connection.port),
+                new: connection.is_new.then_some(true),
                 ..Self::default()
             },
             Body::Log(log) => Self {

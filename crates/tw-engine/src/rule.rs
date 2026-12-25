@@ -306,6 +306,7 @@ fn category(word: &Spanned<String>) -> Result<Category, Refusal> {
         "web_request" => Ok(Category::WebRequest),
         "device" => Ok(Category::Device),
         "port" => Ok(Category::Port),
+        "connection" => Ok(Category::Connection),
         "system" => Ok(Category::System),
         "log" => Err((
             start(word),

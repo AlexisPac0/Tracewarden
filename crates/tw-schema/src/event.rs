@@ -4,8 +4,8 @@ use std::fmt;
 
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
-    Action, Argv, AuthenticationTarget, ContainerId, Device, EventId, FileChange, FilePath,
-    Hostname, JsonError, LogRecord, PortTarget, Remote, Source, SystemChange, Timestamp,
+    Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, Device, EventId, FileChange,
+    FilePath, Hostname, JsonError, LogRecord, PortTarget, Remote, Source, SystemChange, Timestamp,
     WebRequest,
 };
 
@@ -168,6 +168,8 @@ pub enum Category {
     Device,
     /// A program waits for others on a port; the target is a [`PortTarget`]. Since `tw.event/2`.
     Port,
+    /// A program connects to another machine; the target is a [`ConnectionTarget`]. Since `tw.event/2`.
+    Connection,
     /// Something about the system was changed or tried, as its log tells it; a [`SystemChange`], without an actor. Since
     /// `tw.event/2`.
     System,
@@ -186,6 +188,7 @@ impl Category {
             Self::WebRequest => "web_request",
             Self::Device => "device",
             Self::Port => "port",
+            Self::Connection => "connection",
             Self::System => "system",
         }
     }
@@ -222,6 +225,8 @@ pub enum Target {
     Authentication(AuthenticationTarget),
     /// A port the program waits on: category `port`.
     Port(PortTarget),
+    /// Another machine the program goes to: category `connection`.
+    Connection(ConnectionTarget),
 }
 
 impl Target {
@@ -233,6 +238,7 @@ impl Target {
             Self::File(_) => Category::File,
             Self::Authentication(_) => Category::Authentication,
             Self::Port(_) => Category::Port,
+            Self::Connection(_) => Category::Connection,
         }
     }
 }

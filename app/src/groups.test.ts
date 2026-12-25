@@ -113,6 +113,7 @@ describe("each rule", () => {
     const lanes: Record<string, string[]> = {
       authentication: ["logins"],
       port: ["network"],
+      connection: ["network"],
       process: ["programs"],
       system: ["programs"],
       web_request: ["network"],

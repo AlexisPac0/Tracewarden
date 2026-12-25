@@ -202,7 +202,7 @@ impl Topic {
         match &event.body {
             Body::Act { target, .. } => match target {
                 Target::Authentication(_) => Some(Self::Logins),
-                Target::Port(_) => Some(Self::Network),
+                Target::Port(_) | Target::Connection(_) => Some(Self::Network),
                 Target::Process(_) => Some(Self::Programs),
                 Target::File(file) if file.scrambled => Some(Self::Files),
                 Target::File(file) => match file.secret {

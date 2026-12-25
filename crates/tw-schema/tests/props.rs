@@ -9,8 +9,8 @@ use proptest::prelude::*;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use tw_schema::{
-    Action, Arg, Argv, AuthenticationTarget, Body, Container, ContainerId, Event, EventId,
-    FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, PortTarget, Process,
+    Action, Arg, Argv, AuthenticationTarget, Body, ConnectionTarget, Container, ContainerId, Event,
+    EventId, FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, PortTarget, Process,
     ProcessTarget, Protocol, RawText, Remote, Source, Start, Target, Timestamp, UserName,
 };
 
@@ -100,6 +100,7 @@ fn target() -> impl Strategy<Value = Target> {
         })),
         authentication(),
         port(),
+        connection(),
     ]
 }
 
@@ -117,6 +118,18 @@ fn port() -> impl Strategy<Value = Target> {
             // As whoever builds one must.
             address: address.to_canonical(),
             number,
+            is_new,
+        })
+    })
+}
+
+fn connection() -> impl Strategy<Value = Target> {
+    (path(), ip(), any::<u16>(), any::<bool>()).prop_map(|(program, ip, port, is_new)| {
+        Target::Connection(ConnectionTarget {
+            protocol: Protocol::Tcp,
+            program,
+            ip: ip.to_canonical(),
+            port,
             is_new,
         })
     })
