@@ -24,11 +24,12 @@ struct Mount {
 
 /// Every mount, in the order they were made.
 #[derive(Debug, Default)]
-pub(super) struct Mounts(Vec<Mount>);
+pub struct Mounts(Vec<Mount>);
 
 impl Mounts {
     /// Reads what `mountinfo` holds. A line that is not understood is left out.
-    pub(super) fn parse(text: &[u8]) -> Self {
+    #[must_use]
+    pub fn parse(text: &[u8]) -> Self {
         let mut mounts: Vec<Mount> = Vec::new();
         for mount in text.split(|byte| *byte == b'\n').filter_map(parse) {
             // One made over another hides it.
@@ -39,7 +40,8 @@ impl Mounts {
     }
 
     /// Where to go through: each folder of a disk once, even if it is shown in several places.
-    pub(super) fn to_walk(&self) -> Vec<&Path> {
+    #[must_use]
+    pub fn to_walk(&self) -> Vec<&Path> {
         let counts = |mount: &&Mount| mount.counts;
         let is_inside = |mount: &Mount, other: &Mount| {
             let ((disk, folder), (other_disk, other_folder)) = (&mount.shows, &other.shows);
@@ -62,12 +64,14 @@ impl Mounts {
     }
 
     /// Where another file system begins: it is gone through on its own, or not at all.
-    pub(super) fn borders(&self) -> HashSet<&Path> {
+    #[must_use]
+    pub fn borders(&self) -> HashSet<&Path> {
         self.0.iter().map(|mount| mount.at.as_path()).collect()
     }
 
     /// Whether the rights of a file count at `path`.
-    pub(super) fn count_at(&self, path: &Path) -> bool {
+    #[must_use]
+    pub fn count_at(&self, path: &Path) -> bool {
         let holds = self.0.iter().filter(|mount| path.starts_with(&mount.at));
         holds
             .max_by_key(|mount| mount.at.components().count())

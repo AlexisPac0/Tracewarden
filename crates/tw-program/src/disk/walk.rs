@@ -1,10 +1,10 @@
-//! Going through folders to find programs with more rights, without trusting where anything is.
+//! Going through folders without trusting where anything is, and finding programs with more rights.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
+use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
@@ -14,11 +14,9 @@ use std::time::Duration;
 use nix::dir::{Dir, Type};
 use nix::fcntl::{AtFlags, OFlag, openat};
 use nix::sys::stat::{FileStat, Mode, SFlag, fstat, fstatat};
-use serde::{Deserialize, Serialize};
-use tw_program::readable;
-use tw_schema::{FileKind, FileMode, FileState, Privilege};
+use tw_schema::Privilege;
 
-use crate::files::look::hash_all;
+use crate::readable;
 
 /// Deepest folder entered. The kernel holds one handle for each level.
 const MAX_DEPTH: usize = 1024;
@@ -29,30 +27,66 @@ const BETWEEN_PAUSES: u32 = 500;
 const SETUID: u32 = 0o4000;
 const SETGID: u32 = 0o2000;
 
-/// A program that has more rights than whoever starts it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Found {
-    pub(super) state: FileState,
-    pub(super) privilege: Privilege,
+/// An ordinary file that was come across.
+#[derive(Debug)]
+pub struct Entry<'a> {
+    folder: &'a OwnedFd,
+    path: &'a Path,
+    name: &'a OsStr,
+}
+
+impl Entry<'_> {
+    /// Its path, as text.
+    #[must_use]
+    pub fn path(&self) -> String {
+        readable(self.path.join(self.name).as_os_str())
+    }
+
+    /// What the disk says of it; `None` if it was removed meanwhile.
+    #[must_use]
+    pub fn stat(&self) -> Option<FileStat> {
+        fstatat(self.folder, self.name, AtFlags::AT_SYMLINK_NOFOLLOW).ok()
+    }
+
+    /// The rights that the program gives to whoever starts it, if any. Accounts below `first_person` are those of the system.
+    #[must_use]
+    pub fn privilege(&self, stat: &FileStat, first_person: u32) -> Option<Privilege> {
+        privilege(self.folder, self.name, stat, first_person)
+    }
+
+    /// Opens it, if it is still the file that `stat` is about.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be read, or if it was swapped.
+    pub fn open(&self, stat: &FileStat) -> io::Result<File> {
+        let flags = OFlag::O_RDONLY
+            | OFlag::O_NOFOLLOW
+            | OFlag::O_NONBLOCK
+            | OFlag::O_NOCTTY
+            | OFlag::O_CLOEXEC;
+        let file = File::from(openat(self.folder, self.name, flags, Mode::empty())?);
+        let meta = file.metadata()?;
+        if (meta.dev(), meta.ino()) != (stat.st_dev, stat.st_ino) {
+            return Err(io::Error::other("it was swapped while it was looked at"));
+        }
+        Ok(file)
+    }
 }
 
 /// One time through some folders.
 #[derive(Debug)]
-pub(super) struct Walk<'a> {
+pub struct Walk<'a> {
     /// The folder that paths are from.
-    pub(super) root: &'a Path,
+    pub root: &'a Path,
     /// Folders that are not entered: another file system begins there.
-    pub(super) borders: HashSet<&'a Path>,
-    pub(super) stop: &'a AtomicBool,
-    /// The first account of a person. Below are those of the system.
-    pub(super) first_person: u32,
-    /// How long a pause lasts.
-    pub(super) pause: Duration,
-    /// How many files were looked at.
-    pub(super) looked_at: u64,
-    /// By path.
-    pub(super) found: BTreeMap<String, Found>,
+    pub borders: HashSet<&'a Path>,
+    /// Ends it early.
+    pub stop: &'a AtomicBool,
+    /// How long it rests after each 500 files.
+    pub pause: Duration,
+    /// How many files were come across.
+    pub looked_at: u64,
 }
 
 impl Walk<'_> {
@@ -60,8 +94,9 @@ impl Walk<'_> {
         self.stop.load(Ordering::SeqCst)
     }
 
-    /// Goes through `folder` and `depth` levels below, or all of them.
-    pub(super) fn go(&mut self, folder: &Path, depth: Option<usize>) {
+    /// Gives each ordinary file in `folder` and `depth` levels below, or all of them, to `each`. A folder that only root can enter is
+    /// left out: what is inside gives nothing to anyone else.
+    pub fn go(&mut self, folder: &Path, depth: Option<usize>, each: &mut dyn FnMut(&Entry<'_>)) {
         let inside = folder.strip_prefix("/").unwrap_or(folder);
         let opened = OpenOptions::new()
             .read(true)
@@ -69,11 +104,17 @@ impl Walk<'_> {
             .open(self.root.join(inside));
         // It may not exist here, or be a link to one of the others.
         if let Ok(opened) = opened {
-            self.enter(&opened.into(), folder, depth.unwrap_or(MAX_DEPTH));
+            self.enter(&opened.into(), folder, depth.unwrap_or(MAX_DEPTH), each);
         }
     }
 
-    fn enter(&mut self, folder: &OwnedFd, path: &Path, depth: usize) {
+    fn enter(
+        &mut self,
+        folder: &OwnedFd,
+        path: &Path,
+        depth: usize,
+        each: &mut dyn FnMut(&Entry<'_>),
+    ) {
         // Another handle, as reading the names moves it.
         let Some(names) = folder.try_clone().ok().and_then(|fd| Dir::from_fd(fd).ok()) else {
             return;
@@ -93,12 +134,12 @@ impl Walk<'_> {
             }
             match entry.file_type() {
                 Some(Type::Directory) => folders.push(name.to_owned()),
-                Some(Type::File) => self.look(folder, path, name),
+                Some(Type::File) => each(&Entry { folder, path, name }),
                 // Some file systems do not say.
                 None => match fstatat(folder, name, AtFlags::AT_SYMLINK_NOFOLLOW).map(|s| kind(&s))
                 {
                     Ok(SFlag::S_IFDIR) => folders.push(name.to_owned()),
-                    Ok(SFlag::S_IFREG) => self.look(folder, path, name),
+                    Ok(SFlag::S_IFREG) => each(&Entry { folder, path, name }),
                     _ => {}
                 },
                 Some(_) => {}
@@ -118,30 +159,9 @@ impl Walk<'_> {
                 continue;
             };
             if fstat(&opened).is_ok_and(|stat| !is_closed(&stat)) {
-                self.enter(&opened, &inside, depth - 1);
+                self.enter(&opened, &inside, depth - 1, each);
             }
         }
-    }
-
-    fn look(&mut self, folder: &OwnedFd, path: &Path, name: &OsStr) {
-        let Ok(stat) = fstatat(folder, name, AtFlags::AT_SYMLINK_NOFOLLOW) else {
-            return;
-        };
-        let Some(privilege) = privilege(folder, name, &stat, self.first_person) else {
-            return;
-        };
-        let path = readable(path.join(name).as_os_str());
-        // Unreadable is not harmless: it is told without its hash.
-        let sha256 = hash(folder, name, &stat).unwrap_or_default();
-        let state = FileState {
-            kind: FileKind::File,
-            sha256,
-            size: u64::try_from(stat.st_size).unwrap_or(0),
-            mode: FileMode::new(stat.st_mode),
-            uid: stat.st_uid,
-            gid: stat.st_gid,
-        };
-        self.found.insert(path, Found { state, privilege });
     }
 }
 
@@ -205,24 +225,6 @@ fn gives_capabilities(value: &[u8]) -> bool {
         .any(|half| half != 0);
     let is_of_a_container = version == 3 && word(5).is_some_and(|root| root != 0);
     given && !is_of_a_container
-}
-
-fn hash(
-    folder: &OwnedFd,
-    name: &OsStr,
-    stat: &FileStat,
-) -> io::Result<Option<tw_schema::alert::Sha256>> {
-    let flags = OFlag::O_RDONLY
-        | OFlag::O_NOFOLLOW
-        | OFlag::O_NONBLOCK
-        | OFlag::O_NOCTTY
-        | OFlag::O_CLOEXEC;
-    let file = File::from(openat(folder.as_fd(), name, flags, Mode::empty())?);
-    let meta = file.metadata()?;
-    if (meta.dev(), meta.ino()) != (stat.st_dev, stat.st_ino) {
-        return Err(io::Error::other("it was swapped while it was looked at"));
-    }
-    hash_all(file)
 }
 
 #[cfg(test)]

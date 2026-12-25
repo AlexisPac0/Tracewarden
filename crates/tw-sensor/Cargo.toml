@@ -27,8 +27,6 @@ aya = { version = "0.13.1", default-features = false }
 # Gives up a right after the start, without unsafe code here (ADR 0022). Its only dependency is libc.
 caps = "0.5.6"
 nix.workspace = true
-# Reads the capabilities of a file, which nix does not, without unsafe code here (ADR 0025). Already in the lock file.
-rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }
 tw-program.workspace = true
 
 [target.'cfg(windows)'.dependencies]

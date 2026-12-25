@@ -7,9 +7,6 @@
 //! - **Not seeing is not absence**: a disk that is not plugged is not forgotten.
 //! - **A copy of a known one is known**: it gives nothing that was not there.
 
-mod mounts;
-mod walk;
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -21,16 +18,17 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use tw_program::disk::{Entry, FileStat, Mounts, Walk};
 use tw_program::{homes_of, machine};
+use tw_schema::alert::Sha256;
 use tw_schema::{
-    Action, Body, Change, Event, EventId, FileChange, FilePath, Hostname, Privilege, Source,
-    Timestamp,
+    Action, Body, Change, Event, EventId, FileChange, FileKind, FileMode, FilePath, FileState,
+    Hostname, Privilege, Source, Timestamp,
 };
 
 use crate::client::{EventSender, Offer, Settled};
+use crate::files::look::hash_all;
 use crate::store::Store;
-use mounts::Mounts;
-use walk::{Found, Walk};
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "scan.privileged";
@@ -162,6 +160,31 @@ impl Drop for Privileged {
     }
 }
 
+/// A program that has more rights than whoever starts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Found {
+    state: FileState,
+    privilege: Privilege,
+}
+
+impl Found {
+    fn of(entry: &Entry<'_>, stat: &FileStat, privilege: Privilege) -> Self {
+        let hash =
+            |entry: &Entry<'_>| -> io::Result<Option<Sha256>> { hash_all(entry.open(stat)?) };
+        let state = FileState {
+            kind: FileKind::File,
+            // Unreadable is not harmless: it is told without its hash.
+            sha256: hash(entry).unwrap_or_default(),
+            size: u64::try_from(stat.st_size).unwrap_or(0),
+            mode: FileMode::new(stat.st_mode),
+            uid: stat.st_uid,
+            gid: stat.st_gid,
+        };
+        Self { state, privilege }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 enum Format {
     #[serde(rename = "tw.privileged/1")]
@@ -285,18 +308,26 @@ impl Watcher {
             root: &self.config.root,
             borders: mounts.borders(),
             stop: &self.stop,
-            first_person: self.config.first_person,
             pause: match extent {
                 Extent::Usual => Duration::ZERO,
                 Extent::All => self.config.pause,
             },
             looked_at: 0,
-            found: BTreeMap::new(),
+        };
+        let mut found = BTreeMap::new();
+        let first_person = self.config.first_person;
+        let mut look = |entry: &Entry<'_>| {
+            let Some(stat) = entry.stat() else {
+                return;
+            };
+            if let Some(privilege) = entry.privilege(&stat, first_person) {
+                found.insert(entry.path(), Found::of(entry, &stat, privilege));
+            }
         };
         match extent {
             Extent::All => {
                 for folder in mounts.to_walk() {
-                    walk.go(folder, None);
+                    walk.go(folder, None, &mut look);
                 }
             }
             Extent::Usual => {
@@ -304,12 +335,12 @@ impl Watcher {
                 let homes = homes.iter().map(|home| (home.as_str(), IN_HOMES));
                 for (folder, depth) in USUAL.iter().copied().chain(homes) {
                     if mounts.count_at(Path::new(folder)) {
-                        walk.go(Path::new(folder), Some(depth));
+                        walk.go(Path::new(folder), Some(depth), &mut look);
                     }
                 }
             }
         }
-        let (found, looked_at) = (walk.found, walk.looked_at);
+        let looked_at = walk.looked_at;
         (!self.stopping()).then_some((found, looked_at))
     }
 
