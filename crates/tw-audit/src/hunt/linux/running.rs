@@ -7,8 +7,7 @@ use std::io::Read as _;
 use tw_program::sockets;
 use tw_schema::alert::Severity;
 
-use super::shell::shortened;
-use super::{Kind, Notes, Place};
+use super::{Kind, Notes, Place, shortened};
 
 const FROM_MEMORY: Kind = Kind {
     feature: "TW-EXE-011",
