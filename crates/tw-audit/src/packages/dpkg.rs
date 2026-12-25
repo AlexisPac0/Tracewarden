@@ -6,8 +6,8 @@
 use std::collections::{HashMap, HashSet};
 
 use super::compare::FILE;
-use super::tree::Tree;
 use super::{Content, Expected, Package, PackagesError, Role};
+use crate::tree::Tree;
 
 const INFO: &str = "/var/lib/dpkg/info";
 
@@ -60,6 +60,26 @@ pub(super) fn packages(tree: &Tree, mut each: impl FnMut(Package)) -> Result<u64
         });
     }
     Ok(silent)
+}
+
+/// Gives the path of each file of each package to `each`, wherever it was put.
+pub(super) fn paths(tree: &Tree, mut each: impl FnMut(Vec<u8>)) -> Result<(), PackagesError> {
+    let read = |path: &str| {
+        let bytes = tree.read(path);
+        bytes.map_err(|error| PackagesError::read(path, error))
+    };
+    let names = tree.list(INFO);
+    let names = names.map_err(|error| PackagesError::read(INFO, error))?;
+    for diversion in diversions(&read(DIVERSIONS)?.unwrap_or_default()).into_values() {
+        each(diversion.to);
+    }
+    for name in names.unwrap_or_default() {
+        if name.ends_with(b".list") {
+            let list = read(&format!("{INFO}/{}", String::from_utf8_lossy(&name)))?;
+            lines(&list.unwrap_or_default()).for_each(|path| each(path.to_vec()));
+        }
+    }
+    Ok(())
 }
 
 /// The files of the package `name`.

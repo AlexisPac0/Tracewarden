@@ -1,6 +1,6 @@
 [package]
 name = "tw-audit"
-description = "On-demand security checks and the 0-100 security score."
+description = "On-demand security checks, the 0-100 security score, and the hunt for an intruder."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

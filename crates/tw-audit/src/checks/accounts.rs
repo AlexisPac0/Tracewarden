@@ -46,16 +46,16 @@ const SHELLS: Check = Check {
 
 /// An account of `/etc/passwd`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Account {
-    pub(super) name: String,
-    pub(super) uid: u32,
-    pub(super) home: String,
+pub(crate) struct Account {
+    pub(crate) name: String,
+    pub(crate) uid: u32,
+    pub(crate) home: String,
     password: String,
     shell: String,
 }
 
 /// Uids below this one are for services, on every common distribution.
-pub(super) const FIRST_USER: u32 = 1000;
+pub(crate) const FIRST_USER: u32 = 1000;
 
 /// The account `nobody`, and those systemd makes up while a service runs.
 const NOBODY: u32 = 65534;
@@ -68,7 +68,7 @@ impl Account {
 }
 
 /// The accounts in `/etc/passwd`. Lines the system would not understand are left out.
-pub(super) fn accounts(machine: &Machine) -> Result<Vec<Account>, Unreadable> {
+pub(crate) fn accounts(machine: &Machine) -> Result<Vec<Account>, Unreadable> {
     let text = machine
         .read("/etc/passwd")?
         .ok_or_else(|| Unreadable::because("there is no /etc/passwd".to_owned()))?;

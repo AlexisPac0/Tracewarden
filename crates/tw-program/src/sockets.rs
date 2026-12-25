@@ -25,6 +25,18 @@ pub fn waiting(text: &str, protocol: Protocol) -> impl Iterator<Item = Socket> +
     text.lines().filter_map(move |line| socket(line, protocol))
 }
 
+/// The sockets connected to someone in `text`, what `/proc/net/tcp` or `tcp6` holds: where the other end is, and their number.
+pub fn connected(text: &str) -> impl Iterator<Item = (SocketAddr, u64)> + '_ {
+    text.lines().filter_map(|line| {
+        let mut fields = line.split_whitespace().skip(2);
+        let (ip, port) = fields.next()?.split_once(':')?;
+        // `TCP_ESTABLISHED`.
+        fields.next().filter(|state| *state == "01")?;
+        let to = SocketAddr::new(address(ip)?, u16::from_str_radix(port, 16).ok()?);
+        Some((to, fields.nth(5)?.parse().ok()?))
+    })
+}
+
 /// `123` from `socket:[123]`, what a file of `/proc/PID/fd` leads to.
 #[must_use]
 pub fn number(link: &str) -> Option<u64> {
@@ -91,6 +103,20 @@ fn address(hex: &str) -> Option<IpAddr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_other_end_of_a_connection_is_read() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let to = listener.local_addr().unwrap();
+        let _socket = std::net::TcpStream::connect(to).unwrap();
+        let text = std::fs::read_to_string("/proc/self/net/tcp").unwrap();
+        let ours: Vec<_> = connected(&text).filter(|(other, _)| *other == to).collect();
+        assert_eq!(ours.len(), 1);
+        let held = std::fs::read_dir("/proc/self/fd").unwrap().flatten();
+        let mut held =
+            held.filter_map(|file| number(std::fs::read_link(file.path()).ok()?.to_str()?));
+        assert!(held.any(|inode| inode == ours[0].1));
+    }
 
     #[test]
     fn a_line_that_is_not_a_waiting_socket_is_left_out() {
