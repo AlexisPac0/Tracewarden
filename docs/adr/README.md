@@ -43,5 +43,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0036](0036-usb-devices-on-windows.md) | USB devices on Windows | Accepted |
 | [0037](0037-who-waits-on-a-port-on-windows.md) | Knowing which program waits on a port on Windows | Accepted |
 | [0038](0038-installer-of-windows.md) | An installer for Windows | Accepted |
+| [0039](0039-who-goes-to-the-internet.md) | Knowing which programs go to the Internet | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

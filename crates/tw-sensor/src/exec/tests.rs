@@ -114,7 +114,7 @@ fn memory_stays_bounded_whatever_starts() {
         };
         assert!(teller.event(record, Instant::now()).is_some());
     }
-    assert!(teller.told.len() <= MAX_TOLD && teller.names.len() <= MAX_NAMES);
+    assert!(teller.told.len() <= MAX_TOLD && teller.recent.lock().paths.len() <= MAX_NAMES);
 }
 
 #[test]

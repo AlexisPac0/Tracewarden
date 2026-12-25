@@ -35,6 +35,9 @@ cat > "$root/init" <<'INIT'
 /bin/busybox mount -t devtmpfs dev /dev
 /bin/busybox mount -t tmpfs tmp /tmp
 /bin/busybox ip link set lo up
+# They stand for other machines.
+for address in 192.0.2.1 192.0.2.2 10.99.0.1; do /bin/busybox ip addr add $address/32 dev lo; done
+/bin/busybox ip -6 addr add 2001:db8::1/128 dev lo
 /bin/busybox uname -r
 /tests --ignored --test-threads=1 && echo "vm-test: passed"
 /bin/busybox poweroff -f
