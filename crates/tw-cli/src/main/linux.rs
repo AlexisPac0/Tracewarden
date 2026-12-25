@@ -1,11 +1,29 @@
-//! What only Linux has: packages that say what each file was.
+//! What Linux does another way.
 
 use std::path::Path;
 use std::process::ExitCode;
 
-use tw_cli::verify;
+use tw_cli::{hunt, verify};
 
 use crate::print;
+
+/// Looks for signs that someone is already inside.
+pub(crate) fn hunt(json: bool, all: bool, root: &Path) -> ExitCode {
+    // Nothing found where there is nothing is no answer.
+    if !root.join("etc").is_dir() {
+        eprintln!(
+            "tracewarden: {} is not the disk of a machine: there is no etc in it. On Fedora, mount it with `-o ro,subvol=root`",
+            root.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let found = hunt::hunt(root);
+    print(&if json {
+        hunt::render_json(&found)
+    } else {
+        hunt::render_text(&found, all)
+    })
+}
 
 /// Compares the files with what their packages installed.
 pub(crate) fn verify(json: bool, all: bool, root: &Path) -> ExitCode {

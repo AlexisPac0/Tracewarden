@@ -138,7 +138,8 @@ Three commands need no service:
 
 - `sudo tracewarden audit` checks how well the machine is set up;
 - `sudo tracewarden ports` lists the open ports with their programs;
-- `sudo tracewarden verify` finds the programs that are not what their packages installed. It takes a minute or more.
+- `sudo tracewarden hunt` looks for signs that someone is already inside: run it once now, and look at the list of what starts by itself. It takes from a second to a few minutes, and changes nothing.
+- `sudo tracewarden verify` finds the files that are not what their packages installed. It takes a minute or more.
 
 ## Bans, simulated
 
