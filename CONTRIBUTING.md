@@ -67,7 +67,7 @@ Refs: TW-IDN-002
 
 - One logical change, ideally under 400 changed lines excluding tests.
 - Every new detection rule ships with positive and negative test events and a sheet in `learn/`, with its French version in `learn/fr/`.
-  The desktop application needs it in plain words too: `words/en.json` and `words/fr.json`, with a French title in the second.
+  The desktop application and the notifications need it in plain words too: `words/en.json` and `words/fr.json`, with a French title in the second.
 - No `unsafe` outside `tw-ebpf` and `tw-common`; no network call that is on by default.
 - A structural decision gets an ADR in `docs/adr/`.
 

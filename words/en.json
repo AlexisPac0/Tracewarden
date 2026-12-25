@@ -1,260 +1,603 @@
 {
   "alerts": {
     "TW-EXE-002": {
+      "facts": [
+        "{program:target.exe}",
+        "started by {path:actor.exe}"
+      ],
+      "tip": "Unplug the network, unless you are trying a flaw for a course.",
       "what": "It did not go through sudo or anything that gives this right. A flaw of the system was very likely used. Unplug the network first.",
       "you": "Almost never. Only if you are trying a flaw on purpose, for a course."
     },
     "TW-EXE-003": {
+      "facts": [
+        "{program:actor.exe} started {program:target.exe}"
+      ],
+      "tip": "Close the document or the site it came from. Only fine for a macro of your own.",
       "what": "It has no need of one. A macro in a document, or a flaw in a server, does this to run commands.",
       "you": "Possibly, if you wrote a macro, or a site that runs commands."
     },
     "TW-EXE-004": {
+      "facts": [
+        "From {text:target.remote_ip}",
+        "with {program:target.exe}"
+      ],
+      "tip": "Unplug the network now: what they type runs here.",
       "what": "What they type runs here, and they read the answers. Unplug the network first.",
       "you": "Only if you opened it yourself, for a course or a test."
     },
     "TW-EXE-005": {
+      "facts": [
+        "{path:target.exe}",
+        "started by {program:actor.exe}"
+      ],
+      "tip": "Fine if you just opened an AppImage, or installed something.",
       "what": "Anyone can write in this folder, so this is where attackers drop their tools.",
       "you": "Likely, if you just opened an AppImage, installed something with a script, or compiled a program."
     },
     "TW-EXE-008": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Rarely fine: it can read everything that you do.",
       "what": "Every program that starts now loads this library first. It can read what they do, and hide.",
       "you": "Rarely. A few tools for measuring or for games ask for it, and then you wrote it there yourself."
     },
     "TW-EXE-009": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine if you just installed or updated a program.",
       "what": "Something will start by itself: with the machine, with your session, or at a given hour.",
       "you": "Likely, if you just installed or updated a program."
     },
     "TW-EXE-010": {
+      "facts": [
+        "{path:target.path}"
+      ],
+      "tip": "Fine if you just installed a program such as Wireshark or VirtualBox.",
       "what": "Whoever starts this program gets rights they do not have, often those of root.",
       "you": "Likely, if you just installed something: ping, Wireshark, VirtualBox and browsers need it."
     },
     "TW-EXE-011": {
+      "facts": [
+        "{program:target.exe}",
+        "started by {path:actor.exe}"
+      ],
+      "tip": "It leaves nothing on the disk, often to hide. Unplug the network if you do not know it.",
       "what": "There is nothing to find on the disk, and that is usually the reason to do it.",
       "you": "Rarely: a few tools for containers do it."
     },
     "TW-EXE-018": {
+      "facts": [
+        "{path:target.path}"
+      ],
+      "tip": "Whoever starts this file becomes root. That is almost never fine.",
       "what": "This program gives the rights of root to whoever starts it. No package puts one in this place.",
       "you": "Only if you follow a course on security, or set it yourself with sudo."
     },
     "TW-FIL-001": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine after an update, or if you changed a setting.",
       "what": "A file that decides how the system works is not the same as before.",
       "you": "Likely: updates and settings panels change them."
     },
     "TW-FIL-004": {
+      "titles": {
+        "passwords": "A program read your {name} passwords",
+        "cookies": "A program read your {name} cookies"
+      },
+      "facts": [
+        "By {path:actor.exe}"
+      ],
+      "tip": "Not you? Unplug the network, then change your passwords from another device.",
       "what": "Only a browser reads this file. With it, a thief opens your accounts, often without any password.",
       "you": "Yes, if you import your passwords into another browser, or save your files with a tool we do not know."
     },
     "TW-FIL-007": {
+      "facts": [
+        "By {path:actor.exe}",
+        "{count} files already"
+      ],
+      "tip": "Not you? Hold the power button until the machine is off: each second saves files.",
       "what": "Photos or documents just turned to noise, as ransomware does. If it is not you, hold the power button until the machine is off: each second saves files.",
       "you": "Only if you were encrypting a folder, with GnuPG for example."
     },
     "TW-FIL-014": {
+      "titles": {
+        "yours": "A program read your SSH key"
+      },
+      "facts": [
+        "{path:actor.exe} opened {path:target.path}"
+      ],
+      "tip": "Fine if you just opened this file, or used a tool that connects by SSH.",
       "what": "This key opens the servers and the code you use. SSH and Git read it, few others do.",
       "you": "Yes, if you just opened the file, or use another program that connects by SSH."
     },
     "TW-FIL-015": {
+      "titles": {
+        "keyring": "A program read your saved passwords",
+        "gnupg": "A program read your GnuPG key"
+      },
+      "facts": [
+        "{path:actor.exe} opened {path:target.path}"
+      ],
+      "tip": "Fine while you save your files. Otherwise, look at where this program comes from.",
       "what": "The keyring holds the passwords of your programs, and a GnuPG key signs in your name.",
       "you": "Yes, if you save your files with a tool we do not know."
     },
     "TW-FIL-016": {
+      "titles": {
+        "yours": "A program read your {name} token"
+      },
+      "facts": [
+        "By {path:actor.exe}"
+      ],
+      "tip": "Fine if you just published a package. Otherwise, revoke this token.",
       "what": "With this token, someone publishes packages in your name on npm, PyPI or crates.io.",
       "you": "Yes, if you just published something, or if your Node.js is in your home, as with nvm."
     },
     "TW-FIL-017": {
+      "titles": {
+        "yours": "A program read your {name} token"
+      },
+      "facts": [
+        "By {path:actor.exe}"
+      ],
+      "tip": "Fine if you just used a tool that speaks to your code. Otherwise, revoke this token.",
       "what": "This token opens your code on GitHub or GitLab, private too. Git reads it, few others do.",
       "you": "Yes, if you just used a tool that speaks to GitHub by itself."
     },
     "TW-FIL-018": {
+      "titles": {
+        "yours": "A program read your {name} keys"
+      },
+      "facts": [
+        "By {path:actor.exe}"
+      ],
+      "tip": "Fine if you just used the tools of this service. Otherwise, revoke these keys.",
       "what": "These keys command servers, and what they do is on your bill.",
       "you": "Yes, if you just used the tools of AWS or of Google Cloud, or a program of yours that speaks to them."
     },
     "TW-FIL-019": {
+      "facts": [
+        "By {path:actor.exe}"
+      ],
+      "tip": "A thief does this. Turn this PC off, then change your passwords from another device.",
       "what": "A tool reads its own secret. This program read three kinds within a minute, as a thief does. Turn this machine off before you revoke anything.",
       "you": "Only if you were saving or searching your whole home."
     },
     "TW-IDN-001": {
+      "facts": [
+        "From {text:target.source_ip}",
+        "{count} wrong tries"
+      ],
+      "tip": "It did not get in. If you do not use SSH, turn it off.",
       "what": "A machine tries passwords one after the other. It did not get in.",
       "you": "Only if it is your own machine and you forgot the password."
     },
     "TW-IDN-002": {
+      "facts": [
+        "From {text:target.source_ip}",
+        "accounts tried: {text:target.user}"
+      ],
+      "tip": "If it is not you, unplug the network and change the password.",
       "what": "After many wrong passwords, this address got in. It may have found the right one.",
       "you": "Yes, if it was you who hesitated between several passwords."
     },
     "TW-IDN-003": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine if you just added an account, or installed a service.",
       "what": "An account was added, removed or changed. A hidden account is a way to come back.",
       "you": "Likely, if you just installed a service: many come with their own account."
     },
     "TW-IDN-004": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine if you just added a key. Otherwise, someone made themselves a way in.",
       "what": "Whoever has a key of this list connects as this user, without a password.",
       "you": "Yes, if you just added a key, for example with ssh-copy-id."
     },
     "TW-IDN-009": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine after an update, or if you just set up a fingerprint reader.",
       "what": "These files decide who may log in. Changed, they can accept any password, or copy yours.",
       "you": "Likely after an update, or if you just set up a fingerprint reader."
     },
     "TW-IDN-012": {
+      "facts": [
+        "With {text:target.service}",
+        "for {text:target.user}"
+      ],
+      "tip": "Fine if you mistyped yours. Otherwise, someone or a program is guessing it.",
       "what": "Someone on this machine, or a program, gives wrong passwords.",
       "you": "Likely, if you mistyped yours several times."
     },
     "TW-IDN-013": {
+      "facts": [
+        "Account {text:target.user}"
+      ],
+      "tip": "Fine if you just connected. Otherwise, change the password of this account.",
       "what": "Someone was guessing the password of this account, maybe from several addresses, and someone just got in.",
       "you": "Yes, if you just connected to this machine."
     },
     "TW-IDN-014": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine if you keep your settings somewhere else, with links.",
       "what": "The list of keys is somewhere else, where we do not see it change.",
       "you": "Yes, if you keep your settings in a folder of your own, with links."
     },
     "TW-IDN-015": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine if you just edited them. Otherwise, someone can become root.",
       "what": "These rules decide who may become root. A single line gives everything, without a password.",
       "you": "Yes, if you just edited them, or installed a tool that needs it."
     },
     "TW-NET-002": {
+      "facts": [
+        "{path:actor.exe}",
+        "port {text:target.port_number}"
+      ],
+      "tip": "Fine if you just started a server, a game or a tool that shares files.",
       "what": "The other machines of the network can connect to yours through this program.",
       "you": "Likely, if you just started a small server, a game or a tool that shares files."
     },
     "TW-NET-004": {
+      "facts": [
+        "{program:target.program} to {text:target.remote_ip}",
+        "port {text:target.remote_port}"
+      ],
+      "tip": "Unplug the network: someone may be typing in it from elsewhere.",
       "what": "A shell never needs to. Someone may be typing in it from elsewhere. Unplug the network first.",
       "you": "Only if a script of yours tests a site with /dev/tcp."
     },
     "TW-NET-017": {
+      "facts": [
+        "{path:actor.exe}",
+        "port {text:target.port_number}"
+      ],
+      "tip": "An intruder comes back this way. Unplug the network if you did not start it yourself.",
       "what": "It waits for someone to connect, from a place or with a tool that attackers use to come back. On Windows, PowerShell is one.",
       "you": "Only if you started it yourself, for a course or to send a file."
     },
     "TW-NET-018": {
+      "facts": [
+        "{path:target.program} to {text:target.remote_ip}"
+      ],
+      "tip": "Fine if you just started an installer or an AppImage.",
       "what": "It is in a cache, in settings or among temporary files, where thieves of passwords hide. It is told once.",
       "you": "Likely, if you just started an installer, an AppImage or a tool that fetches others, such as uvx or puppeteer."
     },
     "TW-NET-019": {
+      "facts": [
+        "{path:target.program} to {text:target.remote_ip}"
+      ],
+      "tip": "Fine for Steam, Discord or a tool that you installed.",
       "what": "It was installed in your own folder, so nobody else vouches for it. It is told once, to be found here if something else is wrong.",
       "you": "Very likely: Steam, Discord, an editor or a tool that you installed."
     },
     "TW-NET-020": {
+      "facts": [
+        "{path:actor.exe} to {text:target.remote_ip}",
+        "port {text:target.remote_port}"
+      ],
+      "tip": "Fine if you just used it yourself. Otherwise, unplug the network.",
       "what": "This tool carries anything from one machine to another, or runs a script. Attackers use it to send files out or to get orders.",
       "you": "Yes, if you know this tool and just used it."
     },
     "TW-NET-021": {
+      "facts": [
+        "{path:actor.exe} to {text:target.remote_ip}",
+        "port {text:target.remote_port}"
+      ],
+      "tip": "Unplug the network: a thief of passwords may be hiding in it.",
       "what": "This program has nothing to do on the Internet. Thieves of passwords start one, empty it, and hide in it. Unplug the network first.",
       "you": "Very unlikely."
     },
     "TW-NET-022": {
+      "facts": [
+        "{path:target.program} to {text:target.remote_ip}",
+        "port {text:target.remote_port}"
+      ],
+      "tip": "Fine for a script of your own. Otherwise, unplug the network.",
       "what": "PowerShell often goes to web sites, and rarely elsewhere. Someone may be typing in it from another machine.",
       "you": "Yes, if a script of yours sends mail, asks a database or tests a port."
     },
     "TW-PHY-001": {
+      "facts": [
+        "{text:target.vendor}",
+        "{text:target.product}"
+      ],
+      "otherwise": "it does not say its name ({text:target.vendor_id}:{text:target.product_id})",
+      "tip": "Fine if you just plugged it in.",
       "what": "It had never been seen on this machine. It is known from now on.",
       "you": "Very likely, if you just plugged it in."
     },
     "TW-PHY-006": {
+      "titles": {
+        "camera": "A program is using your webcam",
+        "microphone": "A program is using your microphone"
+      },
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Fine if you are recording or in a call. Otherwise, close it.",
       "what": "This program is not one of those made to film or to record.",
       "you": "Yes, if you were recording your screen or your voice with it."
     },
     "TW-PHY-013": {
+      "facts": [
+        "{text:target.vendor}",
+        "{text:target.product}"
+      ],
+      "otherwise": "it does not say its name ({text:target.vendor_id}:{text:target.product_id})",
+      "tip": "Fine for a keyboard, a mouse or a headset. Otherwise, unplug it.",
       "what": "The machine obeys it as it obeys you. A trapped cable or adapter does this, and types very fast.",
       "you": "Yes, if it is your new keyboard, or something with buttons such as a headset."
     },
     "TW-PHY-014": {
+      "facts": [
+        "{text:target.vendor}",
+        "{text:target.product}"
+      ],
+      "otherwise": "it does not say its name ({text:target.vendor_id}:{text:target.product_id})",
+      "tip": "Unplug it: this is how trapped sticks take over a PC.",
       "what": "A USB stick has no reason to type. This is how trapped sticks take over a machine.",
       "you": "Rarely: only a few tools for developers do both."
     },
     "TW-RSP-001": {
+      "facts": [
+        "{text:target.source_ip}"
+      ],
+      "tip": "To see who is banned: tracewarden bans",
       "what": "This address attacked this machine. A ban keeps it out for a while; in a simulation, it was only named.",
       "you": "Only if you were testing your own machine."
     },
     "TW-RSP-005": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "It was encrypting files. If that was you: tracewarden pauses",
       "what": "This program was encrypting files. On Linux it is paused: it does no more harm and loses nothing. On Windows it is closed, and what it had not saved is lost. In a simulation, it was only named.",
       "you": "If so, let it go on: “tracewarden pauses”, in a terminal, gives the command; on Windows, start it again. If not, on Linux, it gives the one to end it."
     },
     "TW-SELF-006": {
+      "facts": [],
+      "tip": "Someone may have wanted to hide something. Look at what came just before.",
       "what": "The journal keeps every alert in a chain, and the chain was broken while Tracewarden was not running. What is left was set aside, and a new one began.",
       "you": "Possibly, if you moved or edited its files, or if the machine lost power."
     },
     "TW-SELF-008": {
+      "facts": [],
+      "tip": "Too much happened at once. Nothing to do if it is only this time.",
       "what": "More happened than could be looked at. Someone can do it on purpose, to hide in the crowd.",
       "you": "Likely, if you were copying or compiling a lot at that time."
     },
     "TW-SELF-009": {
+      "facts": [],
+      "tip": "Tracewarden sees less than it should. To know why: tracewarden status",
       "what": "Some rules could not be read, so what they look for is not seen any more.",
       "you": "Yes, if you just wrote or changed a rule."
     },
     "TW-SELF-010": {
+      "facts": [],
+      "tip": "The disk may be full.",
       "what": "The disk is full, or its files are closed to Tracewarden. What happened in the meantime is not in the journal.",
       "you": "Possibly, if you just filled the disk."
     },
     "TW-SELF-011": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine if you just changed them, or updated Tracewarden.",
       "what": "The rules or the configuration of Tracewarden are not the same: it may see less than before.",
       "you": "Yes, if you just changed them, or updated Tracewarden."
     },
     "TW-SVC-001": {
+      "facts": [
+        "From {text:target.source_ip}",
+        "{count} attacks"
+      ],
+      "tip": "Most sites get them every day. Keep yours up to date.",
       "what": "This address tries known attacks against your web server. Most sites get them every day.",
       "you": "Only if you are testing your own site."
     },
     "TW-SVC-002": {
+      "facts": [
+        "From {text:target.source_ip}",
+        "{count} pages"
+      ],
+      "tip": "It looks for forgotten files. Check that there are none.",
       "what": "It looks for forgotten pages and files on your web server.",
       "you": "Possibly, if a page of your site has many broken links."
     },
     "TW-SVC-009": {
+      "facts": [
+        "{text:target.uri}",
+        "given to {text:target.source_ip}"
+      ],
+      "tip": "Take this file away, and change the passwords that it holds.",
       "what": "The file was sent to whoever asked. Take what it holds as known by all.",
       "you": "Only if you asked for it yourself to test."
     },
     "TW-SVC-010": {
+      "facts": [
+        "{text:target.uri}",
+        "asked by {text:target.source_ip}"
+      ],
+      "tip": "Stop the site if you can, then look at what this page did.",
       "what": "The web server answered an attack as if all was well. Whoever sent it may have read files, or run commands.",
       "you": "Only if you are testing your own site."
     },
     "TW-SVC-011": {
+      "facts": [
+        "From {text:target.source_ip}",
+        "{count} wrong tries"
+      ],
+      "tip": "Check that your password is long, and used nowhere else.",
       "what": "This address tries passwords on a login page.",
       "you": "Yes, if you forgot the password of your own site."
     },
     "TW-WIN-001": {
+      "titles": {
+        "antivirus_off": "The antivirus was turned off",
+        "antivirus_weakened": "The antivirus was told to look away"
+      },
+      "facts": [
+        "{path:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "An intruder does this first. Undo it, unless it was you.",
       "what": "This is the first thing an intruder does once inside. Turn it on again, then look at what came just before.",
       "you": "Possibly, if you or an installer added an exclusion for a game or a project."
     },
     "TW-WIN-002": {
+      "titles": {
+        "account_created": "An account was made",
+        "administrator_added": "An account became an administrator"
+      },
+      "facts": [
+        "{text:target.name}",
+        "by {text:target.user}"
+      ],
+      "tip": "Fine if you just added an account. Otherwise, someone made themselves a way in.",
       "what": "An intruder comes back this way, with a password of their own.",
       "you": "Yes, if you just added an account for someone."
     },
     "TW-WIN-003": {
+      "titles": {
+        "service_installed": "A suspicious service was installed",
+        "task_created": "A suspicious scheduled task was made",
+        "starts_at_login": "Something suspicious will start with your session"
+      },
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Only fine if you added it yourself.",
       "what": "A service, a task, or something that starts with your session will run a command line, a script, or a program from a folder where anyone writes.",
       "you": "Possibly, if you made a task for a script of your own."
     },
     "TW-WIN-004": {
+      "facts": [
+        "{text:target.name}",
+        "by {text:target.user}"
+      ],
+      "tip": "Nobody needs to do this, but to hide something.",
       "what": "Nobody needs to do it. An intruder does, to hide what came before.",
       "you": "Yes, if you emptied it yourself in the Event Viewer."
     },
     "TW-WIN-005": {
+      "facts": [
+        "From {text:target.source_ip}",
+        "{count} wrong tries"
+      ],
+      "tip": "It did not get in. Often a device of yours that kept an old password.",
       "what": "A machine tries passwords one after the other. It did not get in.",
       "you": "Often, if it is a device of yours that kept an old password."
     },
     "TW-WIN-009": {
+      "facts": [
+        "{text:target.command}"
+      ],
+      "tip": "Unplug the network if you were not installing a tool.",
       "what": "The tools of Windows were used to bring in something else. Look at the address in the command.",
       "you": "Possibly, if you just installed a tool for developers."
     },
     "TW-WIN-011": {
+      "facts": [
+        "{text:target.command}"
+      ],
+      "tip": "Unplug the network, then change your passwords from another device.",
       "what": "It can now log in as you, here and elsewhere. Unplug the network, then change your passwords from another device.",
       "you": "Almost never. Only if you did it on purpose, for a course."
     },
     "TW-WIN-012": {
+      "facts": [
+        "{text:target.command}"
+      ],
+      "tip": "Not you? Turn this PC off now: a ransomware starts this way.",
       "what": "A ransomware does this just before it encrypts the files. If it is not you, turn the machine off now.",
       "you": "Only if you were freeing space on the disk, with this command."
     },
     "TW-WIN-015": {
+      "facts": [
+        "From {text:target.source_ip}",
+        "accounts tried: {text:target.user}"
+      ],
+      "tip": "If it is not you, unplug the network and change the password.",
       "what": "After many wrong passwords, this address got in. It may have found the right one.",
       "you": "Yes, if it was you who hesitated between several passwords."
     },
     "TW-WIN-016": {
+      "facts": [
+        "{program:target.name} started {text:target.command}"
+      ],
+      "tip": "Close this document, and do not open it again.",
       "what": "Word or a PDF reader has no need of one. A booby-trapped document does. Close it, and do not open it again.",
       "you": "Possibly, if you wrote a macro that does it."
     },
     "TW-WIN-017": {
+      "facts": [
+        "{text:target.name}",
+        "{path:target.exe}"
+      ],
+      "tip": "Defender has usually put it aside already. Look at where it came from.",
       "what": "Defender has usually put it aside already. Look at where the file came from.",
       "you": "Possibly, if it is a cracked program or a tool for a course."
     },
     "TW-WIN-018": {
+      "facts": [
+        "Account {text:target.user}",
+        "{count} wrong tries"
+      ],
+      "tip": "Fine if you forgot yours. Otherwise, someone or a program is guessing it.",
       "what": "Someone in front of this PC, or a program on it, tries passwords for this account.",
       "you": "Likely, if you forgot it or if Caps Lock was on."
     },
     "TW-WIN-019": {
+      "facts": [
+        "{text:target.command}"
+      ],
+      "tip": "Honest programs do it too. Does this command mean anything to you?",
       "what": "It was written so that nobody could read it. It is shown here decoded.",
       "you": "Possibly: some honest programs do it, to avoid trouble with quotes."
     }
+  },
+  "notice": {
+    "actions": {
+      "create": "was created",
+      "modify": "was changed",
+      "delete": "was deleted",
+      "attributes": "has another owner or other rights"
+    },
+    "unknown_program": "a program that is already gone",
+    "again": "once more",
+    "others": "and others",
+    "quotes": [
+      "“",
+      "”"
+    ],
+    "by_its_word": "it is the name that it gives itself",
+    "held_back": "{count} more alerts like this one.",
+    "more": "{count} more alerts",
+    "more_one": "One more alert",
+    "more_body": "Too many at once to show each. Open Tracewarden to see them.",
+    "silent": "Tracewarden is not watching any more",
+    "silent_body": "If you did not stop it yourself, someone else may have.",
+    "refused": "Tracewarden cannot show you its alerts",
+    "refused_body": "This account does not have the right to see them. To know what to do: tracewarden status",
+    "back": "Tracewarden is watching again"
   }
 }

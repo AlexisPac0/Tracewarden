@@ -5,7 +5,7 @@ import type { Language } from "./text";
 /** What an alert means, and when it is only you. */
 export type Words = { title?: string; what: string; you: string };
 
-/** What is said of the alerts, in one language. */
+/** What is said of the alerts, in one language. The notifications of `tw-cli` read the same files (ADR 0044). */
 export type Said = {
   /** By feature. A test checks that each rule has its words in both languages. */
   alerts: Record<string, Words>;

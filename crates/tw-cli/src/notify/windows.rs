@@ -47,17 +47,20 @@ pub(super) fn command(program: &Path, notification: &Notification) -> Command {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Notifier;
+    use super::super::{Notifier, Urgency};
     use super::*;
-    use crate::watch::News;
 
     #[test]
     fn a_notification_is_accepted_whatever_is_in_it() {
         assert!(!SCRIPT.contains('"'), "it is an argument");
-        let mut notifier = Notifier::of_this_system().unwrap();
-        let hostile = News::Silent("$(exit 3) '; exit 3 # \" <b>&amp;</b> é".to_owned());
-        notifier
-            .show(&[hostile, News::Back], std::time::Instant::now())
-            .unwrap();
+        let notifier = Notifier::of_this_system().unwrap();
+        for urgency in [Urgency::Low, Urgency::Critical] {
+            let hostile = Notification {
+                summary: "$(exit 3) « é »".to_owned(),
+                body: "'; exit 3 # \" <b>&amp;</b>\né".to_owned(),
+                urgency,
+            };
+            notifier.run(&hostile).unwrap();
+        }
     }
 }

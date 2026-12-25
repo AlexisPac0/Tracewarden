@@ -18,3 +18,4 @@ pub mod status;
 #[cfg(unix)]
 pub mod verify;
 pub mod watch;
+pub mod words;

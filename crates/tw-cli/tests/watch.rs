@@ -130,10 +130,10 @@ fn a_tw_core_that_stops_answering_is_reported_once_and_a_restart_is_not() {
     for _ in 1..PATIENCE {
         assert_eq!(watcher.look(&silence()), []);
     }
-    let News::Silent(reason) = &watcher.look(&silence())[0] else {
+    let News::Silent { reason, refused } = &watcher.look(&silence())[0] else {
         panic!("not reported");
     };
-    assert!(reason.contains("refused"), "{reason}");
+    assert!(reason.contains("refused") && *refused, "{reason}");
     for _ in 0..100 {
         assert_eq!(watcher.look(&silence()), [], "said once");
     }
@@ -204,7 +204,10 @@ fn every_kind_of_news_reads_plainly_and_nothing_is_raw() {
             "2 alerts not shown, too many at once: they are in the journal\n",
         ),
         (
-            News::Silent("tw-core is gone".to_owned()),
+            News::Silent {
+                reason: "tw-core is gone".to_owned(),
+                refused: false,
+            },
             "NOT WATCHING: tw-core is gone\n",
         ),
         (News::Back, "watching again\n"),

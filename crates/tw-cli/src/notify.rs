@@ -4,7 +4,9 @@
 //! and must stay so. Each notification is one run of a program of the system: `notify-send` on Linux, which GNOME, KDE and others
 //! understand, and PowerShell on Windows.
 //!
-//! An alert holds text an attacker chose, such as a username. Control characters are escaped as everywhere; what the program could read as
+//! It says what happened and what to do, in the language of the session ([`crate::words`]).
+//!
+//! An alert holds text an attacker chose, such as a username. Characters that cannot be seen are replaced; what the program could read as
 //! something else than text is escaped, or given in a way that it does not read (`notify/linux.rs`, `notify/windows.rs`).
 
 #[cfg_attr(unix, path = "notify/linux.rs")]
@@ -20,9 +22,8 @@ use std::time::{Duration, Instant};
 
 use tw_schema::alert::Severity;
 
-use crate::capture;
-use crate::status;
 use crate::watch::{self, News};
+use crate::words::{Told, Words};
 
 pub use system::PROGRAM;
 
@@ -79,50 +80,54 @@ pub struct Notification {
 }
 
 impl Notification {
-    /// What to show for `news`; `None` if it is not worth interrupting anyone.
+    /// What to show for `news`, in these `words`; `None` if it is not worth interrupting anyone.
     #[must_use]
-    pub fn of(news: &News) -> Option<Self> {
+    pub fn of(news: &News, words: &Words) -> Option<Self> {
+        let notice = &words.notice;
         match news {
             // A session without PipeWire is not worth a notification at each login: it is in the log.
             News::Started { .. } | News::Deaf(_) => None,
-            News::Alert(alert) => Some(Self {
-                summary: status::escape(&alert.title),
-                body: format!(
-                    "{}\n{} · tracewarden learn {}",
-                    status::alert_detail(alert),
-                    status::escape(&alert.severity),
-                    status::escape(&alert.feature)
-                ),
-                urgency: Urgency::of(watch::severity(alert)),
-            }),
-            News::Spotted(spotted) => Some(Self {
-                summary: status::escape(&spotted.title),
-                body: format!(
-                    "{}\n{} · tracewarden learn {}",
-                    capture::detail(&spotted.user),
-                    spotted.severity,
-                    status::escape(&spotted.feature)
-                ),
-                urgency: Urgency::of(Some(spotted.severity)),
-            }),
-            News::Missed(count) => Some(Self::more(*count)),
-            News::Silent(reason) => Some(Self {
-                summary: "Tracewarden is not watching any more".to_owned(),
-                body: reason.clone(),
-                urgency: Urgency::Critical,
-            }),
+            News::Alert(alert) => {
+                let urgency = Urgency::of(watch::severity(alert));
+                Some(Self::new(words.alert(alert), urgency))
+            }
+            News::Spotted(spotted) => {
+                let urgency = Urgency::of(Some(spotted.severity));
+                Some(Self::new(words.spotted(spotted), urgency))
+            }
+            News::Missed(count) => Some(Self::more(*count, words)),
+            News::Silent { refused, .. } => {
+                let (title, body) = if *refused {
+                    (&notice.refused, &notice.refused_body)
+                } else {
+                    (&notice.silent, &notice.silent_body)
+                };
+                Some(Self {
+                    summary: title.clone(),
+                    body: body.clone(),
+                    urgency: Urgency::Critical,
+                })
+            }
             News::Back => Some(Self {
-                summary: "Tracewarden is watching again".to_owned(),
+                summary: notice.back.clone(),
                 body: String::new(),
                 urgency: Urgency::Low,
             }),
         }
     }
 
-    fn more(count: u64) -> Self {
+    fn new(told: Told, urgency: Urgency) -> Self {
         Self {
-            summary: status::plural(count, "more alert", "more alerts"),
-            body: "Too many at once to show each: see tracewarden status".to_owned(),
+            summary: told.title,
+            body: told.body,
+            urgency,
+        }
+    }
+
+    fn more(count: u64, words: &Words) -> Self {
+        Self {
+            summary: words.more(count),
+            body: words.notice.more_body.clone(),
             urgency: Urgency::Critical,
         }
     }
@@ -134,6 +139,8 @@ impl Notification {
 pub enum NotifyError {
     /// The program that shows them is not there.
     Missing(PathBuf),
+    /// What to say could not be read.
+    Words(serde_json::Error),
     /// It could not be run.
     Io(io::Error),
     /// It failed: usually no desktop session.
@@ -146,6 +153,7 @@ impl fmt::Display for NotifyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Missing(program) => write!(f, "{} {}", program.display(), system::MISSING),
+            Self::Words(error) => write!(f, "the words of the notifications: {error}"),
             Self::Io(error) => write!(f, "cannot run {}: {error}", system::NAME),
             Self::Failed => write!(f, "{} failed: is this a desktop session?", system::NAME),
             Self::TimedOut => write!(f, "the desktop did not answer {}", system::NAME),
@@ -159,32 +167,35 @@ impl std::error::Error for NotifyError {}
 #[derive(Debug)]
 pub struct Notifier {
     program: PathBuf,
+    words: Words,
     period_start: Option<Instant>,
     shown: u32,
     held_back: u64,
 }
 
 impl Notifier {
-    /// A notifier that runs [`PROGRAM`].
+    /// A notifier that runs [`PROGRAM`], in the language of this session.
     ///
     /// # Errors
     ///
     /// If it is not installed.
     pub fn of_this_system() -> Result<Self, NotifyError> {
-        Self::new(PathBuf::from(PROGRAM))
+        let words = Words::of_this_session().map_err(NotifyError::Words)?;
+        Self::new(PathBuf::from(PROGRAM), words)
     }
 
-    /// A notifier that runs `program`, normally [`PROGRAM`].
+    /// A notifier that runs `program`, normally [`PROGRAM`], and speaks with these `words`.
     ///
     /// # Errors
     ///
     /// If it is not installed.
-    pub fn new(program: PathBuf) -> Result<Self, NotifyError> {
+    pub fn new(program: PathBuf, words: Words) -> Result<Self, NotifyError> {
         if !program.exists() {
             return Err(NotifyError::Missing(program));
         }
         Ok(Self {
             program,
+            words,
             period_start: None,
             shown: 0,
             held_back: 0,
@@ -207,16 +218,16 @@ impl Notifier {
             self.shown = 0;
             if self.held_back > 0 {
                 self.shown = 1;
-                let more = Notification::more(std::mem::take(&mut self.held_back));
+                let more = Notification::more(std::mem::take(&mut self.held_back), &self.words);
                 result = result.and(self.run(&more));
             }
         }
         for item in news {
-            let Some(notification) = Notification::of(item) else {
+            let Some(notification) = Notification::of(item, &self.words) else {
                 continue;
             };
             // Whether anyone watches is said whatever happens: at most twice in 10 seconds.
-            let always = matches!(item, News::Silent(_) | News::Back);
+            let always = matches!(item, News::Silent { .. } | News::Back);
             if !always && self.shown >= MAX_PER_PERIOD {
                 self.held_back = self.held_back.saturating_add(match item {
                     News::Missed(count) => *count,
