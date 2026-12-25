@@ -1,0 +1,53 @@
+# These come with Windows and have nothing to do on the Internet. Thieves of passwords start one, empty it, and put themselves in its place: the name and the
+# signature are those of Microsoft, and only what it does says otherwise.
+format = "tw.rule/1"
+id = "TW-NET-021"
+title = "A program of Windows that never goes to the Internet does"
+severity = "high"
+attack = ["T1055.012", "T1218"]         # Process Hollowing, System Binary Proxy Execution
+learn = "outgoing-connections"
+category = "connection"
+about = ["actor.exe", "target.remote_ip", "target.remote_port"]
+
+[[match]]
+field = "actor.exe"
+in = [
+    'C:\Windows\System32\cmd.exe',
+    'C:\Windows\System32\calc.exe',
+    'C:\Windows\System32\charmap.exe',
+    'C:\Windows\System32\dialer.exe',
+    'C:\Windows\System32\choice.exe',
+    'C:\Windows\System32\timeout.exe',
+    'C:\Windows\System32\where.exe',
+    'C:\Windows\System32\conhost.exe',
+    'C:\Windows\SysWOW64\cmd.exe',
+    'C:\Windows\SysWOW64\calc.exe',
+    'C:\Windows\SysWOW64\charmap.exe',
+    'C:\Windows\SysWOW64\dialer.exe',
+    'C:\Windows\SysWOW64\choice.exe',
+    'C:\Windows\SysWOW64\timeout.exe',
+    'C:\Windows\SysWOW64\where.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\RegAsm.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\RegSvcs.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\InstallUtil.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\AddInProcess.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\AddInProcess32.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\AppLaunch.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\vbc.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\jsc.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\aspnet_compiler.exe',
+    'C:\Windows\Microsoft.NET\Framework\v4.0.30319\CasPol.exe',
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe',
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\RegSvcs.exe',
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\InstallUtil.exe',
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\AddInProcess.exe',
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\AppLaunch.exe',
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\vbc.exe',
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\jsc.exe',
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\aspnet_compiler.exe',
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\CasPol.exe',
+]
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]

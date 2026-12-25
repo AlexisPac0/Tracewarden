@@ -26,6 +26,9 @@ in = [
     "/usr/bin/tcsh",
     "/usr/bin/gawk",
     "/usr/bin/awk",
+    # The one that comes with Git for Windows. For the others, see TW-NET-021 and TW-NET-022.
+    'C:\Program Files\Git\bin\bash.exe',
+    'C:\Program Files\Git\usr\bin\bash.exe',
 ]
 
 # Scripts such as wait-for-it.sh ask this way whether a database of the local network is ready, in containers above all.

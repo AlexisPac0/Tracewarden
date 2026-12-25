@@ -1,5 +1,5 @@
 # Settings, caches and temporary files: programs have no reason to live there, and what steals passwords from developers does. Tools that fetch
-# others and run them from a cache (uvx, puppeteer, an AppImage) are told once.
+# others and run them from a cache (uvx, puppeteer, an AppImage) are told once, and so are installers on Windows.
 format = "tw.rule/1"
 id = "TW-NET-018"
 title = "A program in an odd place goes to the Internet"
@@ -32,6 +32,23 @@ under = [
     "/root/.config",
     "/root/.gnupg",
     "/root/.ssh",
+    # Windows: folders where any program can put another, and where none is installed. ADR 0040.
+    'C:\Users\*\AppData\Local\Temp',
+    'C:\Users\*\AppData\Roaming\Microsoft',
+    'C:\Users\*\.cache',
+    'C:\Users\*\.config',
+    'C:\Users\*\.gnupg',
+    'C:\Users\*\.ssh',
+    'C:\Users\Public',
+    'C:\ProgramData\Microsoft\Windows\Start Menu',
+    'C:\Windows\Temp',
+    'C:\Windows\Tasks',
+    'C:\Windows\Fonts',
+    'C:\Windows\Tracing',
+    'C:\Windows\System32\Tasks',
+    'C:\Windows\System32\spool\drivers\color',
+    'C:\PerfLogs',
+    'C:\$Recycle.Bin',
 ]
 
 [[except]]
