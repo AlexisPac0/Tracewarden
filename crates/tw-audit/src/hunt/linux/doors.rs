@@ -110,6 +110,7 @@ const NEVER_REFUSE: &[&str] = &[
     "pam_exec.so",
     "pam_group.so",
     "pam_gnome_keyring.so",
+    "pam_oo7.so",
     "pam_kwallet5.so",
     "pam_mount.so",
     "pam_cap.so",

@@ -190,6 +190,8 @@ fn folders() -> Vec<(Kind, String)> {
     let others = [
         (Secret::SshKey, ".ssh", SSH),
         (Secret::Keyring, ".local/share/keyrings", KEYRINGS),
+        // Since Fedora 45, where oo7 took the place of GNOME Keyring.
+        (Secret::Keyring, ".local/share/keyrings/v1", KEYRINGS),
         (Secret::Keyring, ".local/share/kwalletd", KEYRINGS),
         (Secret::GpgKey, ".gnupg/private-keys-v1.d", GNUPG),
     ];
