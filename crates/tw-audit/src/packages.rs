@@ -223,6 +223,7 @@ pub(crate) fn compare_some(
         (read, found)
     });
     found.silent_packages = read?;
+    leave_out_choices(&tree, &mut found.changed);
     if stamps() != before {
         return Err(PackagesError::Moved);
     }
@@ -230,6 +231,25 @@ pub(crate) fn compare_some(
         list.sort_by(|a, b| (&a.path, &a.package).cmp(&(&b.path, &b.package)));
     }
     Ok(found)
+}
+
+/// Leaves out the files that gave way to one of another package, as `alternatives` does: `/usr/bin/ld` leads to `/etc/alternatives/ld`, and
+/// that one to `/usr/bin/ld.bfd`, which a package installed too, and which is compared for itself. Fedora 45 does it for `ld` on every machine.
+fn leave_out_choices(tree: &Tree, changed: &mut Vec<Difference>) {
+    let leads_to = |file: &Difference| {
+        let path = file.path.as_bytes();
+        (file.changes == [Change::Kind] && compare::is_a_choice(tree, path))
+            .then(|| tree.real(path))
+            .flatten()
+    };
+    if !changed.iter().any(|file| leads_to(file).is_some()) {
+        return;
+    }
+    // Read again, which takes a second: only when there is one. Without it, they stay.
+    let Ok(owned) = Owned::of(tree) else {
+        return;
+    };
+    changed.retain(|file| !leads_to(file).is_some_and(|real| owned.has(&real)));
 }
 
 /// `N` bytes written in hexadecimal.
