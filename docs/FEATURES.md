@@ -132,6 +132,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-SELF-011 | Settings of Tracewarden changed | P1 | Removing a rule is simpler than hiding from it |
 | TW-AUD-005 | Is someone already inside? | P2 | `tracewarden hunt`: what starts by itself, who can come in, what hides, what was replaced. Each sign says when it is honest (ADR 0041). On Windows, who signed each program takes the place of packages (ADR 0042) |
 | TW-UI-006 | Desktop application | P1 | A window for whoever does not live in a terminal: what is to look at, what it means, what to do. It opens no port (ADR 0026) |
+| TW-PRF-001 | Profiles | P1 | A PC, a server or a lab: how serious each alert is there, with the reason. No protection is turned off (ADR 0043) |
+| TW-PRF-002 | Severities of the owner | P1 | `[severity]` in the configuration has the last word, rule by rule |
 
 ## Ideas for later
 

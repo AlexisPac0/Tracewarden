@@ -5,6 +5,7 @@
 
 use std::fmt;
 
+use serde::Deserialize;
 use tw_schema::escape::is_printable;
 
 use crate::error::quote;
@@ -12,7 +13,8 @@ use crate::error::quote;
 /// A catalogue ID such as `TW-IDN-001`: `TW`, a domain of 2 to 5 capital letters, and 3 digits.
 ///
 /// Numbers 900 to 999 are reserved in every domain for test fixtures (ADR 0012).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
+#[serde(try_from = "String")]
 pub struct RuleId(String);
 
 impl RuleId {
@@ -50,6 +52,14 @@ impl RuleId {
             .rsplit('-')
             .next()
             .is_some_and(|number| number.starts_with('9'))
+    }
+}
+
+impl TryFrom<String> for RuleId {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, String> {
+        Self::new(&value)
     }
 }
 
