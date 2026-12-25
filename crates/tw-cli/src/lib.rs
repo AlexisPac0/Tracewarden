@@ -11,6 +11,7 @@ pub mod learn;
 pub mod notify;
 pub mod pauses;
 pub mod ports;
+pub mod profile;
 pub mod session;
 pub mod status;
 #[cfg(unix)]

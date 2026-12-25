@@ -87,7 +87,18 @@ fn status() -> Status {
             segments: 2,
             last_open: LastOpen::CrashCut { crashes: 1 },
         },
-        profile: tw_api::ProfileStatus::default(),
+        profile: tw_api::ProfileStatus {
+            name: "server".to_owned(),
+            changes: vec![tw_api::SeverityStatus {
+                rule: "TW-NET-002".to_owned(),
+                title: "t".to_owned(),
+                from: "medium".to_owned(),
+                to: "high".to_owned(),
+                own: false,
+            }],
+            changes_more: 2,
+            unknown: Vec::new(),
+        },
         rules: RulesStatus {
             loaded: 2,
             rules: vec![RuleStatus {
@@ -168,6 +179,7 @@ logins    5 attempts read, 40 other records ignored, 3 refused (2 untrusted, 1 m
 web       900 requests read, 30 kept, 2 held back, 1 line unreadable
 journal   head #118 {}, 2 segments
           last open: 1 crash cut
+profile   server, 3 rules more or less serious; see `tracewarden profile`
 rules     2 loaded, 1 refused
             refused identity/x.toml: not a regular file
             TW-IDN-001 (9f9f9f9f9f9f…): 3 alerts, 40 held back, 1 key tracked
