@@ -167,6 +167,8 @@ impl std::error::Error for NotifyError {}
 #[derive(Debug)]
 pub struct Notifier {
     program: PathBuf,
+    /// Whether there is an icon of ours to show.
+    icon: bool,
     words: Words,
     period_start: Option<Instant>,
     shown: u32,
@@ -181,7 +183,10 @@ impl Notifier {
     /// If it is not installed.
     pub fn of_this_system() -> Result<Self, NotifyError> {
         let words = Words::of_this_session().map_err(NotifyError::Words)?;
-        Self::new(PathBuf::from(PROGRAM), words)
+        Ok(Self {
+            icon: system::has_icon(),
+            ..Self::new(PathBuf::from(PROGRAM), words)?
+        })
     }
 
     /// A notifier that runs `program`, normally [`PROGRAM`], and speaks with these `words`.
@@ -195,6 +200,7 @@ impl Notifier {
         }
         Ok(Self {
             program,
+            icon: false,
             words,
             period_start: None,
             shown: 0,
@@ -242,7 +248,7 @@ impl Notifier {
     }
 
     fn run(&self, notification: &Notification) -> Result<(), NotifyError> {
-        let mut child = system::command(&self.program, notification)
+        let mut child = system::command(&self.program, notification, self.icon)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

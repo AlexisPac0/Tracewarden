@@ -34,7 +34,12 @@ if ($env:TW_URGENCY -eq 'low') { $toast.SuppressPopup = $true }
 $manager::CreateToastNotifier('Tracewarden').Show($toast)
 ";
 
-pub(super) fn command(program: &Path, notification: &Notification) -> Command {
+/// Windows knows the icon from the installation.
+pub(super) fn has_icon() -> bool {
+    true
+}
+
+pub(super) fn command(program: &Path, notification: &Notification, _: bool) -> Command {
     let mut command = tools::command_at(program);
     command
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])

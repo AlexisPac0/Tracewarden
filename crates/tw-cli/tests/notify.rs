@@ -155,11 +155,24 @@ fn a_hostile_username_shows_as_it_is_and_cannot_hide_its_alert() {
         (b"\x1b[31m\xff", "“\u{fffd}[31m\u{fffd}”\n"),
     ] {
         let notification = Notification::of(&alert("high", user), &english()).unwrap();
-        let arguments = notification.arguments();
+        let arguments = notification.arguments(false);
         let body = arguments[5].to_str().unwrap();
         let start = format!("accounts tried: {expected}");
         assert!(body.starts_with(&start), "{body}");
     }
+}
+
+#[test]
+fn it_has_our_icon_if_there_is_one() {
+    let notification = Notification::of(&News::Back, &english()).unwrap();
+    let arguments = notification.arguments(true);
+    assert_eq!(arguments[1], "--icon=tracewarden");
+    // GNOME would take it away at once.
+    let is_of_an_application = |one: &std::ffi::OsString| {
+        let one = one.to_str().unwrap();
+        one.contains("desktop-entry")
+    };
+    assert!(!arguments.iter().any(is_of_an_application));
 }
 
 #[test]
