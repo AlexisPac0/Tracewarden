@@ -320,13 +320,13 @@ fn with_count(text: &str, count: u64) -> String {
     text.replace("{count}", &count.to_string())
 }
 
-/// What happened on one line, and what to do on the next.
+/// What happened on one line, and what to do on the next. GNOME puts them on the same one: each ends with a full stop.
 fn lines(facts: &[String], tip: &str) -> String {
     let facts = facts.join(", ");
     match (facts.is_empty(), tip.is_empty()) {
         (true, _) => tip.to_owned(),
         (_, true) => facts,
-        _ => format!("{facts}\n{tip}"),
+        _ => format!("{facts}.\n{tip}"),
     }
 }
 
