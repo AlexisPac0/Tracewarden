@@ -1,0 +1,39 @@
+# Settings, caches and temporary files: programs have no reason to live there, and what steals passwords from developers does. Tools that fetch
+# others and run them from a cache (uvx, puppeteer, an AppImage) are told once.
+format = "tw.rule/1"
+id = "TW-NET-018"
+title = "A program in an odd place goes to the Internet"
+severity = "medium"
+attack = ["T1071", "T1036.005"]         # Application Layer Protocol, Masquerading: Match Legitimate Resource Name or Location
+learn = "outgoing-connections"
+category = "connection"
+about = ["target.program", "target.remote_ip", "target.remote_port"]
+
+[[match]]
+field = "target.new"
+present = true
+
+[[match]]
+field = "target.program"
+under = [
+    "/tmp",
+    "/var/tmp",
+    "/dev/shm",
+    "/run/user",
+    "/home/*/.cache",
+    "/home/*/.config",
+    "/home/*/.dbus",
+    "/home/*/.gnupg",
+    "/home/*/.local/share/Trash",
+    "/home/*/.mozilla",
+    "/home/*/.pki",
+    "/home/*/.ssh",
+    "/root/.cache",
+    "/root/.config",
+    "/root/.gnupg",
+    "/root/.ssh",
+]
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]

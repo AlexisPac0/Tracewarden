@@ -1,0 +1,1 @@
+{"schema":"tw.event/2","id":"01KBC00000000000000000X0A0","time":"2026-12-25T08:00:00Z","host":"pc","source":"ebpf.connect","category":"connection","action":"connect","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/tmp/x"},"target":{"protocol":"tcp","program":"/tmp/x","remote_ip":"203.0.113.7","remote_port":443,"new":true},"container":null,"caused_by":null}

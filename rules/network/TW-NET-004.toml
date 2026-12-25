@@ -1,0 +1,34 @@
+# A shell starts programs that go to the Internet, and never goes itself. The ways to make it do so are in every list of tricks to give a machine away:
+# `/dev/tcp` in bash, `/inet` in awk. TW-EXE-004 sees the simplest ones, and this sees the others.
+format = "tw.rule/1"
+id = "TW-NET-004"
+title = "A shell is connected to another machine"
+severity = "high"
+attack = ["T1059.004", "T1095"]         # Unix Shell, Non-Application Layer Protocol
+learn = "outgoing-connections"
+category = "connection"
+about = ["actor.exe", "target.remote_ip", "target.remote_port", "target.program"]
+
+[[match]]
+field = "actor.exe"
+in = [
+    "/usr/bin/bash",
+    "/bin/bash",
+    "/usr/bin/dash",
+    "/bin/dash",
+    "/usr/bin/sh",
+    "/usr/bin/zsh",
+    "/bin/zsh",
+    "/usr/bin/fish",
+    "/usr/bin/ksh",
+    "/usr/bin/ksh93",
+    "/usr/bin/mksh",
+    "/usr/bin/tcsh",
+    "/usr/bin/gawk",
+    "/usr/bin/awk",
+]
+
+# Scripts such as wait-for-it.sh ask this way whether a database of the local network is ready, in containers above all.
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]

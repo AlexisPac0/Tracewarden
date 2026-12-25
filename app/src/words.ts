@@ -305,6 +305,46 @@ export const words: Record<string, Record<Language, Words>> = {
       you: "Seulement si tu l’as lancé toi-même, pour un cours ou pour envoyer un fichier.",
     },
   },
+  "TW-NET-004": {
+    en: {
+      what: "A shell never needs to. Someone may be typing in it from elsewhere. Unplug the network first.",
+      you: "Only if a script of yours tests a site with /dev/tcp.",
+    },
+    fr: {
+      what: "Un shell n’en a jamais besoin. Quelqu’un y tape peut-être depuis ailleurs. Débranche d’abord le réseau.",
+      you: "Seulement si un script à toi teste un site avec /dev/tcp.",
+    },
+  },
+  "TW-NET-018": {
+    en: {
+      what: "It is in a cache, in settings or among temporary files, where thieves of passwords hide. It is told once.",
+      you: "Likely, if you just started an AppImage or a tool that fetches others, such as uvx or puppeteer.",
+    },
+    fr: {
+      what: "Il est dans un cache, dans des réglages ou parmi des fichiers temporaires, là où se cachent les voleurs de mots de passe. Il est signalé une fois.",
+      you: "Probablement, si tu viens de lancer une AppImage ou un outil qui en télécharge d’autres, comme uvx ou puppeteer.",
+    },
+  },
+  "TW-NET-019": {
+    en: {
+      what: "It does not come from the packages of your system, so nobody else vouches for it. It is told once, to be found here if something else is wrong.",
+      you: "Very likely: Steam, an editor or a tool that you installed.",
+    },
+    fr: {
+      what: "Il ne vient pas des paquets de ton système, donc personne d’autre ne s’en porte garant. Il est signalé une fois, pour le retrouver ici si autre chose ne va pas.",
+      you: "Très probablement : Steam, un éditeur ou un outil que tu as installé.",
+    },
+  },
+  "TW-NET-020": {
+    en: {
+      what: "This tool carries anything from one machine to another. Attackers use it to send files out or to get orders.",
+      you: "Yes, if you know this tool and just used it.",
+    },
+    fr: {
+      what: "Cet outil transporte n’importe quoi d’une machine à une autre. Les attaquants s’en servent pour sortir des fichiers ou recevoir des ordres.",
+      you: "Oui, si tu connais cet outil et que tu viens de l’utiliser.",
+    },
+  },
   "TW-PHY-001": {
     en: {
       what: "It had never been seen on this machine. It is known from now on.",

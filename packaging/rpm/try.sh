@@ -47,6 +47,13 @@ cp "$(readlink -f "$(command -v python3)")" /tmp/tw-door
 door = socket.create_server(("0.0.0.0", 4444))
 time.sleep(600)' &
 said "TW-NET-017 ([^)]*): [1-9]"
+# A shell that opens a connection, then an honest program where none should be.
+bash -c 'exec 3<>/dev/tcp/example.com/80'
+said "TW-NET-004 ([^)]*): [1-9]"
+mkdir -p /root/.cache
+cp /usr/bin/curl /root/.cache/lab-curl
+/root/.cache/lab-curl -sI https://example.com >/dev/null
+said "TW-NET-018 ([^)]*): [1-9]"
 
 # An update starts again. A rule that was changed by hand stays as it is if the new version has the same as the old one; otherwise it is kept beside.
 rule=/etc/tracewarden/rules/network/TW-NET-002.toml
