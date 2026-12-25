@@ -7,30 +7,7 @@ use std::fmt::{self, Write as _};
 
 use tw_schema::escape::quoted;
 
-/// The languages of the sheets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Language {
-    /// English, where they are written first.
-    #[default]
-    English,
-    /// French.
-    French,
-}
-
-impl Language {
-    /// The language of the session, as `variable` gives it from the environment. English unless it is one we have.
-    #[must_use]
-    pub fn of_session(variable: impl Fn(&str) -> Option<String>) -> Self {
-        let mut set = ["LC_ALL", "LC_MESSAGES", "LANG"]
-            .into_iter()
-            .filter_map(variable)
-            .filter(|value| !value.is_empty());
-        match set.next() {
-            Some(value) if value == "fr" || value.starts_with("fr_") => Self::French,
-            _ => Self::English,
-        }
-    }
-}
+pub use crate::language::Language;
 
 /// A learning sheet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

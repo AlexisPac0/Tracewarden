@@ -7,6 +7,7 @@ pub mod bans;
 pub mod capture;
 pub mod devices;
 pub mod hunt;
+pub mod language;
 pub mod learn;
 pub mod notify;
 pub mod pauses;
