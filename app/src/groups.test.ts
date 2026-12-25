@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Alert } from "./api";
 import { FIXTURES_NOW, stateAt } from "./demo";
 import { about, grouped, isSeen, keyOf, laneOf, lastDay, toLookAt, worstFirst } from "./groups";
-import { titles } from "./titles.fr";
-import { words } from "./words";
+import { said, titleIn } from "./words";
 
 const state = stateAt(FIXTURES_NOW);
 const alert = (change: Partial<Alert>): Alert => ({ ...(state.alerts[0] as Alert), ...change });
@@ -98,13 +97,15 @@ describe("each rule", () => {
   it("is found", () => expect(rules.length).toBeGreaterThan(28));
 
   it.each(rules)("$feature has a title in French", ({ feature }) => {
-    expect(titles[feature]).toBeTruthy();
+    expect(said.fr.alerts[feature]?.title).toBeTruthy();
+    // The rule has the English one.
+    expect(said.en.alerts[feature]?.title).toBeUndefined();
   });
 
   it.each(rules)("$feature is explained in both languages", ({ feature }) => {
     for (const lang of ["en", "fr"] as const) {
-      expect(words[feature]?.[lang].what).toMatch(/\.$/);
-      expect(words[feature]?.[lang].you).toMatch(/\.$/);
+      expect(said[lang].alerts[feature]?.what).toMatch(/\.$/);
+      expect(said[lang].alerts[feature]?.you).toMatch(/\.$/);
     }
   });
 
@@ -123,6 +124,13 @@ describe("each rule", () => {
     };
     expect(lanes[category ?? ""]).toContain(laneOf(feature));
   });
+});
+
+it("a feature with several titles has them all", () => {
+  const paused = "A program was paused";
+  expect(titleIn("fr", "TW-RSP-005", paused)).toBe("Un programme a été mis en pause");
+  expect(titleIn("en", "TW-RSP-005", paused)).toBe(paused);
+  expect(titleIn("fr", "TW-NEW-001", "Something new")).toBe("Something new");
 });
 
 it("an alert says what it is about, without the name of the action", () => {

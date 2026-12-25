@@ -6,7 +6,7 @@ import { Level } from "./parts";
 import { parse, section } from "./sheet";
 import { useText } from "./text";
 import { clock, when } from "./time";
-import { words } from "./words";
+import { said } from "./words";
 
 const FILTERS = ["all", "waiting", "high"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -112,7 +112,7 @@ function Detail({ group, sheet, seen, setSeen, read, now }: DetailProps) {
   const text = useText();
   const alert = group.latest;
   const others = group.alerts.slice(1);
-  const plain = words[alert.feature]?.[text.lang];
+  const plain = said[text.lang].alerts[alert.feature];
   return (
     <article className="detail">
       <header>

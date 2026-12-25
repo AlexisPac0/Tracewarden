@@ -1,0 +1,331 @@
+{
+  "alerts": {
+    "TW-EXE-002": {
+      "title": "Un programme est devenu root sans en avoir le droit",
+      "what": "Il n’est pas passé par sudo ni par rien qui donne ce droit. Une faille du système a très probablement servi. Commence par couper le réseau.",
+      "you": "Presque jamais. Seulement si tu essaies une faille exprès, pour un cours."
+    },
+    "TW-EXE-003": {
+      "title": "Un programme qui traite des fichiers ou des visites a lancé un shell",
+      "what": "Il n’en a pas besoin. Une macro dans un document, ou une faille dans un serveur, fait cela pour lancer des commandes.",
+      "you": "Peut-être, si tu as écrit une macro, ou un site qui lance des commandes."
+    },
+    "TW-EXE-004": {
+      "title": "Quelqu’un d’ailleurs a un shell sur cette machine",
+      "what": "Ce qu’il tape s’exécute ici, et il lit les réponses. Commence par couper le réseau.",
+      "you": "Seulement si tu l’as ouvert toi-même, pour un cours ou un essai."
+    },
+    "TW-EXE-005": {
+      "title": "Un programme a été lancé depuis un dossier temporaire",
+      "what": "Tout le monde peut écrire dans ce dossier : c’est là que les attaquants posent leurs outils.",
+      "you": "Probablement, si tu viens d’ouvrir une AppImage, d’installer quelque chose avec un script, ou de compiler un programme."
+    },
+    "TW-EXE-008": {
+      "title": "Une bibliothèque est chargée dans tous les programmes",
+      "what": "Chaque programme qui démarre charge d’abord cette bibliothèque. Elle peut lire ce qu’ils font, et se cacher.",
+      "you": "C’est rare. Quelques outils de mesure ou de jeu le demandent, et tu l’as alors écrit toi-même."
+    },
+    "TW-EXE-009": {
+      "title": "Ce qui démarre tout seul a changé",
+      "what": "Quelque chose va démarrer tout seul : avec la machine, avec ta session, ou à une heure donnée.",
+      "you": "Probablement, si tu viens d’installer un programme ou de le mettre à jour."
+    },
+    "TW-EXE-010": {
+      "title": "Un programme tourne avec plus de droits que celui qui le lance",
+      "what": "Celui qui lance ce programme reçoit des droits qu’il n’a pas, souvent ceux de root.",
+      "you": "Probablement, si tu viens d’installer quelque chose : ping, Wireshark, VirtualBox et les navigateurs en ont besoin."
+    },
+    "TW-EXE-011": {
+      "title": "Un programme tourne en mémoire, sans fichier",
+      "what": "Il n’y a rien à trouver sur le disque, et c’est en général la raison de le faire.",
+      "you": "C’est rare : quelques outils pour conteneurs le font."
+    },
+    "TW-EXE-018": {
+      "title": "Un moyen de devenir root a été laissé sur cette machine",
+      "what": "Ce programme donne les droits de root à celui qui le lance. Aucun paquet n’en met un à cet endroit.",
+      "you": "Seulement si tu suis un cours de sécurité, ou si tu l’as fait toi-même avec sudo."
+    },
+    "TW-FIL-001": {
+      "title": "Un réglage du système a changé",
+      "what": "Un fichier qui décide du fonctionnement du système n’est plus le même.",
+      "you": "Probablement : les mises à jour et les panneaux de réglages les changent."
+    },
+    "TW-FIL-004": {
+      "title": "Un programme a lu les mots de passe ou les cookies d’un navigateur",
+      "what": "Seul un navigateur lit ce fichier. Avec lui, un voleur ouvre tes comptes, souvent sans mot de passe.",
+      "you": "Oui, si tu importes tes mots de passe dans un autre navigateur, ou si tu sauvegardes tes fichiers avec un outil que nous ne connaissons pas."
+    },
+    "TW-FIL-007": {
+      "title": "Des fichiers sont en train d’être chiffrés",
+      "what": "Des photos ou des documents viennent de devenir du bruit, comme avec un rançongiciel. Si ce n’est pas toi, garde le bouton d’alimentation appuyé jusqu’à l’extinction : chaque seconde sauve des fichiers.",
+      "you": "Seulement si tu étais en train de chiffrer un dossier, avec GnuPG par exemple."
+    },
+    "TW-FIL-014": {
+      "title": "Un programme a lu une clé SSH privée",
+      "what": "Cette clé ouvre les serveurs et le code que tu utilises. SSH et Git la lisent, peu d’autres.",
+      "you": "Oui, si tu viens d’ouvrir le fichier, ou si tu utilises un autre programme qui se connecte en SSH."
+    },
+    "TW-FIL-015": {
+      "title": "Un programme a lu le trousseau ou une clé GnuPG",
+      "what": "Le trousseau garde les mots de passe de tes programmes, et une clé GnuPG signe en ton nom.",
+      "you": "Oui, si tu sauvegardes tes fichiers avec un outil que nous ne connaissons pas."
+    },
+    "TW-FIL-016": {
+      "title": "Un programme a lu un jeton qui publie des paquets",
+      "what": "Avec ce jeton, quelqu’un publie des paquets en ton nom sur npm, PyPI ou crates.io.",
+      "you": "Oui, si tu viens de publier quelque chose, ou si ton Node.js est dans ton dossier personnel, comme avec nvm."
+    },
+    "TW-FIL-017": {
+      "title": "Un programme a lu un jeton de Git ou de GitHub",
+      "what": "Ce jeton ouvre ton code sur GitHub ou GitLab, même privé. Git le lit, peu d’autres.",
+      "you": "Oui, si tu viens d’utiliser un outil qui parle tout seul à GitHub."
+    },
+    "TW-FIL-018": {
+      "title": "Un programme a lu les clés d’un cloud ou de serveurs",
+      "what": "Ces clés commandent des serveurs, et ce qu’ils font est sur ta facture.",
+      "you": "Oui, si tu viens d’utiliser les outils d’AWS ou de Google Cloud, ou un programme à toi qui leur parle."
+    },
+    "TW-FIL-019": {
+      "title": "Un seul programme a fouillé plusieurs sortes de secrets",
+      "what": "Un outil lit son propre secret. Ce programme en a lu trois sortes en une minute, comme un voleur. Éteins cette machine avant de révoquer quoi que ce soit.",
+      "you": "Seulement si tu étais en train de sauvegarder ou de fouiller tout ton dossier personnel."
+    },
+    "TW-IDN-001": {
+      "title": "Beaucoup de connexions SSH ratées depuis une adresse",
+      "what": "Une machine essaie des mots de passe les uns après les autres. Elle n’est pas entrée.",
+      "you": "Seulement si c’est ta propre machine et que tu as oublié le mot de passe."
+    },
+    "TW-IDN-002": {
+      "title": "Connexion SSH réussie après beaucoup d’échecs depuis la même adresse",
+      "what": "Après beaucoup de mots de passe faux, cette adresse est entrée. Elle a peut-être trouvé le bon.",
+      "you": "Oui, si c’est toi qui as hésité entre plusieurs mots de passe."
+    },
+    "TW-IDN-003": {
+      "title": "Les comptes ont changé",
+      "what": "Un compte a été ajouté, enlevé ou changé. Un compte caché est un moyen de revenir.",
+      "you": "Probablement, si tu viens d’installer un service : beaucoup viennent avec leur compte."
+    },
+    "TW-IDN-004": {
+      "title": "Les clés SSH d’un utilisateur ont changé",
+      "what": "Celui qui a une clé de cette liste se connecte comme cet utilisateur, sans mot de passe.",
+      "you": "Oui, si tu viens d’ajouter une clé, par exemple avec ssh-copy-id."
+    },
+    "TW-IDN-009": {
+      "title": "Les vérifications à la connexion ont changé",
+      "what": "Ces fichiers décident qui peut se connecter. Changés, ils peuvent accepter n’importe quel mot de passe, ou copier le tien.",
+      "you": "Probablement après une mise à jour, ou si tu viens de régler un lecteur d’empreintes."
+    },
+    "TW-IDN-012": {
+      "title": "Beaucoup de mots de passe ratés sur cette machine",
+      "what": "Quelqu’un sur cette machine, ou un programme, donne de mauvais mots de passe.",
+      "you": "Probablement, si tu as mal tapé le tien plusieurs fois."
+    },
+    "TW-IDN-013": {
+      "title": "Connexion SSH à un compte attaqué",
+      "what": "Quelqu’un cherchait le mot de passe de ce compte, peut-être depuis plusieurs adresses, et quelqu’un vient d’entrer.",
+      "you": "Oui, si tu viens de te connecter à cette machine."
+    },
+    "TW-IDN-014": {
+      "title": "Les clés SSH d’un utilisateur sont derrière un lien",
+      "what": "La liste des clés est ailleurs, là où nous ne la voyons pas changer.",
+      "you": "Oui, si tu ranges tes réglages dans un dossier à toi, avec des liens."
+    },
+    "TW-IDN-015": {
+      "title": "Les règles de sudo ont changé",
+      "what": "Ces règles décident qui peut devenir root. Une seule ligne donne tout, sans mot de passe.",
+      "you": "Oui, si tu viens de les modifier, ou d’installer un outil qui en a besoin."
+    },
+    "TW-NET-002": {
+      "title": "Un nouveau programme accepte des connexions",
+      "what": "Les autres machines du réseau peuvent se connecter à la tienne par ce programme.",
+      "you": "Probablement, si tu viens de lancer un petit serveur, un jeu ou un outil de partage."
+    },
+    "TW-NET-004": {
+      "title": "Un shell est connecté à une autre machine",
+      "what": "Un shell n’en a jamais besoin. Quelqu’un y tape peut-être depuis ailleurs. Débranche d’abord le réseau.",
+      "you": "Seulement si un script à toi teste un site avec /dev/tcp."
+    },
+    "TW-NET-017": {
+      "title": "Un programme qui ressemble à une porte dérobée attend des connexions",
+      "what": "Il attend que quelqu’un se connecte, depuis un endroit ou avec un outil que les attaquants utilisent pour revenir. Sous Windows, PowerShell en est un.",
+      "you": "Seulement si tu l’as lancé toi-même, pour un cours ou pour envoyer un fichier."
+    },
+    "TW-NET-018": {
+      "title": "Un programme à un endroit étrange va sur Internet",
+      "what": "Il est dans un cache, dans des réglages ou parmi des fichiers temporaires, là où se cachent les voleurs de mots de passe. Il est signalé une fois.",
+      "you": "Probablement, si tu viens de lancer un installateur, une AppImage ou un outil qui en télécharge d’autres, comme uvx ou puppeteer."
+    },
+    "TW-NET-019": {
+      "title": "Un programme que tu as installé toi-même va sur Internet",
+      "what": "Il a été installé dans ton dossier personnel, donc personne d’autre ne s’en porte garant. Il est signalé une fois, pour le retrouver ici si autre chose ne va pas.",
+      "you": "Très probablement : Steam, Discord, un éditeur ou un outil que tu as installé."
+    },
+    "TW-NET-020": {
+      "title": "Un outil que les attaquants utilisent va sur Internet",
+      "what": "Cet outil transporte n’importe quoi d’une machine à une autre, ou lance un script. Les attaquants s’en servent pour sortir des fichiers ou recevoir des ordres.",
+      "you": "Oui, si tu connais cet outil et que tu viens de l’utiliser."
+    },
+    "TW-NET-021": {
+      "title": "Un programme de Windows qui ne va jamais sur Internet y va",
+      "what": "Ce programme n’a rien à faire sur Internet. Les voleurs de mots de passe en lancent un, le vident et se cachent dedans. Débranche d’abord le réseau.",
+      "you": "Très peu probable."
+    },
+    "TW-NET-022": {
+      "title": "PowerShell est connecté à une autre machine, et pas à un site",
+      "what": "PowerShell va souvent sur des sites web, et rarement ailleurs. Quelqu’un y tape peut-être depuis une autre machine.",
+      "you": "Oui, si un script à toi envoie un mail, interroge une base de données ou teste un port."
+    },
+    "TW-PHY-001": {
+      "title": "Un nouvel appareil a été branché",
+      "what": "Il n’avait jamais été vu sur cette machine. Il est connu maintenant.",
+      "you": "Très probablement, si tu viens de le brancher."
+    },
+    "TW-PHY-006": {
+      "title": "Un programme a ouvert la webcam ou le micro",
+      "what": "Ce programme n’est pas de ceux qui sont faits pour filmer ou enregistrer.",
+      "you": "Oui, si tu enregistrais ton écran ou ta voix avec lui."
+    },
+    "TW-PHY-013": {
+      "title": "Un nouvel appareil peut taper au clavier",
+      "what": "La machine lui obéit comme à toi. Un câble ou un adaptateur piégé fait cela, et tape très vite.",
+      "you": "Oui, si c’est ton nouveau clavier, ou un objet avec des boutons comme un casque."
+    },
+    "TW-PHY-014": {
+      "title": "Une nouvelle clé USB peut aussi taper au clavier",
+      "what": "Une clé USB n’a aucune raison de taper au clavier. C’est ainsi que les clés piégées prennent une machine.",
+      "you": "C’est rare : seuls quelques outils pour développeurs font les deux."
+    },
+    "TW-RSP-001": {
+      "what": "Cette adresse a attaqué cette machine. Un bannissement la tient dehors un moment ; en simulation, elle a seulement été nommée.",
+      "you": "Seulement si tu testais ta propre machine."
+    },
+    "TW-RSP-005": {
+      "what": "Ce programme chiffrait des fichiers. Sous Linux, il est mis en pause : il ne fait plus de mal et ne perd rien. Sous Windows, il est fermé, et ce qu’il n’avait pas enregistré est perdu. En simulation, il a seulement été nommé.",
+      "you": "Si oui, laisse-le continuer : « tracewarden pauses », dans un terminal, donne la commande ; sous Windows, relance-le. Sinon, sous Linux, il donne celle pour y mettre fin."
+    },
+    "TW-SELF-006": {
+      "title": "Le journal a été modifié : la suite a été mise de côté et recommencée",
+      "what": "Le journal garde chaque alerte dans une chaîne, et la chaîne a été cassée pendant que Tracewarden ne tournait pas. Ce qui reste a été mis de côté, et une nouvelle a commencé.",
+      "you": "Peut-être, si tu as déplacé ou modifié ses fichiers, ou si la machine s’est éteinte d’un coup."
+    },
+    "TW-SELF-008": {
+      "what": "Il s’est passé plus de choses que ce qui peut être regardé. Quelqu’un peut le faire exprès, pour se cacher dans la foule.",
+      "you": "Probablement, si tu copiais ou compilais beaucoup à ce moment-là."
+    },
+    "TW-SELF-009": {
+      "title": "Des règles ont été refusées au démarrage",
+      "what": "Des règles n’ont pas pu être lues : ce qu’elles cherchent n’est plus vu.",
+      "you": "Oui, si tu viens d’écrire ou de changer une règle."
+    },
+    "TW-SELF-010": {
+      "title": "Des alertes n’ont pas pu être écrites et sont perdues",
+      "what": "Le disque est plein, ou ses fichiers sont fermés à Tracewarden. Ce qui s’est passé entre-temps n’est pas dans le journal.",
+      "you": "Peut-être, si tu viens de remplir le disque."
+    },
+    "TW-SELF-011": {
+      "title": "Les réglages de Tracewarden ont changé",
+      "what": "Les règles ou la configuration de Tracewarden ne sont plus les mêmes : il voit peut-être moins qu’avant.",
+      "you": "Oui, si tu viens de les changer, ou de mettre Tracewarden à jour."
+    },
+    "TW-SVC-001": {
+      "title": "Plusieurs attaques web depuis une adresse",
+      "what": "Cette adresse essaie des attaques connues contre ton serveur web. La plupart des sites en reçoivent chaque jour.",
+      "you": "Seulement si tu testes ton propre site."
+    },
+    "TW-SVC-002": {
+      "title": "Une adresse demande beaucoup de pages qui n’existent pas",
+      "what": "Elle cherche des pages et des fichiers oubliés sur ton serveur web.",
+      "you": "Peut-être, si une page de ton site a beaucoup de liens cassés."
+    },
+    "TW-SVC-009": {
+      "title": "Le serveur web a donné un fichier secret",
+      "what": "Le fichier a été envoyé à celui qui l’a demandé. Considère que tout le monde connaît ce qu’il contient.",
+      "you": "Seulement si tu l’as demandé toi-même pour tester."
+    },
+    "TW-SVC-010": {
+      "title": "Une attaque web semble avoir réussi",
+      "what": "Le serveur web a répondu à une attaque comme si tout allait bien. Son auteur a peut-être lu des fichiers, ou lancé des commandes.",
+      "you": "Seulement si tu testes ton propre site."
+    },
+    "TW-SVC-011": {
+      "title": "Beaucoup de connexions ratées sur un site depuis une adresse",
+      "what": "Cette adresse essaie des mots de passe sur une page de connexion.",
+      "you": "Oui, si tu as oublié le mot de passe de ton propre site."
+    },
+    "TW-WIN-001": {
+      "title": "L’antivirus a été éteint, ou on lui a dit de regarder ailleurs",
+      "what": "C’est la première chose que fait un intrus une fois entré. Rallume-le, puis regarde ce qui est arrivé juste avant.",
+      "you": "Peut-être, si toi ou un installateur avez ajouté une exclusion pour un jeu ou un projet."
+    },
+    "TW-WIN-002": {
+      "title": "Un compte a été créé, ou est devenu administrateur",
+      "what": "Un intrus revient par là, avec un mot de passe à lui.",
+      "you": "Oui, si tu viens d’ajouter un compte pour quelqu’un."
+    },
+    "TW-WIN-003": {
+      "title": "Quelque chose de suspect démarrera tout seul",
+      "what": "Un service, une tâche, ou quelque chose qui démarre avec ta session lancera une ligne de commande, un script, ou un programme d’un dossier où tout le monde écrit.",
+      "you": "Peut-être, si tu as créé une tâche pour un script à toi."
+    },
+    "TW-WIN-004": {
+      "title": "Un journal de Windows a été vidé",
+      "what": "Personne n’a besoin de le faire. Un intrus le fait pour cacher ce qui est arrivé avant.",
+      "you": "Oui, si tu l’as vidé toi-même dans l’Observateur d’événements."
+    },
+    "TW-WIN-005": {
+      "title": "Beaucoup de mots de passe refusés par Windows depuis une adresse",
+      "what": "Une machine essaie des mots de passe les uns après les autres. Elle n’est pas entrée.",
+      "you": "Souvent, si c’est un de tes appareils qui a gardé un ancien mot de passe."
+    },
+    "TW-WIN-009": {
+      "title": "Un programme a été pris sur Internet et lancé aussitôt",
+      "what": "Les outils de Windows ont servi à faire entrer autre chose. Regarde l’adresse dans la commande.",
+      "you": "Peut-être, si tu viens d’installer un outil de développeur."
+    },
+    "TW-WIN-011": {
+      "title": "Quelqu’un a pris les mots de passe de Windows",
+      "what": "Il peut maintenant se connecter à ta place, ici et ailleurs. Coupe le réseau, puis change tes mots de passe depuis un autre appareil.",
+      "you": "Presque jamais. Seulement si tu l’as fait exprès, pour un cours."
+    },
+    "TW-WIN-012": {
+      "title": "Les sauvegardes de Windows ont été effacées",
+      "what": "Un rançongiciel fait cela juste avant de chiffrer les fichiers. Si ce n’est pas toi, éteins la machine tout de suite.",
+      "you": "Seulement si tu libérais de la place sur le disque, avec cette commande."
+    },
+    "TW-WIN-015": {
+      "title": "Une session Windows s’est ouverte après beaucoup de mots de passe refusés",
+      "what": "Après beaucoup de mots de passe faux, cette adresse est entrée. Elle a peut-être trouvé le bon.",
+      "you": "Oui, si c’est toi qui as hésité entre plusieurs mots de passe."
+    },
+    "TW-WIN-016": {
+      "title": "Un document a ouvert une ligne de commande",
+      "what": "Word ou un lecteur de PDF n’en a pas besoin. Un document piégé, si. Ferme-le, et ne l’ouvre plus.",
+      "you": "Peut-être, si tu as écrit une macro qui le fait."
+    },
+    "TW-WIN-017": {
+      "title": "L’antivirus a trouvé quelque chose",
+      "what": "Defender l’a en général déjà mis de côté. Regarde d’où venait le fichier.",
+      "you": "Peut-être, si c’est un programme piraté ou un outil pour un cours."
+    },
+    "TW-WIN-018": {
+      "title": "Beaucoup de mots de passe refusés au clavier de ce PC",
+      "what": "Quelqu’un devant ce PC, ou un programme dessus, essaie des mots de passe pour ce compte.",
+      "you": "Probablement, si tu l’avais oublié ou si les majuscules étaient bloquées."
+    },
+    "TW-WIN-019": {
+      "title": "PowerShell a reçu une commande cachée",
+      "what": "Elle était écrite pour que personne ne puisse la lire. Elle est montrée ici décodée.",
+      "you": "Peut-être : des programmes honnêtes le font, pour éviter des ennuis de guillemets."
+    }
+  },
+  "others": {
+    "A program was paused": "Un programme a été mis en pause",
+    "A program would have been paused (simulation)": "Un programme aurait été mis en pause (simulation)",
+    "A program was ended": "Un programme a été fermé",
+    "A program would have been ended (simulation)": "Un programme aurait été fermé (simulation)",
+    "An address was banned": "Une adresse a été bannie",
+    "An address would have been banned (simulation)": "Une adresse aurait été bannie (simulation)",
+    "A rule dropped tracked keys: detections may have been missed": "Une règle a oublié des choses : des attaques ont pu passer inaperçues",
+    "The engine missed events: detections may have been missed": "Tracewarden n’a pas tout vu : des attaques ont pu passer inaperçues"
+  }
+}
