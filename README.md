@@ -32,6 +32,8 @@ everything stays on the machine.
 | Attacks on a web site, in the logs of nginx and Apache | ✓ | |
 | Bans of the addresses that attack | simulated | |
 
+No tool sees everything. [docs/COVERAGE.md](docs/COVERAGE.md) compares it with the public list of what attackers do, and says what is **not** seen.
+
 And when you ask:
 
 | Command | Answers |
