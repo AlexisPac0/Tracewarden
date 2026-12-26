@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use tw_engine::TreeKind;
+use xtask::coverage;
 use xtask::test_rules::{self, Tree};
 use xtask::third_party;
 
@@ -17,6 +18,7 @@ Usage: cargo xtask <task>
 Tasks:
   build        Build the workspace. What runs in the kernel is built with it, by clang
   test-rules   Check every rule against its test events, learning sheet and catalogue
+  coverage     Write in docs/COVERAGE.md which techniques of ATT&CK the rules look for
   third-party  Write the licenses and the list of the libraries of our programs, for a package:
                third-party <target> <version> <folder>
   vm-test      Run the tests that load programs into the kernel, in a virtual machine.
@@ -28,6 +30,7 @@ fn main() -> ExitCode {
     match task.as_deref() {
         Some("build") => build(),
         Some("test-rules") => run_test_rules(),
+        Some("coverage") => write_coverage(),
         Some("third-party") => write_third_party(),
         Some("vm-test") => run(Command::new("scripts/vm-test.sh")
             .args(env::args().skip(2))
@@ -70,6 +73,24 @@ fn enter_root() -> Result<(), ExitCode> {
         );
         ExitCode::FAILURE
     })
+}
+
+/// Writes the tables of the page that says what is seen.
+fn write_coverage() -> ExitCode {
+    if let Err(code) = enter_root() {
+        return code;
+    }
+    let written = std::fs::read_to_string(coverage::PAGE)
+        .map_err(|error| error.to_string())
+        .and_then(|page| coverage::write(&page, Path::new("rules")))
+        .and_then(|page| std::fs::write(coverage::PAGE, page).map_err(|error| error.to_string()));
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{}: {error}", coverage::PAGE);
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// Writes what the programs are made of, for a package.

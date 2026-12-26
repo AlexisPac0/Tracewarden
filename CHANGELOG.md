@@ -5,6 +5,10 @@ something that you wrote or script against does.
 
 ## [0.2.0] - not published yet
 
+### Added
+
+- [What Tracewarden sees, and what it does not](docs/COVERAGE.md), compared with the public list of what attackers do.
+
 ### Changed
 
 - Rules and sheets name the techniques of MITRE ATT&CK 20.2, which gave new numbers to two of them: turning off a protection is now T1685 (was T1562.001), and emptying the logs of Windows T1685.005 (was T1070.001).
