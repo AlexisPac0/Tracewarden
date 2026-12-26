@@ -11,6 +11,8 @@ use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::Path;
+use std::thread;
+use std::time::Duration;
 
 use nix::dir::Dir;
 use nix::errno::Errno;
@@ -22,6 +24,12 @@ use super::known::{Seen, Stamp};
 
 /// Largest file hashed. None of those watched comes close.
 const MAX_HASHED_BYTES: u64 = 8 * 1024 * 1024;
+
+/// How many times a file that is being replaced or written is looked at again.
+const SWAPS: usize = 20;
+
+/// How long between two of them: on a busy machine, whoever replaces it may be stopped in the middle.
+const SWAP: Duration = Duration::from_millis(5);
 
 /// A folder that files are looked for in, and how far it is trusted.
 #[derive(Debug)]
@@ -92,6 +100,22 @@ impl Place {
 
     /// What `path` is; `None` if there is nothing. It is read only if it moved since `before`.
     pub(super) fn look(&self, path: &Path, before: Option<&Seen>) -> io::Result<Option<Seen>> {
+        for _ in 0..SWAPS {
+            match self.look_once(path, before, true) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => thread::sleep(SWAP),
+                seen => return seen,
+            }
+        }
+        // It never stops moving, or its file system does not count names and always says 0.
+        self.look_once(path, before, false)
+    }
+
+    fn look_once(
+        &self,
+        path: &Path,
+        before: Option<&Seen>,
+        is_sure: bool,
+    ) -> io::Result<Option<Seen>> {
         // Holds the file without opening it: a pipe or a device is not disturbed.
         let held = match self.at(path, OFlag::O_PATH) {
             Ok(held) => File::from(held),
@@ -113,6 +137,13 @@ impl Place {
             // The size of a folder moves with what is in it.
             FileKind::Folder | FileKind::Other => (None, 0),
         };
+        if is_sure {
+            // When another takes its name, the old one can still be opened for an instant, and has just lost its name.
+            let after = held.metadata()?;
+            if after.nlink() == 0 || self::stamp(&after) != stamp {
+                return Err(swapped());
+            }
+        }
         let state = FileState {
             kind,
             sha256,
@@ -131,10 +162,16 @@ impl Place {
         let file = File::from(self.at(path, flags)?);
         let opened = file.metadata()?;
         if (opened.dev(), opened.ino()) != (meta.dev(), meta.ino()) {
-            return Err(io::Error::other("it was swapped while it was looked at"));
+            return Err(swapped());
         }
         hash_all(file)
     }
+}
+
+/// As a call that a signal cut short: it is to be done again.
+fn swapped() -> io::Error {
+    let why = "it was swapped while it was looked at";
+    io::Error::new(io::ErrorKind::Interrupted, why)
 }
 
 /// The hash of all that `file` holds; `None` if it is too large.
@@ -183,5 +220,43 @@ fn stamp(meta: &Metadata) -> Stamp {
         gid: meta.gid(),
         modified: (meta.mtime(), meta.mtime_nsec()),
         changed: (meta.ctime(), meta.ctime_nsec()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+
+    /// Whoever saves a file well writes a new one, then gives it the name of the old one: for an instant, the old one is still there, and already changed.
+    #[test]
+    fn a_file_that_is_being_replaced_is_the_old_one_or_the_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (new, path) = (dir.path().join("new"), dir.path().join("x"));
+        std::fs::write(&path, "0").unwrap();
+        let place = Place::system(dir.path()).unwrap();
+        let is_over = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for turn in 0..5_000 {
+                    std::fs::write(&new, turn.to_string()).unwrap();
+                    std::fs::rename(&new, &path).unwrap();
+                }
+                is_over.store(true, Ordering::SeqCst);
+            });
+            let mut before: Option<Seen> = None;
+            let mut looks = 0;
+            while !is_over.load(Ordering::SeqCst) {
+                let seen = place.look(Path::new("x"), before.as_ref());
+                let seen = seen.unwrap().expect("it always has a name");
+                looks += 1;
+                if let Some(before) = before.filter(|before| before.stamp != seen.stamp) {
+                    assert_ne!(before.state, seen.state, "after {looks} looks");
+                }
+                before = Some(seen);
+            }
+            assert!(looks > 0);
+        });
     }
 }
