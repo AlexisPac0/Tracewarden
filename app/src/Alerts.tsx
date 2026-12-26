@@ -11,6 +11,9 @@ import { said } from "./words";
 const FILTERS = ["all", "waiting", "high"] as const;
 type Filter = (typeof FILTERS)[number];
 
+/** The key of a group, or the number of an alert in one. */
+export type Picked = string | number;
+
 type Props = {
   groups: Group[];
   /** Those that are to look at. */
@@ -20,7 +23,7 @@ type Props = {
   sheets: Sheet[];
   seen: ReadonlySet<string>;
   setSeen: (keys: readonly string[], seen: boolean) => void;
-  picked: string | undefined;
+  picked: Picked | undefined;
   pick: (key: string) => void;
   read: (topic: string) => void;
   now: number;
@@ -32,7 +35,9 @@ export function Alerts(props: Props) {
   const [filter, setFilter] = useState<Filter>("all");
   const shown = { all: groups, waiting, high: groups.filter(isHigh) }[filter];
   // One picked before stays, even if the filter now leaves it out.
-  const group = groups.find((group) => group.key === picked) ?? shown[0];
+  const isPicked = (group: Group) =>
+    typeof picked === "number" ? group.alerts.some(({ seq }) => seq === picked) : group.key === picked;
+  const group = groups.find(isPicked) ?? shown[0];
   return (
     <main className="split">
       <section className="list" aria-label={text.alerts}>
@@ -85,6 +90,7 @@ export function Alerts(props: Props) {
         <Detail
           key={group.key}
           group={group}
+          alert={group.alerts.find(({ seq }) => seq === picked) ?? group.latest}
           sheet={sheets.find((sheet) => sheet.features.includes(group.latest.feature))}
           seen={isSeen(group, seen)}
           setSeen={(now) => setSeen(group.alerts.map(keyOf), now)}
@@ -98,6 +104,8 @@ export function Alerts(props: Props) {
 
 type DetailProps = {
   group: Group;
+  /** The one of the group to tell first. */
+  alert: Alert;
   sheet: Sheet | undefined;
   seen: boolean;
   setSeen: (seen: boolean) => void;
@@ -108,10 +116,9 @@ type DetailProps = {
 /** Most others of a group told one by one. */
 const MOST = 20;
 
-function Detail({ group, sheet, seen, setSeen, read, now }: DetailProps) {
+function Detail({ group, alert, sheet, seen, setSeen, read, now }: DetailProps) {
   const text = useText();
-  const alert = group.latest;
-  const others = group.alerts.slice(1);
+  const others = group.alerts.filter((other) => other !== alert);
   const plain = said[text.lang].alerts[alert.feature];
   return (
     <article className="detail">

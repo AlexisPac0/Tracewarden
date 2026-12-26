@@ -3,6 +3,8 @@
 //! On Windows, what only changes with an update is in `Program Files`, which only administrators write, and the rest is in
 //! `ProgramData`. Each socket has a folder of its own there, because the access list of the folder says who may connect.
 
+use std::path::PathBuf;
+
 #[cfg(unix)]
 mod here {
     /// The configuration.
@@ -59,3 +61,17 @@ pub use here::{
     ACT_LOG, ACT_SOCKET, API_SOCKET, BANS, CONFIG, CORE_LOG, DEVICES, JOURNAL, RULES,
     SENSOR_SOCKET, SENSOR_STATE,
 };
+
+/// The local socket of the window that this user has open; `None` if there is no folder that is theirs alone.
+///
+/// On Linux, that folder goes when the session ends. On Windows, it is in the profile, that no other user opens.
+#[must_use]
+pub fn window_socket() -> Option<PathBuf> {
+    let (variable, file) = if cfg!(windows) {
+        ("LOCALAPPDATA", r"Tracewarden\window.sock")
+    } else {
+        ("XDG_RUNTIME_DIR", "tracewarden-window.sock")
+    };
+    let folder = PathBuf::from(std::env::var_os(variable)?);
+    folder.is_absolute().then(|| folder.join(file))
+}

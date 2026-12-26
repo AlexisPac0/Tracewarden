@@ -26,6 +26,7 @@ tauri = { version = "2.11", default-features = false, features = ["compression",
 tw-api = { path = "../../crates/tw-api" }
 tw-audit = { path = "../../crates/tw-audit" }
 tw-cli = { path = "../../crates/tw-cli" }
+tw-os = { path = "../../crates/tw-os" }
 tw-schema = { path = "../../crates/tw-schema" }
 
 [build-dependencies]
