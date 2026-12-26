@@ -33,7 +33,7 @@ fn main() -> ExitCode {
         Ok(Run::Version) => {
             println!(
                 "tw-core {} (schema {})",
-                env!("CARGO_PKG_VERSION"),
+                tw_os::VERSION,
                 tw_engine::SUPPORTED_SCHEMA
             );
             ExitCode::SUCCESS
@@ -80,7 +80,7 @@ fn set_up_logs(way: Way) -> Result<(), Box<dyn std::error::Error>> {
 fn serve(config_path: &Path, stop: &Stop) -> Result<bool, Box<dyn std::error::Error>> {
     let config = CoreConfig::load(config_path)?;
     let daemon = Daemon::start(&config)?;
-    tracing::info!(version = env!("CARGO_PKG_VERSION"), "tw-core started");
+    tracing::info!(version = tw_os::VERSION, "tw-core started");
 
     let mut healthy = true;
     loop {

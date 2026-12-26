@@ -193,7 +193,7 @@ fn status_shows_the_sensor_the_counters_and_the_journal() {
     let before = Timestamp::now();
     let daemon = Daemon::start(&config(&paths)).unwrap();
     let status = daemon.status();
-    assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(status.version, tw_os::VERSION);
     assert!(before <= status.started_at && status.started_at <= Timestamp::now());
     assert!(status.sensor.connections.is_empty());
     // Nothing yet, or the engine's alert about the missing rules folder.

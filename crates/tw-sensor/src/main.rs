@@ -34,7 +34,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Run::Version) => {
-            println!("tw-sensor {}", env!("CARGO_PKG_VERSION"));
+            println!("tw-sensor {}", tw_os::VERSION);
             ExitCode::SUCCESS
         }
         // `Run` may grow; an unknown request is a usage error.

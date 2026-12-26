@@ -36,6 +36,7 @@ jobs:
           workspaces: |
             .
             app/src-tauri
+      - run: echo "TRACEWARDEN_VERSION=$(packaging/version.sh)" >>"$GITHUB_ENV"
       - run: cargo build --release --locked
       - run: npm --prefix app ci && npm --prefix app run app
       # An older one first, with another version of a rule, to try an update.
@@ -81,7 +82,7 @@ jobs:
           printf 'FROM fedora:%s\nRUN dnf install -y systemd python3 procps-ng\nCMD ["/usr/sbin/init"]\n' "$FEDORA" | docker build -t fedora-init -
           docker run -d --name pc --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec -v "$PWD:/src:ro" fedora-init
           sleep 5
-          docker exec -e THROWN_AWAY=1 pc sh -c 'sh /src/packaging/rpm/try.sh /src/rpm/tracewarden-old.rpm /src/rpm/tracewarden-0.1*.rpm'
+          docker exec -e THROWN_AWAY=1 pc sh -c 'sh /src/packaging/rpm/try.sh /src/rpm/tracewarden-old.rpm /src/rpm/tracewarden-0*.rpm'
 
   setup:
     name: Installer of Windows
@@ -101,6 +102,8 @@ jobs:
           workspaces: |
             .
             app/src-tauri
+      - shell: bash
+        run: echo "TRACEWARDEN_VERSION=$(packaging/version.sh)" >>"$GITHUB_ENV"
       # An older one first, with another version of a rule, to try an update.
       - shell: pwsh
         run: |

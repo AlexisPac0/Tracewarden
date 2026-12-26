@@ -2,16 +2,14 @@
 # Makes the RPM of what is compiled: `cargo build --release` first, and `npm --prefix app run app` for the application.
 # They are left in target/rpm. No need to be root.
 #
-#   packaging/rpm/build.sh             a build of this commit: newer than those before it, older than the next version
-#   packaging/rpm/build.sh 0.1.0       that version
+#   packaging/rpm/build.sh             the version that TRACEWARDEN_VERSION says, or a build of this commit: see packaging/version.sh
+#   packaging/rpm/build.sh 0.0.1       that version
 set -eu
 
 cd "$(dirname "$0")/../.."
-if [ $# -gt 0 ]; then
-    version=$1
-else
-    version="0.1.0~git$(git rev-list --count HEAD).$(git rev-parse --short HEAD)"
-fi
+version=${1:-${TRACEWARDEN_VERSION:-$(packaging/version.sh)}}
+# What comes after `~` is older than the version before it.
+version=$(echo "$version" | tr - '~')
 out=$PWD/target/rpm
 app=${APP_BUILD_DIR:-app/src-tauri/target/release}/tracewarden-app
 set --

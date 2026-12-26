@@ -92,7 +92,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::start(ClientConfig::new(options.socket))?;
     let heartbeat = Heartbeat::for_this_process()?.spawn(client.sender(), options.heartbeat)?;
     tracing::info!(
-        version = env!("CARGO_PKG_VERSION"),
+        version = tw_os::VERSION,
         heartbeat_secs = options.heartbeat.as_secs(),
         journald = options.journald,
         files = options.files,
