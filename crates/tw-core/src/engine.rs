@@ -8,6 +8,7 @@
 //! - A firing that names an address may have it banned ([`crate::bans`]), for now in words only: a
 //!   `ban` alert follows the one that says why.
 //! - A firing of TW-FIL-007 may have a process paused ([`crate::pauses`]): a `pause` alert follows once `tw-act` answered.
+//! - Rules that follow others (ADR 0047) are told of every firing of those, whatever the limits say.
 //! - Refused rule files raise TW-SELF-009 at start; a rule that drops keys, and events the bus
 //!   dropped for the engine (checked every second, reported at most once an hour, and when the
 //!   engine stops), raise TW-SELF-008. A journal found tampered with at start raises
@@ -34,8 +35,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use tw_api::RuleStatus;
-use tw_engine::{RuleState, Signal};
-use tw_schema::alert::{Alert, EventsDropped, JournalRestarted};
+use tw_engine::{RuleId, RuleState, Signal};
+use tw_schema::alert::{Alert, Ban, EventsDropped, JournalRestarted};
 use tw_schema::{Event, Hostname, Timestamp};
 
 use crate::bans::{Bans, BansView};
@@ -247,6 +248,15 @@ struct Running {
     held_back: u64,
 }
 
+/// What the rules said of an event.
+#[derive(Default)]
+struct Said {
+    /// Those that fired.
+    fired: Vec<RuleId>,
+    raised: Vec<Option<Alert>>,
+    banned: Vec<Ban>,
+}
+
 struct Engine {
     rules: Vec<Running>,
     host: Hostname,
@@ -324,54 +334,76 @@ impl Engine {
             return;
         }
         self.pauses.observe(event, wall);
-        let mut raised = Vec::new();
-        let mut banned = Vec::new();
-        for (position, rule) in self.rules.iter_mut().enumerate() {
-            for signal in rule.state.observe(event, wall) {
-                raised.push(match signal {
-                    Signal::Fired(firing) => {
-                        // Whatever the limits say: they are about how much is said.
-                        banned.extend(self.bans.decide(&rule.info.feature, &firing.key, wall));
-                        self.pauses.fired(&rule.info.feature, &firing.key, wall);
-                        match self
-                            .limits
-                            .admit(position, firing.severity, &firing.key, now, wall)
-                        {
-                            Verdict::Pass(suppressed) => {
-                                let alert =
-                                    alerts::detection(&self.host, wall, &rule.info, &firing);
-                                rule.alerts += 1;
-                                Some(Alert {
-                                    suppressed,
-                                    ..alert
-                                })
-                            }
-                            Verdict::HeldBack => {
-                                // Its key must not count as reported for an hour.
-                                rule.state.take_back();
-                                rule.held_back += 1;
-                                self.report.held_back += 1;
-                                None
-                            }
-                        }
-                    }
-                    Signal::StateFull(full) => alerts::state_full(
-                        &self.host,
-                        wall,
-                        &rule.info,
-                        full.dropped,
-                        rule.state.counters().evicted,
-                    ),
-                });
+        let mut said = Said::default();
+        for position in 0..self.rules.len() {
+            let signals = self.rules[position].state.observe(event, wall);
+            self.take(position, signals, now, wall, &mut said);
+        }
+        let fired = std::mem::take(&mut said.fired);
+        for position in 0..self.rules.len() {
+            let state = &mut self.rules[position].state;
+            if state.follows(&fired) {
+                let signals = state.observe_cause(event, wall);
+                self.take(position, signals, now, wall, &mut said);
             }
         }
-        for alert in raised {
+        for alert in said.raised {
             self.raise(alert);
         }
         // After the alert that says why.
-        for ban in banned {
+        for ban in said.banned {
             let alert = alerts::ban(&self.host, wall, ban);
             self.raise(alert);
+        }
+    }
+
+    /// Decides what comes of the signals of the rule at `position`.
+    fn take(
+        &mut self,
+        position: usize,
+        signals: Vec<Signal>,
+        now: Instant,
+        wall: Timestamp,
+        said: &mut Said,
+    ) {
+        let rule = &mut self.rules[position];
+        for signal in signals {
+            said.raised.push(match signal {
+                Signal::Fired(firing) => {
+                    said.fired.push(firing.rule.clone());
+                    // Whatever the limits say: they are about how much is said.
+                    let ban = self.bans.decide(&rule.info.feature, &firing.key, wall);
+                    said.banned.extend(ban);
+                    self.pauses.fired(&rule.info.feature, &firing.key, wall);
+                    match self
+                        .limits
+                        .admit(position, firing.severity, &firing.key, now, wall)
+                    {
+                        Verdict::Pass(suppressed) => {
+                            let alert = alerts::detection(&self.host, wall, &rule.info, &firing);
+                            rule.alerts += 1;
+                            Some(Alert {
+                                suppressed,
+                                ..alert
+                            })
+                        }
+                        Verdict::HeldBack => {
+                            // Its key must not count as reported for an hour.
+                            rule.state.take_back();
+                            rule.held_back += 1;
+                            self.report.held_back += 1;
+                            None
+                        }
+                    }
+                }
+                Signal::StateFull(full) => alerts::state_full(
+                    &self.host,
+                    wall,
+                    &rule.info,
+                    full.dropped,
+                    rule.state.counters().evicted,
+                ),
+            });
         }
     }
 
