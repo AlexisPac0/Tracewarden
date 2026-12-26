@@ -33,7 +33,12 @@ said() {
 install -d /etc/tracewarden/rules/devices
 echo "# from install.sh" | tee /usr/bin/tracewarden >/etc/tracewarden/rules/devices/TW-PHY-001.toml
 
-dnf install -y "$old"
+# From an address, as whoever takes it from the page of a version.
+python3 -m http.server --bind 127.0.0.1 --directory "$(dirname "$old")" 8000 >/dev/null 2>&1 &
+page=$!
+sleep 2
+dnf install -y "http://127.0.0.1:8000/$(basename "$old")"
+kill $page
 running
 grep -q "# from install.sh" /etc/tracewarden/rules.old/TW-PHY-001.toml || fail "the rule from before the package is lost"
 said "connected"

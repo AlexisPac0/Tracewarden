@@ -1,11 +1,45 @@
 # Changelog
 
-All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-versions follow [Semantic Versioning](https://semver.org/), and entries are generated from
-Conventional Commits with git-cliff.
+What changes for those who use Tracewarden. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/): before 1.0, the second number changes when
+something that you wrote or script against does.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-26
 
-### Added
+The first version. Tracewarden watches a PC with Linux or Windows, says in plain words when something looks like an attack, and explains what to do. Everything stays on the machine.
 
-- Project foundations: Cargo workspace, CI, git hooks, licenses, architecture documents and ADRs 0001 to 0006.
+**It is young.** What is below was tried on Fedora 45, Windows 11 and Windows Server 2025, in virtual machines, by doing what an attacker does. It has not run for weeks on many PCs yet: expect a false alarm now and then, and please
+[tell us](https://github.com/AlexisPac0/Tracewarden/issues). It replaces neither an antivirus nor a backup.
+
+### What it sees
+
+- **Passwords being guessed**: SSH, `sudo` and the login screen; Remote Desktop, shared files and the keyboard on Windows. It also says when one of them worked.
+- **Secrets being read**: the passwords and cookies of browsers, SSH keys, the keyring, the tokens of npm, GitHub, AWS, Docker and Kubernetes. It names the program.
+- **Files being encrypted** by a ransomware. It can pause the program on Linux, or end it on Windows, if you ask for it: until then, it only says what it would have done.
+- **Suspicious programs**: a shell given to another machine, a program that becomes root without the right to, one that runs from memory or from a temporary folder. On Windows, also a hidden command of PowerShell, and backups that are deleted.
+- **What starts by itself**, new accounts, new keys, changed settings, and an antivirus that is turned off.
+- **USB devices** that can type, and programs that open **the webcam or the microphone**.
+- **Programs that let others in**, and those that go to the Internet from an odd place.
+- **Web servers**, on Linux: attacks in the logs of nginx and Apache, secret files that were served.
+
+### What it does when you ask
+
+- `tracewarden audit` gives the machine a score out of 100, with what to fix.
+- `tracewarden hunt` looks for signs that someone is already inside.
+- `tracewarden verify`, on Linux, finds the installed files that someone replaced.
+- `tracewarden ports`, `devices` and `capture` say what is open, plugged in and filming now.
+- `tracewarden learn` explains 25 attacks, in English and in French, and how to try them at home.
+
+### How it tells
+
+- An application and notifications in plain words, in English and in French. A click on a notification opens its alert.
+- A profile for a PC, a server or a lab: the same alert is not as serious everywhere.
+
+### Known limits
+
+- Bans of addresses are simulated: nothing is blocked. They do not exist on Windows yet.
+- On Fedora, a click works on the ten last notifications.
+- On Windows, a program that goes to the Internet is seen up to half a minute later, and `status` does not give the number of the process of the sensor.
+- No package for Debian, Ubuntu or Arch yet: they build it from the sources.
+- The packages are for processors of Intel and AMD, 64 bits.
+
+[0.1.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.1.0

@@ -10,10 +10,20 @@
   `tracewarden`. Each restriction in them was tried on a running systemd: a filter too strict
   kills the service at start.
 
-Planned packages:
+- [version.sh](version.sh) says the version of what is built, and [release-notes.sh](release-notes.sh) writes the page of a version.
 
-- **COPR**, for `dnf` to update the RPM by itself (phase P1);
+## Making a version
+
+See [ADR 0046](../docs/adr/0046-versions.md) for why it goes this way.
+
+1. A pull request where `CHANGELOG.md` says what is new, under the number that `Cargo.toml` already has, with its date.
+2. Once it is merged and the CI is green: *Actions*, *Release*, *Run workflow*, on `main`. It leaves a draft in *Releases*, with the packages, their sums, their signatures and the list of their libraries.
+3. Read the draft, install its files on a real machine, then *Publish*. That makes the tag.
+4. A pull request that gives the next number to `Cargo.toml`, `app/src-tauri/Cargo.toml` and `app/package.json`: a test wants the same in the three.
+
+## Planned
+
+- **COPR**, for `dnf` to update the RPM by itself;
 - **.deb** for Debian and Ubuntu;
+- **a certificate** for the installer of Windows;
 - **SELinux policy module** confining the agent on Fedora.
-
-Every release is signed with Sigstore and ships an SBOM and a provenance attestation.
