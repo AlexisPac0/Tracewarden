@@ -5,6 +5,10 @@ something that you wrote or script against does.
 
 ## [0.2.0] - not published yet
 
+### Changed
+
+- Rules and sheets name the techniques of MITRE ATT&CK 20.2, which gave new numbers to two of them: turning off a protection is now T1685 (was T1562.001), and emptying the logs of Windows T1685.005 (was T1070.001).
+
 ## [0.1.0] - 2026-12-26
 
 The first version. Tracewarden watches a PC with Linux or Windows, says in plain words when something looks like an attack, and explains what to do. Everything stays on the machine.

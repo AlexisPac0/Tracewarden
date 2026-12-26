@@ -23,8 +23,8 @@ Start-MpScan -ScanType FullScan
 ## How the attack works
 
 An intruder wants to work in peace. With the rights of the administrator, they turn the antivirus off, or add an exclusion, which is quieter: everything still looks
-green ([T1562.001](https://attack.mitre.org/techniques/T1562/001/)). At the end they empty the logs, so that nobody can tell how they came in
-([T1070.001](https://attack.mitre.org/techniques/T1070/001/)).
+green ([T1685](https://attack.mitre.org/techniques/T1685/)). At the end they empty the logs, so that nobody can tell how they came in
+([T1685.005](https://attack.mitre.org/techniques/T1685/005/)).
 
 **In real life:** NotPetya, in 2017, emptied four logs of each machine with `wevtutil` after it had encrypted it.
 

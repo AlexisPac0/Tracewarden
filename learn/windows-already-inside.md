@@ -37,7 +37,7 @@ On a PC, most intruders are thieves of passwords. They come with a cracked game,
 - **come back** after a restart ([TA0003](https://attack.mitre.org/tactics/TA0003/)): a `Run` key, a task, a service, or a rarer place such as WMI
   ([T1546.003](https://attack.mitre.org/techniques/T1546/003/));
 - **not be seen** ([TA0005](https://attack.mitre.org/tactics/TA0005/)): the name of a part of Windows ([T1036.005](https://attack.mitre.org/techniques/T1036/005/)), or a folder that Defender was told not
-  to look at ([T1562.001](https://attack.mitre.org/techniques/T1562/001/)).
+  to look at ([T1685](https://attack.mitre.org/techniques/T1685/)).
 
 **In real life:** in 2022, Microsoft told how the group Hafnium hid its tasks with a program called Tarrask: it removed from the registry the right to read them, and Windows went on running what it no
 longer listed.

@@ -38,7 +38,7 @@ minute et s'en vont. Les autres restent :
 - **revenir** après un redémarrage ([TA0003](https://attack.mitre.org/tactics/TA0003/)) : une clé `Run`, une tâche, un service, ou un endroit plus rare comme WMI
   ([T1546.003](https://attack.mitre.org/techniques/T1546/003/)) ;
 - **ne pas être vu** ([TA0005](https://attack.mitre.org/tactics/TA0005/)) : le nom d'une partie de Windows ([T1036.005](https://attack.mitre.org/techniques/T1036/005/)), ou un dossier que Defender a reçu l'ordre
-  de ne pas regarder ([T1562.001](https://attack.mitre.org/techniques/T1562/001/)).
+  de ne pas regarder ([T1685](https://attack.mitre.org/techniques/T1685/)).
 
 **En vrai :** en 2022, Microsoft a raconté comment le groupe Hafnium cachait ses tâches avec un programme appelé Tarrask : il enlevait du registre le droit de les lire, et Windows continuait à lancer ce qu'il
 ne montrait plus.

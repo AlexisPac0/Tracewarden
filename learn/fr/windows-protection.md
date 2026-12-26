@@ -23,8 +23,8 @@ Start-MpScan -ScanType FullScan
 ## Comment marche l'attaque
 
 Un intrus veut travailler tranquille. Avec les droits d'administrateur, il éteint l'antivirus, ou ajoute une exclusion, ce qui est plus discret : tout reste
-vert ([T1562.001](https://attack.mitre.org/techniques/T1562/001/)). À la fin il vide les journaux, pour que personne ne sache comment il est entré
-([T1070.001](https://attack.mitre.org/techniques/T1070/001/)).
+vert ([T1685](https://attack.mitre.org/techniques/T1685/)). À la fin il vide les journaux, pour que personne ne sache comment il est entré
+([T1685.005](https://attack.mitre.org/techniques/T1685/005/)).
 
 **En vrai :** NotPetya, en 2017, vidait quatre journaux de chaque machine avec `wevtutil` après l'avoir chiffrée.
 
