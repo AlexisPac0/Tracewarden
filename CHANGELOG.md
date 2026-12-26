@@ -16,6 +16,7 @@ something that you wrote or script against does.
 ### Fixed
 
 - The last lines of a web log could be missed when it was renamed for the night, if nobody had come to the site in the five minutes before.
+- A watched file that was looked at while an update replaced it could be told twice: written again as it was, then changed.
 
 ## [0.1.0] - 2026-12-26
 
