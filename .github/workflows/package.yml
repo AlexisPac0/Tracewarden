@@ -50,7 +50,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: rpm
-          path: target/rpm/x86_64/*.rpm
+          path: |
+            target/rpm/x86_64/*.rpm
+            target/rpm/*.cdx.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
@@ -112,6 +114,7 @@ jobs:
           packaging/windows/setup/build.ps1 0.0.1 -Compile
           New-Item -ItemType Directory old | Out-Null
           Move-Item target/setup/*.exe old/tracewarden-old.exe
+          Remove-Item target/setup/*
           git checkout rules
           packaging/windows/setup/build.ps1
       # Installed, updated and removed, on this machine, which is thrown away.
@@ -120,5 +123,5 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: windows
-          path: target/setup/*.exe
+          path: target/setup/*
           if-no-files-found: error

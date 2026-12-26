@@ -68,6 +68,8 @@ said "0 refused"
 grep -q "# mine" /etc/tracewarden/rules.old/TW-NET-002.toml || fail "the changed rule is lost"
 ! grep -q "# mine\|# older" "$rule" || fail "the rule is not the new one"
 grep -q "# mine" "$same" || fail "a rule that did not change was replaced"
+[ "tracewarden $(rpm -q --qf '%{VERSION}' tracewarden | tr '~' -)" = "$(tracewarden --version)" ] || fail "the program does not have the version of the package"
+grep -q "Permission is hereby granted" /usr/share/licenses/tracewarden/THIRD-PARTY-LICENSES.txt || fail "the licenses of the libraries are not there"
 
 dnf remove -y tracewarden
 for service in $services; do

@@ -9,6 +9,7 @@ use std::process::{Command, ExitCode};
 
 use tw_engine::TreeKind;
 use xtask::test_rules::{self, Tree};
+use xtask::third_party;
 
 const HELP: &str = "\
 Usage: cargo xtask <task>
@@ -16,6 +17,8 @@ Usage: cargo xtask <task>
 Tasks:
   build        Build the workspace. What runs in the kernel is built with it, by clang
   test-rules   Check every rule against its test events, learning sheet and catalogue
+  third-party  Write the licenses and the list of the libraries of our programs, for a package:
+               third-party <target> <version> <folder>
   vm-test      Run the tests that load programs into the kernel, in a virtual machine.
                An argument is the kernel to try
   help         Show this message";
@@ -25,6 +28,7 @@ fn main() -> ExitCode {
     match task.as_deref() {
         Some("build") => build(),
         Some("test-rules") => run_test_rules(),
+        Some("third-party") => write_third_party(),
         Some("vm-test") => run(Command::new("scripts/vm-test.sh")
             .args(env::args().skip(2))
             .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))),
@@ -56,16 +60,45 @@ fn run(command: &mut Command) -> ExitCode {
     }
 }
 
-/// Checks every rule under `rules/` against its test events, its learning sheet and
-/// `docs/FEATURES.md`, from the workspace root so that paths in messages are relative to it.
-fn run_test_rules() -> ExitCode {
+/// Goes to the root of the workspace, so that paths in messages are relative to it.
+fn enter_root() -> Result<(), ExitCode> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    if let Err(error) = env::set_current_dir(&root) {
+    env::set_current_dir(&root).map_err(|error| {
         eprintln!(
             "cannot enter the workspace root {}: {error}",
             root.display()
         );
+        ExitCode::FAILURE
+    })
+}
+
+/// Writes what the programs are made of, for a package.
+fn write_third_party() -> ExitCode {
+    let arguments: Vec<String> = env::args().skip(2).collect();
+    let [target, version, folder] = arguments.as_slice() else {
+        eprintln!("{HELP}");
         return ExitCode::FAILURE;
+    };
+    if let Err(code) = enter_root() {
+        return code;
+    }
+    match third_party::write(target, version, Path::new(folder)) {
+        Ok(said) => {
+            println!("{said}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Checks every rule under `rules/` against its test events, its learning sheet and
+/// `docs/FEATURES.md`.
+fn run_test_rules() -> ExitCode {
+    if let Err(code) = enter_root() {
+        return code;
     }
     let report = test_rules::check(&Tree {
         rules: Path::new("rules"),

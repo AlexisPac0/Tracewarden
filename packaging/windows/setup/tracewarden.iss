@@ -56,6 +56,9 @@ fr.NoWebView=Ce PC est surveillé et affiche des notifications. La fenêtre de T
 Source: "{#Root}\packaging\windows\install.ps1"; DestDir: "{app}\setup\packaging\windows"; Flags: ignoreversion
 Source: "{#Root}\app\src-tauri\icons\icon.ico"; DestDir: "{app}\setup"; DestName: "tracewarden.ico"; Flags: ignoreversion
 Source: "{#Root}\LICENSE-*"; DestDir: "{app}\setup"; Flags: ignoreversion
+Source: "{#Root}\target\third-party\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}\setup"; Flags: ignoreversion
+; The part of WebView2 that is in the application comes from a library which does not have its license.
+Source: "LICENSE-WebView2.txt"; DestDir: "{app}\setup"; Flags: ignoreversion
 ; Where install.ps1 looks for them. It copies them, so they go afterwards.
 Source: "{#Root}\target\release\tw-core.exe"; DestDir: "{app}\setup\target\release"; Flags: ignoreversion deleteafterinstall
 Source: "{#Root}\target\release\tw-sensor.exe"; DestDir: "{app}\setup\target\release"; Flags: ignoreversion deleteafterinstall
