@@ -213,6 +213,28 @@ pub struct Process {
     pub exe: FilePath,
 }
 
+impl Process {
+    /// Whether this is `other`, or was started by it.
+    ///
+    /// A number is given to one process at a time. Linux goes through four million of them before it gives one again. Windows does it within seconds: it
+    /// must be the same program there, by its name alone, as a folder can be written in a short way (`C:\Users\RUNNER~1`). A program that a process
+    /// turns into on Linux (`exec`) is still that process.
+    ///
+    /// The first process of Linux takes in all those whose parent ended: they do not come from it. A process whose number is not known, 0, is no other.
+    #[must_use]
+    pub fn is_or_comes_from(&self, other: &Self) -> bool {
+        let is_linux = other.exe.as_str().starts_with('/');
+        let is_same_program = || {
+            let [mine, other] =
+                [self, other].map(|process| process.exe.as_str().rsplit('\\').next());
+            mine.zip(other)
+                .is_some_and(|(mine, other)| mine.eq_ignore_ascii_case(other))
+        };
+        let is_other = other.pid > 0 && self.pid == other.pid && (is_linux || is_same_program());
+        is_other || (other.pid > 1 && self.ppid == Some(other.pid))
+    }
+}
+
 /// What an action was performed on. The variant decides the event's [`Category`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
