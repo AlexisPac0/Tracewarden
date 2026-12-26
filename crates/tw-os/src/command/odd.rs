@@ -306,11 +306,32 @@ pub fn program(command: &str) -> &str {
 /// Whether a program has no reason to start by itself: a command line, a script, or something in a folder where anyone writes.
 #[must_use]
 pub fn is_odd_to_start_by_itself(program: &str, command: &str) -> bool {
+    if is_onedrive_cleaning_up(command) {
+        return false;
+    }
     let name = base(program).to_ascii_lowercase();
     let name = name.strip_suffix(".exe").unwrap_or(&name);
     runs_commands(program)
         || is_open_to_all(command)
         || known(&format!("{name}.exe"), &simple(command), false).is_some()
+}
+
+/// Whether `command` only removes something from the folder where OneDrive puts itself. OneDrive leaves such commands for the next login each time it is
+/// updated, on every Windows. Nothing else may be in it: a second command would hide behind the first.
+fn is_onedrive_cleaning_up(command: &str) -> bool {
+    let command = command.trim().to_lowercase();
+    let removed = [r"del /q ", r"rmdir /s /q "].iter().find_map(|remove| {
+        command
+            .strip_prefix(r"c:\windows\system32\cmd.exe /q /c ")?
+            .strip_prefix(remove)?
+            .strip_prefix('"')?
+            .strip_suffix('"')
+    });
+    removed.is_some_and(|path| {
+        path.contains(r"\appdata\local\microsoft\onedrive\")
+            && !path.contains("..")
+            && !path.contains(['"', '&', '|', '<', '>', '^', '%', '\n'])
+    })
 }
 
 /// Whether `program` runs commands or scripts: what it is asked says everything.
@@ -630,6 +651,34 @@ mod tests {
         );
         assert_eq!(program("\"C:\\a b\\x\" y"), r"C:\a b\x");
         assert_eq!(program("tool arg"), "tool");
+    }
+
+    #[test]
+    fn what_onedrive_leaves_after_an_update_is_not_odd() {
+        let is_odd = |command: &str| is_odd_to_start_by_itself(program(command), command);
+        let folder = r"C:\Users\al\AppData\Local\Microsoft\OneDrive";
+        let cmd = r"C:\Windows\system32\cmd.exe /q /c";
+        for command in [
+            format!("{cmd} del /q \"{folder}\\Update\\OneDriveSetup.exe\""),
+            format!("{cmd} del /q \"{folder}\\StandaloneUpdater\\OneDriveSetup.exe\""),
+            format!("{cmd} rmdir /s /q \"{folder}\\26.222.1116.0003\""),
+        ] {
+            assert!(!is_odd(&command), "{command}");
+        }
+        for command in [
+            // Something else is behind it, or in its place.
+            format!("{cmd} del /q \"{folder}\\a.exe\" & \"{folder}\\b.exe\""),
+            format!("{cmd} del /q \"{folder}\\a.exe\"&calc&\"\""),
+            format!("{cmd} \"{folder}\\b.exe\""),
+            format!("{cmd} start \"{folder}\\b.exe\""),
+            // Not its folder.
+            format!("{cmd} rmdir /s /q \"C:\\Users\\al\\Documents\""),
+            format!("{cmd} rmdir /s /q \"{folder}\\..\\..\\..\\..\\Documents\""),
+            // Not the one of Windows.
+            format!("C:\\x\\cmd.exe /q /c del /q \"{folder}\\a.exe\""),
+        ] {
+            assert!(is_odd(&command), "{command}");
+        }
     }
 
     #[test]
