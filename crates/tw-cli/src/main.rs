@@ -161,6 +161,7 @@ enum Command {
         lang: Option<Lang>,
     },
     /// Run safe attack simulations against allowed lab targets.
+    #[command(hide = true)]
     Lab,
 }
 
