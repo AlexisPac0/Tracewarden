@@ -1,0 +1,34 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fedora:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo mkdir -p /mnt/vm && sudo chown $USER /mnt/vm
+      - id: base
+        uses: actions/cache/restore@v5
+        with:
+          path: /mnt/vm/base.qcow2
+          key: fedora45-workstation-1
+      - run: bash trial.sh base
+      - if: steps.base.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: /mnt/vm/base.qcow2
+          key: fedora45-workstation-1
+      - run: bash trial.sh try
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shots
+          path: /tmp/shots
+          retention-days: 3

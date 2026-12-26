@@ -1,0 +1,29 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: |
+          gh run download $(cat full/run-id) -n windows -D setup
+          powershell -NoProfile -ExecutionPolicy Bypass -File full/click.ps1 "$(cygpath -w setup/*.exe)" 2>&1
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: shots-${{ matrix.os }}
+          path: C:\shots
+          retention-days: 3
