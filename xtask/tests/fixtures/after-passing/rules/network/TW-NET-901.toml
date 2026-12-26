@@ -1,0 +1,15 @@
+format = "tw.rule/2"
+id = "TW-NET-901"
+title = "A program read a secret, then went to the Internet"
+severity = "critical"
+attack = ["T1041"]
+learn = "secrets"
+category = "connection"
+
+[[match]]
+field = "target.protocol"
+equals = "tcp"
+
+[after]
+rules = ["TW-FIL-901"]
+within = "10m"

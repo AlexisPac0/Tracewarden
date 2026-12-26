@@ -13,7 +13,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use tw_engine::{LoadedRule, Rule, RuleState, Signal, TreeKind, load_tree};
+use tw_engine::{LoadedRule, Rule, Signal, Together, TreeKind, load_tree};
 use tw_schema::escape::escaped;
 use tw_schema::{Event, SCHEMA_VERSION};
 
@@ -93,7 +93,7 @@ pub fn check(tree: &Tree<'_>) -> Report {
     };
     let mut failures = Vec::new();
     for loaded in &rules {
-        check_tests(loaded, &mut failures);
+        check_tests(loaded, &rules, &mut failures);
     }
     check_orphans(tree.rules, &rules, &mut failures);
     check_learn(tree.learn, &rules, &mut failures);
@@ -104,8 +104,8 @@ pub fn check(tree: &Tree<'_>) -> Report {
     }
 }
 
-/// Checks the test folder of one rule and runs the rule on each of its files.
-fn check_tests(loaded: &LoadedRule, failures: &mut Vec<String>) {
+/// Checks the test folder of one rule and runs the rule on each of its files, with those of `all` that it follows.
+fn check_tests(loaded: &LoadedRule, all: &[LoadedRule], failures: &mut Vec<String>) {
     let id = loaded.rule.id();
     let folder = loaded.file.with_extension("tests");
     // The loader already refused a link or a file in place of the folder.
@@ -132,10 +132,10 @@ fn check_tests(loaded: &LoadedRule, failures: &mut Vec<String>) {
             .unwrap_or("");
         if file_type.is_file() && is_test_file(name, "positive-") {
             positives += 1;
-            check_file(&loaded.rule, &path, true, failures);
+            check_file(&loaded.rule, all, &path, true, failures);
         } else if file_type.is_file() && is_test_file(name, "negative-") {
             negatives += 1;
-            check_file(&loaded.rule, &path, false, failures);
+            check_file(&loaded.rule, all, &path, false, failures);
         } else {
             failures.push(format!(
                 "{}: unexpected entry: test files are regular files named positive-*.jsonl or \
@@ -164,9 +164,15 @@ fn is_test_file(name: &str, kind: &str) -> bool {
         .is_some_and(|rest| rest.ends_with(".jsonl"))
 }
 
-/// Runs `rule` on the events of one test file: a positive file must make it fire at least
+/// Runs `rule`, with those of `all` that it follows, on the events of one test file: a positive file must make it fire at least
 /// once, a negative file never.
-fn check_file(rule: &Rule, path: &Path, positive: bool, failures: &mut Vec<String>) {
+fn check_file(
+    rule: &Rule,
+    all: &[LoadedRule],
+    path: &Path,
+    positive: bool,
+    failures: &mut Vec<String>,
+) {
     let events = match read_events(path) {
         Ok(events) => events,
         Err(problem) => {
@@ -178,7 +184,7 @@ fn check_file(rule: &Rule, path: &Path, positive: bool, failures: &mut Vec<Strin
     // A fresh state for each file, fed in file order. The clock is the newest event time so
     // far, as a real clock never runs behind the events it already took: an event that comes
     // late is judged as it would be live, and the clock never seems to step back.
-    let mut state = RuleState::new(rule.clone());
+    let mut state = Together::new(rule, all.iter().map(|other| &other.rule));
     let mut clock = None;
     let fired: Vec<usize> = (1..)
         .zip(&events)

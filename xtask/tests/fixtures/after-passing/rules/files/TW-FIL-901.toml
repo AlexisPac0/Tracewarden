@@ -1,0 +1,15 @@
+format = "tw.rule/1"
+id = "TW-FIL-901"
+title = "A program read a secret"
+severity = "high"
+attack = ["T1555"]
+learn = "secrets"
+category = "file"
+
+[[match]]
+field = "target.secret"
+equals = "browser"
+
+[[except]]
+field = "actor.exe"
+under = ["/usr/lib64/firefox"]

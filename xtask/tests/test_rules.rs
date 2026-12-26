@@ -435,3 +435,10 @@ fn a_sequence_rule_is_checked_like_any_other() {
     assert_eq!(report.failures, Vec::<String>::new());
     assert_eq!(report.summary(), "1 rule checked");
 }
+
+#[test]
+fn a_rule_that_follows_others_is_checked_with_them() {
+    let report = check_tree(&fixture("after-passing"), TreeKind::Fixtures);
+    assert_eq!(report.failures, Vec::<String>::new());
+    assert_eq!(report.summary(), "2 rules checked");
+}
