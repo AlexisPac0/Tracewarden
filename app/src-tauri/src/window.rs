@@ -1,12 +1,12 @@
 //! One window at a time (ADR 0045).
 //!
-//! The first start listens on a local socket that only this user opens. The next one writes there what it was asked to show, waits for `ok`, and
-//! ends. If nobody answers, it opens a window of its own: a click must never do nothing.
+//! The first start listens on a local socket that only this user opens, before it has a window: the first one may take ten seconds. The next start
+//! writes there what it was asked to show, waits for `ok`, and ends. If nobody answers, it opens a window of its own: a click must never do nothing.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -25,8 +25,31 @@ const MAX_BYTES: u64 = 64;
 /// What says that it was understood.
 const OK: &[u8] = b"ok";
 
-/// Gives `screen` to the window that is already open. Whether there was one.
-pub fn hand_over(socket: &Path, screen: Screen) -> bool {
+/// Gives `screen` to the start that came before, if there is one: `None`. Otherwise takes its place, and what to [`listen`] to.
+///
+/// # Errors
+///
+/// If it cannot listen: then each start has its window.
+pub fn settle(socket: &Path, screen: Screen) -> io::Result<Option<UnixListener>> {
+    if let Some(folder) = socket.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    // One at a time: of two starts at once, each would find nobody. It is free again at the end of this function, or of this program.
+    let turn = File::create(socket.with_extension("lock"))?;
+    turn.lock()?;
+    if hand_over(socket, screen) {
+        return Ok(None);
+    }
+    // Of a window that is closed: nobody answered.
+    match fs::remove_file(socket) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    UnixListener::bind(socket).map(Some)
+}
+
+/// Whether someone took `screen`.
+fn hand_over(socket: &Path, screen: Screen) -> bool {
     let give = || -> io::Result<bool> {
         let mut stream = UnixStream::connect(socket)?;
         stream.set_read_timeout(Some(LIMIT))?;
@@ -39,17 +62,8 @@ pub fn hand_over(socket: &Path, screen: Screen) -> bool {
     give().unwrap_or(false)
 }
 
-/// Calls `show` each time another start hands over a screen. Only returns if it cannot listen: then each start has its window.
-pub fn listen(socket: &Path, show: impl Fn(Screen)) -> io::Result<()> {
-    if let Some(folder) = socket.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    // Of a window that is closed: nobody answered.
-    match fs::remove_file(socket) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    let listener = UnixListener::bind(socket)?;
+/// Calls `show` each time another start hands over a screen. Never ends.
+pub fn listen(listener: &UnixListener, show: impl Fn(Screen)) {
     loop {
         match listener.accept().and_then(|(stream, _)| read(stream)) {
             Ok(Some(screen)) => show(screen),
@@ -75,7 +89,7 @@ fn read(mut stream: UnixStream) -> io::Result<Option<Screen>> {
 }
 
 /// Brings `window` in front of the others. What the desktop refuses is not worth a message.
-pub fn to_front(window: &WebviewWindow) {
+fn to_front(window: &WebviewWindow) {
     if window.is_focused().unwrap_or(false) {
         return;
     }
@@ -107,7 +121,7 @@ impl From<Screen> for Wanted {
     }
 }
 
-/// What was asked, and the page to tell. The page may come after.
+/// What was asked, and who to tell: the page, and the window. Both may come after.
 #[derive(Default)]
 pub struct Asked(Mutex<Waiting>);
 
@@ -115,12 +129,17 @@ pub struct Asked(Mutex<Waiting>);
 struct Waiting {
     screen: Option<Screen>,
     page: Option<Channel<Wanted>>,
+    window: Option<WebviewWindow>,
 }
 
 impl Asked {
+    fn waiting(&self) -> MutexGuard<'_, Waiting> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Shows `screen`, as soon as there is a page.
     pub fn show(&self, screen: Screen) {
-        let mut waiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut waiting = self.waiting();
         let told = waiting
             .page
             .as_ref()
@@ -128,10 +147,25 @@ impl Asked {
         waiting.screen = (!told).then_some(screen);
     }
 
+    /// Shows `screen`, in front of the other windows.
+    pub fn show_in_front(&self, screen: Screen) {
+        self.show(screen);
+        // One that is not there yet will come in front.
+        let window = self.waiting().window.clone();
+        if let Some(window) = window {
+            to_front(&window);
+        }
+    }
+
+    /// There is a window now.
+    pub fn has(&self, window: WebviewWindow) {
+        self.waiting().window = Some(window);
+    }
+
     /// Tells `page` from now on, and at once what it was not there for.
     pub fn follow(&self, page: Channel<Wanted>) {
         let screen = {
-            let mut waiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut waiting = self.waiting();
             waiting.page = Some(page);
             waiting.screen.take()
         };
@@ -153,16 +187,11 @@ mod tests {
 
     use super::*;
 
-    /// A window that is open at `socket`, and what it was asked to show.
+    /// A first start at `socket`, and what it is asked to show.
     fn open(socket: &Path) -> mpsc::Receiver<Screen> {
+        let listener = settle(socket, Screen::Home).unwrap().unwrap();
         let (send, asked) = mpsc::channel();
-        let path = socket.to_path_buf();
-        thread::spawn(move || listen(&path, |screen| send.send(screen).unwrap()));
-        let since = Instant::now();
-        while UnixStream::connect(socket).is_err() {
-            assert!(since.elapsed() < LIMIT, "nobody listens");
-            thread::sleep(Duration::from_millis(5));
-        }
+        thread::spawn(move || listen(&listener, |screen| send.send(screen).unwrap()));
         asked
     }
 
@@ -171,23 +200,42 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // Its folder is made when it is not there.
         let socket = dir.path().join("Tracewarden").join("window.sock");
-        assert!(!hand_over(&socket, Screen::Home));
         let asked = open(&socket);
         for screen in [Screen::Home, Screen::Alert(u64::MAX), Screen::Machine] {
-            assert!(hand_over(&socket, screen));
+            assert!(settle(&socket, screen).unwrap().is_none());
             assert_eq!(asked.recv_timeout(LIMIT).unwrap(), screen);
         }
+    }
+
+    #[test]
+    fn of_many_starts_at_once_one_has_a_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("window.sock");
+        let starts: Vec<_> = (0..12)
+            .map(|number| {
+                let socket = socket.clone();
+                thread::spawn(move || {
+                    let listener = settle(&socket, Screen::Alert(number)).unwrap();
+                    let is_first = listener.is_some();
+                    if let Some(listener) = listener {
+                        thread::spawn(move || listen(&listener, |_| {}));
+                    }
+                    is_first
+                })
+            })
+            .collect();
+        let firsts = starts.into_iter().filter_map(|start| start.join().ok());
+        assert_eq!(firsts.filter(|is_first| *is_first).count(), 1);
     }
 
     #[test]
     fn what_a_closed_window_left_is_no_obstacle() {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("window.sock");
-        drop(UnixListener::bind(&socket).unwrap());
+        drop(settle(&socket, Screen::Home).unwrap().unwrap());
         assert!(socket.symlink_metadata().is_ok());
-        assert!(!hand_over(&socket, Screen::Home));
         let asked = open(&socket);
-        assert!(hand_over(&socket, Screen::Alerts));
+        assert!(settle(&socket, Screen::Alerts).unwrap().is_none());
         assert_eq!(asked.recv_timeout(LIMIT).unwrap(), Screen::Alerts);
     }
 
@@ -215,9 +263,9 @@ mod tests {
     fn a_window_that_does_not_answer_is_not_waited_for() {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("window.sock");
-        let _silent = UnixListener::bind(&socket).unwrap();
+        let _silent = settle(&socket, Screen::Home).unwrap().unwrap();
         let since = Instant::now();
-        assert!(!hand_over(&socket, Screen::Home));
+        assert!(settle(&socket, Screen::Home).unwrap().is_some());
         assert!(since.elapsed() < LIMIT * 2);
     }
 
