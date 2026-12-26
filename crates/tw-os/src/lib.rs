@@ -11,6 +11,7 @@
 //! - `registry` (Windows only): the settings of the system;
 //! - `tools` (Windows only): the programs of the system that we ask;
 //! - [`secrets`]: where passwords, keys and tokens are in a home of Windows;
+//! - [`pairs`]: the processes that open one and go to the Internet, which one program knows on Linux, and two on Windows;
 //! - [`accounts`]: the users, as numbers;
 //! - [`command`]: the words of a command of Windows, and what it looks like;
 //! - [`xml`]: what Windows writes in XML;
@@ -20,6 +21,7 @@ pub mod accounts;
 pub mod command;
 pub mod held;
 pub mod net;
+pub mod pairs;
 pub mod places;
 #[cfg(any(windows, test))]
 mod sddl;

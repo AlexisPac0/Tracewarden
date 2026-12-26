@@ -15,7 +15,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use tw_schema::{Body, Process, Secret, Target, framing};
+use tw_os::pairs::Pairs;
+use tw_schema::{Body, Event, EventId, FilePath, Process, Secret, Target, framing};
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::secrets::{ACTION, Gate, SOURCE, Secrets, SecretsConfig};
 
@@ -26,6 +27,7 @@ struct Bench {
     client: Client,
     conn: BufReader<UnixStream>,
     secrets: Option<Secrets>,
+    pairs: Pairs,
 }
 
 impl Bench {
@@ -51,6 +53,7 @@ impl Bench {
             client,
             conn,
             secrets: None,
+            pairs: Pairs::default(),
         };
         fs::create_dir_all(bench.path("etc")).unwrap();
         fs::write(bench.path("etc/passwd"), "a:x:1000:1000::/home/a:/bin/sh\n").unwrap();
@@ -63,7 +66,9 @@ impl Bench {
         config.root = bench.path("");
         config.interval = Duration::from_millis(100);
         config.quiet = quiet;
-        bench.secrets = Some(Secrets::start(config, gate, bench.client.sender()).unwrap());
+        let pairs = bench.pairs.clone();
+        let secrets = Secrets::start(config, gate, bench.client.sender(), pairs);
+        bench.secrets = Some(secrets.unwrap());
         // Until the first is seen, nothing is watched yet.
         bench.wait(Duration::from_millis(100));
         let deadline = Instant::now() + PATIENCE;
@@ -200,6 +205,63 @@ fn the_same_reader_is_told_once_and_another_again() {
     Command::new(&thief).arg(bench.path(KEY)).output().unwrap();
     let who = bench.expect(Secret::SshKey, KEY);
     assert_eq!(who.exe.as_str(), thief.to_str().unwrap());
+}
+
+#[test]
+fn a_reader_that_goes_to_the_internet_is_told_even_if_its_program_was() {
+    let Some(mut bench) = Bench::new(Duration::from_secs(3600)) else {
+        return;
+    };
+    bench.cat(KEY);
+    bench.expect(Secret::SshKey, KEY);
+    // Another process of the same program, that nobody told.
+    let mut cat = Command::new("cat").arg(bench.path(KEY)).spawn().unwrap();
+    cat.wait().unwrap();
+    bench.expect_nothing();
+    let who = Process {
+        pid: cat.id(),
+        ppid: Some(std::process::id()),
+        uid: nix::unistd::getuid().as_raw(),
+        exe: FilePath::new("/usr/bin/cat").unwrap(),
+    };
+    let far = "203.0.113.7".parse().unwrap();
+    let told = bench.pairs.gone(&who, far, None, Instant::now());
+    let [event] = told.as_slice() else {
+        panic!("{told:?}");
+    };
+    assert!(matches!(&event.body, Body::Act { actor, .. } if actor.pid == cat.id()));
+    // It went out before it opened one.
+    let child = Process {
+        pid: 1 << 30,
+        ppid: None,
+        ..who
+    };
+    let gone = Event {
+        id: EventId::generate(),
+        ..event.clone()
+    };
+    let script = format!("read line; read line < {}", bench.path(KEY).display());
+    let mut shell = Command::new("bash")
+        .args(["-c", &script])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let shell_itself = Process {
+        pid: shell.id(),
+        ..child
+    };
+    let told = bench
+        .pairs
+        .gone(&shell_itself, far, Some(gone.clone()), Instant::now());
+    assert_eq!(told, []);
+    drop(shell.stdin.take());
+    shell.wait().unwrap();
+    bench.wait(PATIENCE);
+    let events = [(); 2].map(|()| framing::read_frame(&mut bench.conn).unwrap().unwrap());
+    assert!(events.contains(&gone), "{events:?}");
+    let is_opening =
+        |event: &Event| matches!(&event.body, Body::Act { actor, .. } if actor.pid == shell.id());
+    assert!(events.iter().any(is_opening), "{events:?}");
 }
 
 #[test]

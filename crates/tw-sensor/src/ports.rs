@@ -21,7 +21,7 @@ use tw_schema::{PortTarget, Process, Protocol, Target};
 
 use crate::client::EventSender;
 use crate::store::Store;
-use crate::teller::{self, Subject};
+use crate::teller::{self, Subject, Told};
 #[cfg(windows)]
 pub(crate) use known::FIRST_PICKED;
 use known::Place;
@@ -69,14 +69,15 @@ impl Teller {
         at_first: bool,
     ) -> bool {
         let place = Place::of(actor.exe.as_ref(), protocol, on);
-        self.0.tell(place, at_first, actor, |is_new| {
+        let told = self.0.tell(place, at_first, actor, |is_new| {
             Target::Port(PortTarget {
                 protocol,
                 address: on.ip(),
                 number: on.port(),
                 is_new,
             })
-        })
+        });
+        !matches!(told, Told::Stopped)
     }
 
     /// See [`teller::Teller::save`].

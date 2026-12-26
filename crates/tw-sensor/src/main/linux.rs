@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
+use tw_os::pairs::Pairs;
 use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
@@ -130,8 +131,13 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
             Web::start(config, store, client.sender())
         })
         .transpose()?;
+    // Who opens a secret and goes to the Internet.
+    let pairs = Pairs::default();
     let secrets = gate
-        .map(|gate| Secrets::start(SecretsConfig::default(), gate, client.sender()))
+        .map(|gate| {
+            let config = SecretsConfig::default();
+            Secrets::start(config, gate, client.sender(), pairs.clone())
+        })
         .transpose()?;
     let capture = lines
         .map(|lines| Capture::start(CaptureConfig::default(), lines, client.sender()))
@@ -143,7 +149,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let connections = store
         .clone()
         .zip(line)
-        .map(|(store, line)| Connections::start(line, recent.clone(), store, client.sender()))
+        .map(|(store, line)| {
+            Connections::start(line, recent.clone(), store, client.sender(), pairs)
+        })
         .transpose()?;
     let writes = closings
         .map(|closings| Writes::start(WritesConfig::default(), closings, recent, client.sender()))

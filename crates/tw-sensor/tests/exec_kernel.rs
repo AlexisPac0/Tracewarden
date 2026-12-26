@@ -25,6 +25,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use nix::sys::memfd::{MFdFlags, memfd_create};
+use tw_os::pairs::Pairs;
 use tw_schema::{Body, ConnectionTarget, Process, ProcessTarget, Target, framing};
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::connect::{self, Connections};
@@ -58,7 +59,8 @@ impl Bench {
         let recent = Recent::default();
         let exec = Exec::start(probes, client.sender(), recent.clone()).unwrap();
         let store = Store::open(&dir.path().join("state")).unwrap();
-        let connections = Connections::start(line, recent, store, client.sender()).unwrap();
+        let connections =
+            Connections::start(line, recent, store, client.sender(), Pairs::default()).unwrap();
         Self {
             dir,
             conn,

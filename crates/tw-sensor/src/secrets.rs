@@ -33,6 +33,7 @@ use nix::sys::fanotify::{
     Response,
 };
 use nix::sys::stat::fstat;
+use tw_os::pairs::Pairs;
 use tw_program::{Programs, Running, homes_of, machine, readable};
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
@@ -151,12 +152,18 @@ struct Missed {
 }
 
 impl Secrets {
-    /// Starts watching, with a gate opened before.
+    /// Starts watching, with a gate opened before. `pairs` is shared with [`crate::connect::Connections`]: a process that goes to the Internet too is told, even if its
+    /// program was a moment ago (ADR 0047).
     ///
     /// # Errors
     ///
     /// Fails if a thread cannot be started.
-    pub fn start(config: SecretsConfig, gate: Gate, sender: EventSender) -> io::Result<Self> {
+    pub fn start(
+        config: SecretsConfig,
+        gate: Gate,
+        sender: EventSender,
+        pairs: Pairs,
+    ) -> io::Result<Self> {
         let mut secrets = Self {
             stop: Arc::new(AtomicBool::new(false)),
             alive: Alive::new(),
@@ -178,6 +185,7 @@ impl Secrets {
             sender,
             programs: Programs::default(),
             told: HashMap::new(),
+            pairs,
             missed: Arc::clone(&missed),
             warned: None,
         };
@@ -347,6 +355,8 @@ struct Teller {
     programs: Programs,
     /// When each reader was told: the program, the user and the file.
     told: HashMap<(String, u32, String), Instant>,
+    /// The processes that opened one, and those that went to the Internet.
+    pairs: Pairs,
     missed: Arc<Missed>,
     /// When what was missed was last reported, and how much of it.
     warned: Option<(Instant, u64)>,
@@ -374,18 +384,21 @@ impl Teller {
             .path(&opened.running, &self.system, &homes_of(&self.root));
         let reader = (exe, opened.running.user, path);
         let now = Instant::now();
-        if self
+        let is_known = self
             .told
             .get(&reader)
-            .is_some_and(|last| now - *last < self.quiet)
-        {
-            return;
-        }
+            .is_some_and(|last| now - *last < self.quiet);
         let (Ok(exe), Ok(path)) = (FilePath::new(&reader.0), FilePath::new(&reader.2)) else {
             tracing::warn!(
                 "a secret was opened by a program whose path cannot be told: it is too long"
             );
             return;
+        };
+        let actor = Process {
+            pid: opened.running.pid,
+            ppid: Some(opened.running.parent),
+            uid: opened.running.user,
+            exe,
         };
         let event = Event {
             id: EventId::generate(),
@@ -394,12 +407,7 @@ impl Teller {
             source: self.source.clone(),
             action: self.action.clone(),
             body: Body::Act {
-                actor: Process {
-                    pid: opened.running.pid,
-                    ppid: Some(opened.running.parent),
-                    uid: opened.running.user,
-                    exe,
-                },
+                actor: actor.clone(),
                 target: Target::File(FileTarget {
                     path,
                     secret: Some(secret),
@@ -410,7 +418,12 @@ impl Teller {
             caused_by: None,
         };
         // If the queue is full, it is dropped and counted, and told at the next opening.
-        if self.sender.send(&event) {
+        let is_told = !is_known && self.sender.send(&event);
+        let untold = (!is_told).then_some(event);
+        for event in self.pairs.opened(&actor, &reader.2, untold, now) {
+            self.sender.send(&event);
+        }
+        if is_told {
             if self.told.len() >= MAX_TOLD {
                 let quiet = self.quiet;
                 self.told.retain(|_, last| now - *last < quiet);
