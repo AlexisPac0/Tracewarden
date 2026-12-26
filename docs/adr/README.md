@@ -50,5 +50,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0043](0043-profiles.md) | Profiles | Accepted |
 | [0044](0044-alerts-in-plain-words.md) | Alerts in plain words | Accepted |
 | [0045](0045-opening-the-application-from-a-notification.md) | Opening the application from a notification | Accepted |
+| [0046](0046-versions.md) | How a version is made | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
