@@ -59,14 +59,14 @@ jobs:
           mkdir -p old && mv target/rpm/x86_64/tracewarden-0*.rpm old/tracewarden-old.rpm
           packaging/rpm/build.sh
           ls -l old target/rpm/x86_64
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rpm
           path: |
             target/rpm/x86_64/*.rpm
             target/rpm/*.cdx.json
           if-no-files-found: error
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rpm-to-try
           path: |
@@ -136,7 +136,7 @@ jobs:
       # Installed, updated and removed, on this machine, which is thrown away.
       - shell: bash
         run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/setup/try.ps1 old/tracewarden-old.exe "$(ls target/setup/*.exe)"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: target/setup/*
