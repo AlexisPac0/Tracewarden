@@ -4,6 +4,7 @@
 //!
 //! - **What an interpreter runs is told, not the interpreter**: everything written in Python is not one program.
 //! - **It is told once an hour**, and as new once for each program: what a browser visits is nobody's business, and does not fill the journal.
+//! - **A process that opened a secret is told too, once**, even when its program was told already: see [`tw_os::pairs`] (TW-NET-024, ADR 0047).
 //! - **It decides nothing**: rules do, in `tw-core`.
 
 #[cfg(unix)]
@@ -16,15 +17,16 @@ use std::io;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tw_schema::{ConnectionTarget, FilePath, Process, Protocol, Target};
+use tw_os::pairs::{Pairs, is_near};
+use tw_schema::{ConnectionTarget, Event, FilePath, Process, Protocol, Target};
 
 use crate::client::EventSender;
 use crate::lasting::lasting;
 use crate::store::Store;
-use crate::teller::{self, Subject};
+use crate::teller::{self, Subject, Told};
 #[cfg(unix)]
 pub use linux::{Connections, Line};
 
@@ -71,18 +73,22 @@ impl Way {
 }
 
 /// Tells who goes out, and remembers whom it told.
-pub(crate) struct Teller(teller::Teller<Way>);
+pub(crate) struct Teller {
+    ways: teller::Teller<Way>,
+    pairs: Pairs,
+}
 
 impl Teller {
     pub(crate) fn new(
         store: Store,
         sender: EventSender,
         stop: Arc<AtomicBool>,
+        pairs: Pairs,
     ) -> io::Result<Self> {
-        let mut teller = teller::Teller::new(&CONNECTIONS, store, sender, stop)?;
+        let mut ways = teller::Teller::new(&CONNECTIONS, store, sender, stop)?;
         // Nobody can say who went out before.
-        teller.first_look_is_over();
-        Ok(Self(teller))
+        ways.first_look_is_over();
+        Ok(Self { ways, pairs })
     }
 
     /// Tells that `actor`, which runs `program`, goes there, if it is another machine; returns `false` if the source stopped first.
@@ -97,7 +103,8 @@ impl Teller {
             return true;
         }
         let way = Way::of(actor.exe.as_str(), program.as_str(), ip, port);
-        self.0.tell(way, false, actor, |is_new| {
+        let who = actor.clone();
+        let told = self.ways.tell(way, false, actor, |is_new| {
             Target::Connection(ConnectionTarget {
                 protocol: Protocol::Tcp,
                 program,
@@ -105,17 +112,29 @@ impl Teller {
                 port,
                 is_new,
             })
-        })
+        });
+        let untold = match told {
+            Told::Stopped => return false,
+            Told::Yes => None,
+            Told::NotAgain(event) => Some(*event),
+        };
+        let events = self.pairs.gone(&who, ip, untold, Instant::now());
+        self.send(&events)
+    }
+
+    /// Tells what a process that opened a secret did, and was not told; returns `false` if the source stopped first.
+    pub(crate) fn send(&mut self, events: &[Event]) -> bool {
+        events.iter().all(|event| self.ways.send(event).is_some())
     }
 
     /// See [`teller::Teller::save`].
     pub(crate) fn save(&mut self) {
-        self.0.save();
+        self.ways.save();
     }
 
     /// See [`teller::Teller::finish`].
     pub(crate) fn finish(&mut self) {
-        self.0.finish();
+        self.ways.finish();
     }
 }
 
@@ -124,41 +143,133 @@ fn is_here(ip: IpAddr) -> bool {
     ip.is_loopback() || ip.is_unspecified()
 }
 
-/// Whether it is on the local network, or a private one: a box, a printer, a container, a VPN.
-fn is_near(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(ip) => {
-            let [a, b, ..] = ip.octets();
-            // 100.64.0.0/10 is for providers, and for VPNs such as Tailscale.
-            ip.is_private() || ip.is_link_local() || (a == 100 && (64..128).contains(&b))
-        }
-        IpAddr::V6(ip) => ip.is_unique_local() || ip.is_unicast_link_local(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::io::BufReader;
+
+    use tw_os::net::{UnixListener, UnixStream};
+    use tw_schema::{Body, framing};
+
     use super::*;
+    use crate::client::{Client, ClientConfig};
+
+    fn now() -> Instant {
+        Instant::now()
+    }
 
     #[test]
-    fn near_is_what_no_provider_carries() {
-        for (ip, near) in [
-            ("192.168.1.1", true),
-            ("10.8.0.1", true),
-            ("172.17.0.2", true),
-            ("172.32.0.1", false),
-            ("169.254.1.1", true),
-            ("100.64.0.1", true),
-            ("100.128.0.1", false),
-            ("fd00::1", true),
-            ("fe80::1", true),
-            ("203.0.113.7", false),
-            ("2001:db8::1", false),
-        ] {
-            assert_eq!(is_near(ip.parse().unwrap()), near, "{ip}");
-        }
+    fn this_machine_is_not_another_one() {
         assert!(is_here("127.8.8.8".parse().unwrap()) && is_here("::1".parse().unwrap()));
         assert!(!is_here("192.168.1.1".parse().unwrap()));
+    }
+
+    /// What a machine of its own sends to `tw-core`.
+    struct Bench {
+        teller: Teller,
+        pairs: Pairs,
+        conn: BufReader<UnixStream>,
+        client: Client,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Bench {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let socket = dir.path().join("sock");
+            let listener = UnixListener::bind(&socket).unwrap();
+            let client = Client::start(ClientConfig::new(socket)).unwrap();
+            let (stream, _) = listener.accept().unwrap();
+            let mut conn = BufReader::new(stream);
+            framing::read_preamble(&mut conn).unwrap();
+            let pairs = Pairs::default();
+            let store = Store::open(&dir.path().join("state")).unwrap();
+            let stop = Arc::new(AtomicBool::new(false));
+            let teller = Teller::new(store, client.sender(), stop, pairs.clone()).unwrap();
+            Self {
+                teller,
+                pairs,
+                conn,
+                client,
+                _dir: dir,
+            }
+        }
+
+        fn goes(&mut self, pid: u32, ip: &str) {
+            self.tell(process(pid), ip);
+        }
+
+        fn tell(&mut self, who: Process, ip: &str) {
+            let program = who.exe.clone();
+            assert!(self.teller.tell(who, program, ip.parse().unwrap(), 443));
+        }
+
+        /// Every process told so far.
+        fn told(mut self) -> Vec<u32> {
+            // Nothing says the end but an event: a program that was never seen is told.
+            let last = Process {
+                exe: FilePath::new("/usr/bin/last").unwrap(),
+                ..process(9999)
+            };
+            self.tell(last, FAR);
+            let mut told = Vec::new();
+            loop {
+                let event = framing::read_frame(&mut self.conn).unwrap().unwrap();
+                let Body::Act { actor, .. } = event.body else {
+                    panic!("{event:?}");
+                };
+                if actor.pid == 9999 {
+                    self.client.stop();
+                    return told;
+                }
+                told.push(actor.pid);
+            }
+        }
+    }
+
+    fn process(pid: u32) -> Process {
+        Process {
+            pid,
+            ppid: Some(2),
+            uid: 1000,
+            exe: FilePath::new("/usr/bin/python3").unwrap(),
+        }
+    }
+
+    const FAR: &str = "203.0.113.7";
+
+    #[test]
+    fn a_program_is_told_once_and_a_process_that_opened_a_secret_too() {
+        let mut bench = Bench::new();
+        bench.goes(10, FAR);
+        bench.goes(11, FAR);
+        assert_eq!(bench.pairs.opened(&process(12), "/x", None, now()), []);
+        bench.goes(12, FAR);
+        bench.goes(12, FAR);
+        assert_eq!(bench.told(), [10, 12]);
+    }
+
+    #[test]
+    fn a_process_that_opens_a_secret_after_it_went_out_is_told() {
+        let mut bench = Bench::new();
+        bench.goes(10, FAR);
+        bench.goes(11, FAR);
+        let untold = bench.pairs.opened(&process(11), "/x", None, now());
+        assert_eq!(untold.len(), 1);
+        assert!(bench.teller.send(&untold));
+        // The one that was told needs nothing more.
+        assert_eq!(bench.pairs.opened(&process(10), "/x", None, now()), []);
+        assert_eq!(bench.told(), [10, 11]);
+    }
+
+    #[test]
+    fn who_only_goes_to_the_local_network_is_not_followed() {
+        let mut bench = Bench::new();
+        bench.goes(10, "192.168.1.1");
+        bench.goes(11, "192.168.1.1");
+        assert_eq!(bench.pairs.opened(&process(11), "/x", None, now()), []);
+        assert_eq!(bench.pairs.opened(&process(12), "/x", None, now()), []);
+        bench.goes(12, "192.168.1.1");
+        assert_eq!(bench.told(), [10]);
     }
 
     #[test]

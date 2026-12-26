@@ -46,6 +46,17 @@ pub(crate) struct Subject {
     pub(crate) what: &'static str,
 }
 
+/// What became of something that was to be told.
+#[derive(Debug)]
+pub(crate) enum Told {
+    /// The source stopped first.
+    Stopped,
+    /// It is in the queue.
+    Yes,
+    /// It is known, and was told a moment ago: this one was not.
+    NotAgain(Box<Event>),
+}
+
 /// Tells it. `P` is what makes something the same as before.
 pub(crate) struct Teller<P> {
     subject: &'static Subject,
@@ -110,22 +121,19 @@ impl<P: Clone + Eq + Hash + Serialize + DeserializeOwned> Teller<P> {
         self.has_looked = true;
     }
 
-    /// Puts an event in the queue, waiting for room; returns `false` if the source stopped first. `target` is given whether it is new.
+    /// Tells it, unless it is known and was told a moment ago. `target` is given whether it is new.
     pub(crate) fn tell(
         &mut self,
         place: P,
         at_first: bool,
         actor: Process,
         target: impl FnOnce(bool) -> Target,
-    ) -> bool {
+    ) -> Told {
         let is_known = self.known.has(&place);
         let now = Instant::now();
         let quiet = self.subject.quiet;
         self.told
             .retain(|_, last| now.duration_since(*last) < quiet);
-        if is_known && self.told.contains_key(&place) {
-            return true;
-        }
         let action = if at_first { &self.found } else { &self.next };
         let event = Event {
             id: EventId::generate(),
@@ -141,26 +149,38 @@ impl<P: Clone + Eq + Hash + Serialize + DeserializeOwned> Teller<P> {
             container: None,
             caused_by: None,
         };
-        loop {
-            if self.stopping() {
-                return false;
-            }
-            match self.sender.offer(&event, &self.settled) {
-                Offer::Queued => {
-                    self.offered += 1;
-                    break;
-                }
-                Offer::Full => thread::sleep(TICK),
-                // The client stopped, or an event that cannot be encoded: it was reported.
-                Offer::Refused => return true,
-            }
+        if is_known && self.told.contains_key(&place) {
+            return Told::NotAgain(Box::new(event));
+        }
+        match self.send(&event) {
+            None => return Told::Stopped,
+            Some(false) => return Told::Yes,
+            Some(true) => {}
         }
         self.told.insert(place.clone(), now);
         if !is_known {
             self.known.learn(place);
             self.unsaved = true;
         }
-        true
+        Told::Yes
+    }
+
+    /// Puts an event in the queue, waiting for room; returns `None` if the source stopped first, and whether the queue took it.
+    pub(crate) fn send(&mut self, event: &Event) -> Option<bool> {
+        loop {
+            if self.stopping() {
+                return None;
+            }
+            match self.sender.offer(event, &self.settled) {
+                Offer::Queued => {
+                    self.offered += 1;
+                    return Some(true);
+                }
+                Offer::Full => thread::sleep(TICK),
+                // The client stopped, or an event that cannot be encoded: it was reported.
+                Offer::Refused => return Some(false),
+            }
+        }
     }
 
     /// Writes what is known, if it changed and `tw-core` has every event told.

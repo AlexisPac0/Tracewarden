@@ -20,6 +20,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use tw_os::pairs::Pairs;
 use tw_os::tools;
 use tw_schema::{
     Action, Body, Event, EventId, Hostname, LogRecord, Process, Protocol, Source, Timestamp,
@@ -83,6 +84,7 @@ impl EventLog {
         sender: EventSender,
     ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
+        let pairs = Pairs::default();
         let follower = Follower {
             places: Places::load(&store),
             list: watch_homes.then(|| store.path(homes::LIST)),
@@ -92,7 +94,14 @@ impl EventLog {
                 .transpose()?,
             ports_looked: false,
             connections: watch_connections
-                .then(|| connect::Teller::new(store.clone(), sender.clone(), Arc::clone(&stop)))
+                .then(|| {
+                    connect::Teller::new(
+                        store.clone(),
+                        sender.clone(),
+                        Arc::clone(&stop),
+                        pairs.clone(),
+                    )
+                })
                 .transpose()?,
             host: crate::host::this_host().map_err(io::Error::other)?,
             source: Source::new(SOURCE).map_err(io::Error::other)?,

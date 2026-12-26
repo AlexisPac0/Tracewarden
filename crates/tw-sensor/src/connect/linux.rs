@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use aya::maps::{MapData, RingBuf};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use tw_os::pairs::Pairs;
 use tw_program::{Programs, Running, homes_of, machine};
 use tw_schema::{FilePath, Process};
 
@@ -58,7 +59,8 @@ pub struct Connections {
 }
 
 impl Connections {
-    /// Starts telling what `line` says, from a new thread. `recent` has the programs that started, from [`crate::exec::Exec`].
+    /// Starts telling what `line` says, from a new thread. `recent` has the programs that started, from [`crate::exec::Exec`], and `pairs` the processes that
+    /// opened a secret, from [`crate::secrets::Secrets`].
     ///
     /// # Errors
     ///
@@ -68,9 +70,10 @@ impl Connections {
         recent: Recent,
         store: Store,
         sender: EventSender,
+        pairs: Pairs,
     ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
-        let teller = Teller::new(store, sender, Arc::clone(&stop))?;
+        let teller = Teller::new(store, sender, Arc::clone(&stop), pairs)?;
         let watcher = Watcher {
             line,
             who: Who {
