@@ -11,11 +11,10 @@ What `tracewarden audit` and `tracewarden hunt` find is not counted: they look w
 The most useful for a PC, among what is not seen today:
 
 1. **A program that watches the screen, the keyboard or the clipboard** ([T1113](https://attack.mitre.org/techniques/T1113/), [T1056](https://attack.mitre.org/techniques/T1056/), [T1115](https://attack.mitre.org/techniques/T1115/)): the webcam and the microphone are watched, these are not.
-2. **Secrets that leave** ([T1041](https://attack.mitre.org/techniques/T1041/), [T1567](https://attack.mitre.org/techniques/T1567/)): a program that reads secrets is seen, and one that goes to the Internet too. Nothing says yet that it is the same one.
-3. **Tools to control a PC from afar** ([T1219](https://attack.mitre.org/techniques/T1219/)): the ones that false technical supports have people install.
-4. **Extensions of the browser** ([T1176](https://attack.mitre.org/techniques/T1176/)) that appear without the browser having asked.
-5. **The firewall that is turned off** ([T1686](https://attack.mitre.org/techniques/T1686/)).
-6. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
+2. **Tools to control a PC from afar** ([T1219](https://attack.mitre.org/techniques/T1219/)): the ones that false technical supports have people install.
+3. **Extensions of the browser** ([T1176](https://attack.mitre.org/techniques/T1176/)) that appear without the browser having asked.
+4. **The firewall that is turned off** ([T1686](https://attack.mitre.org/techniques/T1686/)).
+5. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
 
 ## Left out on purpose
 
@@ -27,7 +26,7 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-58 rules, for 40 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+60 rules, for 42 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -42,7 +41,7 @@ The most useful for a PC, among what is not seen today:
 | Going to other machines | 2 | 9 |
 | Gathering what is worth taking | 2 | 15 |
 | Talking to its owner | 4 | 18 |
-| Taking data out | 1 | 9 |
+| Taking data out | 3 | 9 |
 | Destroying, or asking for money | 2 | 15 |
 
 ### Coming in
@@ -131,8 +130,8 @@ No rule: [Modify Registry](https://attack.mitre.org/techniques/T1112/), [Rogue D
 | [OS Credential Dumping](https://attack.mitre.org/techniques/T1003/) | TW-WIN-011 |
 | [Brute Force](https://attack.mitre.org/techniques/T1110/) | TW-IDN-001, TW-IDN-002, TW-IDN-012, TW-IDN-013, TW-SVC-011, TW-WIN-005, TW-WIN-015, TW-WIN-018 |
 | [Steal Web Session Cookie](https://attack.mitre.org/techniques/T1539/) | TW-FIL-004 |
-| [Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) | TW-FIL-014, TW-FIL-015, TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019, TW-SVC-009 |
-| [Credentials from Password Stores](https://attack.mitre.org/techniques/T1555/) | TW-FIL-004, TW-FIL-015, TW-FIL-019 |
+| [Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) | TW-FIL-014, TW-FIL-015, TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019, TW-NET-025, TW-SVC-009 |
+| [Credentials from Password Stores](https://attack.mitre.org/techniques/T1555/) | TW-FIL-004, TW-FIL-015, TW-FIL-019, TW-NET-024 |
 | [Modify Authentication Process](https://attack.mitre.org/techniques/T1556/) | TW-IDN-009 |
 
 No rule: [Network Sniffing](https://attack.mitre.org/techniques/T1040/), [Input Capture](https://attack.mitre.org/techniques/T1056/), [Multi-Factor Authentication Interception](https://attack.mitre.org/techniques/T1111/), [Forced Authentication](https://attack.mitre.org/techniques/T1187/), [Exploitation for Credential Access](https://attack.mitre.org/techniques/T1212/), [Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/), [Steal or Forge Kerberos Tickets](https://attack.mitre.org/techniques/T1558/), [Forge Web Credentials](https://attack.mitre.org/techniques/T1606/), [Multi-Factor Authentication Request Generation](https://attack.mitre.org/techniques/T1621/), [Steal or Forge Authentication Certificates](https://attack.mitre.org/techniques/T1649/).
@@ -174,9 +173,11 @@ No rule: [Data Obfuscation](https://attack.mitre.org/techniques/T1001/), [Fallba
 
 | Technique | Rules |
 | --- | --- |
+| [Exfiltration Over C2 Channel](https://attack.mitre.org/techniques/T1041/) | TW-NET-024, TW-NET-025 |
 | [Exfiltration Over Alternative Protocol](https://attack.mitre.org/techniques/T1048/) | TW-NET-020 |
+| [Exfiltration Over Web Service](https://attack.mitre.org/techniques/T1567/) | TW-NET-024, TW-NET-025 |
 
-No rule: [Exfiltration Over Other Network Medium](https://attack.mitre.org/techniques/T1011/), [Automated Exfiltration](https://attack.mitre.org/techniques/T1020/), [Scheduled Transfer](https://attack.mitre.org/techniques/T1029/), [Data Transfer Size Limits](https://attack.mitre.org/techniques/T1030/), [Exfiltration Over C2 Channel](https://attack.mitre.org/techniques/T1041/), [Exfiltration Over Physical Medium](https://attack.mitre.org/techniques/T1052/), [Exfiltration Over Web Service](https://attack.mitre.org/techniques/T1567/), [AI-Enabled Exfiltration](https://attack.mitre.org/techniques/T1700/).
+No rule: [Exfiltration Over Other Network Medium](https://attack.mitre.org/techniques/T1011/), [Automated Exfiltration](https://attack.mitre.org/techniques/T1020/), [Scheduled Transfer](https://attack.mitre.org/techniques/T1029/), [Data Transfer Size Limits](https://attack.mitre.org/techniques/T1030/), [Exfiltration Over Physical Medium](https://attack.mitre.org/techniques/T1052/), [AI-Enabled Exfiltration](https://attack.mitre.org/techniques/T1700/).
 
 ### Destroying, or asking for money
 

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use tw_engine::{Firing, KeyValue, RuleState, Signal, TreeKind, load_tree};
+use tw_engine::{Firing, KeyValue, Signal, Together, TreeKind, load_tree};
 use tw_schema::{Event, RawText, Timestamp};
 
 use super::*;
@@ -70,14 +70,15 @@ fn fired(firing: &Firing) -> AlertStatus {
 fn of_each_rule() -> Vec<AlertStatus> {
     let rules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules");
     let mut alerts = Vec::new();
-    for loaded in load_tree(&rules, TreeKind::Rules).unwrap() {
+    let all = load_tree(&rules, TreeKind::Rules).unwrap();
+    for loaded in &all {
         let folder = std::fs::read_dir(loaded.file.with_extension("tests")).unwrap();
         for file in folder.map(|entry| entry.unwrap().path()) {
             let name = file.file_name().unwrap().to_str().unwrap();
             if !name.starts_with("positive-") {
                 continue;
             }
-            let mut state = RuleState::new(loaded.rule.clone());
+            let mut state = Together::new(&loaded.rule, all.iter().map(|other| &other.rule));
             let events = std::fs::read_to_string(&file).unwrap();
             let events = events.lines().map(|line| Event::from_json(line.as_bytes()));
             let firing = events
@@ -87,7 +88,8 @@ fn of_each_rule() -> Vec<AlertStatus> {
                     Signal::Fired(firing) => Some(firing),
                     Signal::StateFull(_) => None,
                 });
-            alerts.extend(firing.as_ref().map(fired));
+            let firing = firing.unwrap_or_else(|| panic!("{} fires", file.display()));
+            alerts.push(fired(&firing));
         }
     }
     alerts
@@ -253,6 +255,32 @@ fn a_secret_of_the_reader_is_named() {
     cut.cut = true;
     let told = words.alert(&alert("TW-FIL-014", vec![cut]));
     assert_eq!(told.title, "Un programme a lu une clé SSH privée");
+}
+
+#[test]
+fn a_secret_that_leaves_is_named_with_the_program_and_where_it_goes() {
+    let mut leaves = alert(
+        "TW-NET-024",
+        vec![
+            text("target.program", "/home/alice/Downloads/game"),
+            shown(
+                "target.remote_ip",
+                Value::Ip("203.0.113.7".parse().unwrap()),
+            ),
+        ],
+    );
+    let path = "/home/alice/.mozilla/firefox/ab12.default-release/logins.json";
+    leaves.values = vec![text("target.path", path)];
+    let told = french().alert(&leaves);
+    assert_eq!(
+        told.title,
+        "Un programme a lu tes mots de passe Firefox et est allé sur Internet"
+    );
+    assert_eq!(
+        told.body,
+        "~/Downloads/game a lu ~/.mozilla/firefox/ab12.default-release/logins.json, connecté à 203.0.113.7.\n\
+         Coupe le réseau maintenant, puis déconnecte tes comptes depuis un autre appareil."
+    );
 }
 
 #[test]

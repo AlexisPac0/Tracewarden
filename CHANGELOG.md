@@ -7,6 +7,9 @@ something that you wrote or script against does.
 
 ### Added
 
+- **Secrets that leave.** A critical alert when the program that read the passwords of your browser or your keyring also goes to the Internet (TW-NET-024), and a high one for SSH keys and the tokens of npm, GitHub and clouds
+  (TW-NET-025). Programs that you allowed to read are left out.
+- For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before.
 - [What Tracewarden sees, and what it does not](docs/COVERAGE.md), compared with the public list of what attackers do.
 
 ### Changed

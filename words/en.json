@@ -314,6 +314,30 @@
       "what": "PowerShell often goes to web sites, and rarely elsewhere. Someone may be typing in it from another machine.",
       "you": "Yes, if a script of yours sends mail, asks a database or tests a port."
     },
+    "TW-NET-024": {
+      "titles": {
+        "passwords": "A program read your {name} passwords and went to the Internet",
+        "cookies": "A program read your {name} cookies and went to the Internet",
+        "keyring": "A program read your saved passwords and went to the Internet",
+        "gnupg": "A program read your GnuPG key and went to the Internet"
+      },
+      "facts": [
+        "{path:target.program} read {path:target.path}",
+        "connected to {text:target.remote_ip}"
+      ],
+      "tip": "Unplug the network now, then sign out of your accounts from another device.",
+      "what": "The same program opened your passwords and went to the Internet: this is what a theft looks like. Unplug the network first, then sign out of your accounts and change their passwords from another device.",
+      "you": "Only if it is a backup that goes to a cloud, or a browser that we do not know."
+    },
+    "TW-NET-025": {
+      "facts": [
+        "{path:target.program} read {path:target.path}",
+        "connected to {text:target.remote_ip}"
+      ],
+      "tip": "Fine if it is a tool of yours. Otherwise, unplug the network and make new keys.",
+      "what": "The same program opened a key or a token of yours and went to the Internet. With it, a thief gets into your code or your servers.",
+      "you": "Yes, if you just used an editor or a tool that signs in with this key."
+    },
     "TW-PHY-001": {
       "facts": [
         "{text:target.vendor}",

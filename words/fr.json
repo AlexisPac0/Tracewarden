@@ -349,6 +349,32 @@
       "what": "PowerShell va souvent sur des sites web, et rarement ailleurs. Quelqu’un y tape peut-être depuis une autre machine.",
       "you": "Oui, si un script à toi envoie un mail, interroge une base de données ou teste un port."
     },
+    "TW-NET-024": {
+      "title": "Un programme a lu des mots de passe ou des cookies et est allé sur Internet",
+      "titles": {
+        "passwords": "Un programme a lu tes mots de passe {name} et est allé sur Internet",
+        "cookies": "Un programme a lu tes cookies {name} et est allé sur Internet",
+        "keyring": "Un programme a lu ton trousseau de mots de passe et est allé sur Internet",
+        "gnupg": "Un programme a lu ta clé GnuPG et est allé sur Internet"
+      },
+      "facts": [
+        "{path:target.program} a lu {path:target.path}",
+        "connecté à {text:target.remote_ip}"
+      ],
+      "tip": "Coupe le réseau maintenant, puis déconnecte tes comptes depuis un autre appareil.",
+      "what": "Le même programme a ouvert tes mots de passe et est allé sur Internet : c’est à ça que ressemble un vol. Coupe d’abord le réseau, puis déconnecte tes comptes et change leurs mots de passe depuis un autre appareil.",
+      "you": "Seulement si c’est une sauvegarde qui part dans un cloud, ou un navigateur que nous ne connaissons pas."
+    },
+    "TW-NET-025": {
+      "title": "Un programme a lu une clé ou un jeton et est allé sur Internet",
+      "facts": [
+        "{path:target.program} a lu {path:target.path}",
+        "connecté à {text:target.remote_ip}"
+      ],
+      "tip": "Normal si c’est un de tes outils. Sinon, coupe le réseau et crée de nouvelles clés.",
+      "what": "Le même programme a ouvert une de tes clés ou un de tes jetons et est allé sur Internet. Avec, un voleur entre dans ton code ou sur tes serveurs.",
+      "you": "Oui, si tu viens d’utiliser un éditeur ou un outil qui se connecte avec cette clé."
+    },
     "TW-PHY-001": {
       "title": "Un nouvel appareil a été branché",
       "facts": [

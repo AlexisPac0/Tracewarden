@@ -1,0 +1,26 @@
+# Reading the passwords of a browser is one alert (TW-FIL-004), and the program that then goes to the Internet took them away. The programs that those rules
+# trust, and those of `[secrets] allow`, are left out here too: they raise nothing to follow (ADR 0047).
+format = "tw.rule/2"
+id = "TW-NET-024"
+title = "A program read saved passwords or cookies and went to the Internet"
+severity = "critical"
+attack = ["T1041", "T1567", "T1555"]    # Exfiltration Over C2 Channel, Exfiltration Over Web Service, Credentials from Password Stores
+learn = "secrets-that-leave"
+category = "connection"
+about = ["target.program", "target.remote_ip", "target.remote_port"]
+
+[[match]]
+field = "target.protocol"
+equals = "tcp"
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]
+
+[after]
+rules = [
+    "TW-FIL-004",   # a browser
+    "TW-FIL-015",   # a keyring or a GnuPG key
+    "TW-FIL-019",   # several kinds of secrets
+]
+within = "1h"
