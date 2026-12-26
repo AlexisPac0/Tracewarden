@@ -39,7 +39,9 @@ any unknown key is an error, as for events ([ADR 0007](0007-event-schema-impleme
 
 `tw.rule/1` stays open during P1, like `tw.event/2` ([ADR 0011](0011-event-schema-v2.md)): P1
 tasks may add to it, which is how TW-ENG-005 adds `count` and `sequence`. It is frozen at the
-first release; any change after that is `tw.rule/2`, and the engine then reads both.
+first release; any change after that is `tw.rule/2`, and the engine then reads both. Since 0.2.0,
+`tw.rule/2` is the same with an `[after]` table: a rule that follows others
+([ADR 0047](0047-secrets-that-leave.md)).
 
 ### What a rule says about itself
 

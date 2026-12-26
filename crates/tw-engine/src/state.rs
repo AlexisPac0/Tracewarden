@@ -5,7 +5,8 @@
 //! they fall within `within` of each other; with `distinct`, it keeps the latest event of each value
 //! of that field instead. A sequence rule keeps its first-step events the
 //! same way, and fires on a final-step event that falls within `within` of the latest
-//! `at_least` of them; a final event never changes the key. Time is the event's own; the
+//! `at_least` of them; a final event never changes the key. A rule with `[after]` keeps the events
+//! on which the rules that it follows fired, and its own (ADR 0047). Time is the event's own; the
 //! caller passes its own clock as `now`, used only to leave out events too far ahead or too
 //! old and to pace reports, so the state is deterministic and testable without any privilege.
 
@@ -18,6 +19,7 @@ use std::time::Duration;
 
 use tw_schema::{Event, EventId, Timestamp};
 
+use crate::after::{Both, Memory, Seen};
 use crate::count::Count;
 use crate::field::{Field, Value};
 use crate::meta::{RuleId, Severity};
@@ -230,6 +232,8 @@ pub struct RuleState {
     /// The window of a count rule, or the run of a sequence rule.
     window: Option<Arc<Count>>,
     sequence: Option<Arc<Sequence>>,
+    /// For a rule that follows others.
+    after: Memory,
     max_keys: usize,
     keys: HashMap<Key, KeyState>,
     /// Keys by newest event time: the first is the one to drop.
@@ -241,6 +245,8 @@ pub struct RuleState {
     hasher: RandomState,
     /// The key the last event made fire, and its burst before that.
     fired: Option<(Key, Option<Burst>)>,
+    /// Whether the last event made it fire, for a rule that follows others.
+    fired_after: bool,
 }
 
 impl RuleState {
@@ -260,6 +266,7 @@ impl RuleState {
                 .cloned()
                 .map(Arc::new),
             sequence: rule.sequence().cloned().map(Arc::new),
+            after: Memory::default(),
             rule,
             max_keys: max_keys.max(1),
             keys: HashMap::new(),
@@ -270,6 +277,7 @@ impl RuleState {
             last_report: None,
             hasher: RandomState::new(),
             fired: None,
+            fired_after: false,
         }
     }
 
@@ -282,7 +290,7 @@ impl RuleState {
     /// How many keys the rule tracks now.
     #[must_use]
     pub fn keys(&self) -> usize {
-        self.keys.len()
+        self.keys.len() + self.after.len()
     }
 
     /// Events left out and keys dropped so far.
@@ -296,19 +304,18 @@ impl RuleState {
     /// matches both steps counts as a first-step event.
     pub fn observe(&mut self, event: &Event, now: Timestamp) -> Vec<Signal> {
         self.fired = None;
+        self.fired_after = false;
         if !self.rule.matches(event) {
             return Vec::new();
+        }
+        if self.rule.after().is_some() {
+            return self.follow(event, false, now);
         }
         let Some(count) = self.window.as_ref().map(Arc::clone) else {
             return vec![Signal::Fired(Firing {
                 rule: self.rule.id().clone(),
                 severity: self.rule.severity(),
-                key: self
-                    .rule
-                    .about()
-                    .iter()
-                    .map(|field| (field.name(), key_value(*field, event)))
-                    .collect(),
+                key: about(&self.rule, event),
                 first: event.time,
                 last: event.time,
                 count: 1,
@@ -444,10 +451,81 @@ impl RuleState {
         signals
     }
 
+    /// Whether this rule follows one of `fired`.
+    #[must_use]
+    pub fn follows(&self, fired: &[RuleId]) -> bool {
+        self.rule
+            .after()
+            .is_some_and(|after| after.rules().iter().any(|rule| fired.contains(rule)))
+    }
+
+    /// Tells a rule with `[after]` that one of the rules that it follows fired on `event`, `now` being the caller's clock. It may be what it was waiting
+    /// for: returns what it caused, as [`observe`](Self::observe) does. Nothing for another rule.
+    pub fn observe_cause(&mut self, event: &Event, now: Timestamp) -> Vec<Signal> {
+        self.fired_after = false;
+        if self.rule.after().is_none() {
+            return Vec::new();
+        }
+        self.follow(event, true, now)
+    }
+
+    fn follow(&mut self, event: &Event, is_cause: bool, now: Timestamp) -> Vec<Signal> {
+        let Some(within) = self.rule.after().map(|after| after.within) else {
+            return Vec::new();
+        };
+        let (time, now) = (event.time.as_unix_nanos(), now.as_unix_nanos());
+        if time > now + nanos(MAX_AHEAD) {
+            self.counters.ahead += 1;
+            return Vec::new();
+        }
+        if time < now - nanos(MAX_AGE) {
+            self.counters.too_old += 1;
+            return Vec::new();
+        }
+        let key = if is_cause {
+            Vec::new()
+        } else {
+            about(&self.rule, event)
+        };
+        let path = is_cause
+            .then(|| Field::TargetPath.value(event).and_then(collected))
+            .flatten();
+        let Some(seen) = Seen::new(event, key, path) else {
+            return Vec::new();
+        };
+        self.after.forget(now, within, REPEAT_EVERY);
+        let (dropped, both) = self.after.take(seen, is_cause, within, now);
+        let mut signals = Vec::new();
+        for _ in 0..dropped {
+            self.report_dropped(now, &mut signals);
+        }
+        if let Some(Both { own, cause, read }) = both {
+            self.fired_after = true;
+            let mut both = [(cause.time, cause.id), (own.time, own.id)];
+            both.sort();
+            signals.push(Signal::Fired(Firing {
+                rule: self.rule.id().clone(),
+                severity: self.rule.severity(),
+                key: own.key,
+                first: both[0].0,
+                last: both[1].0,
+                count: 1,
+                repeat: false,
+                events: both.iter().map(|(_, id)| *id).collect(),
+                collected: vec![read],
+                trigger: event.id,
+            }));
+        }
+        signals
+    }
+
     /// Takes back the firing the last [`observe`](Self::observe) returned, if any, because its
     /// alert was not raised: the key counts as not having fired, so its next event that meets
     /// the rule fires instead of waiting for [`REPEAT_EVERY`].
     pub fn take_back(&mut self) {
+        if std::mem::take(&mut self.fired_after) {
+            self.after.take_back();
+        }
         if let Some((key, burst)) = self.fired.take() {
             if let Some(state) = self.keys.get_mut(&key) {
                 state.burst = burst;
@@ -567,6 +645,11 @@ impl RuleState {
             return;
         };
         self.keys.remove(&key);
+        self.report_dropped(now, signals);
+    }
+
+    /// Counts something dropped, and says so unless the rule did less than [`REPORT_EVERY`] ago.
+    fn report_dropped(&mut self, now: i128, signals: &mut Vec<Signal>) {
         self.counters.evicted += 1;
         self.unreported += 1;
         if self
@@ -618,6 +701,14 @@ fn firing(rule: &Rule, window: &Count, key: &Key, state: &KeyState, event: &Even
     }
 }
 
+/// What an alert of `rule` on a single event is about.
+fn about(rule: &Rule, event: &Event) -> Vec<(&'static str, KeyValue)> {
+    rule.about()
+        .iter()
+        .map(|field| (field.name(), key_value(*field, event)))
+        .collect()
+}
+
 /// The key value of `field` in `event`: absent fields are a value of their own, and IPv6
 /// addresses are grouped by /64.
 fn key_value(field: Field, event: &Event) -> KeyValue {
@@ -647,7 +738,14 @@ fn gather(hasher: &RandomState, field: Field, event: &Event, gathered: &mut Gath
         gathered.others = gathered.others.saturating_add(1);
         return;
     }
-    let kept = match value {
+    if let Some(kept) = collected(value) {
+        gathered.values.push((hash, kept));
+    }
+}
+
+/// `value` as an alert keeps it, cut if it is long.
+fn collected(value: Value<'_>) -> Option<CollectedValue> {
+    Some(match value {
         Value::Bytes(bytes) => CollectedValue {
             value: KeyValue::Bytes(bytes[..bytes.len().min(MAX_COLLECTED_BYTES)].to_vec()),
             cut: bytes.len() > MAX_COLLECTED_BYTES,
@@ -665,9 +763,8 @@ fn gather(hasher: &RandomState, field: Field, event: &Event, gathered: &mut Gath
             cut: false,
         },
         // Nor is it gathered.
-        Value::True => return,
-    };
-    gathered.values.push((hash, kept));
+        Value::True => return None,
+    })
 }
 
 /// The IDs of the latest [`MAX_FIRING_EVENTS`] events, oldest first.
@@ -677,6 +774,6 @@ fn latest_ids(recent: &VecDeque<Counted>) -> Vec<EventId> {
 }
 
 /// A duration in nanoseconds.
-fn nanos(duration: Duration) -> i128 {
+pub(crate) fn nanos(duration: Duration) -> i128 {
     i128::try_from(duration.as_nanos()).unwrap_or(i128::MAX)
 }

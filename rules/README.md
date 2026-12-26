@@ -1,6 +1,6 @@
 # Detection rules
 
-One TOML file per rule, in format `tw.rule/1`, named after its catalogue ID (for example
+One TOML file per rule, in format `tw.rule/1` or `tw.rule/2`, named after its catalogue ID (for example
 `TW-IDN-002.toml`), with its test events next to it:
 
 ```text
@@ -43,6 +43,15 @@ field = "target.source_ip"
 cidr = ["10.0.0.0/8", "192.168.0.0/16"]
 ```
 
+In `tw.rule/2`, a rule can follow others: it fires when the same process is behind one of its own events and behind one on which one of them fired, whichever came first. Its test files hold both kinds of events, and `cargo xtask
+test-rules` runs the rules that it names on them too.
+
+```toml
+[after]
+rules = ["TW-FIL-004", "TW-FIL-015"]
+within = "1h"
+```
+
 The fields, operators, limits and the reasons behind them are in
-[ADR 0012](../docs/adr/0012-rule-format.md). IDs 900 to 999 are reserved for test fixtures in
+[ADR 0012](../docs/adr/0012-rule-format.md), and those of `[after]` in [ADR 0047](../docs/adr/0047-secrets-that-leave.md). IDs 900 to 999 are reserved for test fixtures in
 every domain and are refused here. Sigma rules will be imported from phase P3.

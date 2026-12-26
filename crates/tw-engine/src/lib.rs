@@ -4,11 +4,12 @@
 //! audit-only mode. It runs inside the unprivileged `tw-core` process and never touches
 //! the system directly.
 //!
-//! Rules are TOML files in format `tw.rule/1` (see `docs/adr/0012-rule-format.md`),
+//! Rules are TOML files in format `tw.rule/1` or `tw.rule/2` (see `docs/adr/0012-rule-format.md` and 0047),
 //! decoded strictly by [`Rule::from_toml`]; [`load_tree`] loads a whole rules folder.
 //! [`RuleState`] runs a rule over events in arrival order, with windows for count rules.
 //! Correlation and the provenance graph arrive in P3.
 
+mod after;
 pub mod allow;
 mod cidr;
 mod condition;
@@ -20,19 +21,22 @@ pub mod profile;
 mod rule;
 mod sequence;
 mod state;
+mod together;
 mod tree;
 
+pub use after::{After, MAX_AFTER};
 pub use cidr::Cidr;
 pub use count::{Count, MAX_AT_LEAST, MAX_KEY_FIELDS, MAX_WITHIN, MIN_AT_LEAST};
 pub use error::{Position, RuleError};
 pub use meta::{LearnTopic, RuleId, Severity, Technique};
-pub use rule::{MAX_CONDITIONS, MAX_LIST_ITEMS, MAX_RULE_FILE_BYTES, RULE_FORMAT, Rule};
+pub use rule::{MAX_CONDITIONS, MAX_LIST_ITEMS, MAX_RULE_FILE_BYTES, RULE_FORMATS, Rule};
 pub use sequence::{MAX_RAISES, Sequence};
 pub use state::{
     Collected, CollectedValue, Counters, Firing, KeyValue, MAX_AGE, MAX_AHEAD, MAX_COLLECTED,
     MAX_COLLECTED_BYTES, MAX_FIRING_EVENTS, MAX_KEYS, REPEAT_EVERY, REPORT_EVERY, RuleState,
     Signal, StateFull,
 };
+pub use together::Together;
 pub use tree::{
     LoadedRule, MAX_RULE_FILES, PlainSource, TreeKind, TreeLoad, TreeSource, load_tree,
     load_tree_from,

@@ -1,4 +1,4 @@
-//! A rule file in format `tw.rule/1`, decoded strictly (ADR 0012).
+//! A rule file in format `tw.rule/1`, decoded strictly (ADR 0012), or in `tw.rule/2`, which adds `[after]` to it (ADR 0047).
 //!
 //! Decoding reads the file twice: first only its `format`, so a file written for another
 //! version fails with an error naming that version, then the whole file, where any unknown key
@@ -12,6 +12,7 @@ use serde::de::IgnoredAny;
 use toml::Spanned;
 use tw_schema::{Category, Event};
 
+use crate::after::{After, RawAfter};
 use crate::condition::{Condition, RawCondition, compile_all};
 use crate::count::{Count, RawCount, fields};
 use crate::error::{Refusal, RuleError, escape_message, quote};
@@ -20,8 +21,8 @@ use crate::field::SENSOR_SOURCE_PREFIX;
 use crate::meta::{LearnTopic, RuleId, Severity, Technique, check_description, check_title};
 use crate::sequence::{RawSequence, Sequence};
 
-/// The rule format this build reads.
-pub const RULE_FORMAT: &str = "tw.rule/1";
+/// The rule formats this build reads. The first is frozen since 0.1.0; the second has everything of the first, and `[after]`.
+pub const RULE_FORMATS: [&str; 2] = ["tw.rule/1", "tw.rule/2"];
 
 /// Largest rule file, in bytes, checked before parsing.
 pub const MAX_RULE_FILE_BYTES: usize = 64 * 1024;
@@ -50,6 +51,7 @@ pub struct Rule {
     about: Vec<Field>,
     count: Option<Count>,
     sequence: Option<Sequence>,
+    after: Option<After>,
 }
 
 /// Only the version, read before the rest of the file.
@@ -78,6 +80,7 @@ struct RawRule {
     about: Option<Spanned<Vec<Spanned<String>>>>,
     count: Option<RawCount>,
     sequence: Option<Spanned<RawSequence>>,
+    after: Option<Spanned<RawAfter>>,
 }
 
 impl Rule {
@@ -87,7 +90,7 @@ impl Rule {
     /// # Errors
     ///
     /// Fails if the file is larger than [`MAX_RULE_FILE_BYTES`], is not UTF-8 or not TOML,
-    /// declares another format than [`RULE_FORMAT`], has an unknown or missing key, or holds a
+    /// declares another format than [`RULE_FORMATS`], has an unknown or missing key, or holds a
     /// value the format refuses. The error names the file and, when it can, the line.
     pub fn from_toml(file: &Path, bytes: &[u8]) -> Result<Self, RuleError> {
         if bytes.len() > MAX_RULE_FILE_BYTES {
@@ -102,7 +105,7 @@ impl Rule {
             return Err(RuleError::new(file, "", None, message));
         };
         let fail = |(offset, message): Refusal| RuleError::new(file, text, offset, message);
-        check_format(text).map_err(fail)?;
+        let format = check_format(text).map_err(fail)?;
         let raw: RawRule = toml::from_str(text).map_err(|error| fail(toml_refusal(&error)))?;
         let id =
             RuleId::new(raw.id.get_ref()).map_err(|message| fail((start(&raw.id), message)))?;
@@ -115,12 +118,20 @@ impl Rule {
             );
             return Err(in_rule((start(&raw.id), message)));
         }
+        if let (Some(table), true) = (&raw.after, format == RULE_FORMATS[0]) {
+            let message = format!("`after` takes format = \"{}\"", RULE_FORMATS[1]);
+            return Err(in_rule((start(table), message)));
+        }
         Self::from_raw(id.clone(), raw).map_err(in_rule)
     }
 
     fn from_raw(id: RuleId, raw: RawRule) -> Result<Self, Refusal> {
         if let (Some(_), Some(table)) = (&raw.count, &raw.sequence) {
             let message = "a rule has `count` or `sequence`, not both".to_owned();
+            return Err((start(table), message));
+        }
+        if let (Some(table), true) = (&raw.after, raw.count.is_some() || raw.sequence.is_some()) {
+            let message = "`after` is for a rule without `count` or `sequence`".to_owned();
             return Err((start(table), message));
         }
         if let (Some(about), true) = (&raw.about, raw.count.is_some() || raw.sequence.is_some()) {
@@ -155,6 +166,10 @@ impl Rule {
             Some(table) => Some(Sequence::from_raw(category, raw.severity, used, table)?),
             None => None,
         };
+        let after = match &raw.after {
+            Some(table) => Some(After::from_raw(&id, category, table)?),
+            None => None,
+        };
         Ok(Self {
             id,
             title: raw.title.into_inner(),
@@ -169,6 +184,7 @@ impl Rule {
             about,
             count,
             sequence,
+            after,
         })
     }
 
@@ -244,6 +260,12 @@ impl Rule {
         self.sequence.as_ref()
     }
 
+    /// The rules that this one follows: it fires when a program on which one of them fired does what it looks for. `None` for a rule that stands alone.
+    #[must_use]
+    pub fn after(&self) -> Option<&After> {
+        self.after.as_ref()
+    }
+
     /// Whether `event` matches: it has the rule's category, every `[[match]]` condition holds
     /// and no `[[except]]` condition excludes it. Events the sensor sends about itself (a `source`
     /// starting with `tw-sensor.`, such as the heartbeat) never match. A count or sequence rule
@@ -260,28 +282,26 @@ impl Rule {
     }
 }
 
-/// Checks the declared version before anything else is read.
-fn check_format(text: &str) -> Result<(), Refusal> {
+/// The declared version, checked before anything else is read.
+fn check_format(text: &str) -> Result<&'static str, Refusal> {
+    let [first, latest] = RULE_FORMATS;
     let header: Header = toml::from_str(text).map_err(|error| toml_refusal(&error))?;
     let Some(format) = header.format else {
-        let message =
-            format!("missing `format`: a rule file starts with format = \"{RULE_FORMAT}\"");
+        let message = format!("missing `format`: a rule file starts with format = \"{first}\"");
         return Err((None, message));
     };
-    match format.get_ref() {
-        toml::Value::String(found) if found == RULE_FORMAT => Ok(()),
-        toml::Value::String(found) => Err((
-            start(&format),
-            format!(
-                "`format` is {}, this build reads only \"{RULE_FORMAT}\"",
-                quote(found)
-            ),
-        )),
-        _ => Err((
-            start(&format),
-            format!("`format` must be the string \"{RULE_FORMAT}\""),
-        )),
-    }
+    let toml::Value::String(found) = format.get_ref() else {
+        let message = format!("`format` must be the string \"{first}\" or \"{latest}\"");
+        return Err((start(&format), message));
+    };
+    let known = RULE_FORMATS.into_iter().find(|known| known == found);
+    known.ok_or_else(|| {
+        let message = format!(
+            "`format` is {}, this build reads only \"{first}\" and \"{latest}\"",
+            quote(found)
+        );
+        (start(&format), message)
+    })
 }
 
 /// The techniques of `attack`: one to [`Technique::MAX_PER_RULE`].

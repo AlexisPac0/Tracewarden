@@ -9,7 +9,7 @@
 //! passes one that only trusts what root alone can write, `cargo xtask test-rules` reads test
 //! trees with [`PlainSource`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, FileType};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -107,7 +107,8 @@ pub fn load_tree(root: &Path, kind: TreeKind) -> Result<Vec<LoadedRule>, Vec<Rul
 /// A file is skipped when `source` cannot open it, or when it is a symbolic link, a rule file
 /// outside a domain folder, a folder inside a domain folder (other than a `.tests` folder),
 /// an entry that is neither a rule file nor Markdown, a file [`Rule::from_toml`] refuses, an
-/// ID already loaded from an earlier file, or a fixture ID in a [`TreeKind::Rules`] tree.
+/// ID already loaded from an earlier file, a fixture ID in a [`TreeKind::Rules`] tree, or a rule
+/// whose `[after]` names one that is not loaded or that has an `[after]` too.
 ///
 /// # Errors
 ///
@@ -151,10 +152,32 @@ pub fn load_tree_from(
             rules.push(LoadedRule { file, rule, sha256 });
         }
     }
+    check_after(&mut rules, &mut errors);
     Ok(TreeLoad {
         rules,
         refused: errors,
     })
+}
+
+/// Refuses the rules that follow one that is not there, or one that follows others itself: they would never fire, and nothing would say it.
+fn check_after(rules: &mut Vec<LoadedRule>, errors: &mut Vec<RuleError>) {
+    let alone: BTreeSet<RuleId> = rules
+        .iter()
+        .filter(|loaded| loaded.rule.after().is_none())
+        .map(|loaded| loaded.rule.id().clone())
+        .collect();
+    rules.retain(|loaded| {
+        let followed = loaded.rule.after().map_or(&[][..], |after| after.rules());
+        let Some(missing) = followed.iter().find(|id| !alone.contains(id)) else {
+            return true;
+        };
+        let id = loaded.rule.id();
+        let message = format!(
+            "{id}: `after` names {missing}, which is not loaded or follows other rules itself"
+        );
+        errors.push(error(&loaded.file, message));
+        false
+    });
 }
 
 /// The rule files of the tree, in name order, with every misplaced entry added to `errors`.
