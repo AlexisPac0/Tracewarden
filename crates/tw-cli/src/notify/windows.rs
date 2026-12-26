@@ -8,6 +8,7 @@ use std::path::Path;
 use tw_os::tools;
 
 use super::{Notification, NotifyError};
+use crate::screen::SCHEME;
 
 /// The program that shows a notification: a full path, never looked up.
 pub const PROGRAM: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
@@ -18,7 +19,8 @@ pub(super) const NAME: &str = "PowerShell";
 /// What to say when it is not there.
 pub(super) const MISSING: &str = "is missing: it comes with Windows";
 
-/// The name with which the installation made us known to Windows, which shows nothing of an unknown one.
+/// The name with which the installation made us known to Windows, which shows nothing of an unknown one. With the application, it also made known what
+/// opens our addresses: a click gives one to it.
 const SCRIPT: &str = "\
 $ErrorActionPreference = 'Stop'
 $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -27,7 +29,12 @@ $xml = $manager::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]
 $lines = $xml.GetElementsByTagName('text')
 $null = $lines.Item(0).AppendChild($xml.CreateTextNode($env:TW_SUMMARY))
 $null = $lines.Item(1).AppendChild($xml.CreateTextNode($env:TW_BODY))
-if ($env:TW_URGENCY -eq 'critical') { $xml.GetElementsByTagName('toast').Item(0).SetAttribute('duration', 'long') }
+$root = $xml.GetElementsByTagName('toast').Item(0)
+if ($env:TW_URGENCY -eq 'critical') { $root.SetAttribute('duration', 'long') }
+if (Test-Path 'Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\tracewarden') {
+    $root.SetAttribute('activationType', 'protocol')
+    $root.SetAttribute('launch', $env:TW_OPEN)
+}
 $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 if ($env:TW_URGENCY -eq 'low') { $toast.SuppressPopup = $true }
 $manager::CreateToastNotifier('Tracewarden').Show($toast)
@@ -55,7 +62,8 @@ impl Desktop {
             .arg(SCRIPT)
             .env("TW_SUMMARY", &notification.summary)
             .env("TW_BODY", &notification.body)
-            .env("TW_URGENCY", notification.urgency.as_str());
+            .env("TW_URGENCY", notification.urgency.as_str())
+            .env("TW_OPEN", format!("{SCHEME}{}", notification.screen));
         super::run_to_the_end(command)
     }
 }

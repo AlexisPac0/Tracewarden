@@ -42,7 +42,7 @@ This starts three services, now and with the machine:
 | `TracewardenSensor` | Windows itself, which alone reads all of the event log | forwards the event log |
 | `TracewardenAct` | Windows itself, to look at any program | says which program it would have ended, or ends it if you asked for it |
 
-A notification shows each alert, now and at each login. **Tracewarden** is in the Start menu. In a new terminal:
+A notification shows each alert, now and at each login. A click opens the application on it. **Tracewarden** is also in the Start menu. In a new terminal:
 
 ```powershell
 tracewarden status

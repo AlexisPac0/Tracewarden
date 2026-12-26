@@ -168,6 +168,7 @@ if (Get-ScheduledTask 'Tracewarden*' -ErrorAction SilentlyContinue) { throw 'a t
 $left = [IO.File]::GetAccessControl("$home_\.ssh\id_ed25519", 'Audit').GetAuditRules($true, $true, [Security.Principal.SecurityIdentifier])
 if ($left.Count -ne 0) { throw 'a file is still watched' }
 if (Test-Path 'C:\Program Files\Tracewarden') { throw 'the programs are left' }
+if (Test-Path 'HKLM:\SOFTWARE\Classes\tracewarden') { throw 'our addresses are left' }
 $now = Get-NetFirewallProfile | Select-Object Name, LogAllowed, LogBlocked, LogFileName, LogMaxSizeKilobytes | Out-String
 if ($now -ne $wall) { throw "the firewall is not as it was: $now" }
 if (Test-Path "$data\firewall") { throw 'where this PC went is still written there' }

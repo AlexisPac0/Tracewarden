@@ -25,6 +25,7 @@ $CommandsKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\
 $CommandsName = 'ProcessCreationIncludeCmdLine_Enabled'
 $Task = 'Tracewarden notifications'
 $NameKey = 'HKLM:\SOFTWARE\Classes\AppUserModelId\Tracewarden'
+$AddressKey = 'HKLM:\SOFTWARE\Classes\tracewarden'
 $PathKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 
 $Programs = 'tw-core', 'tw-sensor', 'tw-act', 'tracewarden', 'tracewarden-notify'
@@ -193,7 +194,7 @@ if ($Remove) {
         Remove-Item $Before, "$Data\commands-before" -ErrorAction SilentlyContinue
     }
     Set-Path $false
-    Remove-Item $Shortcut, $NameKey -Recurse -ErrorAction SilentlyContinue
+    Remove-Item $Shortcut, $NameKey, $AddressKey -Recurse -ErrorAction SilentlyContinue
     # Its installer, if there is one, removes what is its own (ADR 0038).
     if (Test-Path $Program) { Get-ChildItem $Program -Force -Exclude setup | Remove-Item -Recurse -Force }
     if ((Test-Path $Program) -and -not (Test-Path "$Program\setup")) { Remove-Item $Program }
@@ -220,6 +221,11 @@ if (Test-Path "$app\tracewarden-app.exe") {
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
     $link.TargetPath = "$Program\tracewarden-app.exe"
     $link.Save()
+    # What a click on a notification opens (ADR 0045).
+    New-Item -Path "$AddressKey\shell\open\command" -Force | Out-Null
+    Set-ItemProperty -Path $AddressKey -Name '(default)' -Value 'URL:Tracewarden'
+    Set-ItemProperty -Path $AddressKey -Name 'URL Protocol' -Value ''
+    Set-ItemProperty -Path "$AddressKey\shell\open\command" -Name '(default)' -Value "`"$Program\tracewarden-app.exe`" `"%1`""
 } elseif (Test-Path "$Program\tracewarden-app.exe") {
     Write-Host 'The application was not built this time: the one installed before is kept.'
 }

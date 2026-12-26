@@ -52,6 +52,11 @@ if ((Get-Content -Raw $rule) -match '# mine|# older') { throw 'the rule is not t
 if (@(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { $_.GetValue('DisplayName') -like 'Tracewarden*' }).Count -ne 1) { throw 'it is not in the list of programs once' }
 "== updated: $((Get-ItemProperty $entry).DisplayName)"
 
+# What a click on a notification does. The second one is for the window of the first.
+foreach ($address in 'tracewarden:alert/1', 'tracewarden:machine') { Start-Process $address; Start-Sleep 8 }
+$windows = @(Get-Process tracewarden-app -ErrorAction SilentlyContinue)
+if ($windows.Count -ne 1 -or $windows[0].MainWindowTitle -ne 'Tracewarden') { throw "not one window: $($windows.MainWindowTitle -join ', ')" }
+
 $remove = (Get-ItemProperty $entry).UninstallString.Trim('"')
 Start-Process $remove '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
 # The uninstaller goes on in a copy of itself.
