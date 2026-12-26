@@ -3,6 +3,8 @@
 What changes for those who use Tracewarden. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/): before 1.0, the second number changes when
 something that you wrote or script against does.
 
+## [0.2.0] - not published yet
+
 ## [0.1.0] - 2026-12-26
 
 The first version. Tracewarden watches a PC with Linux or Windows, says in plain words when something looks like an attack, and explains what to do. Everything stays on the machine.

@@ -3454,7 +3454,7 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "tw-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3465,7 +3465,7 @@ dependencies = [
 
 [[package]]
 name = "tw-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3481,7 +3481,7 @@ dependencies = [
 
 [[package]]
 name = "tw-audit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "md-5",
  "nix",
@@ -3495,7 +3495,7 @@ dependencies = [
 
 [[package]]
 name = "tw-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "nix",
@@ -3511,7 +3511,7 @@ dependencies = [
 
 [[package]]
 name = "tw-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "sha2 0.10.9",
@@ -3521,7 +3521,7 @@ dependencies = [
 
 [[package]]
 name = "tw-os"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nix",
  "signal-hook",
@@ -3534,7 +3534,7 @@ dependencies = [
 
 [[package]]
 name = "tw-program"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nix",
  "rustix",
@@ -3543,7 +3543,7 @@ dependencies = [
 
 [[package]]
 name = "tw-schema"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jiff",
  "serde",
