@@ -24,7 +24,7 @@ A word: `home`, `alerts`, `machine`, or `alert/` and a number (`tw_cli::screen`)
 
 ### One window
 
-The first window listens on a local socket, in the folder of the session (`$XDG_RUNTIME_DIR`) or in the profile of the user on Windows: no one else opens it, and it is not a port. The next start writes its
+The first start listens, before it has a window, on a local socket, in the folder of the session (`$XDG_RUNTIME_DIR`) or in the profile of the user on Windows: no one else opens it, and it is not a port. The next start writes its
 word there and ends. If nobody answers within two seconds, it opens a window of its own. A click must never do nothing.
 
 On Linux, the window is taken away and shown again to come to the front. Wayland does not let a program raise its own window, but shows a new one in front.

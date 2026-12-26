@@ -11,9 +11,10 @@ mod commands;
 mod view;
 mod window;
 
+use std::sync::Arc;
 use std::thread;
 
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tw_cli::screen::Screen;
 
 use window::Asked;
@@ -21,17 +22,22 @@ use window::Asked;
 fn main() -> tauri::Result<()> {
     let screen = Screen::of_arguments(std::env::args().skip(1));
     let socket = tw_os::places::window_socket();
-    if let Some(socket) = &socket
-        && window::hand_over(socket, screen)
-    {
-        return Ok(());
-    }
-    let asked = Asked::default();
+    let listener = match socket.map(|socket| window::settle(&socket, screen)) {
+        Some(Ok(None)) => return Ok(()),
+        Some(Ok(listener)) => listener,
+        // Each start has its window: not worth a message.
+        Some(Err(_)) | None => None,
+    };
+    let asked = Arc::new(Asked::default());
     if screen != Screen::Home {
         asked.show(screen);
     }
+    if let Some(listener) = listener {
+        let asked = Arc::clone(&asked);
+        thread::spawn(move || window::listen(&listener, |screen| asked.show_in_front(screen)));
+    }
     tauri::Builder::default()
-        .manage(asked)
+        .manage(Arc::clone(&asked))
         .invoke_handler(tauri::generate_handler![
             commands::follow,
             commands::state,
@@ -55,16 +61,7 @@ fn main() -> tauri::Result<()> {
                     ours || (cfg!(dev) && url.host_str() == Some("localhost"))
                 })
                 .build()?;
-            if let Some(socket) = socket {
-                let app = app.handle().clone();
-                thread::spawn(move || {
-                    // Without it, each start has its own window: not worth a message.
-                    let _ = window::listen(&socket, |screen| {
-                        app.state::<Asked>().show(screen);
-                        window::to_front(&window);
-                    });
-                });
-            }
+            asked.has(window);
             Ok(())
         })
         .run(tauri::generate_context!())

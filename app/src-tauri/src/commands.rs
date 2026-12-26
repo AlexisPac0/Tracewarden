@@ -1,6 +1,7 @@
 //! What the page may ask. Each command only reads, and runs away from the thread that draws.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use tauri::ipc::Channel;
 use tw_audit::Machine;
@@ -11,7 +12,7 @@ use crate::window::{Asked, Wanted};
 
 /// Tells `page` which screen to show, each time a notification asks for one.
 #[tauri::command(async)]
-pub fn follow(asked: tauri::State<'_, Asked>, page: Channel<Wanted>) {
+pub fn follow(asked: tauri::State<'_, Arc<Asked>>, page: Channel<Wanted>) {
     asked.follow(page);
 }
 
