@@ -2,48 +2,68 @@
 
 **See every access, trace every attack.**
 
-Tracewarden is an open-source, local-first defense agent for Linux and Windows. It watches a machine from the USB port to the hypervisor, audits it in depth on demand, and explains every attack it catches.
+Tracewarden watches your PC, with Linux or Windows, for what attackers do: guess a password, read your cookies, encrypt your files, leave a way back in. It says so in plain words, and explains what to do. Open source, written in Rust, and
+everything stays on the machine.
 
 [![CI](https://github.com/AlexisPac0/Tracewarden/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexisPac0/Tracewarden/actions/workflows/ci.yml)
+[![Latest version](https://img.shields.io/github/v/release/AlexisPac0/Tracewarden)](https://github.com/AlexisPac0/Tracewarden/releases/latest)
 ![License: Apache-2.0 OR MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue)
 
 ![The desktop application: "Your PC is watched. Three things to look at.", the last 24 hours, the webcam, the ports, USB and a score](docs/images/app-home.png)
 
-> **Status: pre-alpha.** It watches and warns, and blocks nothing yet. It is built from source: see [Install](#install).
+## Install
+
+**[Download the latest version](https://github.com/AlexisPac0/Tracewarden/releases/latest)**: a package for Fedora, an installer for Windows 10 and 11. Elsewhere, from the sources. [docs/INSTALL.md](docs/INSTALL.md) has the details.
+
+> **Status: alpha.** It watches and warns, and blocks nothing unless you ask for it. It has not run for weeks on many PCs yet: expect a false alarm now and then. It replaces neither an antivirus nor a backup.
+
+## What it sees today
+
+| | Linux | Windows |
+| --- | :---: | :---: |
+| Passwords being guessed, and the one that worked | SSH, `sudo`, login screen | Remote Desktop, shared files, keyboard |
+| Programs that read your passwords, cookies, SSH keys and tokens | ✓ | ✓ |
+| Files being encrypted by a ransomware | ✓, and pauses it if you ask | ✓, and ends it if you ask |
+| Suspicious programs: a shell given to someone else, a hidden command | ✓ | ✓ |
+| A program that becomes root without the right to | ✓ | |
+| What starts by itself, new accounts, changed settings | ✓ | ✓ |
+| A USB device that types, a program that films or listens | ✓ | ✓ |
+| Programs that let others in, or go to the Internet from an odd place | ✓ | ✓ |
+| Attacks on a web site, in the logs of nginx and Apache | ✓ | |
+| Bans of the addresses that attack | simulated | |
+
+And when you ask:
+
+| Command | Answers |
+| --- | --- |
+| `tracewarden audit` | How well is this machine set up? A score out of 100, with what to fix |
+| `tracewarden hunt` | Is someone already inside? |
+| `tracewarden verify` | Did someone replace a program? Linux only |
+| `tracewarden ports`, `devices`, `capture` | What is open, plugged in, filming, now? |
+| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 25 sheets, in English and in French |
 
 ## Why Tracewarden
 
-Most pieces of Tracewarden exist somewhere else: eBPF sensors, audit scripts, honeypots, IP blocklists. Tracewarden brings them into **one local tool for one machine or a homelab**:
-
-- **Real time and on demand.** A daemon watches continuously; `tracewarden audit` and `tracewarden hunt` answer "am I exposed?" and "am I already compromised?".
-- **Local first.** Everything works offline. Every connected feature (blocklists, reputation lookups, notifications) is off until you turn it on. No telemetry, ever.
-- **Detect first, block when you decide.** Every rule starts in dry-run mode; blocking is enabled rule by rule.
-- **It teaches.** Every alert comes with a sheet: what happened, how the attack works, how to defend against it, how to reproduce it in a lab.
-- **Coverage is measured, not claimed.** Simulated attacks check which MITRE ATT&CK techniques are really detected.
-
-## Flagship features
-
-| Feature | What it changes |
-| --- | --- |
-| Provenance graph | Every process, file and connection is linked to its cause, so an alert arrives with the full story of the attack. |
-| Generic privilege escalation | Detects a process gaining root without a legitimate path, whatever exploit was used, including unknown ones. |
-| Hypervisor-level monitoring | Reads a VM's memory from the Proxmox host, where a rootkit inside the VM cannot hide or switch it off. |
-| Learning mode | Explains each alert and measures detection coverage technique by technique. |
-
-The full catalogue holds about 200 features, each with a stable ID such as `TW-EXE-002`. See [docs/FEATURES.md](docs/FEATURES.md).
+- **It explains.** An alert says what happened, whether it may have been you, and what to do. It is made to be read by someone whose job it is not.
+- **Local first.** It works offline, and connects to nothing. No account, no telemetry, ever.
+- **It warns first, and acts when you decide.** What it would have done is shown before it does anything.
+- **It trusts itself little.** Two small processes have privileges. What reads the text that an attacker may have written has none.
+- **It is tested by attacking it.** The CI does what an intruder would on Fedora and on Windows, and looks for the alerts.
 
 ## How it works
 
 ```text
  sources (eBPF, journald,       tw-sensor            tw-core (unprivileged)          tw-act
  fanotify, udev, network) ───▶  root, minimal  ───▶  bus · rules · correlation  ───▶ root, closed list
-                                collect, normalise   provenance graph · storage       of actions, signed
-                                                     local API ◀──▶ terminal, app     requests only
+                                collect, normalise   journal · local API              of actions
+                                                     ◀──▶ terminal, application
 ```
 
-Only two small processes run with privileges; all parsing and analysis run without any. Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+On Windows, the event log takes the place of the first column. Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Roadmap
+
+What is above exists. This is where it goes. The [catalogue](docs/FEATURES.md) has about 200 ideas, each with an ID such as `TW-EXE-002`: those that exist are in its [last table](docs/FEATURES.md#added-with-the-code).
 
 | Phase | Content | Exit gate |
 | --- | --- | --- |
@@ -55,10 +75,7 @@ Only two small processes run with privileges; all parsing and analysis run witho
 | PW Windows | Audit, logins, programs, services, passwords, ransomware, webcam, USB, ports, notifications and application: done. Then ETW, no kernel driver | – |
 | P5 Research | Hypervisor introspection, graph neural networks, hardware attacks | – |
 
-## Install
-
-[docs/INSTALL.md](docs/INSTALL.md): with a package on Fedora, an installer on Windows, and from the sources elsewhere. `tracewarden audit` works without installing
-anything: `cargo run --release -p tw-cli -- audit`.
+Version 0.1.0 comes before the gate of P1: two weeks on real machines are what it is for.
 
 ## Building from source
 
