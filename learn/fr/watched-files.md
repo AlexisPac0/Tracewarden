@@ -30,7 +30,7 @@ Un intrus qui a root change un réglage plutôt que d'ajouter un programme : il
   `pam_permit.so` au bon endroit les accepte tous. `pam_exec.so expose_authtok` donne à un programme chaque mot de passe tapé. Le malware Skidmap
   remplaçait un module de PAM pour accepter un mot de passe à lui.
 - **sshd** : `PermitRootLogin yes`, ou `AuthorizedKeysFile` déplacé là où personne ne regarde.
-- **Les protections** ([T1562.001](https://attack.mitre.org/techniques/T1562/001/)) : SELinux mis en `permissive`, une règle de Tracewarden enlevée.
+- **Les protections** ([T1685](https://attack.mitre.org/techniques/T1685/)) : SELinux mis en `permissive`, une règle de Tracewarden enlevée.
 - **L'éditeur de liens** ([T1574.006](https://attack.mitre.org/techniques/T1574/006/)) : un dossier ajouté à `/etc/ld.so.conf.d` donne aux programmes
   une fausse bibliothèque.
 
@@ -58,5 +58,5 @@ N'essaie pas avec PAM sur une machine dont tu as besoin : une mauvaise ligne me
 ## Pour aller plus loin
 
 - [MITRE ATT&CK T1556.003, modules d'authentification](https://attack.mitre.org/techniques/T1556/003/)
-- [MITRE ATT&CK T1562.001, couper ou changer les outils](https://attack.mitre.org/techniques/T1562/001/)
+- [MITRE ATT&CK T1685, couper ou changer les outils](https://attack.mitre.org/techniques/T1685/)
 - `man pam.d`, `man sshd_config`, `man authselect`, [etckeeper](https://etckeeper.branchable.com/)
