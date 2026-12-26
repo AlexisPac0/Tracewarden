@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Alerts } from "./Alerts";
-import type { Api } from "./api";
+import { useEffect, useState } from "react";
+import { Alerts, type Picked } from "./Alerts";
+import type { Api, Asked } from "./api";
 import { grouped, toLookAt } from "./groups";
 import { Home, Trouble } from "./Home";
 import { useOnce, usePoll, useStored } from "./hooks";
@@ -39,10 +39,12 @@ const writeSeen = (seen: ReadonlySet<string>) => JSON.stringify([...seen].slice(
 function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void }) {
   const text = useText();
   const [screen, setScreen] = useState<Screen>("home");
-  const [picked, setPicked] = useState<string>();
+  const [picked, setPicked] = useState<Picked>();
+  const [asked, setAsked] = useState<Asked>();
   const [topic, setTopic] = useState<string>();
   const [seen, setSeen] = useStored("seen", readSeen, writeSeen);
-  const state = usePoll(api.state, 5_000);
+  // The alert of a notification is more recent than what is on screen.
+  const state = usePoll(api.state, 5_000, asked);
   const machine = usePoll(api.machine, 10_000);
   // It reads many files, and changes when someone fixes something.
   const score = usePoll(api.score, 600_000);
@@ -50,6 +52,17 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
   const groups = grouped(state.data?.alerts ?? []);
   const waiting = toLookAt(groups, seen);
   const now = Date.now();
+
+  useEffect(() => {
+    // Without it, the application opens on its first screen.
+    api
+      .follow((asked) => {
+        setAsked(asked);
+        setScreen(asked.screen);
+        setPicked(asked.alert ?? undefined);
+      })
+      .catch(() => {});
+  }, [api]);
 
   const mark = (keys: readonly string[], isSeen: boolean) => {
     const next = new Set(seen);

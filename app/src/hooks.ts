@@ -3,30 +3,34 @@ import { type Failure, failure } from "./api";
 
 export type Answer<T> = { data?: T; failure?: Failure };
 
-/** Asks now, then every `ms` while the window is seen. Keeps the last answer until the next. */
-export function usePoll<T>(ask: () => Promise<T>, ms: number): Answer<T> {
+/** Asks now, then every `ms` while the window is seen, and at once when `again` changes. Keeps the last answer until the next. */
+export function usePoll<T>(ask: () => Promise<T>, ms: number, again?: unknown): Answer<T> {
   const [answer, setAnswer] = useState<Answer<T>>({});
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another `again` is what asks at once.
   useEffect(() => {
-    let stopped = false;
+    const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const turn = async () => {
-      if (!document.hidden) {
-        const next = await ask().then(
-          (data) => ({ data }),
-          (error: unknown) => ({ failure: failure(error) }),
-        );
-        if (stopped) return;
-        setAnswer(next);
+      if (document.hidden) {
+        // Whoever comes back to the window reads what is true now.
+        document.addEventListener("visibilitychange", turn, { once: true, signal: stop.signal });
+        return;
       }
+      const next = await ask().then(
+        (data) => ({ data }),
+        (error: unknown) => ({ failure: failure(error) }),
+      );
+      if (stop.signal.aborted) return;
+      setAnswer(next);
       // After the answer, so that a slow one does not pile up.
       timer = setTimeout(turn, ms);
     };
     void turn();
     return () => {
-      stopped = true;
+      stop.abort();
       clearTimeout(timer);
     };
-  }, [ask, ms]);
+  }, [ask, ms, again]);
   return answer;
 }
 

@@ -1,8 +1,8 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Api, Failure, State } from "./api";
+import type { Api, Asked, Failure, State } from "./api";
 import { demo, stateAt } from "./demo";
 import { languageOf } from "./text";
 
@@ -75,7 +75,7 @@ it("copies a command", async () => {
   expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
 });
 
-it("asks again by itself, and not while nobody sees the window", async () => {
+it("asks again by itself, not while nobody sees the window, and at once when someone does", async () => {
   vi.useFakeTimers();
   try {
     const state = vi.fn(demo.state);
@@ -83,9 +83,14 @@ it("asks again by itself, and not while nobody sees the window", async () => {
     await vi.advanceTimersByTimeAsync(5_000);
     const before = state.mock.calls.length;
     expect(before).toBeGreaterThan(1);
-    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(state.mock.calls.length).toBe(before);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(state.mock.calls.length).toBe(before + 1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(state.mock.calls.length).toBe(before + 2);
   } finally {
     vi.useRealTimers();
   }
@@ -197,4 +202,63 @@ it("takes the alerts of one act for one thing, and shows them all", async () => 
   ).toEqual(["/etc/shadow", "/etc/passwd"]);
   await user.click(menu(/^Mark as seen/));
   expect(menu(/^Alerts 1/)).toBeTruthy();
+});
+
+it("shows the alert of a notification that is clicked, whatever is on screen", async () => {
+  const [first] = stateAt(Date.now()).alerts;
+  if (!first) throw new Error("no alert in the fixture");
+  const files = ["/etc/group", "/etc/shadow", "/etc/passwd"].map((value, index) => ({
+    ...first,
+    seq: 200 - index,
+    time: first.time - index,
+    feature: "TW-IDN-003",
+    title: "User accounts changed",
+    facts: [{ field: "target.path", value }],
+  }));
+  let show: (asked: Asked) => void = () => {};
+  const follow: Api["follow"] = async (next) => {
+    show = next;
+  };
+  const state = vi.fn(answering({ alerts: [first, ...files] }).state);
+  render(<App api={{ ...demo, follow, state }} />);
+  await screen.findByRole("button", { name: /^Alerts \d/ });
+  const before = state.mock.calls.length;
+
+  act(() => show({ screen: "alerts", alert: 199 }));
+  await heading("User accounts changed");
+  // It is more recent than what was on screen.
+  expect(state.mock.calls.length).toBeGreaterThan(before);
+  // The one that was clicked is told first, though another of the same act came after it.
+  expect(screen.getAllByRole("definition")[0]?.textContent).toBe("/etc/shadow");
+  const others = (await heading("And at the same time")).parentElement as HTMLElement;
+  expect(
+    within(others)
+      .getAllByRole("listitem")
+      .map((item) => item.firstChild?.textContent),
+  ).toEqual(["/etc/group", "/etc/passwd"]);
+
+  act(() => show({ screen: "machine", alert: null }));
+  await heading("My PC now");
+  // Several alerts at once: the latest.
+  act(() => show({ screen: "alerts", alert: null }));
+  await heading(first.title);
+});
+
+it("waits for an alert that it does not have yet", async () => {
+  vi.useFakeTimers();
+  try {
+    const [latest, ...before] = stateAt(Date.now()).alerts;
+    if (!latest) throw new Error("no alert in the fixture");
+    let alerts = before;
+    const follow: Api["follow"] = async (show) => show({ screen: "alerts", alert: latest.seq });
+    const state = () => answering({ alerts }).state();
+    render(<App api={{ ...demo, follow, state }} />);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.queryByRole("heading", { name: latest.title })).toBeNull();
+    alerts = [latest, ...before];
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByRole("heading", { name: latest.title })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -1,5 +1,5 @@
 // What the Rust side answers: the same names as in `src-tauri/src/view.rs`, whose tests write `fixtures/*.json`.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
 
@@ -77,8 +77,13 @@ type SheetText = { title: string; text: string };
 /** A sheet, in each language. */
 export type Sheet = { topic: string; features: string[]; en: SheetText; fr: SheetText };
 
-/** The four things the page may ask. */
+/** What a notification that was clicked is about. */
+export type Asked = { screen: "home" | "alerts" | "machine"; alert: number | null };
+
+/** The five things the page may ask. */
 export type Api = {
+  /** Calls `show` each time a notification is clicked. */
+  follow(show: (asked: Asked) => void): Promise<void>;
   state(): Promise<State>;
   machine(): Promise<Machine>;
   score(): Promise<Score>;
@@ -86,6 +91,7 @@ export type Api = {
 };
 
 export const tauri: Api = {
+  follow: (show) => invoke("follow", { page: new Channel(show) }),
   state: () => invoke("state"),
   machine: () => invoke("machine"),
   score: () => invoke("score"),

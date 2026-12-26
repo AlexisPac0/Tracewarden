@@ -49,5 +49,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0042](0042-hunting-on-windows.md) | Hunting for an intruder on Windows | Accepted |
 | [0043](0043-profiles.md) | Profiles | Accepted |
 | [0044](0044-alerts-in-plain-words.md) | Alerts in plain words | Accepted |
+| [0045](0045-opening-the-application-from-a-notification.md) | Opening the application from a notification | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

@@ -42,6 +42,7 @@ const sheets: Sheet[] = Object.keys(files)
 const opened = Date.now();
 
 export const demo: Api = {
+  follow: async () => {},
   state: async () => stateAt(opened),
   machine: async () => machine as Machine,
   score: async () => score as Score,

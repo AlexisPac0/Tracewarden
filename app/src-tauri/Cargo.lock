@@ -3475,6 +3475,7 @@ dependencies = [
  "tw-api",
  "tw-audit",
  "tw-cli",
+ "tw-os",
  "tw-schema",
 ]
 

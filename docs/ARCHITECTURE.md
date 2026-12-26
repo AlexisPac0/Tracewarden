@@ -169,7 +169,9 @@ same thing every 2 s and prints the alerts that are new, and says so when `tw-co
 `app/` is a window for the same answers ([ADR 0026](adr/0026-a-desktop-application.md)). It runs as the user, opens no port and only reads.
 
 - `app/src-tauri` is a crate with **its own workspace, lock file and `deny.toml`**. It links `tw-cli`, and asks `tw-core` and the machine
-  with the same functions as the command line. `commands.rs` holds everything the page may call: `state`, `machine`, `score`, `sheets`.
+  with the same functions as the command line. `commands.rs` holds everything the page may call: `state`, `machine`, `score`, `sheets`,
+  and `follow`, which tells it which screen to show when a notification is clicked ([ADR 0045](adr/0045-opening-the-application-from-a-notification.md)).
+- `window.rs` keeps one window: another start only gives it the screen that it was asked for.
 - `view.rs` says what the page receives. All text is escaped there, as on a terminal.
 - `app/src` is the page, in React and TypeScript. `npm run dev` shows it in a browser with an invented machine; `npm run check` types,
   checks and tests it. It is in English, or in French when the session is, and `text.ts` holds every word.

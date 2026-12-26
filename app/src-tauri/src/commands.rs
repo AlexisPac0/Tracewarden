@@ -2,10 +2,18 @@
 
 use std::path::Path;
 
+use tauri::ipc::Channel;
 use tw_audit::Machine;
 use tw_cli::{capture, learn, status};
 
 use crate::view::{Capture, Failure, MachineView, Port, ScoreView, SheetView, State};
+use crate::window::{Asked, Wanted};
+
+/// Tells `page` which screen to show, each time a notification asks for one.
+#[tauri::command(async)]
+pub fn follow(asked: tauri::State<'_, Asked>, page: Channel<Wanted>) {
+    asked.follow(page);
+}
 
 /// What `tw-core` knows: whether it watches, the last alerts, the activity.
 #[tauri::command(async)]
