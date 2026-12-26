@@ -94,6 +94,26 @@ fn only_what_is_in_the_programs_is_listed() {
 }
 
 #[test]
+fn the_same_list_has_the_same_number() {
+    let number = |version: &str| {
+        let list = components(Path::new("/x")).as_cyclonedx(version);
+        list["serialNumber"].as_str().unwrap().to_owned()
+    };
+    let first = number("0.1.0");
+    assert_eq!(first, number("0.1.0"));
+    assert_ne!(first, number("0.2.0"));
+    // urn:uuid:xxxxxxxx-xxxx-8xxx-[89ab]xxx-xxxxxxxxxxxx
+    let parts: Vec<&str> = first
+        .strip_prefix("urn:uuid:")
+        .unwrap()
+        .split('-')
+        .collect();
+    let lengths: Vec<usize> = parts.iter().map(|part| part.len()).collect();
+    assert_eq!(lengths, [8, 4, 4, 4, 12]);
+    assert!(parts[2].starts_with('8') && parts[3].starts_with(['8', '9', 'a', 'b']));
+}
+
+#[test]
 fn each_license_is_there_once_with_those_it_is_for() {
     let dir = TempDir::new().unwrap();
     let write = |path: &str, text: &str| {

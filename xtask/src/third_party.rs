@@ -11,6 +11,7 @@ use std::{env, fs, io};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 /// The file with the licenses.
 pub const LICENSES: &str = "THIRD-PARTY-LICENSES.txt";
@@ -321,7 +322,7 @@ impl Components {
         for (address, one) in &self.all {
             dependencies.push(json!({ "ref": address, "dependsOn": one.needs }));
         }
-        json!({
+        let mut list = json!({
             "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
             "bomFormat": "CycloneDX",
             "specVersion": "1.6",
@@ -337,7 +338,10 @@ impl Components {
             },
             "components": components,
             "dependencies": dependencies,
-        })
+        });
+        // Optional, but the attestations of GitHub refuse a list without it.
+        list["serialNumber"] = serial_number(&list).into();
+        list
     }
 
     /// The licenses: who asks for which, then each text once, with those that it is for.
@@ -386,6 +390,25 @@ impl Components {
         }
         Ok(out)
     }
+}
+
+/// The number of `list`, as a UUID. It comes from what is in it: made again from the same commit, the list is the same to the byte.
+fn serial_number(list: &Value) -> String {
+    let mut bytes = [0; 16];
+    bytes.copy_from_slice(&Sha256::digest(list.to_string())[..16]);
+    // Version 8, "made in a way of our own", and the variant that all have.
+    bytes[6] = bytes[6] & 0x0f | 0x80;
+    bytes[8] = bytes[8] & 0x3f | 0x80;
+    let number = u128::from_be_bytes(bytes);
+    let digits = format!("{number:032x}");
+    let parts = [
+        &digits[..8],
+        &digits[8..12],
+        &digits[12..16],
+        &digits[16..20],
+        &digits[20..],
+    ];
+    format!("urn:uuid:{}", parts.join("-"))
 }
 
 /// The texts of the licenses in `folder`, without the spaces that make two of them look different.
