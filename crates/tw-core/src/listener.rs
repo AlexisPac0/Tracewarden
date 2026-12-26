@@ -472,10 +472,11 @@ fn read_frames(
             // Not the lines themselves: the web server keeps them (ADR 0018), and so does Windows (ADR 0032).
             Some(events) => events,
             None => {
-                let logins = parsers.auth.parse(&event);
+                let mut others = parsers.auth.parse(&event);
+                others.extend(parsers.winlog.openings_behind(&event));
                 // The log event first: the others point back at it.
                 bus.publish(event);
-                logins
+                others
             }
         };
         for event in parsed {

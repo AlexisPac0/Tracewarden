@@ -492,6 +492,54 @@ fn whoever_reads_a_secret_is_told_with_what_it_is() {
 }
 
 #[test]
+fn an_opening_that_was_not_told_is_once_its_process_goes_out() {
+    let parser = Parser::default();
+    let read = |pid: &str| {
+        let text = opened(r"C:\Users\al\.ssh\id_ed25519", "0x1", r"C:\Users\al\x.exe");
+        parser.parse(&event(&text.replace("0x251c", pid))).unwrap()
+    };
+    let goes = |pid: u32, ip: &str| {
+        let exe = FilePath::new(r"C:\Users\al\x.exe").unwrap();
+        let mut event = event("");
+        event.body = Body::Act {
+            actor: Process {
+                pid,
+                ppid: Some(8),
+                uid: 1001,
+                exe: exe.clone(),
+            },
+            target: Target::Connection(tw_schema::ConnectionTarget {
+                protocol: tw_schema::Protocol::Tcp,
+                program: exe,
+                ip: ip.parse().unwrap(),
+                port: 443,
+                is_new: false,
+            }),
+        };
+        parser.openings_behind(&event)
+    };
+    let who = |events: &[Event]| -> Vec<u32> {
+        let pid = |event: &Event| match &event.body {
+            Body::Act { actor, .. } => actor.pid,
+            other => panic!("{other:?}"),
+        };
+        events.iter().map(pid).collect()
+    };
+    assert_eq!(who(&read("0x10")), [16]);
+    assert_eq!(goes(16, "203.0.113.7"), [], "it was told");
+    // The same program a moment later, in another process.
+    assert_eq!(read("0x14"), []);
+    assert_eq!(goes(20, "192.168.1.1"), []);
+    assert_eq!(who(&goes(20, "203.0.113.7")), [20]);
+    assert_eq!(goes(20, "203.0.113.7"), [], "once");
+    // It went out first.
+    assert_eq!(goes(24, "203.0.113.7"), []);
+    assert_eq!(who(&read("0x18")), [24]);
+    let counts = parser.counts();
+    assert_eq!((counts.events, counts.ignored), (3, 1));
+}
+
+#[test]
 fn what_starts_with_a_session_is_told() {
     let startup = r"C:\Users\al\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup";
     for (file, writer, odd) in [

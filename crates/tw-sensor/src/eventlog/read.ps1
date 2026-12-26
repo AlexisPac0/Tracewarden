@@ -1,6 +1,6 @@
 # Writes each new record of the logs that are watched, one per line: the number of the log, that of the record, then the record.
 # Also asks Windows to write there who opens or changes the files of a list, and what is added to the keys that start with a session (ADR 0034).
-# Also says which programs wait on a port (ADR 0037), and which go to other machines (ADR 0040).
+# Also says which programs wait on a port (ADR 0037), which go to other machines (ADR 0040), and which processes read a file of the list (ADR 0047).
 # Started by tw-sensor, which puts values in place of the words in capitals below. No quote other than ' can be used here,
 # and no command of a module.
 $ErrorActionPreference = 'Stop'
@@ -62,6 +62,15 @@ function Started($record) {
     Remember ([int]$said[4].Value) $record.TimeCreated (About $said[7].Value $user $said[5].Value $said[8].Value)
 }
 
+# Says which process read a file, from the record of an opening: the sensor puts it together with who went out.
+function Opened($record) {
+    $said = $record.Properties
+    # 1 is the right to read.
+    if ($said.Count -lt 12 -or -not ([long]$said[9].Value -band 1)) { return }
+    $who = About 0 $said[0].Value $said[11].Value $said[6].Value
+    $out.WriteLine('< {0} {1}', $said[10].Value, $who)
+}
+
 # Defender writes 5007 for each of its own settings, hundreds after an update: only what it no longer looks at is wanted.
 function IsWanted($record) {
     $record.Id -ne 5007 -or ($record.Properties.Count -gt 3 -and [string]$record.Properties[3].Value -like '*\Exclusions\*')
@@ -97,7 +106,9 @@ function Look($number, $log, $reader) {
         while ($null -ne ($record = $reader.ReadEvent())) {
             if ($record.RecordId -gt $log.At) {
                 if ($log.Ids -contains $record.Id -and (IsWanted $record)) { Send $number $record }
-                if ($connections -and $number -eq 0 -and $record.Id -eq 4688) { Started $record }
+                if ($connections -and $number -eq 0) {
+                    if ($record.Id -eq 4688) { Started $record } elseif ($record.Id -eq 4663) { Opened $record }
+                }
                 $log.At = $record.RecordId
                 $log.Mark = $record.Bookmark
             }
