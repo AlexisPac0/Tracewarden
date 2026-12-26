@@ -39,7 +39,7 @@ DESTDIR=%{buildroot} packaging/install.sh
 rm -rf %{buildroot}%{_bindir}/tracewarden-app %{buildroot}%{_datadir}
 %endif
 install -d -m 755 %{buildroot}%{_licensedir}/%{name}
-install -m 644 LICENSE-* %{buildroot}%{_licensedir}/%{name}/
+install -m 644 LICENSE-* target/third-party/THIRD-PARTY-LICENSES.txt %{buildroot}%{_licensedir}/%{name}/
 
 %if %{defined sysusers_create_compat}
 # Since Fedora 42, rpm makes the user by itself.

@@ -1,4 +1,4 @@
-# Makes the installer of what is compiled, in target\setup. Needs Inno Setup 6. No need to be an administrator.
+# Makes the installer of what is compiled, in target\setup, with the list of the libraries in it. Needs Inno Setup 6. No need to be an administrator.
 #
 #   packaging\windows\setup\build.ps1 -Compile        compiles first
 #   packaging\windows\setup\build.ps1 0.0.1           that version, instead of the one that TRACEWARDEN_VERSION says, or of a build of this commit
@@ -34,5 +34,7 @@ if (-not $Version) {
 $numbers = ($Version -replace '-.*') + ".$count"
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $compiler)) { throw 'Inno Setup 6 is missing: winget install JRSoftware.InnoSetup' }
+Run cargo xtask third-party x86_64-pc-windows-msvc $Version target\third-party
 Run $compiler /Qp "/DVersion=$Version" "/DNumbers=$numbers" packaging\windows\setup\tracewarden.iss
+Move-Item target\third-party\components.cdx.json "target\setup\tracewarden-$Version-windows.cdx.json" -Force
 Get-ChildItem target\setup | ForEach-Object { "$($_.FullName) $([math]::Round($_.Length / 1MB, 1)) MB" }

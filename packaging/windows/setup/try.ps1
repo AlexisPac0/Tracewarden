@@ -50,6 +50,9 @@ if ((Get-Process tw-core).Id -eq $before) { throw 'the old tw-core still runs' }
 if ((Get-Content -Raw "$program\rules.old\TW-NET-002.toml") -notmatch '# mine') { throw 'the changed rule is lost' }
 if ((Get-Content -Raw $rule) -match '# mine|# older') { throw 'the rule is not the new one' }
 if (@(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { $_.GetValue('DisplayName') -like 'Tracewarden*' }).Count -ne 1) { throw 'it is not in the list of programs once' }
+$version = & "$program\tracewarden.exe" --version
+if ($version -ne "tracewarden $((Get-ItemProperty $entry).DisplayVersion)") { throw "the program says that it is $version" }
+if ((Get-Content -Raw "$program\setup\THIRD-PARTY-LICENSES.txt") -notmatch 'Permission is hereby granted') { throw 'the licenses of the libraries are not there' }
 "== updated: $((Get-ItemProperty $entry).DisplayName)"
 
 # What a click on a notification does. Those that come at once, or later, are for the window of the first.
