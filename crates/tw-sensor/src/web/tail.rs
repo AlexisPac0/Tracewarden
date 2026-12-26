@@ -58,7 +58,11 @@ struct Followed {
     settled: u64,
     /// Whether `read` is inside a line whose start was sent, or is not wanted.
     inside_a_line: bool,
-    last_line: Instant,
+    /// Whether it had the name of the log at the last look.
+    is_current: bool,
+    /// Since when each look finds nothing new in it. `None` until one does, and again once it loses its name: the server still writes there for a
+    /// moment, however quiet it was before.
+    quiet_since: Option<Instant>,
 }
 
 impl Block {
@@ -127,8 +131,15 @@ impl Log {
         self.files.retain_mut(|file| {
             file.notice_a_cut();
             let is_current = at == last && !is_missing;
-            let is_over = file.settled == file.read && file.last_line.elapsed() >= linger;
             at += 1;
+            if file.is_current && !is_current {
+                file.quiet_since = None;
+            }
+            file.is_current = is_current;
+            let is_quiet = file
+                .quiet_since
+                .is_some_and(|since| since.elapsed() >= linger);
+            let is_over = is_quiet && file.settled == file.read;
             is_current || !is_over
         });
         while self.files.len() > MAX_PARTS {
@@ -140,10 +151,15 @@ impl Log {
     /// The next lines, oldest file first; `None` when there are none for now.
     pub(super) fn next_block(&mut self) -> Option<Block> {
         self.files.iter_mut().find_map(|file| {
-            file.next_block().unwrap_or_else(|error| {
+            let block = file.next_block().unwrap_or_else(|error| {
                 tracing::warn!(path = %self.path.display(), %error, "cannot read this web log");
                 None
-            })
+            });
+            file.quiet_since = match block {
+                Some(_) => None,
+                None => file.quiet_since.or_else(|| Some(Instant::now())),
+            };
+            block
         })
     }
 
@@ -187,7 +203,8 @@ impl Followed {
             read,
             settled: read,
             inside_a_line: false,
-            last_line: Instant::now(),
+            is_current: true,
+            quiet_since: None,
         })
     }
 
@@ -263,7 +280,6 @@ impl Followed {
                 None => return Ok(None),
             };
             self.read += end as u64;
-            self.last_line = Instant::now();
             bytes.truncate(end);
             return Ok(Some(Block {
                 lines: bytes,
@@ -318,13 +334,51 @@ mod tests {
         assert!(log.follow_renames(Duration::ZERO));
         assert_eq!(read(&log), [BLOCK as u64, 0]);
         log.settle(second.file, second.end);
+        assert_eq!(log.next_block(), None);
         assert!(log.follow_renames(Duration::ZERO));
         assert_eq!(read(&log), [0]);
 
         // The name goes, then the file.
         fs::remove_file(&path).unwrap();
         assert!(log.follow_renames(PATIENT));
+        assert_eq!(log.next_block(), None);
         assert!(!log.follow_renames(Duration::ZERO));
+    }
+
+    #[test]
+    fn a_quiet_log_that_is_renamed_is_read_to_its_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("access.log");
+        fs::write(&path, "").unwrap();
+        let mut log = Log::open(path.clone(), false).unwrap();
+        // Nobody came for longer than an old file is kept.
+        assert_eq!(log.next_block(), None);
+        assert!(log.follow_renames(Duration::ZERO));
+
+        // Then a visit just before the new day, that no look had seen.
+        fs::write(&path, "last\n").unwrap();
+        fs::rename(&path, dir.path().join("access.log.1")).unwrap();
+        fs::write(&path, "first\n").unwrap();
+        assert!(log.follow_renames(Duration::ZERO));
+        assert_eq!(log.next_block().unwrap().lines, b"last\n");
+        assert_eq!(log.next_block().unwrap().lines, b"first\n");
+    }
+
+    #[test]
+    fn what_was_renamed_during_a_stop_is_read_before_it_is_let_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("access.log");
+        fs::write(&path, "one\n").unwrap();
+        let places = Log::open(path.clone(), true).unwrap().places();
+        fs::write(&path, "one\ntwo\n").unwrap();
+        fs::rename(&path, dir.path().join("access.log-20261223")).unwrap();
+        fs::write(&path, "three\n").unwrap();
+
+        let mut log = Log::resume(path, &places).unwrap();
+        // However long the machine takes between both.
+        assert!(log.follow_renames(Duration::ZERO));
+        assert_eq!(log.next_block().unwrap().lines, b"two\n");
+        assert_eq!(log.next_block().unwrap().lines, b"three\n");
     }
 
     const PATIENT: Duration = Duration::from_secs(3600);
