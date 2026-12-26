@@ -1,7 +1,6 @@
 # Install
 
-Tracewarden is young: try it on a machine you can afford to break. It only watches and warns, it blocks
-nothing.
+Tracewarden is young. It watches and warns, and blocks nothing unless you ask for it. The versions are on [this page](https://github.com/AlexisPac0/Tracewarden/releases/latest), with what is new in each.
 
 Fedora has [a package](#on-fedora-with-a-package), and Windows [an installer](#on-windows). Elsewhere, it needs Linux with systemd and journald (Debian, Ubuntu, Arch...), and is
 built [from the sources](#install-or-update-from-the-sources), with [rustup](https://rustup.rs) and `clang` (`sudo dnf install clang`, or `sudo apt install clang`).
@@ -12,10 +11,10 @@ Windows 10 or 11, on a PC with an Intel or AMD processor.
 
 ### With the installer
 
-Nothing to compile. There is no published version yet: the installer of each commit is on [this page](https://github.com/AlexisPac0/Tracewarden/actions/workflows/package.yml?query=branch%3Amain), in the latest
-green line, under **windows**. GitHub asks to be logged in. Open the file in it, and follow it.
+Nothing to compile. Take `tracewarden-setup-….exe` on the page of the [latest version](https://github.com/AlexisPac0/Tracewarden/releases/latest), open it and follow it.
 
-**Windows warns that it does not know this program**: it is not signed yet ([ADR 0038](adr/0038-installer-of-windows.md)). *More info*, then *Run anyway*, only if the file comes from that page.
+**Windows warns that it does not know this program**: it does not have the certificate that Windows asks for ([ADR 0038](adr/0038-installer-of-windows.md)). *More info*, then *Run anyway*, only if the file comes from that page. To be sure of
+it, [check it](#check-what-you-downloaded).
 
 The same way updates it. To remove it: the settings of Windows, Apps, Tracewarden.
 
@@ -68,18 +67,29 @@ microphone, what is plugged into USB, the ports that open, the programs that go 
 
 ## On Fedora, with a package
 
-Nothing to compile. There is no published version yet: the package of each commit is on [this page](https://github.com/AlexisPac0/Tracewarden/actions/workflows/package.yml?query=branch%3Amain), in the latest
-green line, under **rpm**. GitHub asks to be logged in. Then:
+Nothing to compile. The page of the [latest version](https://github.com/AlexisPac0/Tracewarden/releases/latest) has the command to copy. Or take both `.rpm` files there, then:
 
 ```sh
-unzip rpm.zip -d tracewarden-rpm
-sudo dnf install ./tracewarden-rpm/*.rpm
+sudo dnf install ./tracewarden-*.rpm
 ```
 
 It has the application, and starts at once: go on with [your own user](#for-your-own-user). It takes the place of what `install.sh` put there. The same command updates it, and `sudo dnf remove tracewarden` removes
 it. For Fedora 44 and later. On a server, install `tracewarden-0*.rpm` alone, without the application.
 
-It is not signed yet, so it is as safe as the account of GitHub that it comes from.
+To be sure of where the files come from, [check them](#check-what-you-downloaded).
+
+## Check what you downloaded
+
+Each file of a version is signed by [Sigstore](https://www.sigstore.dev): made by the public workflow of this repository, from the commit of that version ([ADR 0046](adr/0046-versions.md)). With the
+[command line of GitHub](https://cli.github.com), on both systems:
+
+```sh
+gh attestation verify FILE --repo AlexisPac0/Tracewarden
+```
+
+## A build between two versions
+
+The packages of each commit are on [this page](https://github.com/AlexisPac0/Tracewarden/actions/workflows/package.yml?query=branch%3Amain), in the latest green line, under **rpm** and **windows**. GitHub asks to be logged in. They are not signed.
 
 ## Install or update from the sources
 

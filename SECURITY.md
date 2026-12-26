@@ -13,7 +13,7 @@ advisory unless you prefer otherwise.
 
 ## Supported versions
 
-Tracewarden is pre-alpha. Only the latest commit on `main` receives fixes.
+Tracewarden is young. Only the latest version, and `main`, receive fixes.
 
 ## Scope
 
