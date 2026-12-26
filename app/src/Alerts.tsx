@@ -182,7 +182,7 @@ function Facts({ alert }: { alert: Alert }) {
   const value = (fact: Fact) =>
     fact.value === null
       ? text.absent
-      : fact.field === "action"
+      : fact.field === "action" || fact.field === "target.what"
         ? (text.values[fact.value] ?? fact.value)
         : fact.value;
   return (

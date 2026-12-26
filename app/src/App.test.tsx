@@ -262,3 +262,13 @@ it("waits for an alert that it does not have yet", async () => {
     vi.useRealTimers();
   }
 });
+
+it("says what was done in plain words", async () => {
+  const [first] = stateAt(Date.now()).alerts;
+  if (!first) throw new Error("no alert in the fixture");
+  const alert = { ...first, facts: [{ field: "target.what", value: "task_created" }] };
+  const user = userEvent.setup();
+  render(<App api={answering({ alerts: [alert] })} />);
+  await user.click(await screen.findByRole("button", { name: /^Alerts/ }));
+  expect(screen.getByRole("definition").textContent).toBe("a scheduled task was made");
+});
