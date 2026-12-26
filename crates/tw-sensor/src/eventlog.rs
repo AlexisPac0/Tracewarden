@@ -21,7 +21,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use tw_os::pairs::Pairs;
-use tw_os::tools;
+use tw_os::{secrets, tools};
 use tw_schema::{
     Action, Body, Event, EventId, Hostname, LogRecord, Process, Protocol, Source, Timestamp,
 };
@@ -103,6 +103,7 @@ impl EventLog {
                     )
                 })
                 .transpose()?,
+            pairs,
             host: crate::host::this_host().map_err(io::Error::other)?,
             source: Source::new(SOURCE).map_err(io::Error::other)?,
             action: Action::new(ACTION).map_err(io::Error::other)?,
@@ -239,6 +240,8 @@ struct Follower {
     ports_looked: bool,
     /// `None` if nobody wants to know who goes to other machines.
     connections: Option<connect::Teller>,
+    /// The processes that opened a secret, and those that went out.
+    pairs: Pairs,
 }
 
 impl Follower {
@@ -320,6 +323,11 @@ impl Follower {
                                 return Ok(Outcome::Stopped);
                             }
                         }
+                        Some(Said::Opens(actor, file)) => {
+                            if !self.opened(&actor, &file) {
+                                return Ok(Outcome::Stopped);
+                            }
+                        }
                         Some(Said::Tells(true)) => {
                             tracing::info!(
                                 "the firewall of Windows says who goes to other machines"
@@ -363,6 +371,19 @@ impl Follower {
         let at_first = !self.ports_looked;
         let told = |ports: &mut ports::Teller| ports.tell(protocol, on, actor, at_first);
         self.ports.as_mut().is_none_or(told)
+    }
+
+    /// Remembers who opened a secret, and tells that it went out if that was not told; returns `false` if the source stopped first. `tw-core` reads
+    /// the record itself (ADR 0047).
+    fn opened(&mut self, who: &Process, file: &str) -> bool {
+        let Some(connections) = &mut self.connections else {
+            return true;
+        };
+        if secrets::kind_of(file).is_none() {
+            return true;
+        }
+        let untold = self.pairs.opened(who, file, None, Instant::now());
+        connections.send(&untold)
     }
 
     /// Sends a record; returns `false` if the source stopped first.

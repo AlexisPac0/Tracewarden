@@ -37,6 +37,8 @@ pub(super) enum Said {
     PortsUnreadable,
     /// This program goes there; then what it runs, if it is an interpreter.
     Goes(SocketAddr, Process, FilePath),
+    /// This process read this file.
+    Opens(Process, String),
     /// Whether the firewall of Windows says who goes out.
     Tells(bool),
     /// The record of this log with this number; empty when it is only where the log ends.
@@ -65,6 +67,9 @@ pub(super) fn said(line: &[u8]) -> Option<Said> {
             b" !" => Some(Said::Tells(false)),
             _ => goes(std::str::from_utf8(way).ok()?.strip_prefix(' ')?),
         };
+    }
+    if let Some(opening) = line.strip_prefix(b"< ") {
+        return opens(std::str::from_utf8(opening).ok()?);
     }
     let mut parts = line.splitn(3, |byte| *byte == b' ');
     let mut word = || parts.next().and_then(|part| std::str::from_utf8(part).ok());
@@ -131,6 +136,22 @@ fn goes(line: &str) -> Option<Said> {
     Some(Said::Goes(to, actor, program))
 }
 
+/// `4242 0 S-1-5-21-…-1001 C:\Program Files\x.exe|C:\Users\al\.ssh\id_ed25519`: as above, the file in place of the command, and nobody says who started it.
+fn opens(line: &str) -> Option<Said> {
+    let mut parts = line.splitn(4, ' ');
+    let pid = parts.next()?.parse().ok()?;
+    let _ = parts.next()?;
+    let uid = accounts::number(parts.next()?).unwrap_or_default();
+    let (exe, file) = parts.next()?.split_once('|')?;
+    let actor = Process {
+        pid,
+        ppid: None,
+        uid,
+        exe: FilePath::new(exe).ok()?,
+    };
+    Some(Said::Opens(actor, file.to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,6 +195,20 @@ mod tests {
             "+ tcp :: 1 1 -",
             "+x",
         ] {
+            assert_eq!(said(bad.as_bytes()), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn who_reads_a_file_is_read_with_the_file() {
+        let line = r"< 4242 0 S-1-5-21-1-2-3-1001 C:\Program Files\x y.exe|C:\Users\al\.ssh\id a";
+        let Some(Said::Opens(actor, file)) = said(line.as_bytes()) else {
+            panic!("{:?}", said(line.as_bytes()));
+        };
+        assert_eq!((actor.pid, actor.ppid, actor.uid), (4242, None, 1001));
+        assert_eq!(actor.exe.as_str(), r"C:\Program Files\x y.exe");
+        assert_eq!(file, r"C:\Users\al\.ssh\id a");
+        for bad in ["< ", "< x 0 - a|b", "< 1 0 - ab", "< 1 0 - |b"] {
             assert_eq!(said(bad.as_bytes()), None, "{bad}");
         }
     }

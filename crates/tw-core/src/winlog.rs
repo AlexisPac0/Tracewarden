@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tw_os::command::{odd, words};
+use tw_os::pairs::Pairs;
 use tw_os::{accounts, secrets};
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, FileTarget,
@@ -73,6 +74,8 @@ pub struct Parser {
     counters: Arc<Counters>,
     writers: Arc<Mutex<Writers>>,
     openings: Arc<Mutex<Openings>>,
+    /// The processes that opened a secret, and those that went to the Internet.
+    pairs: Pairs,
     /// The last command that told the antivirus to look away, in small letters, and when it was read.
     weakened: Arc<Mutex<Option<(String, Instant)>>>,
 }
@@ -111,19 +114,13 @@ impl Parser {
             return Some(Vec::new());
         };
         self.remember(&record);
-        if self.is_known(&record) {
-            self.counters.ignored.fetch_add(1, Ordering::Relaxed);
-            return Some(Vec::new());
-        }
+        let is_known = self.is_known(&record);
         // Values that the schema refuses are not what Windows writes.
         let Ok(mut bodies) = bodies(&record) else {
             self.counters.malformed.fetch_add(1, Ordering::Relaxed);
             return Some(Vec::new());
         };
         bodies.retain(|(_, body)| !self.is_the_command_again(body, Instant::now()));
-        if bodies.is_empty() {
-            self.counters.ignored.fetch_add(1, Ordering::Relaxed);
-        }
         let mut events: Vec<Event> = Vec::new();
         for (action, body) in bodies {
             // Both are constants: they always fit their types.
@@ -142,10 +139,58 @@ impl Parser {
                 caused_by: events.first().map(|first| first.id),
             });
         }
-        self.counters
-            .events
-            .fetch_add(events.len() as u64, Ordering::Relaxed);
-        Some(events)
+        let told = if is_opening(&record) {
+            self.follow_openings(events, is_known)
+        } else {
+            events
+        };
+        let counter = if told.is_empty() {
+            &self.counters.ignored
+        } else {
+            &self.counters.events
+        };
+        counter.fetch_add(told.len().max(1) as u64, Ordering::Relaxed);
+        Some(told)
+    }
+
+    /// What is to be told of the openings of a file. What `is_known` was told a moment ago: it is kept until its process goes to the Internet (ADR 0047).
+    fn follow_openings(&self, events: Vec<Event>, is_known: bool) -> Vec<Event> {
+        let mut told = Vec::new();
+        for event in events {
+            let Body::Act {
+                actor,
+                target: Target::File(file),
+            } = &event.body
+            else {
+                // What starts with a session.
+                told.extend((!is_known).then_some(event));
+                continue;
+            };
+            let (actor, path) = (actor.clone(), file.path.clone());
+            let untold = is_known.then(|| event.clone());
+            told.extend((!is_known).then_some(event));
+            told.extend(
+                self.pairs
+                    .opened(&actor, path.as_str(), untold, Instant::now()),
+            );
+        }
+        told
+    }
+
+    /// The openings of secrets that were not told, and that are worth it since `event` says that their process went to the Internet.
+    #[must_use]
+    pub fn openings_behind(&self, event: &Event) -> Vec<Event> {
+        let Body::Act {
+            actor,
+            target: Target::Connection(to),
+        } = &event.body
+        else {
+            return Vec::new();
+        };
+        let told = self.pairs.gone(actor, to.ip, None, Instant::now());
+        let count = told.len() as u64;
+        self.counters.events.fetch_add(count, Ordering::Relaxed);
+        told
     }
 }
 
