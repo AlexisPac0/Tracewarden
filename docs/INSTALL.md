@@ -105,6 +105,7 @@ systemctl --user enable --now tracewarden-notify         # desktop notifications
 ```
 
 Notifications need `notify-send`: `libnotify` on Fedora, `libnotify-bin` on Debian and Ubuntu. They are in English or in French, as the desktop.
+With the application installed, a click on one opens it on that alert.
 
 **Membership of the group is a right**: its members see the alerts, with the names and addresses in them.
 
