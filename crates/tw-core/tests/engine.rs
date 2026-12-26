@@ -970,3 +970,104 @@ fn a_program_the_owner_allows_raises_nothing() {
     let node = tw_schema::RawText::new("/usr/bin/node").unwrap();
     assert_eq!(detection.key[0].value, Value::Text(node));
 }
+
+/// The rule about SSH keys that comes with Tracewarden, and one that follows it.
+fn keys_that_leave() -> Vec<LoadedRule> {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/files/TW-FIL-014.toml");
+    let read = std::fs::read_to_string(&file).unwrap();
+    let leaves = "format = \"tw.rule/2\"\nid = \"TW-NET-200\"\ntitle = \"t\"\nseverity = \"critical\"\n\
+                  attack = [\"T1041\"]\nlearn = \"stolen-secrets\"\ncategory = \"connection\"\n\
+                  about = [\"actor.exe\"]\n\n[[match]]\nfield = \"target.protocol\"\nequals = \"tcp\"\n\n\
+                  [after]\nrules = [\"TW-FIL-014\"]\nwithin = \"10m\"\n";
+    // The one that follows comes first: the order of the files says nothing.
+    [("TW-NET-200", leaves), ("TW-FIL-014", read.as_str())]
+        .map(|(id, text)| {
+            let file = PathBuf::from(format!("{DIR}/x/{id}.toml"));
+            LoadedRule {
+                rule: Rule::from_toml(&file, text.as_bytes()).unwrap(),
+                file,
+                sha256: Sha256::from_bytes([7; 32]),
+            }
+        })
+        .into()
+}
+
+/// The process `pid` of `exe` opens a key.
+fn opens(running: &Running, pid: u32, exe: &str) {
+    let file = Target::File(tw_schema::FileTarget {
+        path: FilePath::new("/home/alice/.ssh/id_rsa").unwrap(),
+        secret: Some(tw_schema::Secret::SshKey),
+        scrambled: false,
+    });
+    acts(running, pid, exe, file);
+}
+
+/// The process `pid` of `exe` opens a key, then goes to the Internet.
+fn opens_and_goes(running: &Running, pid: u32, exe: &str) {
+    opens(running, pid, exe);
+    let connection = Target::Connection(tw_schema::ConnectionTarget {
+        protocol: tw_schema::Protocol::Tcp,
+        program: FilePath::new(exe).unwrap(),
+        ip: "203.0.113.7".parse().unwrap(),
+        port: 443,
+        is_new: true,
+    });
+    acts(running, pid, exe, connection);
+}
+
+fn acts(running: &Running, pid: u32, exe: &str, target: Target) {
+    let mut event = failure_at(b"x", "203.0.113.7", engine::Clock::wall(&running.clock));
+    event.body = tw_schema::Body::Act {
+        actor: Process {
+            pid,
+            ppid: Some(1),
+            uid: 1000,
+            exe: FilePath::new(exe).unwrap(),
+        },
+        target,
+    };
+    running.bus.publish(event);
+}
+
+#[test]
+fn a_rule_that_follows_another_knows_who_that_one_trusts_and_whom_the_owner_allows() {
+    let mut allowed = tw_core::config::Allowed::default();
+    allowed.secrets.allow = vec![PathBuf::from("/opt/backup")];
+    let setup = EngineSetup {
+        allowed,
+        ..setup(keys_that_leave(), Vec::new())
+    };
+    let running = start_with(setup, 64);
+    opens_and_goes(&running, 40, "/usr/bin/ssh");
+    opens_and_goes(&running, 41, "/opt/backup/bin/run");
+    opens_and_goes(&running, 42, "/usr/bin/node");
+    let (alerts, _) = running.finish();
+    let said: Vec<_> = alerts.iter().map(|alert| alert.feature.as_str()).collect();
+    assert_eq!(said, ["TW-FIL-014", "TW-NET-200"]);
+    let Body::Detection(detection) = &alerts[1].body else {
+        panic!("{:?}", alerts[1]);
+    };
+    let node = tw_schema::RawText::new("/usr/bin/node").unwrap();
+    assert_eq!(detection.key[0].value, Value::Text(node));
+    assert_eq!(detection.collected[0].field, "target.path");
+    assert_eq!(detection.events.len(), 2);
+}
+
+#[test]
+fn an_alert_that_is_held_back_still_counts_for_the_rule_that_follows() {
+    let running = start(keys_that_leave(), Vec::new(), 512);
+    // Decoys first, that only read: the limits hold back what comes after.
+    for pid in 100..160 {
+        opens(&running, pid, &format!("/tmp/{pid}"));
+    }
+    opens_and_goes(&running, 42, "/usr/bin/node");
+    let (alerts, report) = running.finish();
+    assert!(report.held_back > 0);
+    let node = Value::Text(tw_schema::RawText::new("/usr/bin/node").unwrap());
+    let about_node: Vec<_> = alerts
+        .iter()
+        .filter(|alert| matches!(&alert.body, Body::Detection(said) if said.key[0].value == node))
+        .map(|alert| alert.feature.as_str())
+        .collect();
+    assert_eq!(about_node, ["TW-NET-200"]);
+}
