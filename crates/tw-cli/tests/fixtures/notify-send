@@ -2,7 +2,18 @@
 # Stands in for notify-send in tests/notify.rs, which links to it from a directory of its own: adds
 # its arguments to `calls`, each followed by a `|` and a new line, then an empty line. Fails if
 # there is a file named `fail`, never ends if there is one named `hang`.
+#
+# Asked to print its number, it waits until there is a file named `clicked` or `closed`, unless there
+# is one named `old`: then it does not know that option.
 dir=${0%/*}
 { printf '%s|\n' "$@"; echo; } >>"$dir/calls"
 [ -f "$dir/hang" ] && exec /bin/sleep 1000
-[ ! -f "$dir/fail" ]
+[ -f "$dir/fail" ] && exit 1
+[ "$1" = --print-id ] || exit 0
+[ -f "$dir/old" ] && exit 1
+echo 7
+while [ -d "$dir" ]; do
+    [ -f "$dir/closed" ] && exit 0
+    [ -f "$dir/clicked" ] && echo default && exit 0
+    /bin/sleep 0.05
+done

@@ -9,14 +9,18 @@
 
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use tw_api::{AlertStatus, ShownValue};
 use tw_cli::capture::Spotted;
 use tw_cli::capture::User;
 use tw_cli::language::Language;
-use tw_cli::notify::{MAX_PER_PERIOD, Notification, Notifier, NotifyError, PERIOD, Urgency};
+use tw_cli::notify::{
+    self, MAX_PER_PERIOD, MAX_WAITING, Notification, Notifier, NotifyError, PERIOD, Urgency,
+};
+use tw_cli::screen::Screen;
 use tw_cli::watch::News;
 use tw_cli::words::Words;
 use tw_schema::alert::{Severity, Value};
@@ -68,16 +72,50 @@ struct Desktop {
     notifier: Notifier,
 }
 
+/// The script of `tests/fixtures` with this `name`, in `dir`. A link, not a copy: a file being written cannot be run.
+fn script(name: &str, dir: &Path) -> PathBuf {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let link = dir.join(name);
+    symlink(fixtures.join(name), &link).unwrap();
+    link
+}
+
 impl Desktop {
+    /// One without the application.
     fn new() -> Self {
+        let mut desktop = Self::with_application();
+        let program = desktop.dir.path().join("notify-send");
+        desktop.notifier = Notifier::new(program, english(), notify::Desktop::default()).unwrap();
+        desktop
+    }
+
+    fn with_application() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        // A link, not a copy: a file being written cannot be run.
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/notify-send");
-        let program = dir.path().join("notify-send");
-        symlink(script, &program).unwrap();
+        let [program, app, launcher] =
+            ["notify-send", "tracewarden-app", "systemd-run"].map(|name| script(name, dir.path()));
+        let desktop = notify::Desktop::with_application(app, launcher);
         Self {
-            notifier: Notifier::new(program, english()).unwrap(),
+            notifier: Notifier::new(program, english(), desktop).unwrap(),
             dir,
+        }
+    }
+
+    /// Tells the scripts something: see each of them.
+    fn tell(&self, name: &str) {
+        fs::write(self.dir.path().join(name), "").unwrap();
+    }
+
+    /// What opened the application, once there are `count` lines.
+    fn opened(&self, count: usize) -> Vec<String> {
+        let since = Instant::now();
+        loop {
+            let text = fs::read_to_string(self.dir.path().join("opened")).unwrap_or_default();
+            let lines: Vec<String> = text.lines().map(str::to_owned).collect();
+            if lines.len() >= count {
+                return lines;
+            }
+            assert!(since.elapsed() < Duration::from_secs(10), "{lines:?}");
+            thread::sleep(Duration::from_millis(10));
         }
     }
 
@@ -175,14 +213,105 @@ fn a_hostile_username_shows_as_it_is_and_cannot_hide_its_alert() {
 #[test]
 fn it_has_our_icon_if_there_is_one() {
     let notification = Notification::of(&News::Back, &english()).unwrap();
-    let arguments = notification.arguments(true);
-    assert_eq!(arguments[1], "--icon=tracewarden");
-    // GNOME would take it away at once.
-    let is_of_an_application = |one: &std::ffi::OsString| {
-        let one = one.to_str().unwrap();
-        one.contains("desktop-entry")
-    };
-    assert!(!arguments.iter().any(is_of_an_application));
+    assert_eq!(notification.arguments(true)[1], "--icon=tracewarden");
+}
+
+#[test]
+fn a_click_opens_the_application_on_what_was_told() {
+    let mut desktop = Desktop::with_application();
+    let now = Instant::now();
+    desktop
+        .notifier
+        .show(&[alert("high", b"root")], now)
+        .unwrap();
+    let shown = desktop.shown().remove(0);
+    assert_eq!(shown[..2], ["--print-id", "--action=default=Open"]);
+    // GNOME would take it away as soon as we stop waiting for it.
+    assert!(!shown.iter().any(|one| one.contains("desktop-entry")));
+    assert!(desktop.opened(0).is_empty());
+    desktop.tell("clicked");
+    let apart = "apart --user --collect --quiet --slice=app.slice";
+    assert_eq!(desktop.opened(2), [apart, "app --show alert/12"]);
+
+    // Where there is no systemd, we were started by hand.
+    desktop.tell("no-systemd");
+    desktop.notifier.show(&[spotted("x")], now).unwrap();
+    assert_eq!(desktop.opened(3)[2], "app --show machine");
+}
+
+#[test]
+fn each_notification_opens_its_screen() {
+    let screen = |news: &News| Notification::of(news, &english()).unwrap().screen;
+    assert_eq!(screen(&alert("low", b"x")), Screen::Alert(12));
+    assert_eq!(screen(&spotted("x")), Screen::Machine);
+    assert_eq!(screen(&News::Missed(3)), Screen::Alerts);
+    assert_eq!(screen(&gone()), Screen::Home);
+    assert_eq!(screen(&News::Back), Screen::Home);
+}
+
+#[test]
+fn one_that_is_closed_opens_nothing() {
+    let mut desktop = Desktop::with_application();
+    let now = Instant::now();
+    desktop.tell("closed");
+    desktop.notifier.show(&[News::Back], now).unwrap();
+    // It is not told twice either.
+    assert_eq!(desktop.shown().len(), 1);
+    thread::sleep(Duration::from_millis(200));
+    assert!(desktop.opened(0).is_empty());
+}
+
+#[test]
+fn a_notify_send_that_cannot_wait_still_shows() {
+    let mut desktop = Desktop::with_application();
+    let now = Instant::now();
+    // No desktop at all: that says nothing of what it can do.
+    desktop.tell("fail");
+    let result = desktop.notifier.show(&[News::Back], now);
+    assert!(matches!(result, Err(NotifyError::Failed)), "{result:?}");
+    fs::remove_file(desktop.dir.path().join("fail")).unwrap();
+    fs::remove_file(desktop.dir.path().join("calls")).unwrap();
+
+    desktop.tell("old");
+    desktop.notifier.show(&[News::Back], now).unwrap();
+    desktop.notifier.show(&[gone()], now).unwrap();
+    let firsts: Vec<String> = desktop
+        .shown()
+        .into_iter()
+        .map(|args| args[0].clone())
+        .collect();
+    // Refused once, and not tried again.
+    let plain = "--app-name=Tracewarden";
+    assert_eq!(firsts, ["--print-id", plain, plain]);
+}
+
+#[test]
+fn without_the_application_there_is_nothing_to_click() {
+    let mut desktop = Desktop::with_application();
+    let now = Instant::now();
+    let app = desktop.dir.path().join("tracewarden-app");
+    fs::remove_file(&app).unwrap();
+    desktop.notifier.show(&[News::Back], now).unwrap();
+    // Installed since.
+    script("tracewarden-app", desktop.dir.path());
+    desktop.notifier.show(&[News::Back], now).unwrap();
+    let shown = desktop.shown();
+    assert_eq!(shown[0][0], "--app-name=Tracewarden");
+    assert_eq!(shown[1][0], "--print-id");
+}
+
+#[test]
+fn only_so_many_wait_for_a_click() {
+    let mut desktop = Desktop::with_application();
+    let now = Instant::now();
+    for _ in 0..MAX_WAITING + 3 {
+        desktop.notifier.show(&[News::Back], now).unwrap();
+    }
+    desktop.tell("no-systemd");
+    desktop.tell("clicked");
+    desktop.opened(MAX_WAITING);
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(desktop.opened(MAX_WAITING).len(), MAX_WAITING);
 }
 
 #[test]
@@ -323,20 +452,21 @@ fn losing_tw_core_is_told_even_in_a_flood() {
 #[test]
 fn a_failure_is_an_error_and_does_not_stop_the_others() {
     let mut desktop = Desktop::new();
-    fs::write(desktop.dir.path().join("fail"), "").unwrap();
+    desktop.tell("fail");
     let news = [alert("high", b"x"), alert_of("TW-IDN-013", "high", b"y")];
     let result = desktop.notifier.show(&news, Instant::now());
     assert!(matches!(result, Err(NotifyError::Failed)), "{result:?}");
     assert_eq!(desktop.shown().len(), 2);
 
-    let missing = Notifier::new("/nonexistent/notify-send".into(), english()).unwrap_err();
+    let desktop = notify::Desktop::default();
+    let missing = Notifier::new("/nonexistent/notify-send".into(), english(), desktop).unwrap_err();
     assert!(missing.to_string().contains("install libnotify"));
 }
 
 #[test]
 fn a_desktop_that_does_not_answer_is_left_after_a_few_seconds() {
     let mut desktop = Desktop::new();
-    fs::write(desktop.dir.path().join("hang"), "").unwrap();
+    desktop.tell("hang");
     let before = Instant::now();
     let result = desktop.notifier.show(&[News::Back], before);
     assert!(before.elapsed() < Duration::from_secs(8));

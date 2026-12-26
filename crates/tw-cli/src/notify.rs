@@ -4,7 +4,8 @@
 //! and must stay so. Each notification is one run of a program of the system: `notify-send` on Linux, which GNOME, KDE and others
 //! understand, and PowerShell on Windows.
 //!
-//! It says what happened and what to do, in the language of the session ([`crate::words`]).
+//! It says what happened and what to do, in the language of the session ([`crate::words`]). A click opens the application on it, if it is
+//! installed (ADR 0045).
 //!
 //! An alert holds text an attacker chose, such as a username. Characters that cannot be seen are replaced; what the program could read as
 //! something else than text is escaped, or given in a way that it does not read (`notify/linux.rs`, `notify/windows.rs`).
@@ -16,16 +17,19 @@ mod system;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
-use std::process::Stdio;
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use tw_schema::alert::Severity;
 
+use crate::screen::Screen;
 use crate::watch::{self, News};
 use crate::words::{Told, Words};
 
-pub use system::PROGRAM;
+#[cfg(unix)]
+pub use system::MAX_WAITING;
+pub use system::{Desktop, PROGRAM};
 
 /// Most notifications in [`PERIOD`], and as many more for what is serious: small ones must not take its place. Past that, alerts are counted
 /// and told together: a desktop covered in notifications hides the one that matters.
@@ -77,6 +81,8 @@ pub struct Notification {
     pub body: String,
     /// How insistent it is.
     pub urgency: Urgency,
+    /// What the application shows when someone clicks on it.
+    pub screen: Screen,
 }
 
 impl Notification {
@@ -94,11 +100,14 @@ impl Notification {
             News::Started { .. } | News::Deaf(_) => None,
             News::Alert(alert) => {
                 let urgency = Urgency::of(watch::severity(alert));
-                Some(Self::new(words.alerts(alert, others), urgency))
+                let screen = Screen::Alert(alert.seq);
+                Some(Self::new(words.alerts(alert, others), urgency, screen))
             }
             News::Spotted(spotted) => {
                 let urgency = Urgency::of(Some(spotted.severity));
-                Some(Self::new(words.spotted(spotted), urgency))
+                // It is not in the journal: there is nothing else to show.
+                let screen = Screen::Machine;
+                Some(Self::new(words.spotted(spotted), urgency, screen))
             }
             News::Missed(count) => Some(Self::more(*count, words)),
             News::Silent { refused, .. } => {
@@ -111,21 +120,24 @@ impl Notification {
                     summary: title.clone(),
                     body: body.clone(),
                     urgency: Urgency::Critical,
+                    screen: Screen::Home,
                 })
             }
             News::Back => Some(Self {
                 summary: notice.back.clone(),
                 body: String::new(),
                 urgency: Urgency::Low,
+                screen: Screen::Home,
             }),
         }
     }
 
-    fn new(told: Told, urgency: Urgency) -> Self {
+    fn new(told: Told, urgency: Urgency, screen: Screen) -> Self {
         Self {
             summary: told.title,
             body: told.body,
             urgency,
+            screen,
         }
     }
 
@@ -134,6 +146,7 @@ impl Notification {
             summary: words.more(count),
             body: words.notice.more_body.clone(),
             urgency: Urgency::Critical,
+            screen: Screen::Alerts,
         }
     }
 }
@@ -172,8 +185,7 @@ impl std::error::Error for NotifyError {}
 #[derive(Debug)]
 pub struct Notifier {
     program: PathBuf,
-    /// Whether there is an icon of ours to show.
-    icon: bool,
+    desktop: Desktop,
     words: Words,
     period_start: Option<Instant>,
     /// How many were shown in this period: small ones, then serious ones.
@@ -189,24 +201,21 @@ impl Notifier {
     /// If it is not installed.
     pub fn of_this_system() -> Result<Self, NotifyError> {
         let words = Words::of_this_session().map_err(NotifyError::Words)?;
-        Ok(Self {
-            icon: system::has_icon(),
-            ..Self::new(PathBuf::from(PROGRAM), words)?
-        })
+        Self::new(PathBuf::from(PROGRAM), words, Desktop::of_this_system())
     }
 
-    /// A notifier that runs `program`, normally [`PROGRAM`], and speaks with these `words`.
+    /// A notifier that runs `program`, normally [`PROGRAM`], and speaks with these `words` on this `desktop`.
     ///
     /// # Errors
     ///
     /// If it is not installed.
-    pub fn new(program: PathBuf, words: Words) -> Result<Self, NotifyError> {
+    pub fn new(program: PathBuf, words: Words, desktop: Desktop) -> Result<Self, NotifyError> {
         if !program.exists() {
             return Err(NotifyError::Missing(program));
         }
         Ok(Self {
             program,
-            icon: false,
+            desktop,
             words,
             period_start: None,
             shown: [0; 2],
@@ -255,28 +264,38 @@ impl Notifier {
         result
     }
 
-    fn run(&self, notification: &Notification) -> Result<(), NotifyError> {
-        let mut child = system::command(&self.program, notification, self.icon)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(NotifyError::Io)?;
-        let deadline = Instant::now() + DEADLINE;
-        loop {
-            match child.try_wait().map_err(NotifyError::Io)? {
-                Some(status) if status.success() => return Ok(()),
-                Some(_) => return Err(NotifyError::Failed),
-                None if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
-                None => {
-                    // It may have ended just now: nothing else can make these fail.
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(NotifyError::TimedOut);
-                }
+    fn run(&mut self, notification: &Notification) -> Result<(), NotifyError> {
+        self.desktop
+            .show(&self.program, notification, &self.words.notice.open)
+    }
+}
+
+/// Runs a program that ends once the notification is shown.
+fn run_to_the_end(mut command: Command) -> Result<(), NotifyError> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(NotifyError::Io)?;
+    let deadline = Instant::now() + DEADLINE;
+    loop {
+        match child.try_wait().map_err(NotifyError::Io)? {
+            Some(status) if status.success() => return Ok(()),
+            Some(_) => return Err(NotifyError::Failed),
+            None if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+            None => {
+                end(&mut child);
+                return Err(NotifyError::TimedOut);
             }
         }
     }
+}
+
+/// Ends `child`. It may have ended just now: nothing else can make these fail.
+fn end(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// `news`, where alerts of the same kind are one: the first, with how many others came with it. One act often raises several, such as an

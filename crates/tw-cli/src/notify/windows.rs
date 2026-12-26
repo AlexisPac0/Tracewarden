@@ -4,11 +4,10 @@
 //! markup.
 
 use std::path::Path;
-use std::process::Command;
 
 use tw_os::tools;
 
-use super::Notification;
+use super::{Notification, NotifyError};
 
 /// The program that shows a notification: a full path, never looked up.
 pub const PROGRAM: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
@@ -34,36 +33,49 @@ if ($env:TW_URGENCY -eq 'low') { $toast.SuppressPopup = $true }
 $manager::CreateToastNotifier('Tracewarden').Show($toast)
 ";
 
-/// Windows knows the icon from the installation.
-pub(super) fn has_icon() -> bool {
-    true
-}
+/// What a notification can use here: Windows knows the rest from the installation.
+#[derive(Debug, Default)]
+pub struct Desktop {}
 
-pub(super) fn command(program: &Path, notification: &Notification, _: bool) -> Command {
-    let mut command = tools::command_at(program);
-    command
-        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
-        .arg(SCRIPT)
-        .env("TW_SUMMARY", &notification.summary)
-        .env("TW_BODY", &notification.body)
-        .env("TW_URGENCY", notification.urgency.as_str());
-    command
+impl Desktop {
+    /// The one of this system.
+    pub(super) fn of_this_system() -> Self {
+        Self {}
+    }
+
+    pub(super) fn show(
+        &mut self,
+        program: &Path,
+        notification: &Notification,
+        _: &str,
+    ) -> Result<(), NotifyError> {
+        let mut command = tools::command_at(program);
+        command
+            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
+            .arg(SCRIPT)
+            .env("TW_SUMMARY", &notification.summary)
+            .env("TW_BODY", &notification.body)
+            .env("TW_URGENCY", notification.urgency.as_str());
+        super::run_to_the_end(command)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::{Notifier, Urgency};
     use super::*;
+    use crate::screen::Screen;
 
     #[test]
     fn a_notification_is_accepted_whatever_is_in_it() {
         assert!(!SCRIPT.contains('"'), "it is an argument");
-        let notifier = Notifier::of_this_system().unwrap();
+        let mut notifier = Notifier::of_this_system().unwrap();
         for urgency in [Urgency::Low, Urgency::Critical] {
             let hostile = Notification {
                 summary: "$(exit 3) « é »".to_owned(),
                 body: "'; exit 3 # \" <b>&amp;</b>\né".to_owned(),
                 urgency,
+                screen: Screen::Alert(12),
             };
             notifier.run(&hostile).unwrap();
         }

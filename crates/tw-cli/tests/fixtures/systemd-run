@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stands in for systemd-run in tests/notify.rs: adds its options to `opened`, then runs what comes after
+# `--`. Fails if there is a file named `no-systemd`.
+dir=${0%/*}
+[ -f "$dir/no-systemd" ] && exit 1
+options=
+while [ "$1" != -- ]; do
+    options="$options $1"
+    shift
+done
+shift
+echo "apart$options" >>"$dir/opened"
+"$@"

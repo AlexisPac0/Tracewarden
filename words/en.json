@@ -599,6 +599,7 @@
     "silent_body": "If you did not stop it yourself, someone else may have.",
     "refused": "Tracewarden cannot show you its alerts",
     "refused_body": "This account does not have the right to see them. To know what to do: tracewarden status",
-    "back": "Tracewarden is watching again"
+    "back": "Tracewarden is watching again",
+    "open": "Open"
   }
 }

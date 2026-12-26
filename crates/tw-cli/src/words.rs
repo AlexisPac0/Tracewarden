@@ -74,6 +74,7 @@ pub(crate) struct Notice {
     pub(crate) refused: String,
     pub(crate) refused_body: String,
     pub(crate) back: String,
+    pub(crate) open: String,
 }
 
 /// The two parts of a notification.

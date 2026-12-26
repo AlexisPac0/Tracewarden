@@ -670,6 +670,7 @@
     "silent_body": "Si tu ne l’as pas arrêté toi-même, quelqu’un d’autre l’a peut-être fait.",
     "refused": "Tracewarden ne peut pas te montrer ses alertes",
     "refused_body": "Ce compte n’a pas le droit de les voir. Pour savoir quoi faire : tracewarden status",
-    "back": "Tracewarden surveille à nouveau"
+    "back": "Tracewarden surveille à nouveau",
+    "open": "Ouvrir"
   }
 }

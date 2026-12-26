@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stands in for the application in tests/notify.rs: adds its arguments to `opened`, on a line.
+echo "app $*" >>"${0%/*}/opened"
