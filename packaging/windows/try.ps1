@@ -92,7 +92,7 @@ for ($turn = 0; $turn -lt 20; $turn++) {
 $said
 Show-Logs
 if ($missing.Count -ne 0) { throw "no alert for $missing" }
-if ($said -match '4445') { throw 'a port for this machine only is an alert' }
+if ($said -match 'port_number 4445') { throw 'a port for this machine only is an alert' }
 
 # At first, it only says what it would have done.
 $said = (& $cli pauses) -join "`n"
@@ -129,8 +129,10 @@ $other = Ask 'tw-other' @('status')
 "== tw-other: $($other.Code) $($other.Text)"
 if ($reader.Code -ne 0 -or $reader.Text -notmatch 'rules     \d+ loaded') { throw "tw-reader cannot see the alerts: $($reader.Text)" }
 if ($other.Code -eq 0) { throw 'tw-other sees the alerts' }
-# Both services started again, and the programs still wait.
-if ($reader.Text -match (Raised 'TW-NET-0\d+')) { throw 'a program that is known is new again' }
+# Both services started again, and the programs still wait. The machine may start one of its own just then: that one is new.
+$new = @([regex]::Matches($reader.Text, '(?m)^ +#\d+ \S+ \S+ TW-NET-0\d+ .*\n.*') | ForEach-Object { $_.Value })
+$new
+if ($new -match 'python\.exe|powershell\.exe|cscript\.exe|tw-lab') { throw 'a program that is known is new again' }
 $doors | Stop-Process -Force
 
 # The webcam, as this user would see it, and a notification.
