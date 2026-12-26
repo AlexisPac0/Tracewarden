@@ -35,6 +35,12 @@ pub mod registry;
 #[cfg(windows)]
 pub mod tools;
 
+/// The version of the program. The packages say from which commit they are built, between two versions: see `packaging/version.sh`.
+pub const VERSION: &str = match option_env!("TRACEWARDEN_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 /// The name of this machine, if it can be read.
 #[must_use]
 pub fn host_name() -> Option<String> {

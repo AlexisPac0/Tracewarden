@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "tw-act"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nix",
  "rustix",
@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "tw-api"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1126,7 +1126,7 @@ dependencies = [
 
 [[package]]
 name = "tw-audit"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "md-5",
  "nix",
@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "tw-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "clap",
  "nix",
@@ -1161,11 +1161,11 @@ dependencies = [
 
 [[package]]
 name = "tw-common"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "tw-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nix",
  "nusb",
@@ -1188,11 +1188,11 @@ dependencies = [
 
 [[package]]
 name = "tw-deception"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "tw-engine"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "proptest",
  "serde",
@@ -1205,11 +1205,11 @@ dependencies = [
 
 [[package]]
 name = "tw-lab"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "tw-os"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nix",
  "signal-hook",
@@ -1222,7 +1222,7 @@ dependencies = [
 
 [[package]]
 name = "tw-program"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nix",
  "rustix",
@@ -1232,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "tw-schema"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "jiff",
  "proptest",
@@ -1244,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "tw-sensor"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aya",
  "caps",
@@ -1265,7 +1265,7 @@ dependencies = [
 
 [[package]]
 name = "tw-tui"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "typenum"
@@ -1509,7 +1509,7 @@ checksum = "f17a85883d4e6d00e8a97c586de764dabcc06133f7f1d55dce5cdc070ad7fe59"
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",

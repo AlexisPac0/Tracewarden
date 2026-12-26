@@ -33,7 +33,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         (Some(flag), None) if flag == "-V" || flag == "--version" => {
-            println!("tw-act {}", env!("CARGO_PKG_VERSION"));
+            println!("tw-act {}", tw_os::VERSION);
             return ExitCode::SUCCESS;
         }
         (Some(path), None) if PathBuf::from(&path).is_absolute() => PathBuf::from(path),
@@ -47,7 +47,7 @@ fn main() -> ExitCode {
             eprintln!("tw-act: cannot set up logging: {error}");
             return false;
         }
-        tracing::info!(version = env!("CARGO_PKG_VERSION"), "tw-act started");
+        tracing::info!(version = tw_os::VERSION, "tw-act started");
         thread::spawn(move || link::run(&socket, &mut Actor::default()));
         // Nothing is left half done when it ends: a request is one act.
         while !stop.asked() {

@@ -81,7 +81,7 @@ impl StatusSource {
     pub(crate) fn status(&self) -> Status {
         let journal = self.journal.read();
         Status {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
+            version: tw_os::VERSION.to_owned(),
             started_at: self.started_at,
             uptime_secs: self.started.elapsed().as_secs(),
             sensor: SensorStatus {

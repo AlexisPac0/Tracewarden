@@ -1,8 +1,8 @@
 # Makes the installer of what is compiled, in target\setup. Needs Inno Setup 6. No need to be an administrator.
 #
 #   packaging\windows\setup\build.ps1 -Compile        compiles first
-#   packaging\windows\setup\build.ps1 0.1.0           that version, instead of a build of this commit
-param([string]$Version, [switch]$Compile)
+#   packaging\windows\setup\build.ps1 0.0.1           that version, instead of the one that TRACEWARDEN_VERSION says, or of a build of this commit
+param([string]$Version = $env:TRACEWARDEN_VERSION, [switch]$Compile)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..\..\..')
@@ -27,7 +27,10 @@ foreach ($path in $programs) {
     if ($text -match 'VCRUNTIME140') { throw "$path needs the C library of Microsoft, that most PCs do not have: run it with -Compile" }
 }
 $count = Run git rev-list --count HEAD
-if (-not $Version) { $Version = "0.1.0-git$count.$(Run git rev-parse --short HEAD)" }
+if (-not $Version) {
+    $next = [regex]::Match((Get-Content -Raw Cargo.toml), '(?m)^version = "(.*)"').Groups[1].Value
+    $Version = "$next-git$count.$(Run git rev-parse --short=7 HEAD)"
+}
 $numbers = ($Version -replace '-.*') + ".$count"
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $compiler)) { throw 'Inno Setup 6 is missing: winget install JRSoftware.InnoSetup' }

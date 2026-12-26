@@ -124,7 +124,7 @@ fn status_prints_the_right_counters_after_a_few_heartbeats() {
     let output = status_of(&running.api_socket, &["--json"]);
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     let status: Status = serde_json::from_str(&stdout(&output)).unwrap();
-    assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(status.version, tw_os::VERSION);
     assert_eq!(status.sensor.connections.len(), 1);
     // Windows does not say who connects (ADR 0031).
     let pid = if cfg!(windows) { 0 } else { std::process::id() };

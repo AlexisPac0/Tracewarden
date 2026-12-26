@@ -58,7 +58,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     let client = Client::start(ClientConfig::new(options.socket))?;
     let heartbeat = Heartbeat::for_this_process()?.spawn(client.sender(), options.heartbeat)?;
     tracing::info!(
-        version = env!("CARGO_PKG_VERSION"),
+        version = tw_os::VERSION,
         heartbeat_secs = options.heartbeat.as_secs(),
         eventlog = options.eventlog,
         homes = options.homes,

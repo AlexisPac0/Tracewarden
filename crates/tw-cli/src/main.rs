@@ -25,7 +25,7 @@ mod system;
 
 /// See every access, trace every attack.
 #[derive(Debug, Parser)]
-#[command(name = "tracewarden", version)]
+#[command(name = "tracewarden", version = tw_os::VERSION)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -337,7 +337,7 @@ fn main() -> ExitCode {
     }
     eprintln!(
         "tracewarden {} (schema {}): `{:?}` is not implemented yet, planned for phase {}.",
-        env!("CARGO_PKG_VERSION"),
+        tw_os::VERSION,
         tw_schema::SCHEMA_VERSION,
         cli.command,
         cli.command.phase()
