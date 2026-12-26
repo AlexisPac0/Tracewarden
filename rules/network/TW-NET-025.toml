@@ -1,0 +1,37 @@
+# As TW-NET-024, for the keys and the tokens of a developer. More honest programs read these to go somewhere: an editor, a tool for a cloud that is not in the
+# list of the rule. So it is less serious, and a tool that stays open all day has ten minutes, not an hour.
+format = "tw.rule/2"
+id = "TW-NET-025"
+title = "A program read a key or a token and went to the Internet"
+severity = "high"
+attack = ["T1041", "T1567", "T1552"]    # Exfiltration Over C2 Channel, Exfiltration Over Web Service, Unsecured Credentials
+learn = "secrets-that-leave"
+category = "connection"
+about = ["target.program", "target.remote_ip", "target.remote_port"]
+
+[[match]]
+field = "target.protocol"
+equals = "tcp"
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]
+
+# A program that speaks SSH by itself reads a key to go there: Ansible, FileZilla, an editor.
+[[except]]
+field = "target.remote_port"
+equals = 22
+
+# The tool of AWS that Fedora has is a script of Python, so it is Python that reads its keys. Only root writes there.
+[[except]]
+field = "target.program"
+equals = "/usr/bin/aws"
+
+[after]
+rules = [
+    "TW-FIL-014",   # an SSH key
+    "TW-FIL-016",   # a token that publishes packages
+    "TW-FIL-017",   # a token of Git or GitHub
+    "TW-FIL-018",   # a key of a cloud or of servers
+]
+within = "10m"

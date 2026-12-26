@@ -97,6 +97,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-NET-021 | Program of Windows that never goes to the Internet | PW | `RegAsm`, `cmd`: thieves of passwords empty one and hide in it (ADR 0040) |
 | TW-NET-022 | PowerShell connected, and not to a site | PW | Someone may be typing in it from elsewhere (ADR 0040) |
 | TW-NET-023 | Program that reads every packet | P2 | BPFDoor waits this way, without an open port. `tracewarden hunt` |
+| TW-NET-024 | Passwords that leave | P2 | The program that read the passwords of a browser or a keyring went to the Internet too: what a theft looks like (ADR 0047) |
+| TW-NET-025 | Keys and tokens that leave | P2 | The same with an SSH key, or a token of npm, GitHub or a cloud (ADR 0047) |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
