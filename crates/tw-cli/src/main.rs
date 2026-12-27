@@ -13,10 +13,12 @@ use clap::{Parser, Subcommand};
 use tw_audit::Machine;
 use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
-use tw_cli::{audit, bans, devices, learn, pauses, ports, profile, session, status};
+use tw_cli::{approve, audit, bans, devices, learn, pauses, ports, profile, session, status};
+use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
-use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
+use tw_schema::approval::Right;
+use tw_schema::{EventId, FilePath, Timestamp};
 
 /// What only one system has.
 #[cfg_attr(unix, path = "main/linux.rs")]
@@ -70,6 +72,40 @@ enum Command {
         /// Print the list as JSON.
         #[arg(long)]
         json: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
+    /// Say that what an alert is about is normal: it raises none any more, until its file changes. Without a number, lists what was said
+    /// to be normal.
+    Approve {
+        /// The number of the alert, as `tracewarden watch` shows it. Run it as root, or as an administrator.
+        #[arg(value_name = "NUMBER", conflicts_with_all = ["right", "remove", "json"])]
+        alert: Option<u64>,
+        /// Without an alert, what to allow: secrets, tokens, encryption, capture, input or programs. As the lists of the configuration do.
+        #[arg(long, requires = "program", conflicts_with_all = ["remove", "json"], value_parser = right)]
+        right: Option<Right>,
+        /// The program to allow it to.
+        #[arg(long, value_name = "PATH", requires = "right", value_parser = file_path)]
+        program: Option<FilePath>,
+        /// The script that it runs, if it is Python, Node or the like: the others are not allowed then.
+        #[arg(long, value_name = "PATH", requires = "program", value_parser = file_path)]
+        script: Option<FilePath>,
+        /// Take back the approval that has this ID in the list.
+        #[arg(long, value_name = "ID", conflicts_with = "json")]
+        remove: Option<EventId>,
+        /// Do not ask for a confirmation.
+        #[arg(long)]
+        yes: bool,
+        /// Ask it, and say what went wrong, in a window. Windows only, for the application.
+        #[arg(long, hide = true, conflicts_with_all = ["yes", "json"])]
+        window: bool,
+        /// Print the list as JSON.
+        #[arg(long)]
+        json: bool,
+        /// The list, as tw-core reads it.
+        #[arg(long, value_name = "PATH", default_value = tw_os::places::APPROVALS)]
+        file: PathBuf,
         /// The socket of tw-core's local API.
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
@@ -182,6 +218,7 @@ impl Command {
             Self::Audit { .. }
             | Self::Bans { .. }
             | Self::Pauses { .. }
+            | Self::Approve { .. }
             | Self::Capture { .. }
             | Self::Devices { .. }
             | Self::Ports { .. }
@@ -279,6 +316,26 @@ fn main() -> ExitCode {
             }
         };
     }
+    if let Command::Approve { window, .. } = &cli.command {
+        return match approve_or_list(&cli.command) {
+            Ok(Some(text)) => print(&text),
+            Ok(None) => {
+                let printed = print("Nothing was changed.\n");
+                if *window {
+                    ExitCode::from(DECLINED)
+                } else {
+                    printed
+                }
+            }
+            Err(error) => {
+                if *window {
+                    system::tell_in_a_window(&error);
+                }
+                eprintln!("tracewarden: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if let Command::Devices { json, socket } = &cli.command {
         return match status::fetch(socket) {
             Ok(found) => print(&if *json {
@@ -344,6 +401,85 @@ fn main() -> ExitCode {
         cli.command.phase()
     );
     ExitCode::FAILURE
+}
+
+/// How `tracewarden approve --window` ends when the answer is no: as `pkexec` does.
+const DECLINED: u8 = 126;
+
+/// Runs `tracewarden approve`, and gives what to print; `None` if the answer was no.
+fn approve_or_list(command: &Command) -> Result<Option<String>, String> {
+    let Command::Approve {
+        alert,
+        right,
+        program,
+        script,
+        remove,
+        yes,
+        window,
+        json,
+        file,
+        socket,
+    } = command
+    else {
+        return Err("it is another command".to_owned());
+    };
+    if let Some(id) = remove {
+        return approve::take_back(file, *id).map(Some);
+    }
+    let asked = match (alert, right, program) {
+        (Some(seq), ..) => {
+            let history = status::fetch_history(socket).map_err(|error| error.to_string())?;
+            approve::of_alert(&history.alerts, *seq)?
+        }
+        (None, Some(right), Some(program)) => Asked {
+            right: *right,
+            program: program.clone(),
+            script: script.clone(),
+        },
+        _ => {
+            let approvals = approve::read(file);
+            return Ok(Some(if *json {
+                approve::render_json(&approvals)
+            } else {
+                approve::render_text(&approvals)
+            }));
+        }
+    };
+    let is_normal = if *window {
+        system::confirms_in_a_window(&asked)?
+    } else {
+        *yes || confirms(&approve::describe(&asked)?)?
+    };
+    if !is_normal {
+        return Ok(None);
+    }
+    approve::give(file, &asked).map(Some)
+}
+
+/// Shows `what`, and asks whether it is normal.
+fn confirms(what: &str) -> Result<bool, String> {
+    let failed = |error: io::Error| format!("cannot ask: {error}");
+    if !io::stdin().is_terminal() {
+        return Err("nobody is here to confirm: add --yes".to_owned());
+    }
+    write(&format!("{what}Is it normal? [y/N] ")).map_err(failed)?;
+    let mut answer = String::new();
+    io::stdin().read_line(&mut answer).map_err(failed)?;
+    Ok(matches!(
+        answer.trim().to_ascii_lowercase().as_str(),
+        "y" | "yes" | "o" | "oui"
+    ))
+}
+
+fn right(name: &str) -> Result<Right, String> {
+    Right::from_name(name).ok_or_else(|| {
+        let names: Vec<_> = Right::ALL.into_iter().map(Right::as_str).collect();
+        format!("one of {}", names.join(", "))
+    })
+}
+
+fn file_path(path: &str) -> Result<FilePath, String> {
+    FilePath::new(path).map_err(|error| error.to_string())
 }
 
 fn severity(name: &str) -> Result<Severity, String> {

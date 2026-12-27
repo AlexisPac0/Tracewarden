@@ -3,9 +3,25 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use tw_cli::hunt;
+use tw_cli::words::Words;
+use tw_cli::{approve, dialog, hunt};
+use tw_engine::approve::Asked;
 
 use crate::print;
+
+/// Asks in a window whether `asked` is normal.
+pub(crate) fn confirms_in_a_window(asked: &Asked) -> Result<bool, String> {
+    let words = Words::of_this_session().map_err(|error| error.to_string())?;
+    dialog::ask(&approve::ask_in(&words, asked)?)
+        .map_err(|error| format!("cannot show a window: {error}"))
+}
+
+/// Says in a window what went wrong.
+pub(crate) fn tell_in_a_window(error: &str) {
+    if let Err(why) = dialog::tell(error) {
+        eprintln!("tracewarden: cannot show a window: {why}");
+    }
+}
 
 pub(crate) fn verify(_: bool, _: bool, _: &Path) -> ExitCode {
     eprintln!("tracewarden: Windows does this itself: run `sfc /scannow` as an administrator");

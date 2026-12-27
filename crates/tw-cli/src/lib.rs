@@ -2,10 +2,13 @@
 //!
 //! The binary in `main.rs` only parses arguments and calls into here.
 
+pub mod approve;
 pub mod audit;
 pub mod bans;
 pub mod capture;
 pub mod devices;
+#[cfg(windows)]
+pub mod dialog;
 pub mod hunt;
 pub mod language;
 pub mod learn;

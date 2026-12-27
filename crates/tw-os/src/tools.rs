@@ -23,6 +23,9 @@ pub fn command_at(path: &Path) -> Command {
 }
 
 /// The PowerShell of Windows, with `script`, which can hold `'` and no `"`. Nothing in the variables of whoever asks changes what it does.
+///
+/// `script` uses no command of a module, such as `New-Object` or `Add-Type`: without these variables, PowerShell first looks through all the modules of the machine,
+/// which takes minutes on some.
 #[must_use]
 pub fn powershell(script: &str) -> Command {
     let mut command = command(r"WindowsPowerShell\v1.0\powershell");

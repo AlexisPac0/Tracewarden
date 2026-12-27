@@ -32,6 +32,7 @@ pub struct Words {
     /// The titles in this language, by the one in English: for a feature that has several.
     #[serde(default)]
     others: BTreeMap<String, String>,
+    pub(crate) approve: Approve,
     pub(crate) notice: Notice,
     /// The home of whoever reads, in which a file is theirs.
     #[serde(skip)]
@@ -52,6 +53,19 @@ struct Said {
     otherwise: Option<String>,
     /// What to do.
     tip: String,
+}
+
+/// What is said of what is about to be approved (ADR 0049).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Approve {
+    pub(crate) question: String,
+    /// What each right gives, after "may".
+    pub(crate) rights: BTreeMap<String, String>,
+    pub(crate) run_by: String,
+    pub(crate) then: String,
+    pub(crate) until: String,
+    pub(crate) updates: String,
 }
 
 /// The rest.
