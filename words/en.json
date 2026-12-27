@@ -464,6 +464,14 @@
       "what": "The rules or the configuration of Tracewarden are not the same: it may see less than before.",
       "you": "Yes, if you just changed them, or updated Tracewarden."
     },
+    "TW-SELF-012": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine if you just clicked on It is normal, or took it back.",
+      "what": "Something was said to be normal, or no longer is: what it does raises no alert, or raises some again.",
+      "you": "Yes, if you just did it. The list is in My PC now, under What you said is normal."
+    },
     "TW-SVC-001": {
       "facts": [
         "From {text:target.source_ip}",

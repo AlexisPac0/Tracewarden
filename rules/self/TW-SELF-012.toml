@@ -1,0 +1,18 @@
+# The owner says that what an alert is about is normal, with the password of an administrator: `tracewarden approve`, or the button of the application.
+# An intruder with root could do it for a program of theirs. It is written here each time, so that nothing is approved unseen.
+format = "tw.rule/1"
+id = "TW-SELF-012"
+title = "The list of what is normal changed"
+severity = "low"                        # each click on the button does it
+attack = ["T1685"]                  # Disable or Modify Tools
+learn = "watched-files"
+category = "file_change"
+about = ["target.path", "action"]
+
+[[match]]
+field = "target.path"
+equals = "/etc/tracewarden/approvals.json"
+
+[[match]]
+field = "action"
+in = ["create", "modify", "attributes", "delete"]

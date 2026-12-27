@@ -137,6 +137,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-SELF-009 | Rules refused at load | P1 | A rule file that is unsafe or broken is skipped and reported, never silently missing (ADR 0013) |
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
 | TW-SELF-011 | Settings of Tracewarden changed | P1 | Removing a rule is simpler than hiding from it |
+| TW-SELF-012 | List of what is normal changed | P1 | No approval goes unseen (ADR 0049) |
 | TW-AUD-005 | Is someone already inside? | P2 | `tracewarden hunt`: what starts by itself, who can come in, what hides, what was replaced. Each sign says when it is honest (ADR 0041). On Windows, who signed each program takes the place of packages (ADR 0042) |
 | TW-UI-006 | Desktop application | P1 | A window for whoever does not live in a terminal: what is to look at, what it means, what to do. It opens no port (ADR 0026) |
 | TW-PRF-001 | Profiles | P1 | A PC, a server or a lab: how serious each alert is there, with the reason. No protection is turned off (ADR 0043) |

@@ -513,6 +513,15 @@
       "what": "Les règles ou la configuration de Tracewarden ne sont plus les mêmes : il voit peut-être moins qu’avant.",
       "you": "Oui, si tu viens de les changer, ou de mettre Tracewarden à jour."
     },
+    "TW-SELF-012": {
+      "title": "La liste de ce qui est normal a changé",
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Normal si tu viens de cliquer sur C’est normal, ou de revenir dessus.",
+      "what": "Quelque chose a été déclaré normal, ou ne l’est plus : ce qu’il fait ne lève plus d’alerte, ou en lève à nouveau.",
+      "you": "Oui, si tu viens de le faire. La liste est dans Mon PC en ce moment, sous Ce que tu as déclaré normal."
+    },
     "TW-SVC-001": {
       "title": "Plusieurs attaques web depuis une adresse",
       "facts": [
