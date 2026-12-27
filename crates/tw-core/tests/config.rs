@@ -259,6 +259,7 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
                 path: FilePath::new("/home/a/.ssh/id_rsa").unwrap(),
                 secret,
                 scrambled: false,
+                script: None,
             }),
         };
         Event {
@@ -270,6 +271,7 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
             body,
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         }
     };
     let key = Some(Secret::SshKey);

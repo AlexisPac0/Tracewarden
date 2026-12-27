@@ -61,6 +61,7 @@ fn event(body: Body) -> Event {
         body,
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

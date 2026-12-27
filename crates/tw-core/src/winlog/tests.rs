@@ -16,6 +16,7 @@ fn event(text: &str) -> Event {
         body: Body::Log(LogRecord::truncating(text)),
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 
@@ -603,6 +604,7 @@ fn whoever_changed_the_witnesses_wrote_the_noise() {
                 path: FilePath::new(path).unwrap(),
                 secret: None,
                 scrambled: true,
+                script: None,
             }),
         };
         event

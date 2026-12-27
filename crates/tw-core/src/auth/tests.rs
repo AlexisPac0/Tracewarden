@@ -18,6 +18,7 @@ fn log(record: Vec<u8>) -> Event {
         body: Body::Log(LogRecord::truncating(record)),
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

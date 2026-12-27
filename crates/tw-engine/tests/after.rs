@@ -68,6 +68,7 @@ fn event(pid: u32, ppid: Option<u32>, exe: &str, target: Target, time: i128) -> 
         },
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 
@@ -76,6 +77,7 @@ fn read_by(pid: u32, exe: &str, path: &str, time: i128) -> Event {
         path: FilePath::new(path).unwrap(),
         secret: Some(Secret::Browser),
         scrambled: false,
+        script: None,
     };
     event(pid, Some(1), exe, Target::File(file), time)
 }

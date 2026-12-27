@@ -35,6 +35,7 @@ fn event(change: Change) -> Event {
         }),
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

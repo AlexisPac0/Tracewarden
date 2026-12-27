@@ -101,6 +101,7 @@ fn each_alert_is_one_escaped_warn_line() {
         },
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     };
     bus.publish(event.clone());
     bus.publish(Event {

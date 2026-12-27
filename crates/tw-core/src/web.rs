@@ -122,6 +122,7 @@ impl Parser {
                 container: None,
                 // The lines themselves are not kept (ADR 0018).
                 caused_by: None,
+                seals: Vec::new(),
             });
         }
         drop(state);

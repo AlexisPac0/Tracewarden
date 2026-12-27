@@ -129,10 +129,12 @@ impl Judge {
                     path: FilePath::new("/dev").ok()?,
                     secret: Some(kind),
                     scrambled: false,
+                    script: None,
                 }),
             },
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         })
     }
 }

@@ -38,6 +38,7 @@ fn samples() -> Vec<(Category, Event)> {
             path: FilePath::new("/etc/shadow").unwrap(),
             secret: Some(Secret::Browser),
             scrambled: true,
+            script: None,
         }),
         Target::Authentication(AuthenticationTarget {
             service: Keyword::new("sshd").unwrap(),
@@ -114,6 +115,7 @@ fn samples() -> Vec<(Category, Event)> {
                     id: ContainerId::new("c0ffee").unwrap(),
                 }),
                 caused_by: None,
+                seals: Vec::new(),
             };
             (event.category(), event)
         })

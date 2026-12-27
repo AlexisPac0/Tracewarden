@@ -27,6 +27,7 @@ fn event(body: Body) -> Event {
         body,
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 
@@ -45,6 +46,7 @@ fn opened(secret: Secret) -> Event {
         path: FilePath::new("/dev/video0").unwrap(),
         secret: Some(secret),
         scrambled: false,
+        script: None,
     }))
 }
 

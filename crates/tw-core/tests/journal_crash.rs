@@ -43,6 +43,7 @@ fn event(n: usize) -> Event {
         },
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

@@ -18,6 +18,7 @@ fn block(lines: impl Into<Vec<u8>>) -> Event {
         body: Body::Log(LogRecord::truncating(lines).read_from(FilePath::new(LOG).unwrap())),
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

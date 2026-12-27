@@ -137,6 +137,7 @@ impl Parser {
                 container: None,
                 // What a command looks like comes from the program that started.
                 caused_by: events.first().map(|first| first.id),
+                seals: event.seals.clone(),
             });
         }
         let told = if is_opening(&record) {
@@ -431,6 +432,7 @@ fn file(record: &Record) -> Built {
                 path: FilePath::new(name)?,
                 secret: Some(secret),
                 scrambled: false,
+                script: None,
             });
             return Ok(vec![("open", Body::Act { actor, target })]);
         }

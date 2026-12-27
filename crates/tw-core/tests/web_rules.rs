@@ -43,6 +43,7 @@ fn fired(requests: &[(&str, u16, u32)]) -> Vec<(String, Severity)> {
         ),
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     };
     let mut fired = Vec::new();
     for event in Parser::default().parse(&block).unwrap() {

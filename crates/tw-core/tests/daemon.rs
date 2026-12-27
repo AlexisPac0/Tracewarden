@@ -503,6 +503,7 @@ fn log_event(transport: &str, message: &str) -> Event {
         body: Body::Log(LogRecord::truncating(record.to_string())),
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

@@ -74,10 +74,12 @@ fn wrote(pid: u32, number: u32) -> Event {
                 path: FilePath::new(format!("/home/a/{number}.jpg")).unwrap(),
                 secret: None,
                 scrambled: true,
+                script: None,
             }),
         },
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

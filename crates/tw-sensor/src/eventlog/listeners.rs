@@ -101,10 +101,12 @@ impl Teller {
                     path,
                     secret: Some(kind),
                     scrambled: false,
+                    script: None,
                 }),
             },
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         };
         // If the queue is full, it is dropped and counted, and told the next time.
         if self.sender.send(&event) {

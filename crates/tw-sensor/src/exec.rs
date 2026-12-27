@@ -416,6 +416,7 @@ impl Teller {
             },
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         })
     }
 

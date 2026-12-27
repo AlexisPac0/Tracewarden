@@ -1,7 +1,8 @@
-//! The event, as `tw.event/2` defines it, and its parts.
+//! The event, as `tw.event/3` defines it, and its parts.
 
 use std::fmt;
 
+use crate::approval::Seal;
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, Device, EventId, FileChange,
@@ -33,6 +34,8 @@ pub struct Event {
     pub container: Option<Container>,
     /// Event that caused this one, if known; the provenance graph is built from it.
     pub caused_by: Option<EventId>,
+    /// The SHA-256 of files that it names, of those that the owner approved with one (ADR 0049). Since `tw.event/3`.
+    pub seals: Vec<Seal>,
 }
 
 impl Event {
@@ -301,6 +304,8 @@ pub struct FileTarget {
     /// Whether what is in it looks like chance, under a name that says otherwise: `photo.jpg` was encrypted, or
     /// overwritten (ADR 0029). In JSON, only written when it is.
     pub scrambled: bool,
+    /// The script that did it, when the actor is an interpreter such as Python. Since `tw.event/3`.
+    pub script: Option<FilePath>,
 }
 
 /// What a file holds that a thief would read. Each has programs that read it every day, and no other

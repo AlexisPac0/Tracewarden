@@ -158,6 +158,7 @@ fn sample_event() -> tw_schema::Event {
         },
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

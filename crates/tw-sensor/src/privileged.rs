@@ -428,6 +428,7 @@ impl Watcher {
             }),
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         };
         loop {
             if self.stopping() {

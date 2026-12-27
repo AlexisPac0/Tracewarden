@@ -461,6 +461,7 @@ impl Follower {
             body: Body::Log(LogRecord::truncating(record)),
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         };
         self.out.forward(&event, Some(self.places))
     }

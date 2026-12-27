@@ -33,10 +33,12 @@ fn wrote(uid: u32, pid: u32, parent: u32, path: &str, time: i128) -> Event {
                 path: FilePath::new(path).unwrap(),
                 secret: None,
                 scrambled: true,
+                script: None,
             }),
         },
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

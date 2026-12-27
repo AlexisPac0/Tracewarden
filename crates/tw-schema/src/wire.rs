@@ -12,7 +12,8 @@
 //!
 //! Version 2 is version 1 plus the `authentication`, `log`, `file_change`, `web_request`,
 //! `device`, `port`, `connection` and `system` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
-//! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048).
+//! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048),
+//! `target.script` in a `file` event, and `seals` (ADR 0049).
 //! Journals written by older builds stay readable.
 
 use std::fmt;
@@ -21,6 +22,7 @@ use std::net::IpAddr;
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::approval::Seal;
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Start, Target};
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CommandLine,
@@ -116,6 +118,8 @@ pub(crate) struct WireEvent {
     container: Option<Container>,
     #[serde(default)]
     caused_by: Option<EventId>,
+    #[serde(default)]
+    seals: Vec<Seal>,
 }
 
 /// The actor as read from JSON. `ppid` is `None` when the key is missing and `Some(None)` when
@@ -241,7 +245,26 @@ impl TryFrom<WireEvent> for Event {
             target,
             container,
             caused_by,
+            seals,
         } = wire;
+        if version != Version::V3 && !seals.is_empty() {
+            return Err(ValidationError::InvalidValue {
+                field: "seals",
+                reason: "they are not part of tw.event/2",
+            });
+        }
+        if version != Version::V3 && category == Category::File && target.script.is_some() {
+            return Err(ValidationError::InvalidValue {
+                field: "target.script",
+                reason: "in a file event, it is not part of tw.event/2",
+            });
+        }
+        if seals.len() > Seal::MOST {
+            return Err(ValidationError::InvalidValue {
+                field: "seals",
+                reason: "there are too many",
+            });
+        }
         if version == Version::V1 && !matches!(category, Category::Process | Category::File) {
             return Err(ValidationError::CategoryNotInVersion {
                 category,
@@ -302,6 +325,7 @@ impl TryFrom<WireEvent> for Event {
             body,
             container,
             caused_by,
+            seals,
         })
     }
 }
@@ -497,12 +521,18 @@ impl WireTarget {
             Category::File => {
                 self.allow_only(
                     category,
-                    &["target.path", "target.secret", "target.scrambled"],
+                    &[
+                        "target.path",
+                        "target.secret",
+                        "target.scrambled",
+                        "target.script",
+                    ],
                 )?;
                 Ok(Target::File(FileTarget {
                     path: self.path.ok_or_else(|| missing("target.path"))?,
                     secret: self.secret,
                     scrambled: flag("target.scrambled", self.scrambled)?,
+                    script: self.script,
                 }))
             }
             Category::Authentication => {
@@ -837,6 +867,8 @@ pub(crate) struct WireEventRef<'a> {
     target: WireTargetRef<'a>,
     container: Option<&'a Container>,
     caused_by: Option<&'a EventId>,
+    #[serde(skip_serializing_if = "<[Seal]>::is_empty")]
+    seals: &'a [Seal],
 }
 
 impl<'a> WireEventRef<'a> {
@@ -853,6 +885,7 @@ impl<'a> WireEventRef<'a> {
             target: WireTargetRef::new(&event.body),
             container: event.container.as_ref(),
             caused_by: event.caused_by.as_ref(),
+            seals: &event.seals,
         }
     }
 }
@@ -1000,6 +1033,7 @@ impl<'a> WireTargetRef<'a> {
                 path: Some(&file.path),
                 secret: file.secret,
                 scrambled: file.scrambled.then_some(true),
+                script: file.script.as_ref(),
                 ..Self::default()
             },
             Body::Act {

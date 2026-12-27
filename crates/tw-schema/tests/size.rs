@@ -58,6 +58,7 @@ fn worst_event() -> Event {
             id: ContainerId::new(worst(ContainerId::MAX_LEN)).unwrap(),
         }),
         caused_by: Some(EventId::from_u128(u128::MAX >> 2)),
+        seals: Vec::new(),
     }
 }
 

@@ -43,6 +43,7 @@ fn fired(records: &[((&str, u32), &str)]) -> Vec<(String, Severity)> {
             body: Body::Log(LogRecord::truncating(record.to_string())),
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         };
         for event in std::iter::once(log.clone()).chain(parser.parse(&log)) {
             for state in &mut states {

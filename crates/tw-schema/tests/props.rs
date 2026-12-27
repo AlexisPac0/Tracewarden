@@ -97,6 +97,7 @@ fn target() -> impl Strategy<Value = Target> {
             path,
             secret: None,
             scrambled,
+            script: None,
         })),
         authentication(),
         port(),
@@ -223,6 +224,7 @@ fn event() -> impl Strategy<Value = Event> {
                 body,
                 container,
                 caused_by: caused_by.map(EventId::from_u128),
+                seals: Vec::new(),
             },
         )
 }

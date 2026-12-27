@@ -279,6 +279,7 @@ impl Follower {
             body: Body::Log(LogRecord::truncating(block.lines).read_from(path)),
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         };
         loop {
             if self.stopping() {

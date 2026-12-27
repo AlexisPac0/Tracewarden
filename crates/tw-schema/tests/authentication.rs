@@ -30,6 +30,7 @@ fn event(body: Body) -> Event {
         body,
         container: None,
         caused_by: Some(EventId::generate()),
+        seals: Vec::new(),
     }
 }
 
