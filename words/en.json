@@ -396,6 +396,26 @@
       "what": "It gets a picture of all that you do: messages, accounts, documents. It is not one of the programs made for that.",
       "you": "Yes, if you just shared or recorded your screen with it."
     },
+    "TW-PHY-017": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Fine for a history of copies, or a tool that carries them to another machine. Otherwise, close it.",
+      "what": "It read five things that you copied, as soon as you did: passwords, addresses to pay, messages. A paste comes later.",
+      "you": "Yes, if you use it to keep what you copy, or to share it between two machines."
+    },
+    "TW-PHY-018": {
+      "titles": {
+        "keyboard": "A script listens to the keyboard",
+        "screen": "A script records the screen"
+      },
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Fine if you wrote this script, or know it. Otherwise, type no password on this machine.",
+      "what": "This program runs scripts, so its name says nothing of what it does. What runs in it sees what you type or what you do.",
+      "you": "Yes, if you started a script for shortcuts, for a game or to record your screen."
+    },
     "TW-RSP-001": {
       "facts": [
         "{text:target.source_ip}"

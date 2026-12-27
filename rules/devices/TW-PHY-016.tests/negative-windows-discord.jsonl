@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDG000000000000000000011","time":"2026-12-27T08:00:00Z","host":"pc","source":"etw.listeners","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1001,"exe":"C:\\Users\\al\\AppData\\Local\\Discord\\app-1.0.9219\\Discord.exe"},"target":{"path":"screen","secret":"screen"},"container":null,"caused_by":null}
