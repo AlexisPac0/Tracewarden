@@ -62,7 +62,7 @@ of your home or changes about 200 of your files, which get an audit rule
 `C:\ProgramData\Tracewarden`.
 
 What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, who opens passwords and keys, files that a ransomware encrypts, the webcam and the
-microphone, what is plugged into USB, the ports that open, the programs that go to the Internet, the notifications, the application and the audit. A ransomware is only named at first: `tracewarden pauses`, and [how to have it ended](../learn/ransomware.md). Not yet: bans. If something is wrong, the logs are `state\tw-core.log`,
+microphone, who listens to the keyboard, records the screen or reads all that you copy, what is plugged into USB, the ports that open, the programs that go to the Internet, the notifications, the application and the audit. A ransomware is only named at first: `tracewarden pauses`, and [how to have it ended](../learn/ransomware.md). Not yet: bans. If something is wrong, the logs are `state\tw-core.log`,
 `sensor-state\tw-sensor.log` and `act-state\tw-act.log` in that folder.
 
 ## On Fedora, with a package
@@ -103,7 +103,7 @@ This starts three services, now and with the machine:
 | Service | Runs as | Does |
 | --- | --- | --- |
 | `tw-core` | `tracewarden`, without any right | detects, keeps the journal, answers `tracewarden` |
-| `tw-sensor` | root, with the rights to read files and to see which program a process runs | reads the logins in journald and the logs of web servers, watches the files that matter, who opens your passwords or your webcam, which programs start or go to other machines, and who waits on a port |
+| `tw-sensor` | root, with the rights to read files and to see which program a process runs | reads the logins in journald and the logs of web servers, watches the files that matter, who opens your passwords, your webcam or your keyboard, which programs start or go to other machines, and who waits on a port |
 | `tw-act` | root, with the right to pause a program | says which ransomware it would have paused, or pauses it if you asked for it |
 
 ### For your own user

@@ -28,6 +28,7 @@ everything stays on the machine.
 | A program that becomes root without the right to | ✓ | |
 | What starts by itself, new accounts, changed settings | ✓ | ✓ |
 | A USB device that types, a program that films or listens | ✓ | ✓ |
+| A program that listens to the keyboard, or records the screen | ✓ | ✓, and one that reads all that you copy |
 | Programs that let others in, or go to the Internet from an odd place | ✓ | ✓ |
 | Attacks on a web site, in the logs of nginx and Apache | ✓ | |
 | Bans of the addresses that attack | simulated | |
@@ -42,7 +43,7 @@ And when you ask:
 | `tracewarden hunt` | Is someone already inside? |
 | `tracewarden verify` | Did someone replace a program? Linux only |
 | `tracewarden ports`, `devices`, `capture` | What is open, plugged in, filming, now? |
-| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 25 sheets, in English and in French |
+| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 27 sheets, in English and in French |
 
 ## Why Tracewarden
 

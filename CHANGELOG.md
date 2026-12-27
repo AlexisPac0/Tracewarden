@@ -9,7 +9,9 @@ something that you wrote or script against does.
 
 - **Secrets that leave.** A critical alert when the program that read the passwords of your browser or your keyring also goes to the Internet (TW-NET-024), and a high one for SSH keys and the tokens of npm, GitHub and clouds
   (TW-NET-025). Programs that you allowed to read are left out.
-- For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before.
+- **Programs that watch you.** An alert when a program listens to the keyboard (TW-PHY-015) or records the screen (TW-PHY-016), on Linux and on Windows, and when one reads all that you copy (TW-PHY-017) or when a script does it (TW-PHY-018), on Windows.
+  Tracewarden never sees the keys, the screen or the copies. `[input] allow` is for your own tools, and `tracewarden capture` also says who records the screen on Linux.
+- For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before. Events are now `tw.event/3`, which adds the keyboard, the screen and the clipboard to `target.secret`.
 - [What Tracewarden sees, and what it does not](docs/COVERAGE.md), compared with the public list of what attackers do.
 
 ### Changed
