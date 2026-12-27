@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDG000000000000000KBD008","time":"2026-12-27T08:00:00Z","host":"pc","source":"fanotify.capture","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/gnome-shell"},"target":{"path":"/dev/input/event3","secret":"keyboard"},"container":null,"caused_by":null}

@@ -124,7 +124,7 @@ fn without_a_topic_the_sheets_are_listed() {
     assert_eq!(list.lines().count(), SHEETS.len());
     assert!(
         list.contains(
-            "ssh-bruteforce           SSH brute force (TW-IDN-001, TW-IDN-002, TW-IDN-013)\n"
+            "ssh-bruteforce             SSH brute force (TW-IDN-001, TW-IDN-002, TW-IDN-013)\n"
         ),
         "{list}"
     );

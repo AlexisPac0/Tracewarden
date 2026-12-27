@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDG000000000000000KBD003","time":"2026-12-27T08:00:00Z","host":"pc","source":"fanotify.capture","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":0,"exe":"/usr/bin/cat"},"target":{"path":"/dev/hidraw2","secret":"keyboard"},"container":null,"caused_by":null}

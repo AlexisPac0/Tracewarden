@@ -245,7 +245,7 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
     let load = |text: &str| CoreConfig::load(&write(dir.path(), text));
     assert_eq!(load("").unwrap().allowed(), Allowed::default());
     let text = "[secrets]\nallow = [\"/home/a/firefox\", \"/opt/x/y\"]\n[capture]\nallow = [\"/opt/zoom\"]\n\
-                [tokens]\nallow = [\"/home/a/.nvm\"]\n";
+                [tokens]\nallow = [\"/home/a/.nvm\"]\n[input]\nallow = [\"/usr/local/bin/keyd\"]\n";
     let owner = load(text).unwrap().allowed();
     let event = |exe: &str, secret: Option<Secret>| {
         let body = Body::Act {
@@ -284,7 +284,14 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
         // Two lists: who films has no reason to read keys, nor the other way round.
         ("/opt/zoom/zoom", Some(Secret::Camera), true),
         ("/opt/zoom/zoom", Some(Secret::Microphone), true),
+        ("/opt/zoom/zoom", Some(Secret::Screen), true),
         ("/opt/zoom/zoom", key, false),
+        // Nor has it one to read what is typed.
+        ("/opt/zoom/zoom", Some(Secret::Keyboard), false),
+        ("/opt/zoom/zoom", Some(Secret::Clipboard), false),
+        ("/usr/local/bin/keyd", Some(Secret::Keyboard), true),
+        ("/usr/local/bin/keyd", Some(Secret::Clipboard), true),
+        ("/usr/local/bin/keyd", Some(Secret::Screen), false),
         // A tool that reads the token of npm has none to read passwords. A backup reads both.
         ("/home/a/.nvm/node", Some(Secret::PackageToken), true),
         ("/home/a/.nvm/node", Some(Secret::GitToken), true),

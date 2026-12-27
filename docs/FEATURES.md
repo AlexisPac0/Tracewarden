@@ -103,6 +103,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
 | TW-PHY-014 | USB stick that can also type | P1 | Attack tools do both, and very few honest devices |
+| TW-PHY-015 | Program that listens to the keyboard | P2 | What is typed goes to it as well, passwords first. Programs made for it are left out (ADR 0048) |
 | TW-KRN-002 | Hidden module of the kernel | P2 | Loaded, and left out of a list, or without a file. `tracewarden hunt` |
 | TW-KRN-006 | Function of the kernel replaced | P2 | What rootkits of these years do to lie about files and processes. `tracewarden hunt` |
 | TW-KRN-007 | Hidden process | P2 | The kernel answers for it, and `/proc` does not show it. `tracewarden hunt` |

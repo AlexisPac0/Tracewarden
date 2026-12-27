@@ -51,6 +51,9 @@
 //! [capture]
 //! allow = ["/home/alice/apps/obs"]
 //!
+//! [input]
+//! allow = ["/usr/local/bin/keyd"]
+//!
 //! [programs]
 //! allow = ["/home/alice/Applications"]
 //! ```
@@ -121,8 +124,10 @@ pub struct CoreConfig {
     pub tokens: AllowSection,
     /// Who may turn files to noise (ADR 0029).
     pub encryption: AllowSection,
-    /// Who may open the webcam and the microphone (ADR 0023).
+    /// Who may open the webcam and the microphone (ADR 0023), and record the screen (ADR 0048).
     pub capture: AllowSection,
+    /// Who may listen to the keyboard, and read all that is copied (ADR 0048).
+    pub input: AllowSection,
     /// Who may start what is suspicious otherwise (ADR 0027).
     pub programs: AllowSection,
 }
@@ -215,6 +220,7 @@ impl CoreConfig {
             self.tokens.clone(),
             self.encryption.clone(),
             self.capture.clone(),
+            self.input.clone(),
             self.programs.clone(),
         )
     }
@@ -286,6 +292,7 @@ impl CoreConfig {
             tokens: AllowSection::default(),
             encryption: AllowSection::default(),
             capture: AllowSection::default(),
+            input: AllowSection::default(),
             programs: AllowSection::default(),
         }
     }
