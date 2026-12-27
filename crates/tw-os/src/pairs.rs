@@ -222,6 +222,7 @@ mod tests {
             path: FilePath::new(COOKIES).unwrap(),
             secret: Some(Secret::Browser),
             scrambled: false,
+            script: None,
         });
         Event {
             id: EventId::generate(),
@@ -235,6 +236,7 @@ mod tests {
             },
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         }
     }
 

@@ -19,6 +19,7 @@ fn event_of(change: SystemChange) -> Event {
         body: Body::System(change),
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

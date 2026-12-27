@@ -68,6 +68,7 @@ fn login(outcome: Outcome, user: &[u8], ip: Option<&str>, time: i128) -> Event {
         },
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

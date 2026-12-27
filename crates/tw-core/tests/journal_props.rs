@@ -40,7 +40,8 @@ fn event() -> impl Strategy<Value = Event> {
         path().prop_map(|path| Target::File(FileTarget {
             path,
             secret: None,
-            scrambled: false
+            scrambled: false,
+            script: None
         })),
     ];
     (
@@ -72,6 +73,7 @@ fn event() -> impl Strategy<Value = Event> {
                 },
                 container: None,
                 caused_by: caused_by.map(EventId::from_u128),
+                seals: Vec::new(),
             },
         )
 }

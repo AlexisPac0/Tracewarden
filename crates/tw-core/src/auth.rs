@@ -198,6 +198,7 @@ fn build(record: Record, attempt: Attempt, log: &Event) -> Result<Vec<Event>, St
         body: body.clone(),
         container: None,
         caused_by: Some(log.id),
+        seals: Vec::new(),
     };
     Ok((0..attempt.times).map(event).collect())
 }

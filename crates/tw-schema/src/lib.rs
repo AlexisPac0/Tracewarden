@@ -21,6 +21,7 @@ pub const MAX_EVENT_JSON_BYTES: usize = 512 * 1024;
 
 pub mod act;
 pub mod alert;
+pub mod approval;
 mod argv;
 mod auth;
 mod connection;

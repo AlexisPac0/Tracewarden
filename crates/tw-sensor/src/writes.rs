@@ -278,10 +278,12 @@ impl Teller {
                     path,
                     secret: None,
                     scrambled: true,
+                    script: None,
                 }),
             },
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         });
     }
 

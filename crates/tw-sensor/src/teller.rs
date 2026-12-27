@@ -148,6 +148,7 @@ impl<P: Clone + Eq + Hash + Serialize + DeserializeOwned> Teller<P> {
             },
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         };
         if is_known && self.told.contains_key(&place) {
             return Told::NotAgain(Box::new(event));

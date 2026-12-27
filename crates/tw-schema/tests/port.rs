@@ -32,6 +32,7 @@ fn event(is_new: bool) -> Event {
         },
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

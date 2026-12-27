@@ -56,6 +56,7 @@ fn event(source: &str, body: Body) -> Event {
         body,
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 
@@ -301,6 +302,7 @@ fn integers_and_keywords_match_exactly() {
         path: FilePath::new("/etc/shadow").unwrap(),
         secret: None,
         scrambled: false,
+        script: None,
     };
     let read = event(
         "ebpf.file",

@@ -159,6 +159,7 @@ impl Labels {
             body: Body::Log(LogRecord::truncating(line)),
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         }
     }
 }

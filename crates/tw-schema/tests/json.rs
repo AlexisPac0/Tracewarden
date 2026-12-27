@@ -71,6 +71,7 @@ fn full_event() -> Event {
             id: ContainerId::new("4f2a9c1e8b7d").unwrap(),
         }),
         caused_by: Some(EventId::generate()),
+        seals: Vec::new(),
     }
 }
 
@@ -148,6 +149,7 @@ fn file_event_round_trips() {
             path: FilePath::new("/etc/shadow").unwrap(),
             secret: None,
             scrambled: false,
+            script: None,
         }),
     );
     assert_eq!(event.category(), Category::File);
@@ -169,6 +171,7 @@ fn a_file_says_what_it_holds_since_version_2() {
                 path: FilePath::new("/home/alice/x").unwrap(),
                 secret: Some(secret),
                 scrambled: false,
+                script: None,
             }),
         );
         let json = event.to_json().unwrap();
@@ -197,6 +200,7 @@ fn a_scrambled_file_says_so_and_any_other_says_nothing() {
             path: FilePath::new("/home/alice/photo.jpg").unwrap(),
             secret: None,
             scrambled: true,
+            script: None,
         }),
     );
     let json = event.to_json().unwrap();
@@ -225,6 +229,7 @@ fn hostile_text_survives_a_round_trip_unchanged() {
             path: FilePath::new(name).unwrap(),
             secret: None,
             scrambled: false,
+            script: None,
         }),
     );
     let json = event.to_json().unwrap();

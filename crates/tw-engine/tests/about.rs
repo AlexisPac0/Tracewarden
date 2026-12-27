@@ -47,6 +47,7 @@ fn created_as(path: &str, kind: FileKind) -> Event {
         }),
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 

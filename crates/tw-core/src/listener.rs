@@ -526,6 +526,7 @@ mod tests {
             },
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         };
         let frame = framing::encode_frame(&event).unwrap();
         Cursor::new(frame.repeat(count))
@@ -598,6 +599,7 @@ mod tests {
             body: Body::Log(LogRecord::truncating(record)),
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         };
         let mut builder = EventBus::builder();
         let events = builder.subscribe("test", NonZeroUsize::new(16).unwrap());
@@ -629,6 +631,7 @@ mod tests {
             body: Body::Log(LogRecord::truncating(lines).read_from(log)),
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         };
         let mut builder = EventBus::builder();
         let events = builder.subscribe("test", NonZeroUsize::new(16).unwrap());

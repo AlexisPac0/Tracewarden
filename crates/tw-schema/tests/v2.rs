@@ -27,6 +27,7 @@ fn header(source: &str, action: &str, body: Body) -> Event {
         body,
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 
@@ -141,6 +142,33 @@ fn tw_event_2_keeps_its_own_rules() {
             assert!(Event::from_json(event.to_string().as_bytes()).is_ok());
         }
     }
+}
+
+#[test]
+fn a_script_and_seals_came_with_tw_event_3() {
+    let seal = json!({"path": "/home/a/keys.py", "sha256": "07".repeat(32)});
+    let whole = json!({
+        "schema": "tw.event/3", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-28T08:00:00Z", "host": "pc",
+        "source": "test", "category": "file", "action": "open",
+        "actor": {"pid": 42, "ppid": 1, "uid": 1000, "exe": "/usr/bin/python3.14"},
+        "target": {"path": "/dev/snd/pcmC0D0c", "secret": "microphone", "script": "/home/a/keys.py"},
+        "container": null, "caused_by": null, "seals": [seal]
+    });
+    let read = Event::from_json(whole.to_string().as_bytes()).unwrap();
+    assert_eq!(json_of(&read), whole);
+    let mut v2 = whole.clone();
+    v2["schema"] = json!("tw.event/2");
+    assert_refused(&v2, "`seals`");
+    v2["seals"] = json!([]);
+    assert_refused(&v2, "`target.script`");
+    v2["target"].as_object_mut().unwrap().remove("script");
+    assert!(Event::from_json(v2.to_string().as_bytes()).is_ok());
+    let mut many = whole.clone();
+    many["seals"] = json!(vec![seal; 5]);
+    assert_refused(&many, "`seals`");
+    let mut bad = whole;
+    bad["seals"][0]["sha256"] = json!("abc");
+    assert_refused(&bad, "sha256");
 }
 
 #[test]

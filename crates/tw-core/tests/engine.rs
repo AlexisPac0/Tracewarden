@@ -133,6 +133,7 @@ fn login(outcome: Outcome, user: &[u8], ip: &str, time: Timestamp) -> Event {
         },
         container: None,
         caused_by: None,
+        seals: Vec::new(),
     }
 }
 
@@ -958,6 +959,7 @@ fn a_program_the_owner_allows_raises_nothing() {
                 path: FilePath::new("/home/alice/.ssh/id_rsa").unwrap(),
                 secret: Some(tw_schema::Secret::SshKey),
                 scrambled: false,
+                script: None,
             }),
         };
         running.bus.publish(event);
@@ -998,6 +1000,7 @@ fn opens(running: &Running, pid: u32, exe: &str) {
         path: FilePath::new("/home/alice/.ssh/id_rsa").unwrap(),
         secret: Some(tw_schema::Secret::SshKey),
         scrambled: false,
+        script: None,
     });
     acts(running, pid, exe, file);
 }

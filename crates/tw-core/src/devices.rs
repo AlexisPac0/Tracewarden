@@ -384,6 +384,7 @@ impl Watcher {
             body: Body::Device(Device { is_new, ..device }),
             container: None,
             caused_by: None,
+            seals: Vec::new(),
         })
     }
 
