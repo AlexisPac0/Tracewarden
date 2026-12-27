@@ -1212,6 +1212,7 @@ name = "tw-os"
 version = "0.2.0"
 dependencies = [
  "nix",
+ "sha2",
  "signal-hook",
  "tempfile",
  "tw-schema",

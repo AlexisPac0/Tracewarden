@@ -9,6 +9,8 @@ use std::path::PathBuf;
 mod here {
     /// The configuration.
     pub const CONFIG: &str = "/etc/tracewarden/config.toml";
+    /// What the owner said is normal (ADR 0049).
+    pub const APPROVALS: &str = "/etc/tracewarden/approvals.json";
     /// The detection rules.
     pub const RULES: &str = "/etc/tracewarden/rules";
     /// The journal of events.
@@ -35,6 +37,8 @@ mod here {
 mod here {
     /// The configuration.
     pub const CONFIG: &str = r"C:\ProgramData\Tracewarden\config.toml";
+    /// What the owner said is normal (ADR 0049).
+    pub const APPROVALS: &str = r"C:\ProgramData\Tracewarden\approvals.json";
     /// The detection rules.
     pub const RULES: &str = r"C:\Program Files\Tracewarden\rules";
     /// The journal of events.
@@ -58,7 +62,7 @@ mod here {
 }
 
 pub use here::{
-    ACT_LOG, ACT_SOCKET, API_SOCKET, BANS, CONFIG, CORE_LOG, DEVICES, JOURNAL, RULES,
+    ACT_LOG, ACT_SOCKET, API_SOCKET, APPROVALS, BANS, CONFIG, CORE_LOG, DEVICES, JOURNAL, RULES,
     SENSOR_SOCKET, SENSOR_STATE,
 };
 

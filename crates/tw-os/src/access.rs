@@ -118,6 +118,27 @@ pub fn stranger_who_writes_below(folder: &Path, trusted: Trusted) -> io::Result<
     Ok(None)
 }
 
+/// Somebody else than Windows and the administrators who may change the file at `path`, add one next to it, or put another folder in place of one that leads to it;
+/// `None` if there is nobody. The other files of its folder are not looked at.
+///
+/// # Errors
+///
+/// Fails if a list cannot be read.
+pub fn stranger_who_changes(path: &Path) -> io::Result<Option<Stranger>> {
+    let trusted = Trusted::Administrators;
+    for (up, place) in path.ancestors().enumerate() {
+        let found = if up < 2 {
+            first(place, false, trusted, |entry| entry.here && entry.writes())?
+        } else {
+            first(place, false, trusted, Entry::replaces)?
+        };
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
+}
+
 /// Leaves `folder` to Windows, the administrators and us.
 ///
 /// # Errors
@@ -227,7 +248,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Trusted, make_private, run, stranger, stranger_who_writes, stranger_who_writes_below,
+        Trusted, make_private, run, stranger, stranger_who_changes, stranger_who_writes,
+        stranger_who_writes_below,
     };
     use crate::tools;
 
@@ -288,6 +310,15 @@ mod tests {
         assert_eq!(stranger(Some(&sid)), None);
         grant(dir.path(), EVERYONE, "(OI)(CI)M");
         assert_eq!(stranger(Some(&sid)).unwrap().who, EVERYONE);
+    }
+
+    #[test]
+    fn a_program_of_windows_is_changed_by_no_one_else() {
+        let found = stranger_who_changes(Path::new(r"C:\Windows\System32\cmd.exe")).unwrap();
+        assert_eq!(found, None);
+        // Even we are a stranger to what only an administrator should change.
+        let (_dir, file) = private();
+        assert!(stranger_who_changes(&file).unwrap().is_some());
     }
 
     #[test]
