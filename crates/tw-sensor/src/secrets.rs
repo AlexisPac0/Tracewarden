@@ -41,7 +41,9 @@ use tw_schema::{
 };
 
 use crate::client::EventSender;
+use crate::exec::Recent;
 use crate::files::Alive;
+use crate::scripts;
 use places::{FileId, Watched};
 
 /// The `source` of every event of this module.
@@ -66,7 +68,7 @@ const MAX_TOLD: usize = 4096;
 const WARN_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Settings of [`Secrets`]. Start from [`SecretsConfig::default`] and change what you need.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct SecretsConfig {
     /// The folder homes and `/etc/passwd` are in (default `/`).
@@ -77,6 +79,8 @@ pub struct SecretsConfig {
     pub interval: Duration,
     /// How long the same program, user and file are not told again (default 10 min).
     pub quiet: Duration,
+    /// The programs that started lately, to name what an interpreter runs.
+    pub recent: Recent,
 }
 
 impl Default for SecretsConfig {
@@ -86,6 +90,7 @@ impl Default for SecretsConfig {
             system: machine().to_owned(),
             interval: Duration::from_secs(30),
             quiet: Duration::from_secs(600),
+            recent: Recent::default(),
         }
     }
 }
@@ -181,6 +186,7 @@ impl Secrets {
             root: config.root.clone(),
             system: config.system.clone(),
             quiet: config.quiet,
+            recent: config.recent.clone(),
             watched: Arc::clone(&watched),
             sender,
             programs: Programs::default(),
@@ -350,6 +356,7 @@ struct Teller {
     root: PathBuf,
     system: PathBuf,
     quiet: Duration,
+    recent: Recent,
     watched: Arc<Mutex<Arc<Watched>>>,
     sender: EventSender,
     programs: Programs,
@@ -382,18 +389,21 @@ impl Teller {
         let exe = self
             .programs
             .path(&opened.running, &self.system, &homes_of(&self.root));
-        let reader = (exe, opened.running.user, path);
-        let now = Instant::now();
-        let is_known = self
-            .told
-            .get(&reader)
-            .is_some_and(|last| now - *last < self.quiet);
-        let (Ok(exe), Ok(path)) = (FilePath::new(&reader.0), FilePath::new(&reader.2)) else {
+        let (Ok(exe), Ok(file)) = (FilePath::new(&exe), FilePath::new(&path)) else {
             tracing::warn!(
                 "a secret was opened by a program whose path cannot be told: it is too long"
             );
             return;
         };
+        let running = &opened.running;
+        let script = scripts::of(&self.recent, running.pid, running.parent, &exe);
+        let runs = script.as_ref().unwrap_or(&exe).as_str().to_owned();
+        let reader = (runs, running.user, path);
+        let now = Instant::now();
+        let is_known = self
+            .told
+            .get(&reader)
+            .is_some_and(|last| now - *last < self.quiet);
         let actor = Process {
             pid: opened.running.pid,
             ppid: Some(opened.running.parent),
@@ -409,10 +419,10 @@ impl Teller {
             body: Body::Act {
                 actor: actor.clone(),
                 target: Target::File(FileTarget {
-                    path,
+                    path: file,
                     secret: Some(secret),
                     scrambled: false,
-                    script: None,
+                    script,
                 }),
             },
             container: None,

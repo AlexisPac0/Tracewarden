@@ -4,10 +4,10 @@ use std::net::SocketAddr;
 
 use tw_os::accounts;
 use tw_os::command::words;
+use tw_os::script;
 use tw_schema::{FilePath, Process, Protocol, Secret};
 
 use super::LOGS;
-use crate::connect::script;
 use crate::ports::UNKNOWN;
 
 /// The number of a record: the script keeps it in 64 bits with a sign.
@@ -41,8 +41,8 @@ pub(super) enum Said {
     Opens(Process, String),
     /// Whether the firewall of Windows says who goes out.
     Tells(bool),
-    /// This process listens to the keyboard, records the screen, or read the copy with this number.
-    Listens(Secret, u64, Process),
+    /// This process listens to the keyboard, records the screen, or read the copy with this number; then what it runs, if it is an interpreter.
+    Listens(Secret, u64, Process, Option<FilePath>),
     /// Windows says who does.
     Hears,
     /// It does not, and why.
@@ -143,10 +143,7 @@ fn goes(line: &str) -> Option<Said> {
     let exe = FilePath::new(exe)
         .or_else(|_| FilePath::new(UNKNOWN))
         .ok()?;
-    let args = words(command);
-    let program = script::typed(exe.as_str(), &args)
-        .and_then(|typed| FilePath::new(script::placed_on_windows(typed)).ok())
-        .unwrap_or_else(|| exe.clone());
+    let program = script_of(&exe, command).unwrap_or_else(|| exe.clone());
     let actor = Process {
         pid,
         ppid: Some(ppid),
@@ -154,6 +151,13 @@ fn goes(line: &str) -> Option<Said> {
         exe,
     };
     Some(Said::Goes(to, actor, program))
+}
+
+/// The script that `exe` runs with this command, if it is an interpreter.
+fn script_of(exe: &FilePath, command: &str) -> Option<FilePath> {
+    let args = words(command);
+    let typed = script::typed(exe.as_str(), &args)?;
+    FilePath::new(script::placed_on_windows(typed)).ok()
 }
 
 /// `4242 0 S-1-5-21-…-1001 C:\Program Files\x.exe|C:\Users\al\.ssh\id_ed25519`: as above, the file in place of the command, and nobody says who started it.
@@ -185,16 +189,18 @@ fn listens(line: &str) -> Option<Said> {
     let pid = parts.next()?.parse().ok()?;
     let ppid = parts.next()?.parse().ok()?;
     let uid = accounts::number(parts.next()?).unwrap_or_default();
-    let (exe, _) = parts.next()?.split_once('|')?;
+    let (exe, command) = parts.next()?.split_once('|')?;
+    let exe = FilePath::new(exe)
+        .or_else(|_| FilePath::new(UNKNOWN))
+        .ok()?;
+    let script = script_of(&exe, command);
     let actor = Process {
         pid,
         ppid: Some(ppid),
         uid,
-        exe: FilePath::new(exe)
-            .or_else(|_| FilePath::new(UNKNOWN))
-            .ok()?,
+        exe,
     };
-    Some(Said::Listens(kind, copy, actor))
+    Some(Said::Listens(kind, copy, actor, script))
 }
 
 #[cfg(test)]
@@ -261,7 +267,7 @@ mod tests {
     #[test]
     fn who_listens_is_read_with_the_number_of_the_copy() {
         let line = r"* clipboard 37 4242 4120 S-1-5-21-1-2-3-1001 C:\x y\a b.exe|a b.exe -x";
-        let Some(Said::Listens(Secret::Clipboard, 37, actor)) = said(line.as_bytes()) else {
+        let Some(Said::Listens(Secret::Clipboard, 37, actor, None)) = said(line.as_bytes()) else {
             panic!("{:?}", said(line.as_bytes()));
         };
         assert_eq!((actor.pid, actor.ppid, actor.uid), (4242, Some(4120), 1001));
@@ -271,8 +277,13 @@ mod tests {
             ("* screen 0 7 0 - unknown|", Secret::Screen),
         ] {
             let found = said(line.as_bytes());
-            assert!(matches!(&found, Some(Said::Listens(one, 0, _)) if *one == kind));
+            assert!(matches!(&found, Some(Said::Listens(one, 0, _, None)) if *one == kind));
         }
+        let line = r"* keyboard 0 7 0 - C:\Python\python.exe|python -u C:\x\keys.py";
+        let Some(Said::Listens(.., Some(script))) = said(line.as_bytes()) else {
+            panic!("{:?}", said(line.as_bytes()));
+        };
+        assert_eq!(script.as_str(), r"C:\x\keys.py");
         assert_eq!(said(b"*"), Some(Said::Hears));
         let why = Said::Deaf("logman: 5".to_owned());
         assert_eq!(said(b"* ! logman: 5"), Some(why));

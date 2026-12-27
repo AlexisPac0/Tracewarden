@@ -11,7 +11,6 @@
 mod linux;
 #[cfg(unix)]
 mod record;
-pub(crate) mod script;
 
 use std::io;
 use std::net::IpAddr;
@@ -21,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tw_os::pairs::{Pairs, is_near};
+use tw_os::script;
 use tw_schema::{ConnectionTarget, Event, FilePath, Process, Protocol, Target};
 
 use crate::client::EventSender;

@@ -74,9 +74,16 @@ impl Teller {
         })
     }
 
-    /// Tells that `actor` listens; `copy` is the number of what it read in the clipboard.
-    pub(super) fn tell(&mut self, kind: Secret, copy: u64, actor: Process, now: Instant) {
-        let who = (actor.exe.as_str().to_ascii_lowercase(), actor.uid);
+    /// Tells that `actor`, with the script that it runs, listens; `copy` is the number of what it read in the clipboard.
+    pub(super) fn tell(
+        &mut self,
+        kind: Secret,
+        copy: u64,
+        (actor, script): (Process, Option<FilePath>),
+        now: Instant,
+    ) {
+        let runs = script.as_ref().unwrap_or(&actor.exe);
+        let who = (runs.as_str().to_ascii_lowercase(), actor.uid);
         if kind == Secret::Clipboard && !waits(&mut self.copies, &who, copy, now) {
             return;
         }
@@ -101,7 +108,7 @@ impl Teller {
                     path,
                     secret: Some(kind),
                     scrambled: false,
-                    script: None,
+                    script,
                 }),
             },
             container: None,

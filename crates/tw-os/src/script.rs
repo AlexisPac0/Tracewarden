@@ -1,10 +1,7 @@
-//! What an interpreter runs: `python3 agent.py` is `agent.py`, for whoever wants to know which program goes to the Internet.
+//! What an interpreter runs: `python3 agent.py` is `agent.py`, for whoever wants to know which program goes to the Internet, or listens to the keyboard.
 
 #[cfg(unix)]
 use std::path::{Component, Path, PathBuf};
-
-#[cfg(unix)]
-use tw_program::readable;
 
 /// How an interpreter reads its arguments, until its script.
 struct Habits {
@@ -100,8 +97,29 @@ fn is_of_windows(path: &str) -> bool {
     matches!(path.as_bytes(), [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic())
 }
 
+/// Whether the program at `exe` runs what others wrote: it says nothing of what is done.
+#[must_use]
+pub fn is_interpreter(exe: &str) -> bool {
+    let name = name(exe);
+    habits(&name).is_some() || matches!(&*name, "powershell" | "pwsh" | "rundll32" | "regsvr32")
+}
+
+/// Whether the programs at `one` and `other` are the same interpreter in the same folder, whatever its version: `python3.14` and `python3.15`.
+#[must_use]
+pub fn is_same_interpreter(one: &str, other: &str) -> bool {
+    let folder = |exe: &str| {
+        let end = exe.len() - exe.rsplit(['/', '\\']).next().unwrap_or_default().len();
+        exe[..end].to_ascii_lowercase()
+    };
+    is_interpreter(one)
+        && name(one) == name(other)
+        && (folder(one) == folder(other))
+        && (is_of_windows(one) || one[..folder(one).len()] == other[..folder(other).len()])
+}
+
 /// Whether the program at `exe` is a PowerShell.
-pub(crate) fn is_powershell(exe: &str) -> bool {
+#[must_use]
+pub fn is_powershell(exe: &str) -> bool {
     matches!(&*name(exe), "powershell" | "pwsh")
 }
 
@@ -122,7 +140,8 @@ fn habits(name: &str) -> Option<&'static Habits> {
 /// The script among the arguments `args` of the program `exe`, as it was typed; `None` if there is none, or if `exe` is no interpreter.
 ///
 /// `args` is what the process says: whoever starts it can lie to an interpreter only by making it run something else.
-pub(crate) fn typed<'a>(exe: &str, args: &'a [String]) -> Option<&'a str> {
+#[must_use]
+pub fn typed<'a>(exe: &str, args: &'a [String]) -> Option<&'a str> {
     let name = name(exe);
     match &*name {
         "powershell" | "pwsh" => return of_powershell(&name, args.get(1..)?),
@@ -232,8 +251,8 @@ fn library(args: &[String]) -> Option<&str> {
 
 /// `path`, typed on Windows, without what goes up, and with its own separators: `C:/x/../y` is `C:\y`. As it is if its folder is not said, which nothing
 /// tells afterwards.
-#[cfg(any(windows, test))]
-pub(crate) fn placed_on_windows(path: &str) -> String {
+#[must_use]
+pub fn placed_on_windows(path: &str) -> String {
     let path = path.strip_prefix(r"\\?\").unwrap_or(path);
     let (disk, rest) = match path.split_at_checked(3) {
         Some((disk, rest)) if is_of_windows(path) => (disk, rest),
@@ -254,14 +273,15 @@ pub(crate) fn placed_on_windows(path: &str) -> String {
 
 /// `path` from the root, seen from `folder()`, and without what goes up: `/usr/../tmp/x` is in `/tmp`. As it is if that folder is not known any more.
 #[cfg(unix)]
-pub(crate) fn placed(path: &str, folder: impl Fn() -> Option<PathBuf>) -> String {
+#[must_use]
+pub fn placed(path: &str, folder: impl Fn() -> Option<PathBuf>) -> PathBuf {
     let path = Path::new(path);
     let whole = if path.is_absolute() {
         path.to_owned()
     } else {
         match folder() {
             Some(folder) => folder.join(path),
-            None => return readable(path.as_os_str()),
+            None => return path.to_owned(),
         }
     };
     let mut placed = PathBuf::new();
@@ -274,7 +294,28 @@ pub(crate) fn placed(path: &str, folder: impl Fn() -> Option<PathBuf>) -> String
             part => placed.push(part),
         }
     }
-    readable(placed.as_os_str())
+    placed
+}
+
+/// Most bytes read of the arguments of a process.
+#[cfg(unix)]
+const MOST_ARGS: usize = 4096;
+
+/// The script that the process `pid` runs with the interpreter `exe`, by the arguments that it says it has now; `None` if it is another program, or runs none.
+#[cfg(unix)]
+#[must_use]
+pub fn of_process(pid: u32, exe: &str) -> Option<PathBuf> {
+    if !is_interpreter(exe) {
+        return None;
+    }
+    let mut bytes = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    bytes.truncate(MOST_ARGS);
+    let args: Vec<String> = bytes
+        .split(|byte| *byte == 0)
+        .map(|arg| String::from_utf8_lossy(arg).into_owned())
+        .collect();
+    let folder = || std::fs::read_link(format!("/proc/{pid}/cwd")).ok();
+    Some(placed(typed(exe, &args)?, folder))
 }
 
 #[cfg(test)]
@@ -426,6 +467,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn an_interpreter_is_the_same_after_an_update_and_not_elsewhere() {
+        for (one, other, same) in [
+            ("/usr/bin/python3.14", "/usr/bin/python3.15", true),
+            ("/usr/bin/python3.14", "/tmp/python3.14", false),
+            ("/usr/bin/python3", "/usr/bin/perl", false),
+            ("/usr/bin/zoom1", "/usr/bin/zoom2", false),
+            ("/opt/A/node", "/opt/a/node", false),
+            (r"C:\Python314\python.exe", r"c:\python314\Python.exe", true),
+            (
+                r"C:\Python314\python.exe",
+                r"C:\Python315\python.exe",
+                false,
+            ),
+        ] {
+            assert_eq!(is_same_interpreter(one, other), same, "{one} {other}");
+        }
+        assert!(
+            is_interpreter("/usr/bin/bash") && is_interpreter(r"C:\Windows\System32\rundll32.exe")
+        );
+        assert!(!is_interpreter("/usr/bin/keyd"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_script_is_where_it_really_is() {
@@ -437,8 +501,8 @@ mod tests {
             ("/usr/../tmp/./a", "/tmp/a"),
             ("/../../a", "/a"),
         ] {
-            assert_eq!(placed(path, folder), expected);
+            assert_eq!(placed(path, folder), Path::new(expected));
         }
-        assert_eq!(placed("a.py", || None), "a.py");
+        assert_eq!(placed("a.py", || None), Path::new("a.py"));
     }
 }

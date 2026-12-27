@@ -25,6 +25,7 @@ use aya::maps::{Array, Map, MapData, RingBuf};
 use aya::programs::BtfTracePoint;
 use aya::{Btf, Ebpf};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use tw_os::script;
 use tw_program::readable;
 use tw_schema::{
     Action, Argv, ArgvTruncation, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget,
@@ -32,7 +33,7 @@ use tw_schema::{
 };
 
 use crate::client::EventSender;
-use crate::connect::{Line, script};
+use crate::connect::Line;
 use record::Record;
 
 /// The `source` of every event of this module.
@@ -373,7 +374,9 @@ impl Teller {
         // Whoever goes to the Internet a moment later is this, more than its interpreter.
         let runs = record.script.as_deref();
         let runs = runs.or_else(|| script::typed(exe.as_str(), &record.args));
-        let runs = runs.and_then(|path| FilePath::new(script::placed(path, folder)).ok());
+        let runs = runs.and_then(|path| {
+            FilePath::new(readable(script::placed(path, folder).as_os_str())).ok()
+        });
         self.recent.add(
             Process {
                 pid: record.pid,

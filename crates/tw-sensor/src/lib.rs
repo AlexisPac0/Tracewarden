@@ -38,6 +38,9 @@ pub mod privileged;
 mod reserve;
 #[cfg(unix)]
 pub mod rights;
+#[cfg(target_os = "linux")]
+mod scripts;
+mod sealing;
 #[cfg(unix)]
 pub mod secrets;
 pub mod store;
