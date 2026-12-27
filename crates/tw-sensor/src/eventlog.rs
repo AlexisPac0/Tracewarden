@@ -3,11 +3,13 @@
 //! One `powershell.exe` runs `read.ps1`, which writes each new record on a line, after the number of its log and its own. `tw-core` reads the record;
 //! here, only the two numbers are.
 //!
-//! The same script says which programs wait on a port, for [`crate::ports`] (ADR 0037), and which go to other machines, for [`crate::connect`] (ADR 0040).
+//! The same script says which programs wait on a port, for [`crate::ports`] (ADR 0037), which go to other machines, for [`crate::connect`] (ADR 0040), and who
+//! listens to the keyboard, records the screen or reads all that is copied (`listeners`, ADR 0048).
 //!
 //! **Nothing is skipped in silence.** The numbers of the last records that left the queue are kept on disk, and reading resumes there. The first run
 //! starts at the end of each log. When the queue is full, reading waits: Windows keeps the rest.
 
+mod listeners;
 mod said;
 
 use std::io;
@@ -62,6 +64,23 @@ const AHEAD: usize = 64;
 /// First and longest wait before running the script again once it stopped.
 const RESTART: (Duration, Duration) = (Duration::from_secs(1), Duration::from_secs(30));
 
+/// What the script looks at besides the logs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is asked for on its own"
+)]
+pub struct Wanted {
+    /// Asks Windows to tell about the files that [`crate::homes`] lists.
+    pub homes: bool,
+    /// Who waits on a port.
+    pub ports: bool,
+    /// Who goes to other machines.
+    pub connections: bool,
+    /// Who listens to the keyboard, records the screen or reads all that is copied.
+    pub listeners: bool,
+}
+
 /// The running source. Stop it with [`EventLog::stop`]; dropping it stops it too.
 #[derive(Debug)]
 pub struct EventLog {
@@ -70,30 +89,31 @@ pub struct EventLog {
 }
 
 impl EventLog {
-    /// Starts reading from a new thread, from the places in `store`. With `watch_homes`, also asks Windows to tell about the files that
-    /// [`crate::homes`] lists there; with `watch_ports`, tells who waits on a port; with `watch_connections`, who goes to other machines.
+    /// Starts reading from a new thread, from the places in `store`, and looks at what is `wanted` besides.
     ///
     /// # Errors
     ///
     /// Fails if the thread cannot be started.
-    pub fn start(
-        store: Store,
-        watch_homes: bool,
-        watch_ports: bool,
-        watch_connections: bool,
-        sender: EventSender,
-    ) -> io::Result<Self> {
+    pub fn start(store: Store, wanted: Wanted, sender: EventSender) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let pairs = Pairs::default();
         let follower = Follower {
             places: Places::load(&store),
-            list: watch_homes.then(|| store.path(homes::LIST)),
+            asks: Asks {
+                parent: std::process::id(),
+                list: wanted.homes.then(|| store.path(homes::LIST)),
+                trace: wanted.listeners.then(|| store.path(listeners::TRACE)),
+                ports: wanted.ports,
+                connections: wanted.connections,
+            },
             unwatched: 0,
-            ports: watch_ports
+            ports: wanted
+                .ports
                 .then(|| ports::Teller::new(store.clone(), sender.clone(), Arc::clone(&stop)))
                 .transpose()?,
             ports_looked: false,
-            connections: watch_connections
+            connections: wanted
+                .connections
                 .then(|| {
                     connect::Teller::new(
                         store.clone(),
@@ -102,6 +122,10 @@ impl EventLog {
                         pairs.clone(),
                     )
                 })
+                .transpose()?,
+            listeners: wanted
+                .listeners
+                .then(|| listeners::Teller::new(sender.clone()))
                 .transpose()?,
             pairs,
             host: crate::host::this_host().map_err(io::Error::other)?,
@@ -199,16 +223,39 @@ impl Places {
     }
 }
 
-/// The script, with where to start, and the list of the files to watch.
-fn script(places: Places, list: Option<&Path>, ports: bool, connections: bool) -> String {
+/// What the script is asked.
+#[derive(Debug, Default)]
+struct Asks {
+    /// The process whose end is its own.
+    parent: u32,
+    /// The files that Windows must tell about.
+    list: Option<PathBuf>,
+    /// Where Windows writes who listens, if it is wanted.
+    trace: Option<PathBuf>,
+    ports: bool,
+    connections: bool,
+}
+
+/// The script, with where to start and what it is asked. Without its comments: the command that starts a program cannot be longer than 32 KiB.
+fn script(places: Places, asks: &Asks) -> String {
     let as_said = |wanted: bool| if wanted { "$true" } else { "$false" };
-    let list = list.map(|list| list.to_string_lossy().replace('\'', "''"));
-    let mut script = SCRIPT
-        .replace("PARENT", &std::process::id().to_string())
-        .replace("PORTS", as_said(ports))
-        .replace("CONNECTIONS", as_said(connections))
+    let path = |path: &Option<PathBuf>| {
+        let path = path.as_deref().map(Path::to_string_lossy);
+        path.unwrap_or_default().replace('\'', "''")
+    };
+    let lines = SCRIPT.lines().map(str::trim);
+    let lines: Vec<&str> = lines
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    let mut script = lines
+        .join("\n")
+        .replace("PARENT", &asks.parent.to_string())
+        .replace("PORTS", as_said(asks.ports))
+        .replace("CONNECTIONS", as_said(asks.connections))
+        .replace("LISTENERS", as_said(asks.trace.is_some()))
         .replace("PICKED", &FIRST_PICKED.to_string())
-        .replace("'LIST'", &format!("'{}'", list.unwrap_or_default()));
+        .replace("'TRACE", &format!("'{}", path(&asks.trace)))
+        .replace("'LIST'", &format!("'{}'", path(&asks.list)));
     for (index, place) in places.0.iter().enumerate() {
         let at = place.map_or_else(|| "-1".to_owned(), |place| place.to_string());
         script = script.replace(&format!("AT{index}"), &at);
@@ -230,8 +277,7 @@ struct Follower {
     action: Action,
     out: Forwarder<Places>,
     places: Places,
-    /// The files that Windows must tell about.
-    list: Option<PathBuf>,
+    asks: Asks,
     /// How many it could not be asked for, the last time.
     unwatched: u32,
     /// `None` if nobody wants to know who waits on a port.
@@ -240,6 +286,8 @@ struct Follower {
     ports_looked: bool,
     /// `None` if nobody wants to know who goes to other machines.
     connections: Option<connect::Teller>,
+    /// `None` if nobody wants to know who listens.
+    listeners: Option<listeners::Teller>,
     /// The processes that opened a secret, and those that went out.
     pairs: Pairs,
 }
@@ -277,12 +325,7 @@ impl Follower {
 
     /// Runs the script and forwards what it reads until it ends or the source stops.
     fn follow(&mut self) -> io::Result<Outcome> {
-        let mut reader = Reader::spawn(
-            self.places,
-            self.list.as_deref(),
-            self.ports.is_some(),
-            self.connections.is_some(),
-        )?;
+        let mut reader = Reader::spawn(self.places, &self.asks)?;
         tracing::info!("reading the event log");
         let mut heard = Instant::now();
         loop {
@@ -336,6 +379,22 @@ impl Follower {
                         Some(Said::Tells(false)) => {
                             tracing::error!(
                                 "who goes to other machines is NOT WATCHED: the firewall of Windows is off, or does not write it"
+                            );
+                        }
+                        Some(Said::Listens(kind, copy, actor)) => {
+                            if let Some(listeners) = &mut self.listeners {
+                                listeners.tell(kind, copy, actor, Instant::now());
+                            }
+                        }
+                        Some(Said::Hears) => {
+                            tracing::info!(
+                                "Windows says who listens to the keyboard, records the screen or reads what is copied"
+                            );
+                        }
+                        Some(Said::Deaf(why)) => {
+                            tracing::error!(
+                                why = %why.escape_debug(),
+                                "who listens to the keyboard, records the screen or reads what is copied is NOT WATCHED"
                             );
                         }
                         Some(Said::Unreadable(log, why)) => {
@@ -410,19 +469,16 @@ impl Follower {
 /// The running script and what it writes. Dropping it ends the script.
 struct Reader {
     child: Child,
+    /// Where Windows writes who listens, which does not end with it.
+    trace: Option<PathBuf>,
     /// `None` once it is being dropped.
     lines: Option<Receiver<Next>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Reader {
-    fn spawn(
-        places: Places,
-        list: Option<&Path>,
-        ports: bool,
-        connections: bool,
-    ) -> io::Result<Self> {
-        let mut child = tools::powershell(&script(places, list, ports, connections))
+    fn spawn(places: Places, asks: &Asks) -> io::Result<Self> {
+        let mut child = tools::powershell(&script(places, asks))
             .stdout(Stdio::piped())
             .spawn()?;
         let output = child.stdout.take();
@@ -430,6 +486,7 @@ impl Reader {
         // Made first: dropping it ends the script whatever happens next.
         let mut reader = Self {
             child,
+            trace: asks.trace.clone(),
             lines: Some(lines),
             thread: None,
         };
@@ -456,6 +513,9 @@ impl Drop for Reader {
         // Fails only if it already exited.
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if let Some(trace) = &self.trace {
+            listeners::end_traces(trace);
+        }
         // The thread may be waiting for room.
         self.lines = None;
         if let Some(thread) = self.thread.take() {
@@ -509,17 +569,29 @@ mod tests {
     fn the_script_can_be_given_as_an_argument() {
         // The command line is read twice, and only this quote survives the first time.
         assert!(!SCRIPT.contains('"') && SCRIPT.is_ascii());
-        let script = script(
-            Places([Some(12), None, Some(3)]),
-            Some(Path::new(r"C:\it's\watched")),
-            true,
-            true,
-        );
+        let asks = Asks {
+            list: Some(PathBuf::from(r"C:\it's\watched")),
+            trace: Some(PathBuf::from(r"C:\it's\trace")),
+            ports: true,
+            connections: true,
+            parent: 7,
+        };
+        let script = script(Places([Some(12), None, Some(3)]), &asks);
         for at in ["At = [long]12 ", "At = [long]-1 ", "At = [long]3 "] {
             assert!(script.contains(at), "{at}");
         }
         assert!(script.contains(r"$list = 'C:\it''s\watched'"));
-        for word in ["PARENT", "AT0", "PORTS", "PICKED", "CONNECTIONS"] {
+        assert!(script.contains(r"$file = 'C:\it''s\trace-' + $new + '.etl'"));
+        assert!(!script.contains("\n#"));
+        for word in [
+            "PARENT",
+            "AT0",
+            "PORTS",
+            "PICKED",
+            "CONNECTIONS",
+            "LISTENERS",
+            "'TRACE",
+        ] {
             assert!(!script.contains(word), "{word}");
         }
         // Windows takes at most 32767 characters.
@@ -529,7 +601,11 @@ mod tests {
     #[test]
     fn the_real_log_is_read_from_a_place_and_in_order() {
         // As an administrator only: the machine that tests is one.
-        let first = Reader::spawn(Places::default(), None, false, false).unwrap();
+        let asks = Asks {
+            parent: std::process::id(),
+            ..Asks::default()
+        };
+        let first = Reader::spawn(Places::default(), &asks).unwrap();
         let next = |reader: &Reader| loop {
             match reader.next(Duration::from_secs(60)) {
                 Next::Line(line) => {
@@ -543,13 +619,8 @@ mod tests {
         let (log, end, record) = next(&first);
         assert_eq!((log, record.len()), (0, 0), "the end of the Security log");
         drop(first);
-        let back = Reader::spawn(
-            Places([Some(end.saturating_sub(5000)), None, None]),
-            None,
-            false,
-            false,
-        )
-        .unwrap();
+        let places = Places([Some(end.saturating_sub(5000)), None, None]);
+        let back = Reader::spawn(places, &asks).unwrap();
         let mut last = end.saturating_sub(5000);
         for _ in 0..20 {
             let (log, at, record) = next(&back);
@@ -563,8 +634,40 @@ mod tests {
     }
 
     #[test]
+    fn windows_says_who_listens_until_the_script_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let asks = Asks {
+            parent: std::process::id(),
+            trace: Some(dir.path().join("trace")),
+            ..Asks::default()
+        };
+        let reader = Reader::spawn(Places::default(), &asks).unwrap();
+        loop {
+            match reader.next(Duration::from_secs(60)) {
+                Next::Line(line) => match said(&line).unwrap() {
+                    Said::Hears => break,
+                    Said::Deaf(why) => panic!("{why}"),
+                    _ => {}
+                },
+                other => panic!("{other:?}"),
+            }
+        }
+        let ask = |name: &str| tools::run(tools::command("logman").args(["query", name, "-ets"]));
+        assert!(ask("TracewardenTrace1").is_ok());
+        assert!(dir.path().join("trace-1.etl").exists());
+        drop(reader);
+        assert!(ask("TracewardenTrace1").is_err());
+        assert!(!dir.path().join("trace-1.etl").exists());
+    }
+
+    #[test]
     fn a_port_that_opens_is_said_with_its_program() {
-        let reader = Reader::spawn(Places::default(), None, true, false).unwrap();
+        let asks = Asks {
+            parent: std::process::id(),
+            ports: true,
+            ..Asks::default()
+        };
+        let reader = Reader::spawn(Places::default(), &asks).unwrap();
         let next = || loop {
             match reader.next(Duration::from_secs(60)) {
                 Next::Line(line) => match said(&line).unwrap() {
