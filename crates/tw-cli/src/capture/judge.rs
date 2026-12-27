@@ -1,4 +1,4 @@
-//! Who is expected to film or to listen, and who is new.
+//! Who is expected to film, to listen or to record the screen, and who is new.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
@@ -21,10 +21,13 @@ use crate::status::escape;
 /// How long the same program is not told again for the same device: as `tw-sensor` does.
 const QUIET: Duration = Duration::from_secs(600);
 
-/// Says who is expected: the rule, and what the owner allows.
+/// Says who is expected: the rules, and what the owner allows.
 #[derive(Debug)]
 pub struct Judge {
-    rule: Rule,
+    /// On the webcam and the microphone.
+    devices: Rule,
+    /// On the screen.
+    screen: Rule,
     allowed: Allowed,
     host: Hostname,
 }
@@ -35,7 +38,7 @@ pub struct Judge {
 pub enum JudgeError {
     /// A file could not be read.
     Read(PathBuf, io::Error),
-    /// The rule is not valid.
+    /// A rule is not valid.
     Rule(RuleError),
     /// The configuration is not valid.
     Config(PathBuf, String),
@@ -54,24 +57,27 @@ impl fmt::Display for JudgeError {
 impl std::error::Error for JudgeError {}
 
 impl Judge {
-    /// With the rule and the configuration installed on this machine.
+    /// With the rules and the configuration installed on this machine.
     ///
     /// # Errors
     ///
     /// As [`Self::load`].
     pub fn installed() -> Result<Self, JudgeError> {
-        let rule = Path::new(places::RULES).join("devices/TW-PHY-006.toml");
-        Self::load(&rule, Path::new(places::CONFIG))
+        let rules = Path::new(places::RULES).join("devices");
+        Self::load(&rules, Path::new(places::CONFIG))
     }
 
-    /// Reads the rule, and the configuration if there is one.
+    /// Reads TW-PHY-006 and TW-PHY-016 in the folder `rules`, and the configuration if there is one.
     ///
     /// # Errors
     ///
     /// Fails if one of them cannot be read or is not valid.
-    pub fn load(rule: &Path, config: &Path) -> Result<Self, JudgeError> {
-        let text = fs::read(rule).map_err(|error| JudgeError::Read(rule.to_owned(), error))?;
-        let rule = Rule::from_toml(rule, &text).map_err(JudgeError::Rule)?;
+    pub fn load(rules: &Path, config: &Path) -> Result<Self, JudgeError> {
+        let rule = |name: &str| {
+            let path = rules.join(name);
+            let text = fs::read(&path).map_err(|error| JudgeError::Read(path.clone(), error))?;
+            Rule::from_toml(&path, &text).map_err(JudgeError::Rule)
+        };
         let allowed = match fs::read_to_string(config) {
             Ok(text) => Allowed::in_config(&text)
                 .map_err(|error| JudgeError::Config(config.to_owned(), error))?,
@@ -81,7 +87,8 @@ impl Judge {
         let host = Hostname::new("localhost")
             .map_err(|error| JudgeError::Config(config.to_owned(), error.to_string()))?;
         Ok(Self {
-            rule,
+            devices: rule("TW-PHY-006.toml")?,
+            screen: rule("TW-PHY-016.toml")?,
             allowed,
             host,
         })
@@ -89,8 +96,18 @@ impl Judge {
 
     /// Whether `program` is expected to use this kind of device. One whose path cannot be written is not.
     pub(super) fn expects(&self, kind: Secret, program: &str) -> bool {
+        let rule = self.rule_on(kind.as_str());
         self.event(kind, program)
-            .is_some_and(|event| self.allowed.allows(&event) || !self.rule.matches(&event))
+            .is_some_and(|event| self.allowed.allows(&event) || !rule.matches(&event))
+    }
+
+    /// The rule on a kind of device, by its name.
+    fn rule_on(&self, device: &str) -> &Rule {
+        if device == Secret::Screen.as_str() {
+            &self.screen
+        } else {
+            &self.devices
+        }
     }
 
     /// The event `tw-sensor` would have sent. It goes nowhere.
@@ -146,11 +163,12 @@ impl Newcomers {
                 continue;
             }
             self.told.insert(key, now);
+            let rule = judge.rule_on(user.device);
             spotted.push(Spotted {
                 time: Timestamp::now(),
-                feature: judge.rule.id().as_str().to_owned(),
-                severity: judge.rule.severity(),
-                title: judge.rule.title().to_owned(),
+                feature: rule.id().as_str().to_owned(),
+                severity: rule.severity(),
+                title: rule.title().to_owned(),
                 user: user.clone(),
             });
         }

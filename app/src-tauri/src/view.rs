@@ -252,13 +252,13 @@ impl From<&DeviceStatus> for Device {
 /// What this machine does now, or why it is not known.
 #[derive(Debug, Serialize)]
 pub struct MachineView {
-    /// Who uses the webcam and the microphone.
+    /// Who uses the webcam and the microphone, and on Linux who records the screen.
     pub capture: Result<Capture, String>,
     /// Who waits for connections.
     pub ports: Result<Vec<Port>, String>,
 }
 
-/// Who uses the webcam and the microphone.
+/// Who uses the webcam and the microphone, and who records the screen.
 #[derive(Debug, Serialize)]
 pub struct Capture {
     users: Vec<CaptureUser>,

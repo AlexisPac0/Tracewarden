@@ -114,10 +114,7 @@ mod tests {
 
     use super::*;
 
-    const RULE: &str = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../rules/devices/TW-PHY-006.toml"
-    );
+    const RULES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../rules/devices");
 
     fn write(key: &str, start: u64, stop: u64) {
         for (name, value) in [("LastUsedTimeStart", start), ("LastUsedTimeStop", stop)] {
@@ -141,7 +138,7 @@ mod tests {
 
     #[test]
     fn a_program_is_told_from_its_start_to_its_end() {
-        let judge = Judge::load(Path::new(RULE), Path::new(r"C:\no\config.toml")).unwrap();
+        let judge = Judge::load(Path::new(RULES), Path::new(r"C:\no\config.toml")).unwrap();
         let mut follower = Follower::new(judge);
         let mut heard = || -> Vec<String> {
             let heard = follower.heard().into_iter();

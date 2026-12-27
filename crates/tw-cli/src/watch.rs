@@ -43,7 +43,7 @@ pub enum News {
     },
     /// `tw-core` answers again.
     Back,
-    /// A program that is not expected uses the webcam or the microphone through PipeWire. It comes from this session, and is
+    /// A program that is not expected uses the webcam or the microphone, or records the screen, through PipeWire. It comes from this session, and is
     /// not in the journal.
     Spotted(Box<Spotted>),
     /// Programs behind PipeWire are not watched, for the reason given.

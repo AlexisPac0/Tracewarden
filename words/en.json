@@ -388,6 +388,14 @@
       "what": "It gets each key that you press, passwords included, whatever window you type in.",
       "you": "Yes, if you use it to change what keys do, for shortcuts or for macros."
     },
+    "TW-PHY-016": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Fine if you are sharing or recording your screen. Otherwise, close it.",
+      "what": "It gets a picture of all that you do: messages, accounts, documents. It is not one of the programs made for that.",
+      "you": "Yes, if you just shared or recorded your screen with it."
+    },
     "TW-RSP-001": {
       "facts": [
         "{text:target.source_ip}"
