@@ -22,10 +22,10 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use tw_api::AlertsStatus;
-use tw_schema::alert::Alert;
 use tw_schema::{Event, Hostname, Timestamp};
 
 use crate::bus::{Recv, Subscriber};
+use crate::engine::Raised;
 use crate::history::HistoryKeeper;
 use crate::journal::{Anchor, Journal, JournalError};
 use delivery::{Delivered, Delivery};
@@ -174,7 +174,7 @@ impl StorageHandle {
 pub fn spawn(
     subscriber: Subscriber<Event>,
     journal: Journal,
-    alerts: Receiver<Alert>,
+    alerts: Receiver<Raised>,
     host: Hostname,
     history: HistoryKeeper,
 ) -> io::Result<StorageHandle> {
@@ -221,7 +221,7 @@ impl Shown {
 
 fn run(
     subscriber: &Subscriber<Event>,
-    alerts: &Receiver<Alert>,
+    alerts: &Receiver<Raised>,
     mut journal: Journal,
     host: Hostname,
     mut shown: Shown,
@@ -244,7 +244,7 @@ fn run(
 /// Writes until the bus is closed and every alert was handed over.
 fn write_all(
     subscriber: &Subscriber<Event>,
-    alerts: &Receiver<Alert>,
+    alerts: &Receiver<Raised>,
     journal: &mut Journal,
     delivery: &mut Delivery,
     shown: &mut Shown,
@@ -254,7 +254,7 @@ fn write_all(
     loop {
         // A batch at most, then back to events.
         for alert in alerts.try_iter().take(ALERTS_PER_EVENT) {
-            delivery.deliver(journal, &alert, Instant::now())?;
+            delivery.deliver(journal, alert, Instant::now())?;
         }
         delivery.retry_if_due(journal, Instant::now())?;
         shown.update(journal, delivery);
@@ -283,7 +283,7 @@ fn write_all(
     }
     // The bus is closed, so the engine is finishing its queue: take its last alerts.
     for alert in alerts {
-        delivery.deliver(journal, &alert, Instant::now())?;
+        delivery.deliver(journal, alert, Instant::now())?;
     }
     delivery.finish(journal, Instant::now())?;
     shown.update(journal, delivery);

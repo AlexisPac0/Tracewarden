@@ -87,6 +87,7 @@ fn status() -> Status {
             segments: 2,
             last_open: LastOpen::CrashCut { crashes: 1 },
         },
+        approvals: tw_api::ApprovalsStatus::default(),
         profile: tw_api::ProfileStatus {
             name: "server".to_owned(),
             changes: vec![tw_api::SeverityStatus {
@@ -154,6 +155,7 @@ fn detection() -> AlertStatus {
         values: vec![text("target.user", b"root"), text("target.user", b"admin")],
         values_more: 3,
         note: String::new(),
+        asked: None,
     }
 }
 

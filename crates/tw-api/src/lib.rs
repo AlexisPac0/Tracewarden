@@ -32,6 +32,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tw_schema::alert::Value;
+use tw_schema::approval::{Approval, Approvals};
 use tw_schema::framing::{self, FrameError};
 use tw_schema::{FilePath, JsonError, RawText, Timestamp};
 
@@ -219,6 +220,9 @@ pub struct Status {
     /// What is plugged in. Absent from older `tw-core` versions, read as nothing.
     #[serde(default)]
     pub devices: DevicesStatus,
+    /// What the owner said is normal. Absent from older `tw-core` versions, read as nothing.
+    #[serde(default)]
+    pub approvals: ApprovalsStatus,
 }
 
 /// The profile, and what it changes (ADR 0043).
@@ -336,6 +340,74 @@ pub struct AlertStatus {
     pub values_more: u64,
     /// What an alert that is not a detection says, in one line; may be empty.
     pub note: String,
+    /// What the owner can say is normal, if the alert is about something that can be (ADR 0049). Absent from older `tw-core` versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<AskedStatus>,
+}
+
+/// What an alert is about, for whoever says that it is normal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedStatus {
+    /// What it would be allowed to do: one of the names of [`tw_schema::approval::Right`].
+    pub right: String,
+    /// The program.
+    pub program: FilePath,
+    /// The script that it runs, if it is an interpreter.
+    pub script: Option<FilePath>,
+    /// Why it cannot be approved from here: `interpreter`, `tool`, `script`, `place` or `follows`. `None` if it can.
+    pub refused: Option<String>,
+    /// Whether it was approved, and the file is another one since.
+    pub changed: bool,
+}
+
+/// What the owner said is normal (ADR 0049).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalsStatus {
+    /// The approvals, the latest first: as many as fit in the answer.
+    pub list: Vec<ApprovalStatus>,
+    /// How many more there are.
+    pub more: u64,
+    /// Why nothing is approved although there is a file; empty if all is well.
+    pub trouble: String,
+}
+
+impl From<&Approvals> for ApprovalsStatus {
+    fn from(approvals: &Approvals) -> Self {
+        Self {
+            list: approvals.0.iter().rev().map(ApprovalStatus::from).collect(),
+            ..Self::default()
+        }
+    }
+}
+
+/// One approval.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalStatus {
+    /// Its number, to take it back.
+    pub id: String,
+    /// What it is for: one of the names of [`tw_schema::approval::Right`].
+    pub right: String,
+    /// The program.
+    pub program: FilePath,
+    /// The script, if it is about one.
+    pub script: Option<FilePath>,
+    /// When it was given.
+    pub at: Timestamp,
+    /// Whether it ends when the file changes. Otherwise only an administrator can change it.
+    pub sealed: bool,
+}
+
+impl From<&Approval> for ApprovalStatus {
+    fn from(approval: &Approval) -> Self {
+        Self {
+            id: approval.id.to_string(),
+            right: approval.right.as_str().to_owned(),
+            program: approval.program.path.clone(),
+            script: approval.script.as_ref().map(|script| script.path.clone()),
+            at: approval.at,
+            sealed: approval.is_sealed(),
+        }
+    }
 }
 
 /// A value of an alert, cut for display. Usernames among them are chosen by attackers: escape

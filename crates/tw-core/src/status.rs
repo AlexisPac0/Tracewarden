@@ -9,10 +9,10 @@ use std::time::Instant;
 
 use serde::Serialize;
 use tw_api::{
-    AlertStatus, AlertsStatus, BansStatus, BusStatus, DevicesStatus, JournalHead, JournalStatus,
-    LastOpen, ListenerStatus, LoginsStatus, PausesStatus, ProfileStatus, RefusedRule, RuleStatus,
-    RulesStatus, SensorConnection, SensorStatus, SeverityStatus, ShownValue, Status,
-    SubscriberStatus, WebStatus,
+    AlertStatus, AlertsStatus, ApprovalsStatus, BansStatus, BusStatus, DevicesStatus, JournalHead,
+    JournalStatus, LastOpen, ListenerStatus, LoginsStatus, PausesStatus, ProfileStatus,
+    RefusedRule, RuleStatus, RulesStatus, SensorConnection, SensorStatus, SeverityStatus,
+    ShownValue, Status, SubscriberStatus, WebStatus,
 };
 use tw_engine::profile::{self, Profile};
 use tw_schema::alert::{Alert, Body, HeldKey, Value};
@@ -23,7 +23,7 @@ use crate::bans::BansView;
 use crate::bus::BusMonitor;
 use crate::config::CoreConfig;
 use crate::devices::DevicesView;
-use crate::engine::{RulesView, alerts};
+use crate::engine::{ApprovalsView, RulesView, alerts};
 use crate::journal::OpenReport;
 use crate::listener::{ListenerCounts, ListenerView};
 use crate::pauses::PausesView;
@@ -36,6 +36,7 @@ use crate::web::WebCounts;
 const MAX_RULES_BYTES: usize = 16 * 1024;
 const MAX_REFUSED_BYTES: usize = 6 * 1024;
 const MAX_ALERTS_BYTES: usize = 22 * 1024;
+const MAX_APPROVALS_BYTES: usize = 3 * 1024;
 const MAX_CHANGES_BYTES: usize = 3 * 1024;
 const MAX_UNKNOWN_BYTES: usize = 512;
 const MAX_BANS_BYTES: usize = 4 * 1024;
@@ -74,6 +75,8 @@ pub(crate) struct StatusSource {
     pub(crate) devices: DevicesView,
     /// What this machine is said to be.
     pub(crate) profile: ProfileView,
+    /// What the owner said is normal.
+    pub(crate) approvals: ApprovalsView,
 }
 
 impl StatusSource {
@@ -129,6 +132,16 @@ impl StatusSource {
                 PausesStatus {
                     latest: fit(pauses.latest, MAX_PAUSES_BYTES),
                     ..pauses
+                }
+            },
+            approvals: {
+                let approvals = self.approvals.read();
+                let all = approvals.list.len();
+                let list = fit(approvals.list, MAX_APPROVALS_BYTES);
+                ApprovalsStatus {
+                    more: (all - list.len()) as u64,
+                    list,
+                    ..approvals
                 }
             },
             devices: {
@@ -317,6 +330,7 @@ pub(crate) fn alert_status(seq: u64, alert: &Alert) -> AlertStatus {
         values: Vec::new(),
         values_more: 0,
         note: String::new(),
+        asked: None,
     };
     match &alert.body {
         Body::Detection(detection) => {

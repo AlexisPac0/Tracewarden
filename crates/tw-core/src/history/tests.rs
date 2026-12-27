@@ -116,6 +116,7 @@ fn alert(seq: u64) -> AlertStatus {
         values: Vec::new(),
         values_more: 0,
         note: String::new(),
+        asked: None,
     }
 }
 

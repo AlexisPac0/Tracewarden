@@ -171,6 +171,7 @@ impl Daemon {
             bans: Bans::open(&config.bans),
             pauses: Pauses::new(ransomware.mode, link),
             allowed: config.allowed(),
+            approvals: config.approvals.file.clone(),
         };
         let engine = match engine::spawn(engine_events, setup, alerts) {
             Ok(engine) => engine,
@@ -206,6 +207,7 @@ impl Daemon {
             pauses: engine.pauses(),
             devices: devices_view,
             profile,
+            approvals: engine.approvals(),
         };
         let source = status.clone();
         let marker = tw_api::disabled_marker(&config.api.socket);

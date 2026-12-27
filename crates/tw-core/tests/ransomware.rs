@@ -115,6 +115,7 @@ fn encrypt(mode: PauseMode) -> (Vec<Alert>, char) {
         bans: Bans::without_memory(&BansConfig::default()),
         pauses: Pauses::new(mode, Some((link, answers))),
         allowed: tw_core::config::Allowed::default(),
+        approvals: PathBuf::from("/no/approvals.json"),
     };
     let engine = engine::spawn(events, setup, sender).unwrap();
     let sleeper = Sleeper(Command::new("sleep").arg("60").spawn().unwrap());
@@ -122,7 +123,7 @@ fn encrypt(mode: PauseMode) -> (Vec<Alert>, char) {
         bus.publish(wrote(sleeper.0.id(), number));
     }
     let raised: Vec<Alert> = (0..2)
-        .map(|_| alerts.recv_timeout(PATIENCE).expect("two alerts"))
+        .map(|_| alerts.recv_timeout(PATIENCE).expect("two alerts").alert)
         .collect();
     // Paused, it stops at its next step: right after its start, that takes a moment.
     let settled = if mode == PauseMode::Pause { 'T' } else { 'S' };

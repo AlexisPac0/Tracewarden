@@ -23,6 +23,7 @@
 //! hand to check what happens an hour later.
 
 pub(crate) mod alerts;
+mod approvals;
 mod drops;
 mod limits;
 mod sample;
@@ -34,9 +35,10 @@ use std::sync::mpsc::SyncSender;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use tw_api::RuleStatus;
+use tw_api::{AskedStatus, RuleStatus};
+use tw_engine::approve::Verdict as Judged;
 use tw_engine::{RuleId, RuleState, Signal};
-use tw_schema::alert::{Alert, Ban, EventsDropped, JournalRestarted};
+use tw_schema::alert::{Alert, Ban, Body, EventsDropped, JournalRestarted};
 use tw_schema::{Event, Hostname, Timestamp};
 
 use crate::bans::{Bans, BansView};
@@ -45,6 +47,8 @@ use crate::config::Allowed;
 use crate::pauses::{Pauses, PausesView};
 use crate::rules::RulesLoad;
 use alerts::RuleInfo;
+pub use approvals::ApprovalsView;
+use approvals::Approved;
 use drops::DropReporter;
 use limits::{Held, Limits, Verdict};
 pub use view::RulesView;
@@ -69,6 +73,23 @@ pub struct EngineSetup {
     pub pauses: Pauses,
     /// Who may open secrets, the webcam and the microphone, besides those the rules know.
     pub allowed: Allowed,
+    /// The file of what the owner said is normal.
+    pub approvals: PathBuf,
+}
+
+/// An alert on its way to storage.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Raised {
+    /// The alert, as the journal keeps it.
+    pub alert: Alert,
+    /// What the owner can say is normal, for the applications: the journal has the event.
+    pub asked: Option<AskedStatus>,
+}
+
+impl From<Alert> for Raised {
+    fn from(alert: Alert) -> Self {
+        Self { alert, asked: None }
+    }
 }
 
 /// What the engine did, returned when it stops.
@@ -119,6 +140,7 @@ pub struct EngineHandle {
     rules: RulesView,
     bans: BansView,
     pauses: PausesView,
+    approvals: ApprovalsView,
 }
 
 impl EngineHandle {
@@ -138,6 +160,12 @@ impl EngineHandle {
     #[must_use]
     pub fn pauses(&self) -> PausesView {
         self.pauses.clone()
+    }
+
+    /// A view of what the owner said is normal, kept up to date by the thread.
+    #[must_use]
+    pub fn approvals(&self) -> ApprovalsView {
+        self.approvals.clone()
     }
 
     /// Whether the thread has stopped.
@@ -165,7 +193,7 @@ impl EngineHandle {
 pub fn spawn(
     events: Subscriber<Event>,
     setup: EngineSetup,
-    alerts: SyncSender<Alert>,
+    alerts: SyncSender<Raised>,
 ) -> io::Result<EngineHandle> {
     spawn_with_clock(events, setup, alerts, SystemClock)
 }
@@ -178,12 +206,18 @@ pub fn spawn(
 pub fn spawn_with_clock(
     events: Subscriber<Event>,
     setup: EngineSetup,
-    alerts: SyncSender<Alert>,
+    alerts: SyncSender<Raised>,
     clock: impl Clock,
 ) -> io::Result<EngineHandle> {
     let (rules, bans) = (RulesView::default(), BansView::default());
     let pauses = PausesView::default();
-    let shown = (rules.clone(), bans.clone(), pauses.clone());
+    let approvals = ApprovalsView::default();
+    let shown = (
+        rules.clone(),
+        bans.clone(),
+        pauses.clone(),
+        approvals.clone(),
+    );
     let thread = thread::Builder::new()
         .name("tw-engine".to_owned())
         .spawn(move || run(&events, setup, alerts, &clock, &shown))?;
@@ -192,15 +226,21 @@ pub fn spawn_with_clock(
         rules,
         bans,
         pauses,
+        approvals,
     })
 }
 
 fn run(
     events: &Subscriber<Event>,
     setup: EngineSetup,
-    alerts: SyncSender<Alert>,
+    alerts: SyncSender<Raised>,
     clock: &dyn Clock,
-    (shown, shown_bans, shown_pauses): &(RulesView, BansView, PausesView),
+    (shown, shown_bans, shown_pauses, shown_approvals): &(
+        RulesView,
+        BansView,
+        PausesView,
+        ApprovalsView,
+    ),
 ) -> EngineReport {
     let mut next_check = clock.monotonic();
     let mut engine = Engine::new(setup, alerts, next_check, clock.wall());
@@ -215,6 +255,10 @@ fn run(
         }
         engine.report_pauses(clock.wall());
         let now = clock.monotonic();
+        engine.approved.look(now);
+        if let Some(approvals) = engine.approved.news() {
+            shown_approvals.show(approvals);
+        }
         if now >= next_check {
             let missed = engine.drops.check(events.dropped(), now);
             engine.report_missed(missed, clock.wall());
@@ -253,7 +297,8 @@ struct Running {
 struct Said {
     /// Those that fired.
     fired: Vec<RuleId>,
-    raised: Vec<Option<Alert>>,
+    /// The alerts, each with whether its rule follows others.
+    raised: Vec<(bool, Option<Alert>)>,
     banned: Vec<Ban>,
 }
 
@@ -265,12 +310,13 @@ struct Engine {
     bans: Bans,
     pauses: Pauses,
     allowed: Allowed,
-    alerts: SyncSender<Alert>,
+    approved: Approved,
+    alerts: SyncSender<Raised>,
     report: EngineReport,
 }
 
 impl Engine {
-    fn new(setup: EngineSetup, alerts: SyncSender<Alert>, now: Instant, wall: Timestamp) -> Self {
+    fn new(setup: EngineSetup, alerts: SyncSender<Raised>, now: Instant, wall: Timestamp) -> Self {
         let EngineSetup {
             rules,
             rules_dir,
@@ -279,6 +325,7 @@ impl Engine {
             bans,
             pauses,
             allowed,
+            approvals,
         } = setup;
         let loaded: Vec<Running> = rules
             .rules
@@ -306,6 +353,7 @@ impl Engine {
             bans,
             pauses,
             allowed,
+            approved: Approved::new(approvals),
             alerts,
             report: EngineReport::default(),
         };
@@ -333,6 +381,12 @@ impl Engine {
         if self.allowed.allows(event) {
             return;
         }
+        // As fresh as can be: whoever just said that it is normal may start it again at once.
+        self.approved.look(now);
+        let verdict = self.approved.judge(event);
+        if verdict == Judged::Normal {
+            return;
+        }
         self.pauses.observe(event, wall);
         let mut said = Said::default();
         for position in 0..self.rules.len() {
@@ -347,8 +401,12 @@ impl Engine {
                 self.take(position, signals, now, wall, &mut said);
             }
         }
-        for alert in said.raised {
-            self.raise(alert);
+        for (follows, alert) in said.raised {
+            let asked = alert
+                .as_ref()
+                .filter(|alert| matches!(alert.body, Body::Detection(_)))
+                .and_then(|_| approvals::asked(event, verdict, follows));
+            self.raise_about(alert, asked);
         }
         // After the alert that says why.
         for ban in said.banned {
@@ -368,7 +426,7 @@ impl Engine {
     ) {
         let rule = &mut self.rules[position];
         for signal in signals {
-            said.raised.push(match signal {
+            let alert = match signal {
                 Signal::Fired(firing) => {
                     said.fired.push(firing.rule.clone());
                     // Whatever the limits say: they are about how much is said.
@@ -403,7 +461,8 @@ impl Engine {
                     full.dropped,
                     rule.state.counters().evicted,
                 ),
-            });
+            };
+            said.raised.push((rule.info.follows, alert));
         }
     }
 
@@ -457,12 +516,17 @@ impl Engine {
 
     /// Logs the alert, then hands it to storage.
     fn raise(&mut self, alert: Option<Alert>) {
+        self.raise_about(alert, None);
+    }
+
+    /// The same, with what can be said to be normal.
+    fn raise_about(&mut self, alert: Option<Alert>, asked: Option<AskedStatus>) {
         let Some(alert) = alert else {
             return;
         };
         self.report.alerts += 1;
         alerts::log(&alert);
-        if self.alerts.send(alert).is_err() {
+        if self.alerts.send(Raised { alert, asked }).is_err() {
             self.report.not_handed_over += 1;
             if self.report.not_handed_over.is_power_of_two() {
                 tracing::error!(

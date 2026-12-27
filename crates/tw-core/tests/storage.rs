@@ -9,6 +9,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use tw_core::EventBus;
+use tw_core::engine::Raised;
 use tw_core::history::HistoryKeeper;
 use tw_core::journal::{self, Entry, Journal, JournalConfig, Verification};
 use tw_core::storage;
@@ -45,7 +46,7 @@ fn event(n: usize) -> Event {
 }
 
 /// An alert channel whose sender is already gone: a storage thread with no engine.
-fn no_alerts() -> Receiver<Alert> {
+fn no_alerts() -> Receiver<Raised> {
     mpsc::sync_channel(1).1
 }
 
@@ -232,12 +233,12 @@ fn alerts_reach_the_journal_and_storage_waits_for_the_last_one_after_the_bus_clo
     .unwrap();
 
     bus.publish(event(0));
-    alerts.send(alert(1)).unwrap();
+    alerts.send(alert(1).into()).unwrap();
     drop(bus);
     // The engine may still hand over alerts after the bus closed: storage waits for them.
     std::thread::sleep(Duration::from_millis(100));
     assert!(!storage.is_finished());
-    alerts.send(alert(2)).unwrap();
+    alerts.send(alert(2).into()).unwrap();
     drop(alerts);
 
     let report = storage.join().unwrap();
@@ -274,7 +275,7 @@ fn a_flood_of_alerts_never_holds_events_back() {
     let flood = storage::ALERTS_PER_EVENT + 10;
     let (alerts, received) = mpsc::sync_channel(flood);
     for n in 0..flood {
-        alerts.send(alert(n as u64)).unwrap();
+        alerts.send(alert(n as u64).into()).unwrap();
     }
     drop(alerts);
     let storage = storage::spawn(
@@ -324,8 +325,8 @@ fn an_alert_the_journal_refuses_is_counted_and_storage_goes_on() {
 
     let mut refused = alert(1);
     refused.title = String::new();
-    alerts.send(refused).unwrap();
-    alerts.send(alert(2)).unwrap();
+    alerts.send(refused.into()).unwrap();
+    alerts.send(alert(2).into()).unwrap();
     drop(alerts);
     drop(bus);
     let report = storage.join().unwrap();
@@ -369,7 +370,7 @@ fn alerts_without_a_folder(back: bool) -> (storage::StorageReport, usize) {
     std::fs::rename(&dir, &away).unwrap();
     drop(bus);
     for n in 0..40 {
-        alerts.send(alert(n)).unwrap();
+        alerts.send(alert(n).into()).unwrap();
     }
     if back {
         std::fs::rename(&away, &dir).unwrap();
@@ -424,7 +425,7 @@ fn the_history_follows_what_reaches_the_journal_and_does_not_wait_for_the_end() 
         });
     }
     bus.publish(opened);
-    alerts.send(alert(1)).unwrap();
+    alerts.send(alert(1).into()).unwrap();
 
     let deadline = Instant::now() + Duration::from_secs(10);
     while !file.exists() {

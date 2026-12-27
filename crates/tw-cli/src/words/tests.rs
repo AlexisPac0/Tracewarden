@@ -41,6 +41,7 @@ fn alert(feature: &str, key: Vec<ShownValue>) -> AlertStatus {
         values: Vec::new(),
         values_more: 0,
         note: String::new(),
+        asked: None,
     }
 }
 
