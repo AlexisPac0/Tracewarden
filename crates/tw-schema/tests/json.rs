@@ -12,7 +12,7 @@ use tw_schema::{
 
 /// The example from docs/ARCHITECTURE.md, verbatim.
 const ARCHITECTURE_EXAMPLE: &str = r#"{
-  "schema": "tw.event/2",
+  "schema": "tw.event/3",
   "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S",
   "time": "2026-12-05T15:51:02.481Z",
   "host": "fedora-laptop",
@@ -110,7 +110,7 @@ fn schema_is_written_first() {
         .to_json()
         .unwrap();
     assert!(
-        encoded.starts_with(r#"{"schema":"tw.event/2","#),
+        encoded.starts_with(r#"{"schema":"tw.event/3","#),
         "{encoded}"
     );
 }
@@ -270,7 +270,7 @@ fn another_schema_version_is_rejected_clearly() {
     value["schema"] = json!("tw.event/9");
     assert_error_contains(
         &value,
-        r#"unsupported event schema "tw.event/9", this build reads "tw.event/1" and "tw.event/2""#,
+        r#"unsupported event schema "tw.event/9", this build reads "tw.event/1", "tw.event/2" and "tw.event/3""#,
     );
 }
 
@@ -383,8 +383,8 @@ fn unknown_fields_are_rejected_at_every_level() {
 fn duplicate_keys_are_rejected() {
     // Two readers that keep the first or the last value would see two different events.
     let json = ARCHITECTURE_EXAMPLE.replacen(
-        r#""schema": "tw.event/2","#,
-        r#""schema": "tw.event/2", "host": "decoy","#,
+        r#""schema": "tw.event/3","#,
+        r#""schema": "tw.event/3", "host": "decoy","#,
         1,
     );
     let message = Event::from_json(json.as_bytes()).unwrap_err().to_string();

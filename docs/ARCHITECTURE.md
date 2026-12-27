@@ -34,7 +34,7 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 ```json
 {
-  "schema": "tw.event/2",
+  "schema": "tw.event/3",
   "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S",
   "time": "2026-12-05T15:51:02.481Z",
   "host": "fedora-laptop",
@@ -70,7 +70,8 @@ does not see who did it. One about a program that runs with more rights than who
 A `file` event ([ADR 0022](adr/0022-who-reads-secrets.md)) says that a process opened a file worth stealing, with the kind
 of secret in it (`secret`), such as the passwords of a browser or a token of GitHub ([ADR 0028](adr/0028-tokens-of-developers.md)). Or it says that a process wrote a file whose content now looks like chance (`scrambled`), as
 ransomware does ([ADR 0029](adr/0029-files-turned-to-noise.md)). A webcam or a microphone is one too
-([ADR 0023](adr/0023-webcams-and-microphones.md)): its path is that of the device.
+([ADR 0023](adr/0023-webcams-and-microphones.md)): its path is that of the device. So are the keyboard, the screen and the clipboard
+([ADR 0048](adr/0048-who-watches-you.md)): the event says who listens, never what is typed, shown or copied.
 
 A `web_request` event ([ADR 0018](adr/0018-reading-web-server-logs.md)) is a request read from the access log of a
 web server that was refused or looks like an attack: its address, path, status, and what it looks like (`sign`).
@@ -93,8 +94,8 @@ output (`remote_ip`, `remote_port`).
 
 Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/0007-event-schema-implementation-and-bus.md)):
 
-- decoding is strict: unknown fields, duplicate keys and any schema other than `tw.event/1` and
-  `tw.event/2` are refused, and each version keeps its own rules, so old journals stay readable;
+- decoding is strict: unknown fields, duplicate keys and any schema other than `tw.event/1`,
+  `tw.event/2` and `tw.event/3` are refused, and each version keeps its own rules, so old journals stay readable;
 - every text field has a size limit in bytes (paths 4096, host 253, argv 256 arguments and 32 KiB),
   and text an attacker controls keeps every character, escaped only when displayed;
 - sensors truncate argv explicitly: the event then carries `argv_truncated`,

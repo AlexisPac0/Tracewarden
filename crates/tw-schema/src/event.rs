@@ -81,7 +81,7 @@ impl Event {
 
     /// Decodes and validates an event.
     ///
-    /// Input must be UTF-8 JSON for schema `tw.event/1` or `tw.event/2`, each with its own
+    /// Input must be UTF-8 JSON for schema `tw.event/1`, `tw.event/2` or `tw.event/3`, each with its own
     /// rules. Unknown fields, duplicate keys, a
     /// category that does not match the target and any value outside the schema limits are
     /// refused. Callers must cap the input size before calling this: the decoder reads a whole
@@ -328,11 +328,17 @@ pub enum Secret {
     Camera,
     /// What a microphone hears.
     Microphone,
+    /// What is typed: the file is the keyboard (ADR 0048). Since `tw.event/3`, as the next two.
+    Keyboard,
+    /// What is on the screen.
+    Screen,
+    /// What was copied, for as long as it is there.
+    Clipboard,
 }
 
 impl Secret {
     /// Every kind.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 12] = [
         Self::Browser,
         Self::SshKey,
         Self::Keyring,
@@ -342,7 +348,15 @@ impl Secret {
         Self::ServerKey,
         Self::Camera,
         Self::Microphone,
+        Self::Keyboard,
+        Self::Screen,
+        Self::Clipboard,
     ];
+
+    /// Whether `tw.event/2` has it.
+    pub(crate) fn is_in_version_2(self) -> bool {
+        !matches!(self, Self::Keyboard | Self::Screen | Self::Clipboard)
+    }
 
     /// Its name, as written in JSON.
     #[must_use]
@@ -357,6 +371,9 @@ impl Secret {
             Self::ServerKey => "server_key",
             Self::Camera => "camera",
             Self::Microphone => "microphone",
+            Self::Keyboard => "keyboard",
+            Self::Screen => "screen",
+            Self::Clipboard => "clipboard",
         }
     }
 }

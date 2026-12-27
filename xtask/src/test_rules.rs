@@ -3,7 +3,7 @@
 //!
 //! Each rule `rules/<domain>/<ID>.toml` has a folder `rules/<domain>/<ID>.tests` with at least
 //! one `positive-*.jsonl` file, on which the rule must fire at least once, and one
-//! `negative-*.jsonl` file, on which it must never fire. Test files hold one `tw.event/2` event
+//! `negative-*.jsonl` file, on which it must never fire. Test files hold one event, of `tw.event/2` or `tw.event/3`,
 //! per line, decoded strictly, fed in order to a fresh rule state per file, so a file can hold a
 //! burst for a count rule. Every problem is reported, each on its own line.
 
@@ -215,13 +215,16 @@ fn check_file(
 }
 
 /// Only the version of an event, read before the event itself.
+/// The versions of the events of a test file. The second is the first with more in it, so what was written before still holds.
+const TEST_SCHEMAS: [&str; 2] = ["tw.event/2", SCHEMA_VERSION];
+
 #[derive(Deserialize)]
 struct Version {
     schema: String,
 }
 
 /// The events of a test file: at most [`MAX_TEST_FILE_BYTES`] and [`MAX_TEST_EVENTS`], one per
-/// line, each a strictly decoded `tw.event/2` event. The error names the file and the line.
+/// line, each strictly decoded and of one of [`TEST_SCHEMAS`]. The error names the file and the line.
 fn read_events(path: &Path) -> Result<Vec<Event>, String> {
     let bytes = read_capped(path, MAX_TEST_FILE_BYTES)?;
     let body = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
@@ -255,10 +258,11 @@ fn read_events(path: &Path) -> Result<Vec<Event>, String> {
             )
         };
         let version: Version = serde_json::from_slice(line).map_err(|e| not_event(&e))?;
-        if version.schema != SCHEMA_VERSION {
+        if !TEST_SCHEMAS.contains(&version.schema.as_str()) {
             return Err(format!(
-                "{at}: the event is {:?}, test events are {SCHEMA_VERSION}",
-                version.schema
+                "{at}: the event is {:?}, test events are {}",
+                version.schema,
+                TEST_SCHEMAS.join(" or ")
             ));
         }
         events.push(Event::from_json(line).map_err(|e| not_event(&e))?);
