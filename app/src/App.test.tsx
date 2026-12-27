@@ -18,10 +18,10 @@ const failing = (failure: Failure): Api => ({ ...demo, state: () => Promise.reje
 it("says whether the machine is watched and how much there is to look at", async () => {
   render(<App api={demo} />);
   const title = await screen.findByRole("heading", { level: 1 });
-  expect(title.textContent).toBe("Your PC is watched.Three things to look at.");
+  expect(title.textContent).toBe("Your PC is watched.Four things to look at.");
   expect(screen.getByText("Without a break for 6 days.")).toBeTruthy();
   expect(screen.getByText("A way to become root was left on this machine")).toBeTruthy();
-  expect(await screen.findByText("firefox, webcam")).toBeTruthy();
+  expect(await screen.findByText("firefox, webcam; film.py, screen")).toBeTruthy();
   expect(screen.getByText("89 out of 100")).toBeTruthy();
   // Port 22 belongs to another account, so its program is not seen; 5173 is for this machine only.
   expect(screen.getByText("2 programs")).toBeTruthy();
@@ -135,15 +135,15 @@ it("counts what is left to look at, and remembers what was seen", async () => {
   const state = stateAt(Date.now());
   const api = { ...demo, state: async () => state };
   const first = render(<App api={api} />);
-  await user.click(await screen.findByRole("button", { name: "Alerts 3" }));
+  await user.click(await screen.findByRole("button", { name: "Alerts 4" }));
   await user.click(menu(/^Mark as seen/));
-  expect(menu(/^Alerts 2/)).toBeTruthy();
+  expect(menu(/^Alerts 3/)).toBeTruthy();
   await user.click(menu(/^To look at/));
   expect(screen.queryByRole("button", { name: /A way to become root/ })).toBeNull();
   first.unmount();
 
   render(<App api={api} />);
-  await user.click(await screen.findByRole("button", { name: "Alerts 2" }));
+  await user.click(await screen.findByRole("button", { name: "Alerts 3" }));
   await user.click(menu(/Mark all as seen/));
   expect(menu(/^Alerts$/)).toBeTruthy();
   await user.click(menu(/Look at it again/));
@@ -168,7 +168,7 @@ it("keeps the sheets at hand when tw-core does not answer", async () => {
 it("starts with nothing seen when what it remembered is broken", async () => {
   localStorage.setItem("seen", "{broken");
   render(<App api={demo} />);
-  expect(await screen.findByRole("button", { name: "Alerts 3" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Alerts 4" })).toBeTruthy();
 });
 
 it("takes the alerts of one act for one thing, and shows them all", async () => {

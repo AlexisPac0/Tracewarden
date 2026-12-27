@@ -5,7 +5,16 @@
         {
           "device": "camera",
           "program": "/usr/lib64/firefox/firefox",
-          "expected": true
+          "script": null,
+          "expected": true,
+          "refused": null
+        },
+        {
+          "device": "screen",
+          "program": "/usr/bin/python3.14",
+          "script": "/home/alice/film.py",
+          "expected": false,
+          "refused": null
         }
       ],
       "partial": false

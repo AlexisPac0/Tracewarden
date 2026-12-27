@@ -1,9 +1,11 @@
 import { useState } from "react";
-import type { Alert, Fact, Sheet } from "./api";
+import type { Alert, Approval, Fact, Sheet } from "./api";
 import { about, type Group, isHigh, isSeen, keyOf } from "./groups";
 import { Markdown } from "./Markdown";
+import { ItIsNormal, isSame } from "./Normal";
 import { Level } from "./parts";
 import { parse, section } from "./sheet";
+import { commands } from "./system";
 import { useText } from "./text";
 import { clock, when } from "./time";
 import { said } from "./words";
@@ -26,11 +28,18 @@ type Props = {
   picked: Picked | undefined;
   pick: (key: string) => void;
   read: (topic: string) => void;
+  /** What was said to be normal. */
+  approvals: readonly Approval[];
+  /** Says that what an alert is about is normal. */
+  approve: (seq: number) => Promise<void>;
+  /** Once something was approved. */
+  approved: () => void;
   now: number;
 };
 
 export function Alerts(props: Props) {
   const { groups, waiting, older, sheets, seen, setSeen, picked, pick, read, now } = props;
+  const { approvals, approve, approved } = props;
   const text = useText();
   const [filter, setFilter] = useState<Filter>("all");
   const shown = { all: groups, waiting, high: groups.filter(isHigh) }[filter];
@@ -93,8 +102,11 @@ export function Alerts(props: Props) {
           alert={group.alerts.find(({ seq }) => seq === picked) ?? group.latest}
           sheet={sheets.find((sheet) => sheet.features.includes(group.latest.feature))}
           seen={isSeen(group, seen)}
-          setSeen={(now) => setSeen(group.alerts.map(keyOf), now)}
+          setSeen={(alerts, now) => setSeen(alerts.map(keyOf), now)}
           read={read}
+          approvals={approvals}
+          approve={approve}
+          approved={approved}
           now={now}
         />
       )}
@@ -108,15 +120,17 @@ type DetailProps = {
   alert: Alert;
   sheet: Sheet | undefined;
   seen: boolean;
-  setSeen: (seen: boolean) => void;
-  read: (topic: string) => void;
-  now: number;
-};
+  setSeen: (alerts: readonly Alert[], seen: boolean) => void;
+} & Pick<Props, "read" | "approvals" | "approve" | "approved" | "now">;
 
 /** Most others of a group told one by one. */
 const MOST = 20;
 
-function Detail({ group, alert, sheet, seen, setSeen, read, now }: DetailProps) {
+/** Most programs of a group that have their button. */
+const MOST_NORMAL = 5;
+
+function Detail(props: DetailProps) {
+  const { group, alert, sheet, seen, setSeen, read, now } = props;
   const text = useText();
   const others = group.alerts.filter((other) => other !== alert);
   const plain = said[text.lang].alerts[alert.feature];
@@ -152,8 +166,9 @@ function Detail({ group, alert, sheet, seen, setSeen, read, now }: DetailProps) 
           <p>{plain.you}</p>
         </section>
       )}
+      <Normals {...props} />
       <div className="actions">
-        <button type="button" className="first" onClick={() => setSeen(!seen)}>
+        <button type="button" className="first" onClick={() => setSeen(group.alerts, !seen)}>
           {seen ? text.markNotSeen : text.markSeen}
         </button>
         {sheet && (
@@ -172,11 +187,52 @@ function Detail({ group, alert, sheet, seen, setSeen, read, now }: DetailProps) 
   );
 }
 
+/** What can be said to be normal in a group: a rule often tells several programs at the same time. */
+function Normals({ group, alert, setSeen, approvals, approve, approved, now }: DetailProps) {
+  const text = useText();
+  // Of each, the alert that is shown, or the latest.
+  const alerts = [alert, ...group.alerts];
+  const subjects = alerts.flatMap(({ normal, seq }, index) => {
+    const isFirst =
+      alerts.findIndex((other) => normal && other.normal && isSame(other.normal, normal)) === index;
+    return normal && isFirst ? [{ normal, seq }] : [];
+  });
+  return subjects.slice(0, MOST_NORMAL).map(({ normal, seq }) => {
+    const about = group.alerts.filter((other) => other.normal && isSame(other.normal, normal));
+    const last = Math.max(...about.map(({ time }) => time));
+    const known = approvals.find((approval) => isSame(approval, normal) && approval.at >= last);
+    if (known) {
+      return (
+        <p key={seq} className="quiet refused">
+          {text.saidNormal(when(known.at, now, text))}
+        </p>
+      );
+    }
+    return (
+      <ItIsNormal
+        key={seq}
+        subject={normal}
+        refused={normal.refused}
+        changed={normal.changed}
+        named={subjects.length > 1}
+        act={() => approve(seq)}
+        done={() => {
+          setSeen(about, true);
+          approved();
+        }}
+        command={commands().approve(seq)}
+      />
+    );
+  });
+}
+
 function Facts({ alert }: { alert: Alert }) {
   const text = useText();
   // The values of a field one under the other: many names typed, many pages asked for.
   const fields = new Map<string, Fact[]>();
   for (const fact of alert.facts) fields.set(fact.field, [...(fields.get(fact.field) ?? []), fact]);
+  const script = alert.normal?.script;
+  if (script) fields.set("target.script", [{ field: "target.script", value: script }]);
   const count = (alert.count ?? 1) > 1 || alert.repeat;
   if (fields.size === 0 && !count && !alert.note) return null;
   const value = (fact: Fact) =>

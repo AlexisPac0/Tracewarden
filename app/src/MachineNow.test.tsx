@@ -22,7 +22,9 @@ async function open(change: Partial<Machine> = {}) {
 const user = (device: CaptureUser["device"], expected: boolean) => ({
   device,
   program: "/usr/bin/ffmpeg",
+  script: null,
   expected,
+  refused: expected ? null : "tool",
 });
 
 it("says who films, and that nobody listens", async () => {

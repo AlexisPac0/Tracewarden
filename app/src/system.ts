@@ -12,6 +12,8 @@ export type Commands = {
   ports: string;
   /** Makes every check. */
   audit: string;
+  /** Says that what an alert is about is normal. */
+  approve: (seq: number) => string;
   /** Says what this machine is, and has tw-core read it. */
   profile: (name: ProfileName) => string;
 };
@@ -22,6 +24,7 @@ const LINUX: Commands = {
   join: 'sudo usermod -aG tracewarden "$USER"',
   ports: "sudo tracewarden ports",
   audit: "sudo tracewarden audit",
+  approve: (seq) => `sudo tracewarden approve ${seq}`,
   profile: (name) => `sudo tracewarden profile ${name} --set\nsudo systemctl restart tw-core`,
 };
 
@@ -32,6 +35,7 @@ const WINDOWS: Commands = {
   join: "powershell -ExecutionPolicy Bypass -File packaging\\windows\\install.ps1 -User $env:USERNAME",
   ports: "tracewarden ports",
   audit: "tracewarden audit",
+  approve: (seq) => `tracewarden approve ${seq}`,
   profile: (name) => `tracewarden profile ${name} --set\nRestart-Service TracewardenCore`,
 };
 

@@ -16,6 +16,31 @@ export type Alert = {
   count: number | null;
   repeat: boolean;
   note: string;
+  normal: Normal | null;
+};
+
+/** What can be said to be normal in an alert (ADR 0049). */
+export type Normal = {
+  /** One of the lists of the configuration, such as `input`. */
+  right: string;
+  program: string;
+  /** What the program runs, if it is Python or the like. */
+  script: string | null;
+  /** Why it cannot be approved from here. */
+  refused: string | null;
+  /** Whether it was approved, and its file is another one since. */
+  changed: boolean;
+};
+
+/** What was said to be normal. */
+export type Approval = {
+  id: string;
+  right: string;
+  program: string;
+  script: string | null;
+  at: number;
+  /** Whether it ends when the file changes. */
+  sealed: boolean;
 };
 
 export type Lane = "logins" | "programs" | "files" | "network" | "devices";
@@ -45,14 +70,22 @@ export type State = {
   devices: Device[];
   devices_more: number;
   profile: Profile;
+  approvals: { list: Approval[]; more: number; trouble: string };
 };
 
-export type Failure = { kind: "not_running" | "not_allowed" | "other"; message: string };
+export type Failure = { kind: "not_running" | "not_allowed" | "declined" | "other"; message: string };
 
 /** A `Result` of Rust. */
 export type Result<T> = { Ok: T } | { Err: string };
 
-export type CaptureUser = { device: "camera" | "microphone" | "screen"; program: string; expected: boolean };
+export type CaptureUser = {
+  device: "camera" | "microphone" | "screen";
+  program: string;
+  script: string | null;
+  expected: boolean;
+  /** Why it cannot be approved from here. */
+  refused: string | null;
+};
 
 export type Port = { port: number; protocol: string; local: boolean; program: string | null };
 
@@ -80,7 +113,7 @@ export type Sheet = { topic: string; features: string[]; en: SheetText; fr: Shee
 /** What a notification that was clicked is about. */
 export type Asked = { screen: "home" | "alerts" | "machine"; alert: number | null };
 
-/** The five things the page may ask. */
+/** What the page may ask. */
 export type Api = {
   /** Calls `show` each time a notification is clicked. */
   follow(show: (asked: Asked) => void): Promise<void>;
@@ -88,6 +121,12 @@ export type Api = {
   machine(): Promise<Machine>;
   score(): Promise<Score>;
   sheets(): Promise<Sheet[]>;
+  /** Says that what this alert is about is normal. The desktop asks for the password of an administrator: these three wait for it, and change nothing without it. */
+  approve(seq: number): Promise<void>;
+  /** The same for a program that uses the webcam, the microphone or the screen now. */
+  approveUser(user: CaptureUser): Promise<void>;
+  /** Takes an approval back. */
+  takeBack(id: string): Promise<void>;
 };
 
 export const tauri: Api = {
@@ -96,6 +135,9 @@ export const tauri: Api = {
   machine: () => invoke("machine"),
   score: () => invoke("score"),
   sheets: () => invoke("sheets"),
+  approve: (seq) => invoke("approve", { seq }),
+  approveUser: ({ device, program, script }) => invoke("approve_user", { device, program, script }),
+  takeBack: (id) => invoke("take_back", { id }),
 };
 
 /** What went wrong, whatever was thrown. */

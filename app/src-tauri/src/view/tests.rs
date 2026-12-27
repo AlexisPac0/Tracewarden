@@ -66,6 +66,18 @@ fn history() -> History {
             fact("target.port_number", &json!({ "integer": 8765 })),
         ]),
     );
+    let mut keys = alert(
+        130,
+        "2026-12-23T12:31:00Z",
+        "TW-PHY-015",
+        "high",
+        "A program listens to the keyboard",
+        &json!([fact("actor.exe", &json!({ "text": "/usr/bin/python3.14" }))]),
+    );
+    keys["asked"] = json!({
+        "right": "input", "program": "/usr/bin/python3.14", "script": "/home/alice/keys.py", "refused": null,
+        "changed": false,
+    });
     let slice = |from: &str, logins, programs, files, network, devices| {
         json!({
             "from": from, "logins": logins, "programs": programs, "files": files, "network": network,
@@ -73,7 +85,7 @@ fn history() -> History {
         })
     };
     serde_json::from_value(json!({
-        "alerts": [suid, port, many],
+        "alerts": [suid, keys, port, many],
         "alerts_more": 0,
         "activity": [
             slice("2026-12-22T20:10:00Z", 7, 0, 0, 0, 0),
@@ -120,6 +132,14 @@ fn status() -> Status {
             "changes_more": 0,
             "unknown": [],
         },
+        "approvals": {
+            "list": [{
+                "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "right": "capture", "program": "/usr/bin/python3.14",
+                "script": "/home/alice/timelapse.py", "at": "2026-12-20T09:30:00Z", "sealed": true,
+            }],
+            "more": 0,
+            "trouble": "",
+        },
     }))
     .unwrap()
 }
@@ -130,7 +150,7 @@ fn the_page_gets_the_state_it_is_tested_with() {
     assert_fixture("state", &state);
 
     // The character that turns text around is shown; the rest is only text to the page.
-    let user = state.alerts[2].facts[1].value.as_deref();
+    let user = state.alerts[3].facts[1].value.as_deref();
     assert_eq!(user, Some(r"\u{202e}<b>root</b>"));
     assert_eq!(state.devices[2].name, "046d:000a");
 }
@@ -177,7 +197,14 @@ fn the_page_gets_the_machine_it_is_tested_with() {
     };
     let view = MachineView {
         capture: Ok(Capture::from(Now {
-            users: [user("camera", "/usr/lib64/firefox/firefox", true)].into(),
+            users: [
+                user("camera", "/usr/lib64/firefox/firefox", true),
+                User {
+                    script: Some("/home/alice/film.py".to_owned()),
+                    ..user("screen", "/usr/bin/python3.14", false)
+                },
+            ]
+            .into(),
             pipewire: None,
         })),
         ports: Ok([

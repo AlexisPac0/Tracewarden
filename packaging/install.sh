@@ -18,6 +18,8 @@ sysusers=$dest/usr/lib/sysusers.d
 rules=$dest/etc/tracewarden/rules
 entries=$dest/usr/share/applications
 icons=$dest/usr/share/icons/hicolor/scalable/apps
+policies=$dest/usr/share/polkit-1/actions
+policy=io.github.alexispac0.tracewarden.policy
 
 fail() {
     echo "install.sh: $*" >&2
@@ -31,7 +33,7 @@ if [ "${1:-}" = --remove ]; then
     rm -f "$libexec/tw-core" "$libexec/tw-sensor" "$libexec/tw-act" "$dest/usr/bin/tracewarden" \
         "$units/tw-core.service" "$units/tw-sensor.service" "$units/tw-act.service" \
         "$user_units/tracewarden-notify.service" "$sysusers/tracewarden.conf" \
-        "$dest/usr/bin/tracewarden-app" "$entries/tracewarden-app.desktop" "$icons/tracewarden.svg"
+        "$dest/usr/bin/tracewarden-app" "$entries/tracewarden-app.desktop" "$icons/tracewarden.svg" "$policies/$policy"
     rmdir "$libexec" 2>/dev/null || true
     [ -n "$dest" ] || systemctl daemon-reload
     echo "Removed. Kept: /etc/tracewarden, /var/lib/tracewarden, /var/lib/tracewarden-sensor,"
@@ -53,10 +55,11 @@ install -m 644 packaging/systemd/tracewarden.sysusers "$sysusers/tracewarden.con
 
 # The application is built apart, and a server does without it.
 if [ -x "$app" ]; then
-    install -d -m 755 "$entries" "$icons"
+    install -d -m 755 "$entries" "$icons" "$policies"
     install -m 755 "$app" "$dest/usr/bin/"
     install -m 644 packaging/desktop/tracewarden-app.desktop "$entries/"
     install -m 644 app/src-tauri/icons/icon.svg "$icons/tracewarden.svg"
+    install -m 644 "packaging/polkit/$policy" "$policies/"
 elif [ -e "$dest/usr/bin/tracewarden-app" ]; then
     echo "The application was not built this time: the one installed before is kept."
 fi
