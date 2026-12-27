@@ -635,6 +635,21 @@
       "you": "Possibly: some honest programs do it, to avoid trouble with quotes."
     }
   },
+  "approve": {
+    "question": "Is it normal?",
+    "rights": {
+      "secrets": "read your passwords, your private keys and your tokens",
+      "tokens": "read the tokens of your tools: Git, npm, AWS and the like",
+      "encryption": "encrypt your files",
+      "capture": "use the webcam and the microphone, and record the screen",
+      "input": "listen to the keyboard, and read all that you copy",
+      "programs": "start from where it is, and go to the Internet from there"
+    },
+    "run_by": "{script}, run by {program}",
+    "then": "It may then {right}, without any alert.",
+    "until": "This file only: if it changes, the alert comes back.",
+    "updates": "Its updates too: only an administrator can change it."
+  },
   "notice": {
     "actions": {
       "create": "was created",

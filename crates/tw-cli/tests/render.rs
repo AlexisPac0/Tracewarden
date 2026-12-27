@@ -87,7 +87,10 @@ fn status() -> Status {
             segments: 2,
             last_open: LastOpen::CrashCut { crashes: 1 },
         },
-        approvals: tw_api::ApprovalsStatus::default(),
+        approvals: tw_api::ApprovalsStatus {
+            more: 1,
+            ..tw_api::ApprovalsStatus::default()
+        },
         profile: tw_api::ProfileStatus {
             name: "server".to_owned(),
             changes: vec![tw_api::SeverityStatus {
@@ -188,6 +191,7 @@ rules     2 loaded, 1 refused
             and 1 more loaded
 bans      simulated, nothing is blocked: 2 now, 5 since start, 3 spared; see `tracewarden bans`
 pauses    simulated, nothing is {}: 1 since start; see `tracewarden pauses`
+approved  1 program or script; see `tracewarden approve`
 devices   4 plugged into USB, 9 known; see `tracewarden devices`
 alerts    4 written, 0 pending, 0 lost
             #117 2025-12-06T05:48:20Z high TW-IDN-001 Failed logins

@@ -306,6 +306,11 @@ fn write_text(out: &mut String, status: &Status) -> fmt::Result {
     writeln!(out, "pauses    {}", crate::pauses::summary(&status.pauses))?;
     writeln!(
         out,
+        "approved  {}",
+        crate::approve::summary(&status.approvals)
+    )?;
+    writeln!(
+        out,
         "devices   {}",
         crate::devices::summary(&status.devices)
     )?;

@@ -712,6 +712,21 @@
     "A rule dropped tracked keys: detections may have been missed": "Une règle a oublié des choses : des attaques ont pu passer inaperçues",
     "The engine missed events: detections may have been missed": "Tracewarden n’a pas tout vu : des attaques ont pu passer inaperçues"
   },
+  "approve": {
+    "question": "C’est normal ?",
+    "rights": {
+      "secrets": "lire tes mots de passe, tes clés privées et tes jetons",
+      "tokens": "lire les jetons de tes outils : Git, npm, AWS et les autres",
+      "encryption": "chiffrer tes fichiers",
+      "capture": "utiliser la webcam et le micro, et enregistrer l’écran",
+      "input": "écouter le clavier, et lire tout ce que tu copies",
+      "programs": "démarrer là où il est, et aller sur Internet"
+    },
+    "run_by": "{script}, lancé par {program}",
+    "then": "Il pourra {right}, sans aucune alerte.",
+    "until": "Ce fichier seulement : s’il change, l’alerte revient.",
+    "updates": "Ses mises à jour aussi : seul un administrateur peut le changer."
+  },
   "notice": {
     "actions": {
       "create": "a été créé",
