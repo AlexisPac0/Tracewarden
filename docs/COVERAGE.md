@@ -25,7 +25,7 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-64 rules, for 45 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+65 rules, for 45 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -118,7 +118,7 @@ No rule: [Direct Volume Access](https://attack.mitre.org/techniques/T1006/), [Ro
 | Technique | Rules |
 | --- | --- |
 | [Modify Authentication Process](https://attack.mitre.org/techniques/T1556/) | TW-IDN-009 |
-| [Disable or Modify Tools](https://attack.mitre.org/techniques/T1685/) | TW-FIL-001, TW-SELF-011, TW-WIN-001, TW-WIN-004 |
+| [Disable or Modify Tools](https://attack.mitre.org/techniques/T1685/) | TW-FIL-001, TW-SELF-011, TW-SELF-012, TW-WIN-001, TW-WIN-004 |
 
 No rule: [Modify Registry](https://attack.mitre.org/techniques/T1112/), [Rogue Domain Controller](https://attack.mitre.org/techniques/T1207/), [File and Directory Permissions Modification](https://attack.mitre.org/techniques/T1222/), [Domain or Tenant Policy Modification](https://attack.mitre.org/techniques/T1484/), [Subvert Trust Controls](https://attack.mitre.org/techniques/T1553/), [Disable or Modify System Firewall](https://attack.mitre.org/techniques/T1686/), [Exploitation for Defense Impairment](https://attack.mitre.org/techniques/T1687/), [Safe Mode Boot](https://attack.mitre.org/techniques/T1688/), [Downgrade Attack](https://attack.mitre.org/techniques/T1689/), [Prevent Command History Logging](https://attack.mitre.org/techniques/T1690/).
 

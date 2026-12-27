@@ -53,7 +53,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("stolen-secrets": "TW-FIL-004", "TW-FIL-014", "TW-FIL-015"),
     sheet!("suspicious-programs": "TW-EXE-002", "TW-EXE-003", "TW-EXE-004", "TW-EXE-005", "TW-EXE-011"),
     sheet!("usb-devices": "TW-PHY-001", "TW-PHY-013", "TW-PHY-014"),
-    sheet!("watched-files": "TW-FIL-001", "TW-IDN-009", "TW-SELF-011"),
+    sheet!("watched-files": "TW-FIL-001", "TW-IDN-009", "TW-SELF-011", "TW-SELF-012"),
     sheet!("web-attacks": "TW-SVC-001", "TW-SVC-002", "TW-SVC-009", "TW-SVC-010"),
     sheet!("web-login-guessing": "TW-SVC-011"),
     sheet!("webcam-microphone": "TW-PHY-006"),

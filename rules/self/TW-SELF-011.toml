@@ -16,3 +16,8 @@ under = "/etc/tracewarden"
 [[match]]
 field = "action"
 in = ["create", "modify", "attributes", "delete"]
+
+# TW-SELF-012 tells it. The second one is there for an instant, while the first is written.
+[[except]]
+field = "target.path"
+in = ["/etc/tracewarden/approvals.json", "/etc/tracewarden/approvals.new"]
