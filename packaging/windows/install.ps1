@@ -97,6 +97,9 @@ function Remove-Watches {
             $key.Dispose()
         } catch { $left++ }
     }
+    # Who listens to the keyboard (ADR 0048): the sensor ends this itself, unless it was killed.
+    foreach ($name in 'TracewardenTrace0', 'TracewardenTrace1') { cmd /c "C:\Windows\System32\logman.exe stop $name -ets >nul 2>&1" }
+    Remove-Item "$Data\sensor-state\trace*" -ErrorAction SilentlyContinue
     if ($left -ne 0) { Write-Host "$left files or keys are still marked to be watched. It changes nothing: Windows does not write about them any more." }
 }
 

@@ -10,7 +10,7 @@ use crate::store::DEFAULT_STATE_DIR;
 /// Help text.
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-eventlog] [--no-homes]
-                 [--no-ports] [--no-connections] [--heartbeat-secs N]
+                 [--no-ports] [--no-connections] [--no-listeners] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
 
@@ -19,12 +19,14 @@ Options:
                        (default C:\\ProgramData\\Tracewarden\\sensor\\sensor.sock)
   --state-dir PATH     where to remember what was seen, a directory only this user can change
                        (default C:\\ProgramData\\Tracewarden\\sensor-state)
-  --no-eventlog        do not read the event log of Windows: little is watched, and no port or
-                       connection
+  --no-eventlog        do not read the event log of Windows: little is watched, and no port,
+                       connection or listener
   --no-homes           do not look after the homes: who opens passwords and private keys, files
                        turned to noise, as ransomware does, and what starts with a session
   --no-ports           do not watch which programs wait on a port
   --no-connections     do not watch which programs go to other machines
+  --no-listeners       do not watch who listens to the keyboard, records the screen or reads all
+                       that is copied
   --heartbeat-secs N   seconds between heartbeat events, 1 to 3600 (default 5)
   -h, --help           show this help
   -V, --version        show the version";
@@ -45,6 +47,8 @@ pub struct Options {
     pub ports: bool,
     /// Whether to watch who goes to other machines.
     pub connections: bool,
+    /// Whether to watch who listens to the keyboard, records the screen or reads all that is copied.
+    pub listeners: bool,
     /// Interval between heartbeats.
     pub heartbeat: Duration,
 }
@@ -58,6 +62,7 @@ impl Default for Options {
             homes: true,
             ports: true,
             connections: true,
+            listeners: true,
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
         }
     }
@@ -79,6 +84,7 @@ impl Options {
             "--no-homes" => self.homes = false,
             "--no-ports" => self.ports = false,
             "--no-connections" => self.connections = false,
+            "--no-listeners" => self.listeners = false,
             _ => return Ok(false),
         }
         Ok(true)

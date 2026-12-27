@@ -153,6 +153,9 @@ $shown | ForEach-Object { $_.Content.InnerText }
 $notify | Stop-Process -Force
 Remove-Item $spy
 
+# Windows writes who listens to the keyboard for as long as the sensor runs, and no longer.
+if (-not (logman query -ets | Select-String 'TracewardenTrace')) { Show-Logs; throw 'who listens to the keyboard is not watched' }
+
 # What was done before the sensor starts again is not lost, and a service that dies comes back.
 Stop-Service TracewardenSensor
 Start-Process mshta.exe 'http://127.0.0.1:1/x.hta' -PassThru | ForEach-Object { Start-Sleep 1; $_ | Stop-Process -Force -ErrorAction SilentlyContinue }
@@ -166,6 +169,7 @@ if ($said -notmatch (Raised 'TW-WIN-009')) { Show-Logs; throw 'what happened whi
 & powershell -NoProfile -ExecutionPolicy Bypass -File $install -Remove
 if ($LASTEXITCODE -ne 0) { throw 'the removal failed' }
 if (Get-Service Tracewarden* -ErrorAction SilentlyContinue) { throw 'a service is left' }
+if (logman query -ets | Select-String 'TracewardenTrace') { throw 'Windows still writes who listens to the keyboard' }
 if (Get-ScheduledTask 'Tracewarden*' -ErrorAction SilentlyContinue) { throw 'a task is left' }
 $left = [IO.File]::GetAccessControl("$home_\.ssh\id_ed25519", 'Audit').GetAuditRules($true, $true, [Security.Principal.SecurityIdentifier])
 if ($left.Count -ne 0) { throw 'a file is still watched' }

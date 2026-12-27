@@ -1,6 +1,7 @@
 # Writes each new record of the logs that are watched, one per line: the number of the log, that of the record, then the record.
 # Also asks Windows to write there who opens or changes the files of a list, and what is added to the keys that start with a session (ADR 0034).
-# Also says which programs wait on a port (ADR 0037), which go to other machines (ADR 0040), and which processes read a file of the list (ADR 0047).
+# Also says which programs wait on a port (ADR 0037), which go to other machines (ADR 0040), which processes read a file of the list (ADR 0047), and who listens to
+# the keyboard, records the screen or reads what is copied (ADR 0048).
 # Started by tw-sensor, which puts values in place of the words in capitals below. No quote other than ' can be used here,
 # and no command of a module.
 $ErrorActionPreference = 'Stop'
@@ -106,8 +107,9 @@ function Look($number, $log, $reader) {
         while ($null -ne ($record = $reader.ReadEvent())) {
             if ($record.RecordId -gt $log.At) {
                 if ($log.Ids -contains $record.Id -and (IsWanted $record)) { Send $number $record }
-                if ($connections -and $number -eq 0) {
-                    if ($record.Id -eq 4688) { Started $record } elseif ($record.Id -eq 4663) { Opened $record }
+                if ($number -eq 0) {
+                    if ($record.Id -eq 4688 -and ($connections -or $listeners)) { Started $record }
+                    if ($record.Id -eq 4663 -and $connections) { Opened $record }
                 }
                 $log.At = $record.RecordId
                 $log.Mark = $record.Bookmark
@@ -366,8 +368,117 @@ function LookAtConnections {
     }
 }
 
+# Who listens to the keyboard, records the screen or reads what is copied: Windows says it to whoever asks two of its sources, in a file. No key and nothing that
+# is copied is in it. A file that is full gives way to the other one: Number says which. Read is how many of its records were, and Size how long it was.
+$trace = @{ Number = 0; File = ''; Read = 0; Size = [long]0; Next = 6; Copied = [DateTime]::MinValue; By = 0 }
+
+function Logman($words) {
+    $start = [Diagnostics.ProcessStartInfo]::new('C:\Windows\System32\logman.exe', $words)
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $run = [Diagnostics.Process]::Start($start)
+    $null = $run.StandardOutput.ReadToEnd()
+    $run.WaitForExit()
+    return $run.ExitCode
+}
+
+# Asks for the other file, then reads the end of this one.
+function TurnTrace {
+    $old = @{ Number = $trace.Number; File = $trace.File }
+    $new = 1 - $old.Number
+    $file = 'TRACE-' + $new + '.etl'
+    # A run that was killed can have left it.
+    $null = Logman ('stop TracewardenTrace' + $new + ' -ets')
+    [IO.File]::Delete($file)
+    $sources = 'TRACE.txt'
+    # The keyboard and the clipboard, among what the desktop does; then the pictures of the screen.
+    [IO.File]::WriteAllLines($sources, @('{8c416c79-d49b-4f01-a467-e56d3aa8234c} 0xC0000000400 4', 'Microsoft-Windows-Graphics-Capture-Server 0xffffffffffffffff 4'))
+    $how = 'create trace TracewardenTrace{0} -ets -o {1}{2}{1} -pf {1}{3}{1} -bs 4 -nb 4 16 -ft 3 -max 8' -f $new, [char]34, $file, $sources
+    $done = Logman $how
+    if ($done -ne 0) { throw ('logman: ' + $done) }
+    if ($old.File -ne '') {
+        $null = Logman ('stop TracewardenTrace' + $old.Number + ' -ets')
+        ReadTrace
+        [IO.File]::Delete($old.File)
+    }
+    $trace.Number = $new
+    $trace.File = $file
+    $trace.Read = 0
+    $trace.Size = [long]0
+}
+
+function ReadTrace {
+    $query = [Diagnostics.Eventing.Reader.EventLogQuery]::new($trace.File, 'FilePath', '*[System[EventID=1 or EventID=459 or EventID=460 or EventID=463 or EventID=1001 or EventID=1002]]')
+    $reader = [Diagnostics.Eventing.Reader.EventLogReader]::new($query)
+    $gone = @{}
+    $told = @{}
+    $count = 0
+    try {
+        while ($null -ne ($record = $reader.ReadEvent())) {
+            $count++
+            if ($count -gt $trace.Read) {
+                $trace.Read = $count
+                $said = Listens $record
+                if ($null -ne $said -and -not $told.ContainsKey($said)) {
+                    $told[$said] = $true
+                    $id = [int]($said.Split(' ')[2])
+                    $who = WhoWent $id $record.TimeCreated
+                    if ($null -eq $who) { $who = '0 - unknown|' }
+                    $out.WriteLine('* {0} {1}', $said, $who)
+                }
+            }
+            $record.Dispose()
+        }
+    } finally { $reader.Dispose() }
+}
+
+# What a record says: the kind, the number of the copy, and the process.
+function Listens($record) {
+    $said = $record.Properties
+    if ($record.Id -eq 1002) {
+        # Asks to be told each key before all others.
+        if ($said[0].Value -eq 13) { return 'keyboard 0 ' + $record.ProcessId }
+    } elseif ($record.Id -eq 1001) {
+        # Asks for the keyboard, or for the whole page where it is (0x20), and also when it is not in front (0x100, 0x1000).
+        $how = [long]$said[3].Value
+        if ($said[1].Value -eq 1 -and ($said[2].Value -eq 6 -or ($how -band 0x20)) -and ($how -band 0x1100)) { return 'keyboard 0 ' + $said[11].Value }
+    } elseif ($record.Id -eq 463) {
+        # Nobody pastes within a second, and who copied may look at it.
+        if ($said[0].Value -ne $trace.By -and ($record.TimeCreated - $trace.Copied).TotalSeconds -le 1) { return 'clipboard {0} {1}' -f $said[4].Value, $said[0].Value }
+    } elseif ($record.Id -ne 1) {
+        $trace.Copied = $record.TimeCreated
+        $trace.By = $said[0].Value
+    } elseif ($record.ProviderName -like '*Capture*') {
+        $id = [regex]::Match($record.ToXml(), 'Name=.processId.>(\w+)<', 'IgnoreCase')
+        if ($id.Success) { return 'screen 0 ' + [int]$id.Groups[1].Value }
+    }
+}
+
+function LookAtListeners {
+    # Someone can end it: looked at every two minutes.
+    if ($trace.File -ne '' -and $turn % 240 -eq 239 -and (Logman ('query TracewardenTrace' + $trace.Number + ' -ets')) -ne 0) {
+        $out.WriteLine('* ! someone ended the trace')
+        $trace.File = ''
+    }
+    if ($trace.File -eq '') {
+        TurnTrace
+        $out.WriteLine('*')
+    }
+    $size = Size $trace.File
+    if ($size -eq $trace.Size) { return }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    ReadTrace
+    $trace.Size = $size
+    if ($size -gt 262144) { TurnTrace }
+    # It is read from its start each time: never more than a hundredth of the time.
+    $trace.Next = $turn + [Math]::Max(6, [int]($clock.ElapsedMilliseconds / 5))
+}
+
 $connections = CONNECTIONS
+$listeners = LISTENERS
 $ports = PORTS
+$deaf = 0
 $blind = $false
 $listed = $null
 $turn = 0
@@ -415,9 +526,19 @@ while (-not $parent.HasExited) {
             $tells = $false
         }
     }
+    if ($listeners -and $turn -ge $trace.Next) {
+        try { LookAtListeners; $deaf = 0 }
+        catch {
+            # The file is being written: once is nothing.
+            $deaf++
+            if ($deaf -eq 4) { $out.WriteLine('* ! {0}', $ends.Replace($_.Exception.GetBaseException().Message, ' ')) }
+            $trace.Next = $turn + $(if ($deaf -lt 4) { 6 } else { 120 })
+        }
+    }
     # Says that it is alive, every five seconds.
     if ($turn % 10 -eq 0) { $out.WriteLine('.') }
     $out.Flush()
     $turn++
     [Threading.Thread]::Sleep(500)
 }
+if ($trace.File -ne '') { $null = Logman ('stop TracewardenTrace' + $trace.Number + ' -ets') }

@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 
 use tw_os::accounts;
 use tw_os::command::words;
-use tw_schema::{FilePath, Process, Protocol};
+use tw_schema::{FilePath, Process, Protocol, Secret};
 
 use super::LOGS;
 use crate::connect::script;
@@ -41,6 +41,12 @@ pub(super) enum Said {
     Opens(Process, String),
     /// Whether the firewall of Windows says who goes out.
     Tells(bool),
+    /// This process listens to the keyboard, records the screen, or read the copy with this number.
+    Listens(Secret, u64, Process),
+    /// Windows says who does.
+    Hears,
+    /// It does not, and why.
+    Deaf(String),
     /// The record of this log with this number; empty when it is only where the log ends.
     Record(usize, u64, Vec<u8>),
 }
@@ -68,6 +74,15 @@ pub(super) fn said(line: &[u8]) -> Option<Said> {
             _ => goes(std::str::from_utf8(way).ok()?.strip_prefix(' ')?),
         };
     }
+    if let Some(listener) = line.strip_prefix(b"*") {
+        return match listener {
+            b"" => Some(Said::Hears),
+            _ => match listener.strip_prefix(b" ! ") {
+                Some(why) => Some(Said::Deaf(reason(why))),
+                None => listens(std::str::from_utf8(listener).ok()?.strip_prefix(' ')?),
+            },
+        };
+    }
     if let Some(opening) = line.strip_prefix(b"< ") {
         return opens(std::str::from_utf8(opening).ok()?);
     }
@@ -75,16 +90,21 @@ pub(super) fn said(line: &[u8]) -> Option<Said> {
     let mut word = || parts.next().and_then(|part| std::str::from_utf8(part).ok());
     let log = word()?.parse().ok().filter(|log| *log < LOGS.len())?;
     match word()? {
-        "!" => {
-            let why = String::from_utf8_lossy(parts.next().unwrap_or_default());
-            Some(Said::Unreadable(log, why.chars().take(MAX_WHY).collect()))
-        }
+        "!" => Some(Said::Unreadable(
+            log,
+            reason(parts.next().unwrap_or_default()),
+        )),
         at => Some(Said::Record(
             log,
             number(at)?,
             parts.next().unwrap_or_default().to_vec(),
         )),
     }
+}
+
+/// What Windows gives as a reason, cut.
+fn reason(why: &[u8]) -> String {
+    String::from_utf8_lossy(why).chars().take(MAX_WHY).collect()
 }
 
 /// `tcp 0.0.0.0 8765 4242 S-1-5-21-…-1001 C:\Program Files\x.exe`: the program is last, as it can have spaces.
@@ -152,6 +172,31 @@ fn opens(line: &str) -> Option<Said> {
     Some(Said::Opens(actor, file.to_owned()))
 }
 
+/// `clipboard 37 4242 4120 S-1-5-21-…-1001 C:\Program Files\x.exe|x.exe --fast`: the number of a copy, 0 for the others, then as in `goes`.
+fn listens(line: &str) -> Option<Said> {
+    let mut parts = line.splitn(6, ' ');
+    let kind = match parts.next()? {
+        "keyboard" => Secret::Keyboard,
+        "screen" => Secret::Screen,
+        "clipboard" => Secret::Clipboard,
+        _ => return None,
+    };
+    let copy = parts.next()?.parse().ok()?;
+    let pid = parts.next()?.parse().ok()?;
+    let ppid = parts.next()?.parse().ok()?;
+    let uid = accounts::number(parts.next()?).unwrap_or_default();
+    let (exe, _) = parts.next()?.split_once('|')?;
+    let actor = Process {
+        pid,
+        ppid: Some(ppid),
+        uid,
+        exe: FilePath::new(exe)
+            .or_else(|_| FilePath::new(UNKNOWN))
+            .ok()?,
+    };
+    Some(Said::Listens(kind, copy, actor))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +254,34 @@ mod tests {
         assert_eq!(actor.exe.as_str(), r"C:\Program Files\x y.exe");
         assert_eq!(file, r"C:\Users\al\.ssh\id a");
         for bad in ["< ", "< x 0 - a|b", "< 1 0 - ab", "< 1 0 - |b"] {
+            assert_eq!(said(bad.as_bytes()), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn who_listens_is_read_with_the_number_of_the_copy() {
+        let line = r"* clipboard 37 4242 4120 S-1-5-21-1-2-3-1001 C:\x y\a b.exe|a b.exe -x";
+        let Some(Said::Listens(Secret::Clipboard, 37, actor)) = said(line.as_bytes()) else {
+            panic!("{:?}", said(line.as_bytes()));
+        };
+        assert_eq!((actor.pid, actor.ppid, actor.uid), (4242, Some(4120), 1001));
+        assert_eq!(actor.exe.as_str(), r"C:\x y\a b.exe");
+        for (line, kind) in [
+            ("* keyboard 0 7 0 - unknown|", Secret::Keyboard),
+            ("* screen 0 7 0 - unknown|", Secret::Screen),
+        ] {
+            let found = said(line.as_bytes());
+            assert!(matches!(&found, Some(Said::Listens(one, 0, _)) if *one == kind));
+        }
+        assert_eq!(said(b"*"), Some(Said::Hears));
+        let why = Said::Deaf("logman: 5".to_owned());
+        assert_eq!(said(b"* ! logman: 5"), Some(why));
+        for bad in [
+            "* webcam 0 7 0 - x|",
+            "* screen 0 7 0 - x",
+            "* screen 7 0 - x|",
+            "*x",
+        ] {
             assert_eq!(said(bad.as_bytes()), None, "{bad}");
         }
     }

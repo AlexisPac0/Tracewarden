@@ -7,7 +7,7 @@ use tw_os::service::{self, Way};
 use tw_os::stop::Stop;
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
-use tw_sensor::eventlog::EventLog;
+use tw_sensor::eventlog::{EventLog, Wanted};
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::homes::Homes;
 use tw_sensor::store::Store;
@@ -64,6 +64,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         homes = options.homes,
         ports = options.ports,
         connections = options.connections,
+        listeners = options.listeners,
         "tw-sensor started"
     );
     let homes = options
@@ -73,13 +74,13 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     let eventlog = options
         .eventlog
         .then(|| {
-            EventLog::start(
-                store,
-                options.homes,
-                options.ports,
-                options.connections,
-                client.sender(),
-            )
+            let wanted = Wanted {
+                homes: options.homes,
+                ports: options.ports,
+                connections: options.connections,
+                listeners: options.listeners,
+            };
+            EventLog::start(store, wanted, client.sender())
         })
         .transpose()?;
     let mut drops = Drops::new();
