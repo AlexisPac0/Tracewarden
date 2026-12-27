@@ -78,7 +78,7 @@ With programs made for this, which keep and send nothing, on Fedora 45, Windows 
 - Windows: keys asked in two ways, one of them for a second only, each copy read, the screen taken by Python in the folder of a user and in `Program Files`: all told, in 2 to 17 seconds with the copies made, and up to 28 for the screen, where Python has to start first.
 - Windows, honest use: Edge, Chrome, Notepad, the settings, the keyboard on the screen, ten copies, three pastes. No alert. PowerToys, AutoHotkey, Ditto and the history of Windows do listen, and are left out by the rules.
 - A trace that someone ends is back in about a minute. One of a sensor that was killed is taken over by the next.
-- The trace costs 0.1 to 0.2 % of one processor, typing or not.
+- The trace costs between 0.1 and 0.5 % of one processor, typing or not, on top of the 1 to 4 % that the script already took. Two runs on each Windows, two minutes for each case.
 
 ## Not seen
 
