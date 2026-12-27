@@ -1,5 +1,5 @@
 # Programs that need the keyboard for all to work, and those made to change what its keys do. Python and `evtest` are not here: a spy uses them.
-# To add one of your own: [input] allow, in config.toml (/etc/tracewarden). This file is replaced by updates.
+# To add one of your own: [input] allow, in config.toml (/etc/tracewarden, C:\ProgramData\Tracewarden). This file is replaced by updates.
 format = "tw.rule/1"
 id = "TW-PHY-015"
 title = "A program listens to the keyboard"
@@ -73,4 +73,83 @@ in = [
     "/usr/libexec/qemu-kvm",
     # Its controller is a keyboard too.
     "/home/*/.local/share/Steam/ubuntu12_32/steam",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: what an administrator installed. Scripts in there are in TW-PHY-018.
+    'C:\Program Files',
+    'C:\Program Files (x86)',
+    # What comes with it.
+    'C:\Windows\SystemApps',
+    'C:\Windows\ImmersiveControlPanel',
+    'C:\Windows\explorer.exe',
+    'C:\Windows\System32\osk.exe',
+    'C:\Windows\System32\mstsc.exe',
+    'C:\Windows\System32\Magnify.exe',
+    'C:\Windows\System32\Narrator.exe',
+    'C:\Windows\System32\AtBroker.exe',
+    'C:\Windows\System32\ctfmon.exe',
+    'C:\Windows\System32\TabTip.exe',
+    'C:\Windows\System32\winlogon.exe',
+    'C:\Windows\System32\vmconnect.exe',
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Installed for one user, `*`: to change what keys do, for shortcuts and for words.
+    'C:\Users\*\AppData\Local\PowerToys',
+    'C:\Users\*\AppData\Local\Programs\AutoHotkey',
+    'C:\Users\*\AppData\Local\Programs\Espanso',
+    'C:\Users\*\AppData\Local\FlowLauncher',
+    'C:\Users\*\AppData\Local\1Password',
+    'C:\Users\*\AppData\Local\Programs\DeepL',
+    'C:\Users\*\AppData\Local\Grammarly',
+    # To talk while a key is held, and to play.
+    'C:\Users\*\AppData\Local\Discord',
+    'C:\Users\*\AppData\Local\DiscordPTB',
+    'C:\Users\*\AppData\Local\DiscordCanary',
+    'C:\Users\*\AppData\Local\Medal',
+    'C:\Users\*\AppData\Local\Overwolf',
+    'C:\Users\*\AppData\Roaming\Parsec',
+    # The keys that play and stop, and pages on the whole screen.
+    'C:\Users\*\AppData\Local\Google\Chrome',
+    'C:\Users\*\AppData\Local\BraveSoftware',
+    'C:\Users\*\AppData\Local\Vivaldi',
+    'C:\Users\*\AppData\Local\Programs\Opera',
+    'C:\Users\*\AppData\Local\Programs\Opera GX',
+    'C:\Users\*\AppData\Roaming\Spotify',
+    'C:\Users\*\AppData\Roaming\Zoom',
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Games, which keep the Windows key from leaving them, in the folders that shops make on each disk.
+    'C:\Games',
+    'C:\XboxGames',
+    'C:\Riot Games',
+    'D:\Games',
+    'D:\XboxGames',
+    'D:\Riot Games',
+    'D:\SteamLibrary',
+    'D:\Epic Games',
+    'E:\Games',
+    'E:\XboxGames',
+    'E:\Riot Games',
+    'E:\SteamLibrary',
+    'E:\Epic Games',
+    'F:\Games',
+    'F:\XboxGames',
+    'F:\Riot Games',
+    'F:\SteamLibrary',
+    'F:\Epic Games',
+    'D:\Steam',
+    'E:\Steam',
+    # What chocolatey and scoop install.
+    'C:\ProgramData\chocolatey\lib',
+    'C:\Users\*\scoop\apps\autohotkey',
+    'C:\Users\*\scoop\apps\powertoys',
 ]

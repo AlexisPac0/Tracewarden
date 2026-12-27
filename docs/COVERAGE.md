@@ -10,11 +10,10 @@ What `tracewarden audit` and `tracewarden hunt` find is not counted: they look w
 
 The most useful for a PC, among what is not seen today:
 
-1. **A program that watches the screen, the keyboard or the clipboard** ([T1113](https://attack.mitre.org/techniques/T1113/), [T1056](https://attack.mitre.org/techniques/T1056/), [T1115](https://attack.mitre.org/techniques/T1115/)): the webcam and the microphone are watched, these are not.
-2. **Tools to control a PC from afar** ([T1219](https://attack.mitre.org/techniques/T1219/)): the ones that false technical supports have people install.
-3. **Extensions of the browser** ([T1176](https://attack.mitre.org/techniques/T1176/)) that appear without the browser having asked.
-4. **The firewall that is turned off** ([T1686](https://attack.mitre.org/techniques/T1686/)).
-5. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
+1. **Tools to control a PC from afar** ([T1219](https://attack.mitre.org/techniques/T1219/)): the ones that false technical supports have people install.
+2. **Extensions of the browser** ([T1176](https://attack.mitre.org/techniques/T1176/)) that appear without the browser having asked.
+3. **The firewall that is turned off** ([T1686](https://attack.mitre.org/techniques/T1686/)).
+4. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
 
 ## Left out on purpose
 
@@ -26,7 +25,7 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-62 rules, for 44 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+64 rules, for 45 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -39,7 +38,7 @@ The most useful for a PC, among what is not seen today:
 | Taking passwords and keys | 7 | 16 |
 | Looking around | 0 | 29 |
 | Going to other machines | 2 | 9 |
-| Gathering what is worth taking | 4 | 15 |
+| Gathering what is worth taking | 5 | 15 |
 | Talking to its owner | 4 | 18 |
 | Taking data out | 3 | 9 |
 | Destroying, or asking for money | 2 | 15 |
@@ -60,7 +59,7 @@ No rule: [External Remote Services](https://attack.mitre.org/techniques/T1133/),
 | Technique | Rules |
 | --- | --- |
 | [Scheduled Task/Job](https://attack.mitre.org/techniques/T1053/) | TW-EXE-009, TW-WIN-003 |
-| [Command and Scripting Interpreter](https://attack.mitre.org/techniques/T1059/) | TW-EXE-003, TW-EXE-004, TW-NET-004, TW-NET-022, TW-WIN-009, TW-WIN-016, TW-WIN-019 |
+| [Command and Scripting Interpreter](https://attack.mitre.org/techniques/T1059/) | TW-EXE-003, TW-EXE-004, TW-NET-004, TW-NET-022, TW-PHY-018, TW-WIN-009, TW-WIN-016, TW-WIN-019 |
 | [Exploitation for Client Execution](https://attack.mitre.org/techniques/T1203/) | TW-EXE-003 |
 | [User Execution](https://attack.mitre.org/techniques/T1204/) | TW-EXE-005, TW-WIN-016, TW-WIN-017 |
 | [Hijack Execution Flow](https://attack.mitre.org/techniques/T1574/) | TW-EXE-008, TW-FIL-001 |
@@ -128,7 +127,7 @@ No rule: [Modify Registry](https://attack.mitre.org/techniques/T1112/), [Rogue D
 | Technique | Rules |
 | --- | --- |
 | [OS Credential Dumping](https://attack.mitre.org/techniques/T1003/) | TW-WIN-011 |
-| [Input Capture](https://attack.mitre.org/techniques/T1056/) | TW-PHY-015 |
+| [Input Capture](https://attack.mitre.org/techniques/T1056/) | TW-PHY-015, TW-PHY-018 |
 | [Brute Force](https://attack.mitre.org/techniques/T1110/) | TW-IDN-001, TW-IDN-002, TW-IDN-012, TW-IDN-013, TW-SVC-011, TW-WIN-005, TW-WIN-015, TW-WIN-018 |
 | [Steal Web Session Cookie](https://attack.mitre.org/techniques/T1539/) | TW-FIL-004 |
 | [Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) | TW-FIL-014, TW-FIL-015, TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019, TW-NET-025, TW-SVC-009 |
@@ -154,12 +153,13 @@ No rule: [Software Deployment Tools](https://attack.mitre.org/techniques/T1072/)
 
 | Technique | Rules |
 | --- | --- |
-| [Input Capture](https://attack.mitre.org/techniques/T1056/) | TW-PHY-015 |
-| [Screen Capture](https://attack.mitre.org/techniques/T1113/) | TW-PHY-016 |
+| [Input Capture](https://attack.mitre.org/techniques/T1056/) | TW-PHY-015, TW-PHY-018 |
+| [Screen Capture](https://attack.mitre.org/techniques/T1113/) | TW-PHY-016, TW-PHY-018 |
+| [Clipboard Data](https://attack.mitre.org/techniques/T1115/) | TW-PHY-017 |
 | [Audio Capture](https://attack.mitre.org/techniques/T1123/) | TW-PHY-006 |
 | [Video Capture](https://attack.mitre.org/techniques/T1125/) | TW-PHY-006 |
 
-No rule: [Data from Local System](https://attack.mitre.org/techniques/T1005/), [Data from Removable Media](https://attack.mitre.org/techniques/T1025/), [Data from Network Shared Drive](https://attack.mitre.org/techniques/T1039/), [Data Staged](https://attack.mitre.org/techniques/T1074/), [Email Collection](https://attack.mitre.org/techniques/T1114/), [Clipboard Data](https://attack.mitre.org/techniques/T1115/), [Automated Collection](https://attack.mitre.org/techniques/T1119/), [Browser Session Hijacking](https://attack.mitre.org/techniques/T1185/), [Data from Information Repositories](https://attack.mitre.org/techniques/T1213/), [Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/), [Archive Collected Data](https://attack.mitre.org/techniques/T1560/).
+No rule: [Data from Local System](https://attack.mitre.org/techniques/T1005/), [Data from Removable Media](https://attack.mitre.org/techniques/T1025/), [Data from Network Shared Drive](https://attack.mitre.org/techniques/T1039/), [Data Staged](https://attack.mitre.org/techniques/T1074/), [Email Collection](https://attack.mitre.org/techniques/T1114/), [Automated Collection](https://attack.mitre.org/techniques/T1119/), [Browser Session Hijacking](https://attack.mitre.org/techniques/T1185/), [Data from Information Repositories](https://attack.mitre.org/techniques/T1213/), [Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/), [Archive Collected Data](https://attack.mitre.org/techniques/T1560/).
 
 ### Talking to its owner
 

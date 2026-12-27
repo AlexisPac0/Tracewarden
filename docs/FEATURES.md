@@ -104,7 +104,9 @@ Entries the code needed before the detailed tables were imported.
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
 | TW-PHY-014 | USB stick that can also type | P1 | Attack tools do both, and very few honest devices |
 | TW-PHY-015 | Program that listens to the keyboard | P2 | What is typed goes to it as well, passwords first. Programs made for it are left out (ADR 0048) |
-| TW-PHY-016 | Program that records the screen | P2 | It sees all that you see. On Linux, through PipeWire and in your session, as `tracewarden capture` (ADR 0048) |
+| TW-PHY-016 | Program that records the screen | P2 | It sees all that you see. On Linux, through PipeWire and in your session, as `tracewarden capture`; on Windows, from what it says of itself (ADR 0048) |
+| TW-PHY-017 | Program that reads all that is copied | PW | Each copy as soon as it is made, where a paste comes later. Linux does not say who does (ADR 0048) |
+| TW-PHY-018 | Script that listens or records the screen | PW | What is installed for everyone is left out of TW-PHY-015 and TW-PHY-016, but not Python, Node or PowerShell (ADR 0048) |
 | TW-KRN-002 | Hidden module of the kernel | P2 | Loaded, and left out of a list, or without a file. `tracewarden hunt` |
 | TW-KRN-006 | Function of the kernel replaced | P2 | What rootkits of these years do to lie about files and processes. `tracewarden hunt` |
 | TW-KRN-007 | Hidden process | P2 | The kernel answers for it, and `/proc` does not show it. `tracewarden hunt` |

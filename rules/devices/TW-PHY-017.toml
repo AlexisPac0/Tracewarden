@@ -1,0 +1,46 @@
+# Programs that wait for each copy: the history of Windows, managers of copies, and what carries them to another machine. The sensor tells a paste from a
+# program that reads five copies as soon as they are made. Windows only: Linux does not say who reads them (ADR 0048).
+# To add one of your own: [input] allow, in C:\ProgramData\Tracewarden\config.toml. This file is replaced by updates.
+format = "tw.rule/1"
+id = "TW-PHY-017"
+title = "A program reads all that you copy"
+severity = "medium"
+attack = ["T1115"]                     # Clipboard Data
+learn = "keyboard-screen-clipboard"
+category = "file"
+about = ["actor.exe"]
+
+[[match]]
+field = "target.secret"
+equals = "clipboard"
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: what an administrator installed. Scripts in there are in TW-PHY-018.
+    'C:\Program Files',
+    'C:\Program Files (x86)',
+    # What comes with it. `svchost` keeps the history of copies (Win+V).
+    'C:\Windows\SystemApps',
+    'C:\Windows\explorer.exe',
+    'C:\Windows\System32\svchost.exe',
+    'C:\Windows\System32\rdpclip.exe',
+    'C:\Windows\System32\mstsc.exe',
+    'C:\Windows\System32\vmconnect.exe',
+    'C:\Windows\System32\TextInputHost.exe',
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Installed for one user, `*`.
+    'C:\Users\*\AppData\Local\Programs\CopyQ',
+    'C:\Users\*\AppData\Local\Programs\DeepL',
+    'C:\Users\*\AppData\Local\Programs\Ditto',
+    'C:\Users\*\AppData\Local\Programs\Espanso',
+    'C:\Users\*\AppData\Local\1Password',
+    'C:\Users\*\AppData\Local\FlowLauncher',
+    'C:\Users\*\AppData\Local\Grammarly',
+    'C:\Users\*\AppData\Local\PowerToys',
+    'C:\Users\*\AppData\Roaming\Parsec',
+]

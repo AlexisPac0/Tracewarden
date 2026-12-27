@@ -1,0 +1,36 @@
+# What runs scripts, installed for everyone: TW-PHY-015 and TW-PHY-016 leave out what is in these folders, and a script is no program that someone installed.
+# To add one of your own: [input] or [capture] allow, in C:\ProgramData\Tracewarden\config.toml. This file is replaced by updates.
+format = "tw.rule/1"
+id = "TW-PHY-018"
+title = "A script listens to the keyboard or records the screen"
+severity = "high"
+attack = ["T1056.001", "T1113", "T1059"] # Keylogging, Screen Capture, Command and Scripting Interpreter
+learn = "keyboard-screen-clipboard"
+category = "file"
+about = ["actor.exe", "target.secret"]
+
+[[match]]
+field = "target.secret"
+in = ["keyboard", "screen"]
+
+[[match]]
+field = "actor.exe"
+under = [
+    'C:\Program Files',
+    'C:\Program Files (x86)',
+]
+
+[[match]]
+field = "actor.exe"
+suffix = [
+    '\java.exe',
+    '\javaw.exe',
+    '\node.exe',
+    '\perl.exe',
+    '\php.exe',
+    '\pwsh.exe',
+    '\python.exe',
+    '\pythonw.exe',
+    '\ruby.exe',
+    '\rubyw.exe',
+]

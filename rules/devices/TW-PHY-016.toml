@@ -1,5 +1,5 @@
 # Programs made to record or to share the screen. `ffmpeg`, `gst-launch`, `wf-recorder` and `python` are not here: a spy uses them.
-# To add one of your own: [capture] allow, in config.toml (/etc/tracewarden). This file is replaced by updates.
+# To add one of your own: [capture] allow, in config.toml (/etc/tracewarden, C:\ProgramData\Tracewarden). This file is replaced by updates.
 format = "tw.rule/1"
 id = "TW-PHY-016"
 title = "A program records the screen"
@@ -88,4 +88,43 @@ under = [
     "/snap/slack",
     "/snap/signal-desktop",
     "/snap/obs-studio",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: what an administrator installed. Scripts in there are in TW-PHY-018.
+    'C:\Program Files',
+    'C:\Program Files (x86)',
+    # What comes with it.
+    'C:\Windows\SystemApps',
+    'C:\Windows\explorer.exe',
+    'C:\Windows\System32\SnippingTool.exe',
+    'C:\Windows\System32\bcastdvr.exe',
+    'C:\Windows\System32\mstsc.exe',
+    'C:\Windows\System32\Magnify.exe',
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Installed for one user, `*`: calls, then what records games and lessons.
+    'C:\Users\*\AppData\Local\Discord',
+    'C:\Users\*\AppData\Local\DiscordPTB',
+    'C:\Users\*\AppData\Local\DiscordCanary',
+    'C:\Users\*\AppData\Local\slack',
+    'C:\Users\*\AppData\Local\Programs\signal-desktop',
+    'C:\Users\*\AppData\Local\WhatsApp',
+    'C:\Users\*\AppData\Roaming\Zoom',
+    'C:\Users\*\AppData\Local\Medal',
+    'C:\Users\*\AppData\Local\Overwolf',
+    'C:\Users\*\AppData\Local\PowerToys',
+    'C:\Users\*\AppData\Local\Programs\Loom',
+    'C:\Users\*\AppData\Roaming\Parsec',
+    # Browsers.
+    'C:\Users\*\AppData\Local\Google\Chrome',
+    'C:\Users\*\AppData\Local\BraveSoftware',
+    'C:\Users\*\AppData\Local\Vivaldi',
+    'C:\Users\*\AppData\Local\Programs\Opera',
+    'C:\Users\*\AppData\Local\Programs\Opera GX',
 ]

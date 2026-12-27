@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDG000000000000000000002","time":"2026-12-27T08:00:00Z","host":"pc","source":"etw.listeners","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1001,"exe":"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"},"target":{"path":"keyboard","secret":"keyboard"},"container":null,"caused_by":null}

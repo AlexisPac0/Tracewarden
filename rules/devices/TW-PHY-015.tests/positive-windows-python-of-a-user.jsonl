@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDG000000000000000000001","time":"2026-12-27T08:00:00Z","host":"pc","source":"etw.listeners","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1001,"exe":"C:\\Users\\al\\AppData\\Local\\Programs\\Python\\Python314\\python.exe"},"target":{"path":"keyboard","secret":"keyboard"},"container":null,"caused_by":null}

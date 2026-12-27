@@ -439,6 +439,28 @@
       "what": "Il a l’image de tout ce que tu fais : messages, comptes, documents. Il n’est pas de ceux qui sont faits pour ça.",
       "you": "Oui, si tu viens de partager ou d’enregistrer ton écran avec lui."
     },
+    "TW-PHY-017": {
+      "title": "Un programme lit tout ce que tu copies",
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Normal pour un historique des copies, ou un outil qui les envoie à une autre machine. Sinon, ferme-le.",
+      "what": "Il a lu cinq choses que tu as copiées, aussitôt après : mots de passe, adresses de paiement, messages. Un collage vient plus tard.",
+      "you": "Oui, si tu t’en sers pour garder ce que tu copies, ou pour le partager entre deux machines."
+    },
+    "TW-PHY-018": {
+      "title": "Un script écoute le clavier ou enregistre l’écran",
+      "titles": {
+        "keyboard": "Un script écoute le clavier",
+        "screen": "Un script enregistre l’écran"
+      },
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Normal si tu as écrit ce script, ou si tu le connais. Sinon, ne tape aucun mot de passe sur cette machine.",
+      "what": "Ce programme lance des scripts : son nom ne dit rien de ce qu’il fait. Ce qui tourne dedans voit ce que tu tapes ou ce que tu fais.",
+      "you": "Oui, si tu as lancé un script pour des raccourcis, pour un jeu ou pour enregistrer ton écran."
+    },
     "TW-RSP-001": {
       "facts": [
         "{text:target.source_ip}"

@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDG000000000000000000015","time":"2026-12-27T08:00:00Z","host":"pc","source":"etw.listeners","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":18,"exe":"C:\\Windows\\System32\\svchost.exe"},"target":{"path":"clipboard","secret":"clipboard"},"container":null,"caused_by":null}
