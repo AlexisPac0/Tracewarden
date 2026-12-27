@@ -48,6 +48,7 @@ And when you ask:
 ## Why Tracewarden
 
 - **It explains.** An alert says what happened, whether it may have been you, and what to do. It is made to be read by someone whose job it is not.
+- **What is yours, you say once.** A script of yours raises an alert: one click, the password of an administrator, and it does not any more. Only this script, for this one thing, until its file changes.
 - **Local first.** It works offline, and connects to nothing. No account, no telemetry, ever.
 - **It warns first, and acts when you decide.** What it would have done is shown before it does anything.
 - **It trusts itself little.** Two small processes have privileges. What reads the text that an attacker may have written has none.

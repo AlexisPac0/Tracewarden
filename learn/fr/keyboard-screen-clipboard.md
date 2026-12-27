@@ -23,7 +23,7 @@ Sais-tu pourquoi ? Les raisons honnêtes :
 - tu as lancé `evtest` ou `libinput` toi-même ;
 - tu partages ou enregistres ton écran avec un programme que Tracewarden ne connaît pas, ou qui est dans ton dossier personnel.
 
-Dans ce cas, dis-le à Tracewarden, dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core`. `[input]` est pour le clavier et les copies, `[capture]` pour l'écran, la webcam et le micro :
+Dans ce cas, clique sur **C'est normal** sous l'alerte, dans l'application, ou lance `sudo tracewarden approve 1234`, avec son numéro. Ce programme ou ce script pourra le faire, et rien d'autre, tant que son fichier ne change pas. Pour tout un dossier, écris-le dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core`. `[input]` est pour le clavier et les copies, `[capture]` pour l'écran, la webcam et le micro :
 
 ```toml
 [input]
@@ -89,6 +89,7 @@ dans la seconde qui suit chacune n'est pas en train de coller. Le même programm
 - **Le presse-papiers** : sous Linux, rien ne dit qui lit ce que tu copies. Wayland ne le donne qu'à la fenêtre dont tu te sers.
 - Sous Windows, les programmes qui sont dans `Program Files`, sauf les scripts : un administrateur les y a mis. Ni ceux qui écoutaient avant que Tracewarden démarre.
 - Sous Windows, les anciennes façons de prendre l'écran ou de demander les touches : Windows n'en dit rien.
+- Ce qui passe par un script ou un programme que tu as autorisé : tout ce qui tourne sous ton compte peut lui faire faire autre chose. Autorise ce dont tu te sers, et retire le reste : `tracewarden approve` en donne la liste.
 - Ce qui est dans le noyau, ou dans un petit boîtier entre le clavier et la machine. Regarde l'arrière d'une machine que d'autres peuvent atteindre.
 - Ce que tu tapes dans une page ou un programme qui est lui-même un piège : il n'a besoin d'aucun droit pour lire ce que tu lui donnes.
 

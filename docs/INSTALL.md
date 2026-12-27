@@ -209,6 +209,22 @@ allow = ["/home/alice/.nvm"]
 
 See `tracewarden learn developer-tokens`.
 
+## An alert about something of yours
+
+A script for your shortcuts, a backup, an AppImage: under the alert, in the application, click on **It is normal**. The desktop asks for the password of an administrator, each time. In a terminal:
+
+```sh
+sudo tracewarden approve 1234            # the number of the alert, as `tracewarden watch` shows it
+tracewarden approve                      # what was approved
+sudo tracewarden approve --remove ID     # to take one back
+```
+
+**One program, or one script, for one thing.** A script that may listen to the keyboard may not read passwords, and Python itself is allowed nothing. The alert comes back when the file changes. A program that only an administrator can change stays approved when it is updated.
+
+Some things cannot be approved this way, because a thief would use them too: `curl`, `cat`, Python without a script, a script that wants passwords. The lists in this page can, if you are sure. See [ADR 0049](adr/0049-saying-that-something-is-normal.md).
+
+On Windows, in a terminal of an administrator, without `sudo`.
+
 ## Ransomware
 
 An alert says when photos, documents or text files turn to noise, five in a minute. It comes too late for those five:

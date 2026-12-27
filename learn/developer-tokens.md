@@ -20,7 +20,7 @@ Do you know why? Honest reasons:
 - a program you are writing talks to a cloud;
 - you ran a backup, or searched your whole home with `grep`.
 
-Then tell Tracewarden, in `/etc/tracewarden/config.toml`, and `sudo systemctl restart tw-core`:
+Then click on **It is normal** under the alert, in the application, or run `sudo tracewarden approve 1234`, with its number. This program or this script may then do it, and nothing else, until its file changes. For a whole folder, write it in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`:
 
 ```toml
 [tokens]

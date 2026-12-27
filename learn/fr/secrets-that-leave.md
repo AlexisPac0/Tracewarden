@@ -20,7 +20,7 @@ Sais-tu pourquoi ? Les raisons honnêtes :
 - un navigateur qui est dans ton dossier personnel, ou que Tracewarden ne connaît pas ;
 - un éditeur, ou un outil pour un cloud, qui se sert de ta clé pour toi.
 
-Dans ce cas, dis-le à Tracewarden, dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core`. Un programme qui a le droit de lire n'est plus suivi :
+Dans ce cas, clique sur **C'est normal** sous l'alerte qui dit ce qu'il a lu, dans l'application, ou lance `sudo tracewarden approve 1234`, avec son numéro : un programme qui a le droit de lire n'est plus suivi. Aucun script ne peut être autorisé pour les mots de passe. Pour tout un dossier, écris-le dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core` :
 
 ```toml
 [secrets]

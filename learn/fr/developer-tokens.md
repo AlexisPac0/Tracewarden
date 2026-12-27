@@ -22,7 +22,7 @@ Sais-tu pourquoi ? Les raisons honnêtes :
 - un programme que tu écris parle à un cloud ;
 - tu as fait une sauvegarde, ou cherché dans tout ton dossier personnel avec `grep`.
 
-Dans ce cas, dis-le à Tracewarden, dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core` :
+Dans ce cas, clique sur **C'est normal** sous l'alerte, dans l'application, ou lance `sudo tracewarden approve 1234`, avec son numéro. Ce programme ou ce script pourra le faire, et rien d'autre, tant que son fichier ne change pas. Pour tout un dossier, écris-le dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core` :
 
 ```toml
 [tokens]

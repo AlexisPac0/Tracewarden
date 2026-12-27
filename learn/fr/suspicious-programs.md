@@ -52,7 +52,7 @@ noyau corrigée en janvier 2024, servait encore à des rançongiciels en 2025.
   failles utilisées sont anciennes.
 - Ne colle pas un `curl … | sh` trouvé sur une page sans lire ce qu'il fait.
 - Laisse les macros de LibreOffice comme elles sont : coupées pour les fichiers que tu n'as pas écrits.
-- Pour autoriser un outil à toi, dans `/etc/tracewarden/config.toml` :
+- Pour un outil à toi, clique sur **C'est normal** sous l'alerte, dans l'application, ou lance `sudo tracewarden approve 1234`, avec son numéro : l'alerte revient si son fichier change. Pour tout un dossier, dans `/etc/tracewarden/config.toml` :
 
   ```toml
   [programs]
