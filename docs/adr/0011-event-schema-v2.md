@@ -35,7 +35,8 @@ Version 2 stays open during P1: P1 tasks may still add to it without a new versi
 [ADR 0017](0017-watching-files.md) adds `file_change`, [ADR 0018](0018-reading-web-server-logs.md)
 `web_request` and [ADR 0020](0020-usb-devices.md) `device`, which have no actor either, and
 [ADR 0022](0022-who-reads-secrets.md) says what secret a `file` holds. It is frozen
-at the first release; any change after that is `tw.event/3`.
+at the first release; any change after that is `tw.event/3`. Since 0.2.0, `tw.event/3` is the same with
+three more secrets: `keyboard`, `screen` and `clipboard` ([ADR 0048](0048-who-watches-you.md)).
 
 ### The actor is absent only for log events, by type
 

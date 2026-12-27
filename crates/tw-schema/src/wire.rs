@@ -1,4 +1,4 @@
-//! JSON form of `tw.event/2`, and decoding of `tw.event/1`.
+//! JSON form of `tw.event/3`, and decoding of `tw.event/1` and `tw.event/2`.
 //!
 //! The public types are shaped for Rust: the category follows from the body, truncation is a
 //! single `Option`. The JSON form is flatter. This module converts between the two, and is the
@@ -12,7 +12,8 @@
 //!
 //! Version 2 is version 1 plus the `authentication`, `log`, `file_change`, `web_request`,
 //! `device`, `port`, `connection` and `system` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
-//! version 2 added. Journals written by older builds stay readable.
+//! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048).
+//! Journals written by older builds stay readable.
 
 use std::fmt;
 use std::net::IpAddr;
@@ -34,6 +35,7 @@ use crate::{
 enum Version {
     V1,
     V2,
+    V3,
 }
 
 impl Version {
@@ -41,6 +43,7 @@ impl Version {
         match self {
             Self::V1 => "tw.event/1",
             Self::V2 => "tw.event/2",
+            Self::V3 => "tw.event/3",
         }
     }
 }
@@ -65,17 +68,17 @@ impl<'de> Deserialize<'de> for DeclaredSchema {
             type Value = DeclaredSchema;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(r#"the schema identifier "tw.event/1" or "tw.event/2""#)
+                f.write_str(r#"the schema identifier "tw.event/1", "tw.event/2" or "tw.event/3""#)
             }
 
             fn visit_str<E: de::Error>(self, value: &str) -> Result<DeclaredSchema, E> {
-                [Version::V1, Version::V2]
+                [Version::V1, Version::V2, Version::V3]
                     .into_iter()
                     .find(|version| version.as_str() == value)
                     .map(DeclaredSchema)
                     .ok_or_else(|| {
                         E::custom(format_args!(
-                            r#"unsupported event schema {}, this build reads "tw.event/1" and "tw.event/2""#,
+                            r#"unsupported event schema {}, this build reads "tw.event/1", "tw.event/2" and "tw.event/3""#,
                             preview(value)
                         ))
                     })
@@ -263,6 +266,16 @@ impl TryFrom<WireEvent> for Event {
                 reason: "it is not part of tw.event/1",
             });
         }
+        if version == Version::V2
+            && target
+                .secret
+                .is_some_and(|secret| !secret.is_in_version_2())
+        {
+            return Err(ValidationError::InvalidValue {
+                field: "target.secret",
+                reason: "this one is not part of tw.event/2",
+            });
+        }
         let body = match (category, actor) {
             (Category::Log, None) => Body::Log(target.into_log()?),
             (Category::FileChange, None) => Body::FileChange(target.into_file_change()?),
@@ -303,7 +316,7 @@ impl WireProcess {
         // requires a number.
         let ppid = match self.ppid {
             Some(Some(ppid)) => Some(ppid),
-            Some(None) if version == Version::V2 => None,
+            Some(None) if version != Version::V1 => None,
             _ => {
                 return Err(ValidationError::MissingField {
                     category,

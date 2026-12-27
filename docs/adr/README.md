@@ -52,5 +52,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0045](0045-opening-the-application-from-a-notification.md) | Opening the application from a notification | Accepted |
 | [0046](0046-versions.md) | How a version is made | Accepted |
 | [0047](0047-secrets-that-leave.md) | Secrets that leave | Accepted |
+| [0048](0048-who-watches-you.md) | Who listens to the keyboard, records the screen and reads what is copied | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

@@ -8,7 +8,7 @@
 ///
 /// Bump the number on any breaking change and record the change in an ADR. Decoding also
 /// reads every earlier version, each with its own rules, so old journals stay readable.
-pub const SCHEMA_VERSION: &str = "tw.event/2";
+pub const SCHEMA_VERSION: &str = "tw.event/3";
 
 /// Largest JSON encoding of a valid event, in bytes.
 ///

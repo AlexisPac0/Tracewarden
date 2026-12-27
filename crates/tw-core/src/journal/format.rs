@@ -94,7 +94,7 @@ impl FromStr for Digest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub(crate) enum RecordKind {
-    /// An event, as JSON (`tw.event/1` or `tw.event/2`).
+    /// An event, as JSON (`tw.event/1`, `tw.event/2` or `tw.event/3`).
     Event = 1,
     /// Retention removed segments up to a record; see the ADR.
     Prune = 2,
