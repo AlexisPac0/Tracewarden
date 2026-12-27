@@ -1,10 +1,13 @@
-//! The capture source: tells which program opens a webcam or a microphone (TW-PHY-006, ADR 0023).
+//! The capture source: tells which program opens a webcam, a microphone (TW-PHY-006, ADR 0023) or a keyboard (TW-PHY-015, ADR 0048).
 //!
 //! The kernel tells it after the fact, and nobody waits: it does not ask for devices. That is enough here. A webcam
 //! takes a good part of a second to give a picture, so whoever takes one is still there to be named.
 //!
 //! **This process never opens a device**, which would turn the webcam on: it is told who did, without being given
-//! the device.
+//! the device. Nor does it ever read what is typed.
+//!
+//! A keyboard stays open for as long as someone listens to it, and many programs open it only to know what it is. So whoever closed it at once is left out, and
+//! who has one open already is told too, when watching starts.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File, OpenOptions};
@@ -45,24 +48,33 @@ const WITHOUT_THE_FILE: InitFlags = InitFlags::from_bits_retain(0x200);
 /// Most programs remembered so as not to be told twice.
 const MAX_TOLD: usize = 1024;
 
+/// Most processes that opened a keyboard and wait to be looked at again. Beyond, they are told at once.
+const MAX_LOOKED: usize = 64;
+
 /// Settings of [`Capture`]. Start from [`CaptureConfig::default`] and change what you need.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CaptureConfig {
     /// The folder devices are in (default `/dev`).
     pub devices: PathBuf,
+    /// The folder where the kernel says what each device is (default `/sys`).
+    pub system: PathBuf,
     /// Time between two searches for new devices (default 5 s).
     pub interval: Duration,
     /// How long the same program and user are not told again (default 10 min).
     pub quiet: Duration,
+    /// How long a program has a keyboard open before it is one that listens to it (default 1 s).
+    pub glance: Duration,
 }
 
 impl Default for CaptureConfig {
     fn default() -> Self {
         Self {
             devices: PathBuf::from("/dev"),
+            system: PathBuf::from("/sys"),
             interval: Duration::from_secs(5),
             quiet: Duration::from_secs(600),
+            glance: Duration::from_secs(1),
         }
     }
 }
@@ -73,6 +85,7 @@ impl Default for CaptureConfig {
 pub struct Lines {
     cameras: Fanotify,
     microphones: Fanotify,
+    keyboards: Fanotify,
 }
 
 impl Lines {
@@ -93,19 +106,21 @@ impl Lines {
         Ok(Self {
             cameras: line()?,
             microphones: line()?,
+            keyboards: line()?,
         })
     }
 
     fn of(&self, kind: Secret) -> &Fanotify {
         match kind {
             Secret::Microphone => &self.microphones,
+            Secret::Keyboard => &self.keyboards,
             _ => &self.cameras,
         }
     }
 }
 
 /// The kinds of devices.
-const KINDS: [Secret; 2] = [Secret::Camera, Secret::Microphone];
+const KINDS: [Secret; 3] = [Secret::Camera, Secret::Microphone, Secret::Keyboard];
 
 /// The running source. Stop it with [`Capture::stop`]; dropping it stops it too.
 #[derive(Debug)]
@@ -134,6 +149,7 @@ impl Capture {
             unwatched: BTreeSet::new(),
             programs: Programs::default(),
             told: HashMap::new(),
+            looked: Vec::new(),
         };
         let thread = thread::Builder::new()
             .name("tw-sensor-capture".to_owned())
@@ -186,6 +202,16 @@ struct Watcher {
     programs: Programs,
     /// When each program was told: its path, its user and the kind of device.
     told: HashMap<(String, u32, Secret), Instant>,
+    /// Who opened a keyboard, until it is known whether they listen to it.
+    looked: Vec<Look>,
+}
+
+/// A process that opened a keyboard.
+struct Look {
+    running: Running,
+    /// When it did for the first time, and for the last.
+    first: Instant,
+    last: Instant,
 }
 
 impl Watcher {
@@ -194,12 +220,20 @@ impl Watcher {
         while !self.stop.load(Ordering::SeqCst) {
             if searched.is_none_or(|last| last.elapsed() >= self.config.interval) {
                 self.search();
+                if searched.is_none() {
+                    self.look_for_listeners();
+                }
                 searched = Some(Instant::now());
             }
             let rung = {
                 let lines = KINDS.map(|kind| self.lines.of(kind).as_fd());
                 let mut asked = lines.map(|line| PollFd::new(line, PollFlags::POLLIN));
-                let wait = PollTimeout::try_from(TICK).unwrap_or(PollTimeout::ZERO);
+                let wait = if self.looked.is_empty() {
+                    TICK
+                } else {
+                    TICK.min(self.config.glance / 4)
+                };
+                let wait = PollTimeout::try_from(wait).unwrap_or(PollTimeout::ZERO);
                 // Interrupted: it is asked again at the next turn.
                 poll(&mut asked, wait).is_ok_and(|count| count > 0)
             };
@@ -208,6 +242,7 @@ impl Watcher {
                     self.listen(kind);
                 }
             }
+            self.look_again();
         }
     }
 
@@ -215,7 +250,7 @@ impl Watcher {
     fn search(&mut self) {
         let mut found = BTreeMap::new();
         for kind in KINDS {
-            for path in devices(&self.config.devices, kind) {
+            for path in devices(&self.config, kind) {
                 let Ok((file, inode)) = hold(&path) else {
                     continue;
                 };
@@ -234,6 +269,21 @@ impl Watcher {
             }
         }
         self.devices = found;
+    }
+
+    /// Tells who has a keyboard open already.
+    fn look_for_listeners(&mut self) {
+        let Ok(processes) = fs::read_dir("/proc") else {
+            return;
+        };
+        let pids = processes.filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok());
+        for pid in pids.filter(|pid| *pid != std::process::id()) {
+            if let Some(path) = self.held_by(pid, Secret::Keyboard)
+                && let Some(running) = Running::of(pid)
+            {
+                self.tell(Secret::Keyboard, &running, Some(path));
+            }
+        }
     }
 
     fn mark(&self, kind: Secret, device: &File) -> io::Result<()> {
@@ -273,7 +323,44 @@ impl Watcher {
                 .filter_map(|pid| Some((Running::of(pid)?, self.held_by(pid, kind))))
                 .collect();
             for (running, path) in opened {
-                self.tell(kind, &running, path);
+                if kind == Secret::Keyboard && self.looked.len() < MAX_LOOKED {
+                    self.wait_for(running);
+                } else {
+                    self.tell(kind, &running, path);
+                }
+            }
+        }
+    }
+
+    fn wait_for(&mut self, running: Running) {
+        let now = Instant::now();
+        let before = self.looked.iter_mut();
+        match before
+            .into_iter()
+            .find(|look| look.running.pid == running.pid)
+        {
+            Some(look) => look.last = now,
+            None => self.looked.push(Look {
+                running,
+                first: now,
+                last: now,
+            }),
+        }
+    }
+
+    /// Tells who still has a keyboard open, or still opens it again and again.
+    fn look_again(&mut self) {
+        let glance = self.config.glance;
+        let (old, young): (Vec<_>, Vec<_>) = std::mem::take(&mut self.looked)
+            .into_iter()
+            .partition(|look| look.first.elapsed() >= glance);
+        self.looked = young;
+        for look in old {
+            let path = self.held_by(look.running.pid, Secret::Keyboard);
+            if path.is_some() || look.last - look.first >= glance / 2 {
+                // A shell opens a file for the program that it then turns into.
+                let running = Running::of(look.running.pid).unwrap_or(look.running);
+                self.tell(Secret::Keyboard, &running, path);
             }
         }
     }
@@ -350,24 +437,64 @@ impl Watcher {
 }
 
 /// The devices of a kind, by the names the kernel gives them: `video0`, and `snd/pcmC0D0c`, whose last letter
-/// says that it records.
-fn devices(folder: &Path, kind: Secret) -> Vec<PathBuf> {
-    let (folder, is_one): (PathBuf, fn(&str) -> bool) = match kind {
-        Secret::Microphone => (folder.join("snd"), |name| {
+/// says that it records. A keyboard is `input/event3`, and `hidraw0` as well when it is on USB or Bluetooth: `/sys` says which of them have letters.
+fn devices(config: &CaptureConfig, kind: Secret) -> Vec<PathBuf> {
+    let (folder, system) = (&config.devices, &config.system);
+    match kind {
+        Secret::Microphone => list(&folder.join("snd"), |name| {
             name.starts_with("pcm") && name.ends_with('c')
         }),
-        _ => (folder.to_owned(), |name| {
-            let number = name.strip_prefix("video");
-            number.is_some_and(|n| !n.is_empty() && n.bytes().all(|byte| byte.is_ascii_digit()))
-        }),
+        Secret::Keyboard => {
+            let mut found = list(&folder.join("input"), |name| {
+                is_numbered(name, "event")
+                    && can_type(&system.join("class/input").join(name).join("device"))
+            });
+            found.extend(list(folder, |name| {
+                is_numbered(name, "hidraw")
+                    && has_a_keyboard(&system.join("class/hidraw").join(name).join("device/input"))
+            }));
+            found
+        }
+        _ => list(folder, |name| is_numbered(name, "video")),
+    }
+}
+
+/// `video0`, but neither `video` nor `videos`.
+fn is_numbered(name: &str, before: &str) -> bool {
+    let number = name.strip_prefix(before);
+    number.is_some_and(|n| !n.is_empty() && n.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// Whether one of the inputs in this folder is a keyboard: a device can be several things.
+fn has_a_keyboard(inputs: &Path) -> bool {
+    let Ok(inputs) = fs::read_dir(inputs) else {
+        return false;
     };
+    inputs.flatten().any(|input| can_type(&input.path()))
+}
+
+/// Whether an input has the keys of a keyboard, as udev decides it: Escape, the digits, and the first letters. A mouse or a power button has a few keys
+/// of its own, and nothing to steal.
+fn can_type(input: &Path) -> bool {
+    const FIRST_KEYS: u64 = 0xffff_fffe;
+    let Ok(keys) = fs::read_to_string(input.join("capabilities/key")) else {
+        return false;
+    };
+    // Words of the size of the processor, the first keys last.
+    let last = keys.split_whitespace().next_back();
+    let last = last.and_then(|word| u64::from_str_radix(word, 16).ok());
+    last.is_some_and(|keys| keys & FIRST_KEYS == FIRST_KEYS)
+}
+
+/// The devices of a folder whose name is right.
+fn list(folder: &Path, is_one: impl Fn(&str) -> bool) -> Vec<PathBuf> {
     // Without a webcam or a sound card, there is nothing to list.
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };
     let mut found: Vec<PathBuf> = entries
         .filter_map(Result::ok)
-        .filter(|entry| entry.file_name().to_str().is_some_and(is_one))
+        .filter(|entry| entry.file_name().to_str().is_some_and(&is_one))
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_char_device()))
         .map(|entry| entry.path())
         .collect();

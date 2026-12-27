@@ -23,7 +23,7 @@ Options:
   --no-files           do not watch the files that matter
   --no-secrets         do not watch who opens passwords and private keys
   --no-writes          do not watch for files turned to noise, as ransomware does
-  --no-capture         do not watch who opens the webcams and the microphones
+  --no-capture         do not watch who opens the webcams, the microphones and the keyboards
   --no-exec            do not watch which programs start, nor which go to other machines
   --no-connections     do not watch which programs go to other machines
   --no-ports           do not watch which programs wait on a port

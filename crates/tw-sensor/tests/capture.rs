@@ -9,7 +9,7 @@
 )]
 
 use std::fs;
-use std::io::BufReader;
+use std::io::{BufRead as _, BufReader};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::{Child, Command};
@@ -22,9 +22,12 @@ use tw_sensor::client::{Client, ClientConfig};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
+/// What the kernel says of the keys of a keyboard.
+const KEYBOARD: &str = "402000007 ff803078f800d001 feffffdfffcfffff fffffffffffffffe";
+
 struct Bench {
     dir: tempfile::TempDir,
-    _client: Client,
+    client: Client,
     conn: BufReader<UnixStream>,
     capture: Option<Capture>,
 }
@@ -50,11 +53,12 @@ impl Bench {
         let sender = client.sender();
         let mut bench = Self {
             dir,
-            _client: client,
+            client,
             conn,
             capture: None,
         };
         fs::create_dir(bench.path("snd")).unwrap();
+        fs::create_dir(bench.path("input")).unwrap();
         for name in [
             "video0",
             "video12",
@@ -64,14 +68,30 @@ impl Bench {
             "snd/pcmC0D0c",
             "snd/pcmC0D0p",
             "snd/controlC0",
+            "input/event0",
+            "input/event1",
+            "input/event2",
+            "input/mice",
+            "hidraw0",
+            "hidraw1",
         ] {
             bench.make(name);
         }
+        // As a power button, a keyboard and a mouse of a real machine.
+        let mouse = "1f0000 0 0 0 0";
+        bench.says("class/input/event0/device", "8000 10000000000000 0");
+        bench.says("class/input/event1/device", KEYBOARD);
+        bench.says("class/input/event2/device", mouse);
+        bench.says("class/hidraw/hidraw0/device/input/input7", mouse);
+        bench.says("class/hidraw/hidraw1/device/input/input8", mouse);
+        bench.says("class/hidraw/hidraw1/device/input/input9", KEYBOARD);
         fs::write(bench.path("video3"), "a file, not a device").unwrap();
         let mut config = CaptureConfig::default();
         config.devices = bench.path("");
+        config.system = bench.path("sys");
         config.interval = Duration::from_millis(100);
         config.quiet = quiet;
+        config.glance = Duration::from_millis(100);
         bench.capture = Some(Capture::start(config, lines, sender).unwrap());
         std::thread::sleep(Duration::from_millis(300));
         Some(bench)
@@ -79,6 +99,13 @@ impl Bench {
 
     fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
+    }
+
+    /// The keys that the kernel says an input has.
+    fn says(&self, input: &str, keys: &str) {
+        let folder = self.path("sys").join(input).join("capabilities");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("key"), format!("{keys}\n")).unwrap();
     }
 
     fn make(&self, name: &str) {
@@ -144,6 +171,8 @@ fn whoever_takes_a_picture_or_records_is_named() {
         ("video12", Secret::Camera),
         ("snd/pcmC0D0c", Secret::Microphone),
         ("video0", Secret::Camera),
+        ("input/event1", Secret::Keyboard),
+        ("hidraw1", Secret::Keyboard),
     ] {
         let mut child = bench.film(name);
         let who = bench.expect(name, kind);
@@ -153,7 +182,7 @@ fn whoever_takes_a_picture_or_records_is_named() {
         assert!(!python.starts_with("/proc/"), "{python}");
         child.wait().unwrap();
     }
-    // To play a sound, to change the volume, and what only looks like a webcam.
+    // To play a sound, to change the volume, what only looks like a webcam, and what has keys and cannot type.
     for name in [
         "snd/pcmC0D0p",
         "snd/controlC0",
@@ -161,10 +190,86 @@ fn whoever_takes_a_picture_or_records_is_named() {
         "video",
         "video3",
         "null",
+        "input/event0",
+        "input/event2",
+        "input/mice",
+        "hidraw0",
     ] {
         bench.film(name).wait().unwrap();
     }
     bench.expect_nothing();
+}
+
+#[test]
+fn a_keyboard_that_is_closed_at_once_is_not_listened_to_unless_it_is_opened_again_and_again() {
+    let Some(mut bench) = Bench::new(Duration::ZERO) else {
+        return;
+    };
+    let mut open = |times: u32| {
+        let code = "import sys, time\nfor _ in range(int(sys.argv[2])): open(sys.argv[1]).close(); time.sleep(0.02)\ntime.sleep(0.3)";
+        let status = Command::new("python3")
+            .args(["-c", code])
+            .args([bench.path("input/event1"), times.to_string().into()])
+            .status();
+        assert!(status.unwrap().success());
+        bench
+            .next(Duration::from_millis(500))
+            .map(|(_, kind, _)| kind)
+    };
+    // To know what it is, as udev does.
+    assert_eq!(open(1), None);
+    assert_eq!(open(10), Some(Secret::Keyboard));
+}
+
+#[test]
+fn the_program_that_a_shell_opened_the_keyboard_for_is_named() {
+    let Some(mut bench) = Bench::new(Duration::ZERO) else {
+        return;
+    };
+    // The shell has it open for a moment, then is `sleep`.
+    let status = Command::new("bash")
+        .args(["-c", "exec < \"$0\"; read -t 0.05 x; exec sleep 0.4"])
+        .arg(bench.path("input/event1"))
+        .status();
+    assert!(status.unwrap().success());
+    let who = bench.expect("input/event1", Secret::Keyboard);
+    assert!(who.exe.as_str().ends_with("/sleep") || who.exe.as_str().ends_with("/coreutils"));
+}
+
+#[test]
+fn whoever_listened_to_the_keyboard_before_is_named_too() {
+    let Some(mut bench) = Bench::new(Duration::from_secs(3600)) else {
+        return;
+    };
+    bench.capture.take().unwrap().stop();
+    let code =
+        "import sys, time; f = open(sys.argv[1]); print(); sys.stdout.flush(); time.sleep(30)";
+    let start = |name: &str| {
+        let mut child = Command::new("python3")
+            .args(["-c", code])
+            .arg(bench.path(name))
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        let out = child.stdout.take().unwrap();
+        BufReader::new(out).read_line(&mut line).unwrap();
+        child
+    };
+    // A webcam that is open is told when it is opened: the sensor may start again during a call.
+    let mut children = [start("input/event1"), start("video0")];
+    let mut config = CaptureConfig::default();
+    config.devices = bench.path("");
+    config.system = bench.path("sys");
+    let sender = bench.client.sender();
+    bench.capture = Some(Capture::start(config, Lines::open().unwrap(), sender).unwrap());
+    let who = bench.expect("input/event1", Secret::Keyboard);
+    assert_eq!(who.pid, children[0].id());
+    bench.expect_nothing();
+    for child in &mut children {
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
 }
 
 #[test]
