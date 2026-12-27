@@ -31,15 +31,20 @@ fn client(peer: u32, says_pid: u32, says: &str) -> Client {
     }
 }
 
+fn uses(kind: Secret, client: Client) -> Use {
+    Use {
+        kind,
+        client,
+        giver: None,
+    }
+}
+
 fn judge(config: &str) -> Judge {
-    let rule = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../rules/devices/TW-PHY-006.toml"
-    );
+    let rules = concat!(env!("CARGO_MANIFEST_DIR"), "/../../rules/devices");
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("config.toml");
     fs::write(&file, config).unwrap();
-    Judge::load(Path::new(rule), &file).unwrap()
+    Judge::load(Path::new(rules), &file).unwrap()
 }
 
 /// A process that waits, stopped at the end of the test.
@@ -79,10 +84,10 @@ fn those_linked_to_a_webcam_or_a_microphone_are_found_and_no_other() {
     assert_eq!(
         found,
         [
-            (Secret::Camera, client(17937, 17937, "gst-launch-1.0")),
-            (Secret::Microphone, client(17914, 1, "firefox")),
-            (Secret::Microphone, client(17914, 17926, "pacat")),
-            (Secret::Microphone, client(17927, 17927, "pw-cat")),
+            uses(Secret::Camera, client(17937, 17937, "gst-launch-1.0")),
+            uses(Secret::Microphone, client(17914, 1, "firefox")),
+            uses(Secret::Microphone, client(17914, 17926, "pacat")),
+            uses(Secret::Microphone, client(17927, 17927, "pw-cat")),
         ]
     );
 }
@@ -106,17 +111,23 @@ fn what_changes_is_followed() {
         says_program: Some("x".to_owned()),
         flatpak: None,
     };
-    assert_eq!(found, [(Secret::Microphone, other)]);
+    assert_eq!(found, [uses(Secret::Microphone, other)]);
 }
 
 #[test]
 fn a_shared_screen_is_not_a_webcam() {
     for (props, kind) in [
-        (r#""media.class":"Video/Source""#, None),
+        (r#""media.class":"Video/Source""#, Some(Secret::Screen)),
         (
             r#""media.class":"Video/Source","media.role":"Screen""#,
-            None,
+            Some(Secret::Screen),
         ),
+        // As GNOME and KDE.
+        (
+            r#""media.class":"Stream/Output/Video""#,
+            Some(Secret::Screen),
+        ),
+        (r#""media.class":"Stream/Input/Video""#, None),
         (
             r#""media.class":"Video/Source","media.role":"Camera""#,
             Some(Secret::Camera),
@@ -133,19 +144,19 @@ fn a_shared_screen_is_not_a_webcam() {
         (r#""media.class":"Audio/Duplex""#, Some(Secret::Microphone)),
         (r#""media.class":"Audio/Sink""#, None),
         (r#""media.class":"Stream/Output/Audio""#, None),
-        ("", None),
+        (r#""media.name":"x""#, None),
     ] {
         let mut graph = Graph::default();
         update(
             &mut graph,
             &format!(
-                r#"[{{"id":1,"type":"PipeWire:Interface:Node","info":{{"props":{{{props}}}}}}},
+                r#"[{{"id":1,"type":"PipeWire:Interface:Node","info":{{"props":{{"client.id":3,{props}}}}}}},
                     {{"id":2,"type":"PipeWire:Interface:Node","info":{{"props":{{"client.id":3,"media.class":"Audio/Sink"}}}}}},
                     {{"id":3,"type":"PipeWire:Interface:Client","info":{{"props":{{"pipewire.sec.pid":7}}}}}},
                     {{"id":4,"type":"PipeWire:Interface:Link","info":{{"output-node-id":1,"input-node-id":2,"state":"active"}}}}]"#
             ),
         );
-        let found = graph.users().first().map(|(kind, _)| *kind);
+        let found = graph.users().first().map(|one| one.kind);
         assert_eq!(found, kind, "{props}");
     }
 }
@@ -196,6 +207,57 @@ fn the_kernel_is_believed_before_the_program() {
 }
 
 #[test]
+fn a_screen_is_what_those_that_draw_it_give() {
+    let (draws, records) = (Waits::new(), Waits::new());
+    let path = draws.path();
+    let mut graph = Graph::default();
+    update(
+        &mut graph,
+        &format!(
+            r#"[{{"id":1,"type":"PipeWire:Interface:Node","info":{{"props":{{"client.id":2,"media.class":"Stream/Output/Video"}}}}}},
+                {{"id":2,"type":"PipeWire:Interface:Client","info":{{"props":{{"pipewire.sec.pid":{}}}}}}},
+                {{"id":3,"type":"PipeWire:Interface:Node","info":{{"props":{{"client.id":4,"media.class":"Stream/Input/Video"}}}}}},
+                {{"id":4,"type":"PipeWire:Interface:Client","info":{{"props":{{"pipewire.sec.pid":{}}}}}}},
+                {{"id":5,"type":"PipeWire:Interface:Link","info":{{"output-node-id":1,"input-node-id":3,"state":"active"}}}}]"#,
+            draws.0.id(),
+            records.0.id()
+        ),
+    );
+    let mut finder = Finder::new(judge(""));
+    // A program that sends its own drawing to another one.
+    assert_eq!(finder.through_pipewire(&graph), BTreeSet::new());
+    finder.screens = vec![path.clone()];
+    let user = User {
+        device: "screen",
+        program: records.path(),
+        pid: Some(records.0.id()),
+        through_pipewire: true,
+        by_its_word: false,
+        expected: false,
+    };
+    assert_eq!(Vec::from_iter(finder.through_pipewire(&graph)), [user]);
+}
+
+#[test]
+fn a_script_is_named_by_its_file() {
+    let script = |program: &str, args: &[&str]| {
+        let mut command = Command::new(program);
+        let command = command.args(args).stdin(Stdio::piped());
+        let child = Waits(command.spawn().unwrap());
+        // Its command is ours until it runs, then nothing for an instant.
+        child.path();
+        let command = format!("/proc/{}/cmdline", child.0.id());
+        while fs::read(&command).unwrap().is_empty() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        script_of(child.0.id())
+    };
+    let file = Some("/dev/stdin".to_owned());
+    assert_eq!(script("sh", &["-e", "/dev/stdin", "/x"]), file);
+    assert_eq!(script("sleep", &["60"]), None);
+}
+
+#[test]
 fn a_flatpak_is_named_by_its_folder_if_it_is_installed() {
     let home = tempfile::tempdir().unwrap();
     let app = home.path().join(".local/share/flatpak/app/org.tw.Test");
@@ -239,21 +301,36 @@ fn the_rule_and_the_owner_say_who_is_expected() {
             assert_eq!(judge.expects(kind, program), expected, "{program}");
         }
     }
+    // The screen has a rule of its own.
+    for (program, expected) in [
+        ("/usr/bin/spectacle", true),
+        ("/home/a/obs/bin/obs", true),
+        ("/usr/bin/cheese", false),
+        ("unknown, says it is firefox", false),
+        ("", false),
+    ] {
+        assert_eq!(
+            judge.expects(Secret::Screen, program),
+            expected,
+            "{program}"
+        );
+    }
 }
 
 #[test]
 fn without_the_rule_or_with_a_bad_configuration_it_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing");
-    let load = |rule: &Path, config: &Path| Judge::load(rule, config).unwrap_err().to_string();
+    let load = |rules: &Path, config: &Path| Judge::load(rules, config).unwrap_err().to_string();
     assert!(load(&missing, &missing).starts_with("cannot read "));
-    let rule = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/devices/TW-PHY-006.toml");
-    Judge::load(&rule, &missing).expect("the configuration can be missing");
-    assert!(load(&rule, dir.path()).starts_with("cannot read "));
+    let rules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/devices");
+    Judge::load(&rules, &missing).expect("the configuration can be missing");
+    assert!(load(&rules, dir.path()).starts_with("cannot read "));
     let config = dir.path().join("config.toml");
     fs::write(&config, "[capture]\nallow = [\"/\"]\n").unwrap();
-    assert!(load(&rule, &config).contains("capture.allow"));
-    assert!(load(&config, &config).contains("config.toml"));
+    assert!(load(&rules, &config).contains("capture.allow"));
+    fs::write(dir.path().join("TW-PHY-006.toml"), "").unwrap();
+    assert!(load(dir.path(), &missing).contains("TW-PHY-006.toml"));
 }
 
 #[test]
@@ -333,12 +410,15 @@ fn it_reads_as_lines_for_people() {
         expected,
     };
     let nothing = render_text(&BTreeSet::new());
-    assert_eq!(nothing, "Nothing uses the webcam or the microphone now.\n");
+    assert_eq!(
+        nothing,
+        "Nothing uses the webcam or the microphone, or records the screen, now.\n"
+    );
     let zoom = user("camera", "/opt/zoom/zoom", Some(7), false, false, true);
     let fine = render_text(&BTreeSet::from([zoom.clone()]));
     assert_eq!(
         fine,
-        "Using the webcam or the microphone now:\n\n  camera      /opt/zoom/zoom (process 7)\n"
+        "What uses the webcam or the microphone, or records the screen, now:\n\n  camera      /opt/zoom/zoom (process 7)\n"
     );
     let spy = user("microphone", "/tmp/\u{1b}[2Jx", None, true, true, false);
     let text = render_text(&BTreeSet::from([zoom, spy]));
@@ -346,6 +426,10 @@ fn it_reads_as_lines_for_people() {
         text.contains("\n  microphone  /tmp/\\u{1b}[2Jx, through PipeWire, by its own word  NOT EXPECTED\n\nNOT EXPECTED: "),
         "{text}"
     );
+    assert!(text.contains("learn webcam-microphone`"), "{text}");
+    let spy = user("screen", "/tmp/x", Some(7), true, false, false);
+    let text = render_text(&BTreeSet::from([spy]));
+    assert!(text.contains("learn keyboard-screen-clipboard`"), "{text}");
     let json: serde_json::Value = serde_json::from_str(&render_json(&BTreeSet::from([user(
         "camera", "/a", None, true, true, false,
     )])))

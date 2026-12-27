@@ -229,14 +229,17 @@ For a backup that encrypts file by file:
 allow = ["/usr/bin/gpg"]
 ```
 
-## Webcam and microphone
+## Webcam, microphone, screen and keyboard
 
-`tracewarden capture` shows which programs use them now. Run it in your own session, without sudo.
+`tracewarden capture` shows which programs use the webcam and the microphone now, and which record the screen on Linux. Run it in your own session, without sudo.
 
-An alert says when a program that is not made for it opens one. Most programs go through PipeWire: for them, the alert comes from
+An alert says when a program that is not made for it opens one, or records the screen. Most programs go through PipeWire: for them, the alert comes from
 the desktop notifications above and needs `pw-dump`, in `pipewire-utils` on Fedora and `pipewire-bin` on Debian and Ubuntu.
 
 For a program of your own, there is a list as above, under `[capture]`: see `tracewarden learn webcam-microphone`.
+
+Another alert says when a program listens to the keyboard. For a tool of yours that changes what keys do, the list is under `[input]`: see
+`tracewarden learn keyboard-screen-clipboard`.
 
 ## Suspicious programs
 

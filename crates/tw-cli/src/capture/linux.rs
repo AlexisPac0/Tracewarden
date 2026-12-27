@@ -13,7 +13,7 @@ use std::time::Duration;
 use tw_program::{Programs, Running, homes_of};
 use tw_schema::Secret;
 
-use super::graph::{Change, Client, Graph};
+use super::graph::{Change, Client, Graph, Use};
 use super::{Judge, JudgeError, Now, User};
 
 /// The tool of PipeWire that prints what it knows: a full path, never looked up.
@@ -33,6 +33,23 @@ const BETWEEN: &[&str] = &[
     "/usr/lib/xdg-desktop-portal",
 ];
 
+/// Those that give the screen: the programs that draw it, and the portals of some of them. What anyone else gives is a video, or a drawing of its own.
+const SCREENS: &[&str] = &[
+    "/usr/bin/gnome-shell",
+    "/usr/bin/kwin_wayland",
+    "/usr/bin/gamescope",
+    "/usr/bin/niri",
+    "/usr/libexec/xdg-desktop-portal-cosmic",
+    "/usr/libexec/xdg-desktop-portal-hyprland",
+    "/usr/libexec/xdg-desktop-portal-wlr",
+    "/usr/lib/xdg-desktop-portal-cosmic",
+    "/usr/lib/xdg-desktop-portal-hyprland",
+    "/usr/lib/xdg-desktop-portal-wlr",
+];
+
+/// What runs the programs of GNOME that are scripts. One of them records the screen when the user asks for it.
+const SCRIPTS_OF_GNOME: &str = "/usr/bin/gjs-console";
+
 /// Finds the programs behind what PipeWire says.
 #[derive(Debug)]
 pub struct Finder {
@@ -41,6 +58,8 @@ pub struct Finder {
     homes: Vec<String>,
     /// See [`BETWEEN`].
     between: Vec<String>,
+    /// See [`SCREENS`].
+    screens: Vec<String>,
 }
 
 impl Finder {
@@ -52,15 +71,40 @@ impl Finder {
             programs: Programs::default(),
             homes: homes_of(Path::new("/")),
             between: BETWEEN.iter().map(|&path| path.to_owned()).collect(),
+            screens: SCREENS.iter().map(|&path| path.to_owned()).collect(),
         }
     }
 
-    /// Who uses a webcam or a microphone through PipeWire.
+    /// Who uses a webcam or a microphone, or records the screen, through PipeWire.
     pub fn through_pipewire(&mut self, graph: &Graph) -> BTreeSet<User> {
-        let users = graph.users().into_iter();
-        users
-            .filter_map(|(kind, client)| self.name(kind, &client))
-            .collect()
+        let mut found = BTreeSet::new();
+        for Use {
+            kind,
+            client,
+            giver,
+        } in graph.users()
+        {
+            if giver.is_none_or(|giver| self.has_the_screen(&giver)) {
+                found.extend(self.name(kind, &client));
+            }
+        }
+        found
+    }
+
+    /// Whether this is one of those that draw the screen. KWin has a right that hides its path from its own user: its name is enough, as whoever takes it
+    /// only makes an alert.
+    fn has_the_screen(&mut self, giver: &Client) -> bool {
+        let Some(pid) = giver.peer else {
+            return false;
+        };
+        if let Some(path) = self.path(pid) {
+            return self.screens.contains(&path);
+        }
+        let Ok(name) = fs::read_to_string(format!("/proc/{pid}/comm")) else {
+            return false;
+        };
+        let mut screens = self.screens.iter();
+        screens.any(|screen| screen.rsplit('/').next() == Some(name.trim_end()))
     }
 
     /// `None` if it is gone.
@@ -76,6 +120,11 @@ impl Finder {
         let peer = client.peer?;
         match self.path(peer) {
             Some(path) if self.between.contains(&path) => {}
+            Some(path) if path == SCRIPTS_OF_GNOME => {
+                let script = script_of(peer);
+                let by_its_word = script.is_some();
+                return Some(user(self, script.unwrap_or(path), Some(peer), by_its_word));
+            }
             Some(path) => return Some(user(self, path, Some(peer), false)),
             // Gone, or of another user.
             None if Path::new(&format!("/proc/{peer}")).exists() => {
@@ -139,6 +188,15 @@ impl Finder {
         }
         found
     }
+}
+
+/// The script that a process of `gjs` runs, as it says: `/usr/bin/gjs -m /usr/share/gnome-shell/org.gnome.Shell.Screencast`.
+fn script_of(pid: u32) -> Option<String> {
+    let said = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let mut said = said.split(|byte| *byte == 0).skip(1);
+    let script = said.find(|part| !part.starts_with(b"-"))?;
+    let script = std::str::from_utf8(script).ok()?;
+    script.starts_with('/').then(|| script.to_owned())
 }
 
 /// The kinds of devices that a process has open.

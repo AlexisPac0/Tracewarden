@@ -24,7 +24,7 @@ pub fn state() -> Result<State, Failure> {
     Ok(State::new(&status, &status::fetch_history(socket)?))
 }
 
-/// Who uses the webcam and the microphone, and who waits for connections, now.
+/// Who uses the webcam and the microphone, who records the screen, and who waits for connections, now.
 #[tauri::command(async)]
 pub fn machine() -> MachineView {
     MachineView {

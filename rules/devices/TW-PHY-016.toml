@@ -1,0 +1,91 @@
+# Programs made to record or to share the screen. `ffmpeg`, `gst-launch`, `wf-recorder` and `python` are not here: a spy uses them.
+# To add one of your own: [capture] allow, in config.toml (/etc/tracewarden). This file is replaced by updates.
+format = "tw.rule/1"
+id = "TW-PHY-016"
+title = "A program records the screen"
+severity = "medium"
+attack = ["T1113"]                     # Screen Capture
+learn = "keyboard-screen-clipboard"
+category = "file"
+about = ["actor.exe"]
+
+[[match]]
+field = "target.secret"
+equals = "screen"
+
+[[except]]
+field = "actor.exe"
+in = [
+    # What GNOME and KDE come with: the key that records, the windows in the task bar, and the screen given to another machine.
+    "/usr/share/gnome-shell/org.gnome.Shell.Screencast",
+    "/usr/libexec/gnome-remote-desktop-daemon",
+    "/usr/bin/plasmashell",
+    "/usr/bin/spectacle",
+    "/usr/bin/krfb",
+    "/usr/bin/krdpserver",
+    # To record.
+    "/usr/bin/kooha",
+    "/usr/bin/obs",
+    "/usr/bin/vokoscreenNG",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Browsers, for video calls: Fedora, then Debian, Ubuntu and Arch.
+    "/usr/lib64/firefox",
+    "/usr/lib/firefox",
+    "/usr/lib/firefox-esr",
+    "/usr/share/librewolf",
+    "/usr/lib/librewolf",
+    "/opt/google/chrome",
+    "/opt/google/chrome-beta",
+    "/opt/google/chrome-unstable",
+    "/usr/lib64/chromium-browser",
+    "/usr/lib/chromium-browser",
+    "/usr/lib64/chromium",
+    "/usr/lib/chromium",
+    "/opt/brave.com",
+    "/opt/microsoft/msedge",
+    "/opt/vivaldi",
+    "/usr/lib64/opera",
+    "/usr/lib/x86_64-linux-gnu/opera",
+    # Calls.
+    "/opt/zoom",
+    "/opt/discord",
+    "/usr/lib64/discord",
+    "/usr/share/discord",
+    "/usr/lib/slack",
+    "/opt/Signal",
+    "/opt/teams-for-linux",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    "/var/lib/flatpak/app/org.mozilla.firefox",
+    "/var/lib/flatpak/app/io.gitlab.librewolf-community",
+    "/var/lib/flatpak/app/app.zen_browser.zen",
+    "/var/lib/flatpak/app/com.google.Chrome",
+    "/var/lib/flatpak/app/org.chromium.Chromium",
+    "/var/lib/flatpak/app/com.brave.Browser",
+    "/var/lib/flatpak/app/com.microsoft.Edge",
+    "/var/lib/flatpak/app/com.vivaldi.Vivaldi",
+    "/var/lib/flatpak/app/com.opera.Opera",
+    "/var/lib/flatpak/app/us.zoom.Zoom",
+    "/var/lib/flatpak/app/com.discordapp.Discord",
+    "/var/lib/flatpak/app/com.slack.Slack",
+    "/var/lib/flatpak/app/org.signal.Signal",
+    "/var/lib/flatpak/app/com.github.IsmaelMartinez.teams_for_linux",
+    "/var/lib/flatpak/app/com.obsproject.Studio",
+    "/var/lib/flatpak/app/io.github.seadve.Kooha",
+    "/snap/firefox",
+    "/snap/chromium",
+    "/snap/brave",
+    "/snap/opera",
+    "/snap/zoom-client",
+    "/snap/discord",
+    "/snap/slack",
+    "/snap/signal-desktop",
+    "/snap/obs-studio",
+]

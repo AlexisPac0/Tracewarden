@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Failure, Machine, Score, State } from "./api";
 import { about, type Group, worstFirst } from "./groups";
 import { Command, Level } from "./parts";
-import { commands, fileName } from "./system";
+import { commands, fileName, onWindows } from "./system";
 import { Timeline } from "./Timeline";
 import { useText } from "./text";
 import { lasting, when } from "./time";
@@ -68,7 +68,7 @@ function Now({ state, machine, score }: Pick<Props, "state" | "machine" | "score
   const fresh = state.devices.filter((device) => device.new).length;
   return (
     <section className="facts" aria-label={text.now}>
-      <FactBox name={text.cameraAndMicrophone}>{machine && <InUse machine={machine} />}</FactBox>
+      <FactBox name={text.watching(!onWindows())}>{machine && <InUse machine={machine} />}</FactBox>
       <FactBox name={text.openPorts}>{machine && openToAll(machine, text)}</FactBox>
       <FactBox name={text.usb}>
         {state.usb ? text.usbDevices(state.devices.length + state.devices_more, fresh) : text.usbOff}

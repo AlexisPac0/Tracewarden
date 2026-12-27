@@ -52,7 +52,7 @@ export type Failure = { kind: "not_running" | "not_allowed" | "other"; message: 
 /** A `Result` of Rust. */
 export type Result<T> = { Ok: T } | { Err: string };
 
-export type CaptureUser = { device: "camera" | "microphone"; program: string; expected: boolean };
+export type CaptureUser = { device: "camera" | "microphone" | "screen"; program: string; expected: boolean };
 
 export type Port = { port: number; protocol: string; local: boolean; program: string | null };
 

@@ -12,7 +12,7 @@ import {
 } from "./api";
 import { Words } from "./Markdown";
 import { Command, Level } from "./parts";
-import { commands, fileName } from "./system";
+import { commands, fileName, onWindows } from "./system";
 import { useText } from "./text";
 import { when } from "./time";
 
@@ -35,18 +35,29 @@ export function MachineNow({ state, machine, score, now }: Props) {
 
 function Capture({ machine: { capture } }: { machine: Machine }) {
   const text = useText();
-  if ("Err" in capture) return <Unknown name={text.cameraAndMicrophone} why={capture.Err} />;
+  // Windows says when a program starts to record the screen, not who does now.
+  const screen = !onWindows();
+  const name = text.watching(screen);
+  if ("Err" in capture) return <Unknown name={name} why={capture.Err} />;
   const { users, partial } = capture.Ok;
   return (
-    <section aria-label={text.cameraAndMicrophone}>
+    <section aria-label={name}>
       <div className="eyes">
         <Eye device="camera" name={text.webcam} users={users} partial={partial} />
         <Eye device="microphone" name={text.mic} users={users} partial={partial} />
+        {screen && <Eye device="screen" name={text.display} users={users} partial={partial} />}
       </div>
       {partial && <p className="quiet under">{text.noPipewire}</p>}
     </section>
   );
 }
+
+/** A webcam, a microphone and a screen. */
+const EYES: Record<CaptureUser["device"], string> = {
+  camera: "M52 27a20 20 0 1 1-40 0 20 20 0 0 1 40 0ZM41 27a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM20 58h24M32 47v11",
+  microphone: "M23 15a9 9 0 0 1 18 0v12a9 9 0 0 1-18 0ZM14 28a18 18 0 0 0 36 0M32 46v12M22 58h20",
+  screen: "M8 12h48v32H8ZM32 44v12M20 56h24",
+};
 
 type EyeProps = { device: CaptureUser["device"]; name: string; users: CaptureUser[]; partial: boolean };
 
@@ -57,12 +68,8 @@ function Eye({ device, name, users, partial }: EyeProps) {
   const isExpected = using.every((user) => user.expected);
   return (
     <div className={`eye ${using.length === 0 ? "" : isExpected ? "eye-used" : "eye-odd"}`}>
-      <svg aria-hidden="true" width="64" height="64" viewBox="0 0 64 64">
-        {device === "camera" ? (
-          <path d="M52 27a20 20 0 1 1-40 0 20 20 0 0 1 40 0ZM41 27a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM20 58h24M32 47v11" />
-        ) : (
-          <path d="M23 15a9 9 0 0 1 18 0v12a9 9 0 0 1-18 0ZM14 28a18 18 0 0 0 36 0M32 46v12M22 58h20" />
-        )}
+      <svg aria-hidden="true" width="56" height="56" viewBox="6 4 56 56">
+        <path d={EYES[device]} />
       </svg>
       <div>
         <h2>{name}</h2>

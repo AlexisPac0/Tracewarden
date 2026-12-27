@@ -1,8 +1,8 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Machine, Port, Profile } from "./api";
+import type { CaptureUser, Machine, Port, Profile } from "./api";
 import { checks } from "./checks.fr";
 import { demo } from "./demo";
 import names from "./fixtures/checks.json";
@@ -19,7 +19,7 @@ async function open(change: Partial<Machine> = {}) {
   return user;
 }
 
-const user = (device: "camera" | "microphone", expected: boolean) => ({
+const user = (device: CaptureUser["device"], expected: boolean) => ({
   device,
   program: "/usr/bin/ffmpeg",
   expected,
@@ -36,6 +36,19 @@ it("stands out when a program is not expected", async () => {
   await open({ capture: { Ok: { users: [user("microphone", false)], partial: false } } });
   const who = await screen.findByText("ffmpeg is listening");
   expect(who.closest(".eye-odd")).toBeTruthy();
+});
+
+it("says who records the screen, where it is known", async () => {
+  await open({ capture: { Ok: { users: [user("screen", false)], partial: false } } });
+  const who = await screen.findByText("ffmpeg is recording");
+  expect(who.closest(".eye-odd")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Webcam, microphone, screen" })).toBeTruthy();
+  cleanup();
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+  await open();
+  expect(await screen.findByText("Nobody is listening")).toBeTruthy();
+  expect(screen.queryByText("Nobody is recording")).toBeNull();
+  vi.restoreAllMocks();
 });
 
 it("never says that nobody listens when PipeWire is silent", async () => {

@@ -430,6 +430,15 @@
       "what": "Il reçoit chaque touche que tu presses, mots de passe compris, quelle que soit la fenêtre où tu écris.",
       "you": "Oui, si tu t’en sers pour changer ce que font les touches, pour des raccourcis ou des macros."
     },
+    "TW-PHY-016": {
+      "title": "Un programme enregistre l’écran",
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Normal si tu partages ou enregistres ton écran. Sinon, ferme-le.",
+      "what": "Il a l’image de tout ce que tu fais : messages, comptes, documents. Il n’est pas de ceux qui sont faits pour ça.",
+      "you": "Oui, si tu viens de partager ou d’enregistrer ton écran avec lui."
+    },
     "TW-RSP-001": {
       "facts": [
         "{text:target.source_ip}"

@@ -1,4 +1,4 @@
-//! What PipeWire says: who is linked to a webcam or a microphone.
+//! What PipeWire says: who is linked to a webcam, a microphone or a screen.
 //!
 //! It is read from `pw-dump`. Programs write part of it: nothing here is sure but the number of the process at the
 //! other end of a connection, which PipeWire has from the kernel.
@@ -43,9 +43,20 @@ pub struct Graph {
 
 #[derive(Debug)]
 struct Node {
-    /// What it gives, if that is a picture or a sound from outside.
+    /// What it gives, if that is a picture or a sound from outside, or what may be a screen.
     gives: Option<Secret>,
     client: Option<u64>,
+}
+
+/// A program that receives something worth stealing.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Use {
+    /// What it receives. A picture that is not one of a webcam is said to be a screen: who gives it tells whether it is.
+    pub kind: Secret,
+    /// The program.
+    pub client: Client,
+    /// Who gives a screen.
+    pub giver: Option<Client>,
 }
 
 /// A program connected to PipeWire.
@@ -92,13 +103,24 @@ impl Graph {
         }
     }
 
-    /// Who receives what a webcam or a microphone gives. Not the class of the receiver: it chose it.
+    /// Who receives what a webcam, a microphone or a screen gives. Not the class of the receiver: it chose it.
     #[must_use]
-    pub fn users(&self) -> BTreeSet<(Secret, Client)> {
+    pub fn users(&self) -> BTreeSet<Use> {
+        let client = |node: u64| {
+            let client = self.nodes.get(&node)?.client?;
+            self.clients.get(&client).cloned()
+        };
         let user = |(from, to): &(u64, u64)| {
             let kind = self.nodes.get(from)?.gives?;
-            let client = self.nodes.get(to)?.client?;
-            Some((kind, self.clients.get(&client)?.clone()))
+            let giver = match kind {
+                Secret::Screen => Some(client(*from)?),
+                _ => None,
+            };
+            Some(Use {
+                kind,
+                client: client(*to)?,
+                giver,
+            })
         };
         self.links.values().filter_map(user).collect()
     }
@@ -107,7 +129,7 @@ impl Graph {
 impl Node {
     fn of(props: &Map<String, Value>) -> Self {
         let class = text(props, "media.class").unwrap_or_default();
-        // A shared screen is a `Video/Source` too.
+        // A screen is a `Video/Source` too, or the output of a program.
         let is_camera = || {
             text(props, "media.role").is_some_and(|role| role == "Camera")
                 || text(props, "device.api").is_some_and(|api| api == "v4l2" || api == "libcamera")
@@ -116,6 +138,8 @@ impl Node {
             Some(Secret::Microphone)
         } else if class.starts_with("Video/Source") && is_camera() {
             Some(Secret::Camera)
+        } else if class.starts_with("Video/Source") || class == "Stream/Output/Video" {
+            Some(Secret::Screen)
         } else {
             None
         };

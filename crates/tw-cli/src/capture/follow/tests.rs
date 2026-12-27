@@ -8,11 +8,8 @@ use super::*;
 use tw_schema::alert::Severity;
 
 fn spotter() -> Spotter {
-    let rule = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../rules/devices/TW-PHY-006.toml"
-    );
-    let judge = Judge::load(Path::new(rule), Path::new("/nonexistent")).unwrap();
+    let rules = concat!(env!("CARGO_MANIFEST_DIR"), "/../../rules/devices");
+    let judge = Judge::load(Path::new(rules), Path::new("/nonexistent")).unwrap();
     Spotter::new(Finder::new(judge))
 }
 
@@ -60,8 +57,8 @@ fn an_expected_program_is_not_told() {
     let config = dir.path().join("config.toml");
     let ours = fs::read_link("/proc/self/exe").unwrap();
     fs::write(&config, format!("[capture]\nallow = [{ours:?}]\n")).unwrap();
-    let rule = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/devices/TW-PHY-006.toml");
-    let mut spotter = Spotter::new(Finder::new(Judge::load(&rule, &config).unwrap()));
+    let rules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/devices");
+    let mut spotter = Spotter::new(Finder::new(Judge::load(&rules, &config).unwrap()));
     let told = spotter.look(&graph(&film("active")), Instant::now());
     assert!(told.is_empty(), "{told:?}");
 }

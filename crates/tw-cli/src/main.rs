@@ -83,8 +83,8 @@ enum Command {
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
     },
-    /// Show which programs use the webcam and the microphone now, PipeWire included. Run it in your own session,
-    /// without sudo.
+    /// Show which programs use the webcam and the microphone now, and on Linux which record the screen, PipeWire included. Run it in
+    /// your own session, without sudo.
     Capture {
         /// Print the list as JSON.
         #[arg(long)]

@@ -1,14 +1,15 @@
-//! `tracewarden capture` (TW-PHY-006, ADR 0023): who uses the webcam and the microphone now.
+//! `tracewarden capture` (TW-PHY-006, ADR 0023): who uses the webcam and the microphone now, and on Linux who records the screen (TW-PHY-016, ADR 0048).
 //!
-//! On Linux, `tw-sensor` tells who opens the devices. Behind PipeWire, that is PipeWire: only the user can ask it for whom. So this
-//! runs in the session of the user, and TW-PHY-006 decides here too, with the same exceptions. Windows writes who uses them in the registry of the user.
+//! On Linux, `tw-sensor` tells who opens the devices. Behind PipeWire, that is PipeWire: only the user can ask it for whom. The screen is no device, and goes
+//! through PipeWire too. So this runs in the session of the user, and the rules decide here too, with the same exceptions. Windows writes who uses the webcam and
+//! the microphone in the registry of the user.
 
 use std::collections::BTreeSet;
 use std::fmt::{self, Write as _};
 
 use serde::Serialize;
-use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
+use tw_schema::{Secret, Timestamp};
 
 use crate::status::{escape, to_json};
 
@@ -28,7 +29,7 @@ pub use linux::{AskError, Finder, PROGRAM, ask, now};
 #[cfg(windows)]
 pub use windows::{Follower, now};
 
-/// Who uses the webcam and the microphone now.
+/// Who uses the webcam and the microphone, and who records the screen, now.
 #[derive(Debug)]
 pub struct Now {
     /// The programs.
@@ -37,10 +38,10 @@ pub struct Now {
     pub pipewire: Option<String>,
 }
 
-/// A program that uses the webcam or the microphone.
+/// A program that uses the webcam or the microphone, or records the screen.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct User {
-    /// `camera` or `microphone`.
+    /// `camera`, `microphone` or `screen`.
     pub device: &'static str,
     /// The path of the program, or what is known of it.
     pub program: String,
@@ -50,7 +51,7 @@ pub struct User {
     pub through_pipewire: bool,
     /// Whether it is only what the program says of itself.
     pub by_its_word: bool,
-    /// Whether TW-PHY-006 leaves it out, or the owner allows it.
+    /// Whether the rule leaves it out, or the owner allows it.
     pub expected: bool,
 }
 
@@ -58,13 +59,13 @@ pub struct User {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Heard {
-    /// A program that is not expected uses the webcam or the microphone.
+    /// A program that is not expected uses the webcam or the microphone, or records the screen.
     Spotted(Spotted),
     /// PipeWire is not followed, for the reason given.
     Deaf(String),
 }
 
-/// An alert of TW-PHY-006 that `tw-core` does not know of: it is not in the journal.
+/// An alert of TW-PHY-006 or TW-PHY-016 that `tw-core` does not know of: it is not in the journal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spotted {
     /// When it was seen.
@@ -79,6 +80,13 @@ pub struct Spotted {
     pub user: User,
 }
 
+/// What the users do. Windows does not say who records the screen now, `tw-sensor` hears when it starts.
+const WHAT: &str = if cfg!(windows) {
+    "uses the webcam or the microphone"
+} else {
+    "uses the webcam or the microphone, or records the screen,"
+};
+
 /// The users as JSON, ending with a newline.
 #[must_use]
 pub fn render_json(users: &BTreeSet<User>) -> String {
@@ -89,16 +97,25 @@ pub fn render_json(users: &BTreeSet<User>) -> String {
 #[must_use]
 pub fn render_text(users: &BTreeSet<User>) -> String {
     if users.is_empty() {
-        return "Nothing uses the webcam or the microphone now.\n".to_owned();
+        return format!("Nothing {WHAT} now.\n");
     }
-    let mut out = String::from("Using the webcam or the microphone now:\n\n");
+    let mut out = format!("What {WHAT} now:\n\n");
     for user in users {
         // Writing to a `String` cannot fail.
         let _ = write_user(&mut out, user);
     }
-    if users.iter().any(|user| !user.expected) {
-        out.push_str(
-            "\nNOT EXPECTED: not made to film or to record. See `tracewarden learn webcam-microphone`.\n",
+    let mut odd = users.iter().filter(|user| !user.expected).peekable();
+    if odd.peek().is_some() {
+        let is_screen = |user: &User| user.device == Secret::Screen.as_str();
+        let sheet = if odd.all(is_screen) {
+            "keyboard-screen-clipboard"
+        } else {
+            "webcam-microphone"
+        };
+        // Writing to a `String` cannot fail.
+        let _ = writeln!(
+            out,
+            "\nNOT EXPECTED: not made to film or to record. See `tracewarden learn {sheet}`."
         );
     }
     out

@@ -26,7 +26,7 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-61 rules, for 43 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+62 rules, for 44 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -39,7 +39,7 @@ The most useful for a PC, among what is not seen today:
 | Taking passwords and keys | 7 | 16 |
 | Looking around | 0 | 29 |
 | Going to other machines | 2 | 9 |
-| Gathering what is worth taking | 3 | 15 |
+| Gathering what is worth taking | 4 | 15 |
 | Talking to its owner | 4 | 18 |
 | Taking data out | 3 | 9 |
 | Destroying, or asking for money | 2 | 15 |
@@ -155,10 +155,11 @@ No rule: [Software Deployment Tools](https://attack.mitre.org/techniques/T1072/)
 | Technique | Rules |
 | --- | --- |
 | [Input Capture](https://attack.mitre.org/techniques/T1056/) | TW-PHY-015 |
+| [Screen Capture](https://attack.mitre.org/techniques/T1113/) | TW-PHY-016 |
 | [Audio Capture](https://attack.mitre.org/techniques/T1123/) | TW-PHY-006 |
 | [Video Capture](https://attack.mitre.org/techniques/T1125/) | TW-PHY-006 |
 
-No rule: [Data from Local System](https://attack.mitre.org/techniques/T1005/), [Data from Removable Media](https://attack.mitre.org/techniques/T1025/), [Data from Network Shared Drive](https://attack.mitre.org/techniques/T1039/), [Data Staged](https://attack.mitre.org/techniques/T1074/), [Screen Capture](https://attack.mitre.org/techniques/T1113/), [Email Collection](https://attack.mitre.org/techniques/T1114/), [Clipboard Data](https://attack.mitre.org/techniques/T1115/), [Automated Collection](https://attack.mitre.org/techniques/T1119/), [Browser Session Hijacking](https://attack.mitre.org/techniques/T1185/), [Data from Information Repositories](https://attack.mitre.org/techniques/T1213/), [Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/), [Archive Collected Data](https://attack.mitre.org/techniques/T1560/).
+No rule: [Data from Local System](https://attack.mitre.org/techniques/T1005/), [Data from Removable Media](https://attack.mitre.org/techniques/T1025/), [Data from Network Shared Drive](https://attack.mitre.org/techniques/T1039/), [Data Staged](https://attack.mitre.org/techniques/T1074/), [Email Collection](https://attack.mitre.org/techniques/T1114/), [Clipboard Data](https://attack.mitre.org/techniques/T1115/), [Automated Collection](https://attack.mitre.org/techniques/T1119/), [Browser Session Hijacking](https://attack.mitre.org/techniques/T1185/), [Data from Information Repositories](https://attack.mitre.org/techniques/T1213/), [Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/), [Archive Collected Data](https://attack.mitre.org/techniques/T1560/).
 
 ### Talking to its owner
 
