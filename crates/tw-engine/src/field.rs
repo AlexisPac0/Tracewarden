@@ -237,10 +237,10 @@ impl Field {
             Self::TargetWhat | Self::TargetName | Self::TargetCommand | Self::TargetSuspicious => {
                 category == Category::System
             }
-            Self::TargetUid
-            | Self::TargetScript
-            | Self::TargetFileless
-            | Self::TargetGainedRoot => category == Category::Process,
+            Self::TargetScript => matches!(category, Category::Process | Category::File),
+            Self::TargetUid | Self::TargetFileless | Self::TargetGainedRoot => {
+                category == Category::Process
+            }
             Self::TargetRemoteIp => {
                 matches!(category, Category::Process | Category::Connection)
             }
@@ -498,6 +498,10 @@ impl Field {
             Some(Target::Process(target)) => Some(&target.start),
             _ => None,
         };
+        let file = match event.target() {
+            Some(Target::File(file)) => Some(file),
+            _ => None,
+        };
         fn said(text: Option<&RawText>) -> Option<Value<'_>> {
             text.map(|text| Value::Bytes(text.as_bytes()))
         }
@@ -595,7 +599,9 @@ impl Field {
                 .and_then(|s| s.uid)
                 .map(|uid| Value::Integer(uid.into())),
             Self::TargetScript => start
-                .and_then(|s| s.script.as_ref())
+                .map(|s| &s.script)
+                .or_else(|| file.map(|file| &file.script))
+                .and_then(Option::as_ref)
                 .map(|path| text(path.as_ref())),
             Self::TargetFileless => start.filter(|s| s.fileless).map(|_| Value::True),
             Self::TargetGainedRoot => start.filter(|s| s.gained_root).map(|_| Value::True),
