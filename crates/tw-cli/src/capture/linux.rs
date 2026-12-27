@@ -109,13 +109,17 @@ impl Finder {
 
     /// `None` if it is gone.
     fn name(&mut self, kind: Secret, client: &Client) -> Option<User> {
-        let user = |finder: &Self, program: String, pid, by_its_word| User {
-            device: kind.as_str(),
-            expected: finder.judge.expects(kind, &program),
-            program,
-            pid,
-            through_pipewire: true,
-            by_its_word,
+        let user = |finder: &Self, program: String, pid: Option<u32>, by_its_word| {
+            let script = pid.and_then(|pid| script_run_by(pid, &program));
+            User {
+                device: kind.as_str(),
+                expected: finder.judge.expects(kind, &program, script.as_deref()),
+                program,
+                script,
+                pid,
+                through_pipewire: true,
+                by_its_word,
+            }
         };
         let peer = client.peer?;
         match self.path(peer) {
@@ -176,10 +180,12 @@ impl Finder {
                 let Some(path) = self.path(pid) else {
                     continue;
                 };
+                let script = script_run_by(pid, &path);
                 found.insert(User {
                     device: device.as_str(),
-                    expected: self.judge.expects(device, &path),
+                    expected: self.judge.expects(device, &path, script.as_deref()),
                     program: path,
+                    script,
                     pid: Some(pid),
                     through_pipewire: false,
                     by_its_word: false,
@@ -188,6 +194,12 @@ impl Finder {
         }
         found
     }
+}
+
+/// The script that a process runs with `program`, if it is an interpreter.
+fn script_run_by(pid: u32, program: &str) -> Option<String> {
+    let script = tw_os::script::of_process(pid, program)?;
+    Some(tw_program::readable(script.as_os_str()))
 }
 
 /// The script that a process of `gjs` runs, as it says: `/usr/bin/gjs -m /usr/share/gnome-shell/org.gnome.Shell.Screencast`.

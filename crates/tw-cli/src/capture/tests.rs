@@ -231,6 +231,7 @@ fn a_screen_is_what_those_that_draw_it_give() {
         device: "screen",
         program: records.path(),
         pid: Some(records.0.id()),
+        script: None,
         through_pipewire: true,
         by_its_word: false,
         expected: false,
@@ -298,7 +299,7 @@ fn the_rule_and_the_owner_say_who_is_expected() {
         ("", false),
     ] {
         for kind in [Secret::Camera, Secret::Microphone] {
-            assert_eq!(judge.expects(kind, program), expected, "{program}");
+            assert_eq!(judge.expects(kind, program, None), expected, "{program}");
         }
     }
     // The screen has a rule of its own.
@@ -310,11 +311,37 @@ fn the_rule_and_the_owner_say_who_is_expected() {
         ("", false),
     ] {
         assert_eq!(
-            judge.expects(Secret::Screen, program),
+            judge.expects(Secret::Screen, program, None),
             expected,
             "{program}"
         );
     }
+}
+
+#[test]
+fn what_the_owner_said_is_normal_is_expected_until_it_changes() {
+    let rules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/devices");
+    let dir = tempfile::tempdir().unwrap();
+    let judge = Judge::load(&rules, &dir.path().join("config.toml")).unwrap();
+    let file = dir.path().join("film.py");
+    let python = dir.path().join("python3.14");
+    fs::write(&file, "1").unwrap();
+    fs::write(&python, "").unwrap();
+    let (python, script) = (python.to_str().unwrap(), file.to_str().unwrap());
+    let expects = |script| judge.expects(Secret::Camera, python, script);
+    assert!(!expects(Some(script)));
+    let list = dir.path().join("approvals.json");
+    let asked = tw_engine::approve::Asked {
+        right: tw_schema::approval::Right::Capture,
+        program: tw_schema::FilePath::new(python).unwrap(),
+        script: Some(tw_schema::FilePath::new(script).unwrap()),
+    };
+    crate::approve::give(&list, &asked).unwrap();
+    assert!(expects(Some(script)));
+    assert!(!expects(None));
+    assert!(!judge.expects(Secret::Camera, "/tmp/python3.14", Some(script)));
+    fs::write(&file, "2").unwrap();
+    assert!(!expects(Some(script)));
 }
 
 #[test]
@@ -365,6 +392,7 @@ fn whoever_has_a_device_open_is_found() {
         device,
         program: path.clone(),
         pid: Some(waits.0.id()),
+        script: None,
         through_pipewire: false,
         by_its_word: false,
         expected: false,
@@ -405,6 +433,7 @@ fn it_reads_as_lines_for_people() {
         device,
         program: program.to_owned(),
         pid,
+        script: None,
         through_pipewire,
         by_its_word,
         expected,
@@ -436,6 +465,6 @@ fn it_reads_as_lines_for_people() {
     .unwrap();
     assert_eq!(
         json,
-        serde_json::json!([{"device": "camera", "program": "/a", "pid": null, "through_pipewire": true, "by_its_word": true, "expected": false}])
+        serde_json::json!([{"device": "camera", "program": "/a", "script": null, "pid": null, "through_pipewire": true, "by_its_word": true, "expected": false}])
     );
 }

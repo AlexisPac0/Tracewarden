@@ -10,7 +10,7 @@ mod place;
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use tw_api::{AlertStatus, ShownValue};
+use tw_api::{AlertStatus, AskedStatus, ShownValue};
 use tw_schema::alert::Value;
 use tw_schema::escape::is_printable;
 
@@ -174,12 +174,16 @@ impl Words {
     /// What to say of a program that this session saw filming or listening.
     #[must_use]
     pub fn spotted(&self, spotted: &Spotted) -> Told {
-        let mut facts = vec![self.path(&spotted.user.program)];
-        if spotted.user.by_its_word {
+        let user = &spotted.user;
+        let mut facts = vec![match &user.script {
+            Some(script) => format!("{} ({})", self.path(script), self.program(&user.program)),
+            None => self.path(&user.program),
+        }];
+        if user.by_its_word {
             facts.push(self.notice.by_its_word.clone());
         }
         let said = self.alerts.get(&spotted.feature);
-        let device = |field: &str| (field == "target.secret").then_some(spotted.user.device);
+        let device = |field: &str| (field == "target.secret").then_some(user.device);
         Told {
             title: said
                 .and_then(|said| self.precise_title(said, |field| device(field).map(str::to_owned)))
@@ -241,7 +245,20 @@ impl Words {
             Some((form, field)) => {
                 let mut shown: Vec<String> = Vec::new();
                 for part in values(alert, field) {
-                    let one = self.one(form, part)?;
+                    let one = match alert
+                        .asked
+                        .as_ref()
+                        .and_then(|asked| script_of(asked, part))
+                    {
+                        // Python says nothing of what is done.
+                        Some((script, program)) if form == "path" => {
+                            format!("{} ({})", self.path(script), self.program(program))
+                        }
+                        Some((script, program)) => {
+                            format!("{} ({})", self.program(script), self.program(program))
+                        }
+                        None => self.one(form, part)?,
+                    };
                     if !shown.contains(&one) {
                         shown.push(one);
                     }
@@ -321,6 +338,15 @@ impl Words {
 fn values<'a>(alert: &'a AlertStatus, field: &'a str) -> impl Iterator<Item = &'a ShownValue> {
     let all = alert.key.iter().chain(&alert.values);
     all.filter(move |part| part.field == field)
+}
+
+/// The script that the program in `part` runs, and this program, if the alert says so.
+fn script_of<'a>(asked: &'a AskedStatus, part: &ShownValue) -> Option<(&'a str, &'a str)> {
+    let program = asked.program.as_str();
+    let is_it = matches!(&part.value, Value::Text(text) if text.as_bytes() == program.as_bytes());
+    let is_a_program = matches!(&*part.field, "actor.exe" | "target.exe");
+    let script = asked.script.as_ref()?.as_str();
+    (is_it && is_a_program).then_some((script, program))
 }
 
 /// The text of `field`, whole.

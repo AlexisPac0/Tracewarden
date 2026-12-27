@@ -146,6 +146,7 @@ fn spotted(program: &str) -> News {
             device: "microphone",
             program: program.to_owned(),
             pid: Some(7),
+            script: None,
             through_pipewire: true,
             by_its_word: true,
             expected: false,
