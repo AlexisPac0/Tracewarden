@@ -25,6 +25,8 @@ pub(crate) struct RuleInfo {
     pub(crate) feature: FeatureId,
     pub(crate) title: String,
     pub(crate) file: RuleRef,
+    /// Whether it is about what a program does after something else (`[after]`).
+    pub(crate) follows: bool,
 }
 
 impl RuleInfo {
@@ -40,6 +42,7 @@ impl RuleInfo {
                 severity: Some(loaded.rule.written_severity())
                     .filter(|&written| written != loaded.rule.severity()),
             },
+            follows: loaded.rule.after().is_some(),
         })
     }
 }

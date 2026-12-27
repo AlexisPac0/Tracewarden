@@ -53,6 +53,7 @@ fn alert_of(feature: &str, severity: &str, user: &[u8]) -> News {
         }],
         values_more: 0,
         note: String::new(),
+        asked: None,
     }))
 }
 

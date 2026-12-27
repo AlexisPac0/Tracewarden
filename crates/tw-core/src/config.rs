@@ -56,6 +56,9 @@
 //!
 //! [programs]
 //! allow = ["/home/alice/Applications"]
+//!
+//! [approvals]
+//! file = "/etc/tracewarden/approvals.json"
 //! ```
 
 use std::io;
@@ -130,6 +133,25 @@ pub struct CoreConfig {
     pub input: AllowSection,
     /// Who may start what is suspicious otherwise (ADR 0027).
     pub programs: AllowSection,
+    /// What the owner said is normal, one alert after the other (ADR 0049).
+    pub approvals: ApprovalsSection,
+}
+
+/// `[approvals]`: what `tracewarden approve` and the application write (ADR 0049).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct ApprovalsSection {
+    /// The file (default `/etc/tracewarden/approvals.json`), read again when it changes. On Linux, only root can write it.
+    pub file: PathBuf,
+}
+
+impl Default for ApprovalsSection {
+    fn default() -> Self {
+        Self {
+            file: PathBuf::from(places::APPROVALS),
+        }
+    }
 }
 
 /// `[sensor]`: the socket between `tw-sensor` and `tw-core`.
@@ -275,6 +297,9 @@ impl CoreConfig {
             file: journal_dir.with_file_name("devices.json"),
             ..DevicesConfig::default()
         };
+        let approvals = ApprovalsSection {
+            file: journal_dir.with_file_name("approvals.json"),
+        };
         Self {
             profile: ProfileName::default(),
             severity: OwnSeverities::new(),
@@ -294,6 +319,7 @@ impl CoreConfig {
             capture: AllowSection::default(),
             input: AllowSection::default(),
             programs: AllowSection::default(),
+            approvals,
         }
     }
 
@@ -316,6 +342,9 @@ impl CoreConfig {
         }
         if !self.devices.file.is_absolute() || self.devices.file.file_name().is_none() {
             return Err("devices.file must be an absolute path to a file");
+        }
+        if !self.approvals.file.is_absolute() || self.approvals.file.file_name().is_none() {
+            return Err("approvals.file must be an absolute path to a file");
         }
         self.ransomware.mode.check()?;
         let socket = &self.ransomware.socket;

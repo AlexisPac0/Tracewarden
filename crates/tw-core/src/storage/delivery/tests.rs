@@ -100,8 +100,8 @@ const SECOND: Duration = Duration::from_secs(1);
 fn alerts_the_journal_takes_are_written_at_once() {
     let (mut delivery, mut sink) = (delivery(), Sink::new(Mode::Works));
     let now = Instant::now();
-    delivery.deliver(&mut sink, &alert(1), now).unwrap();
-    delivery.deliver(&mut sink, &alert(2), now).unwrap();
+    delivery.deliver(&mut sink, alert(1).into(), now).unwrap();
+    delivery.deliver(&mut sink, alert(2).into(), now).unwrap();
     assert_eq!(sink.written(), ["1", "2"]);
     assert_eq!(delivery.counts(), counts(2, 0, 0));
 }
@@ -110,11 +110,11 @@ fn alerts_the_journal_takes_are_written_at_once() {
 fn an_alert_a_full_disk_refuses_waits_and_is_tried_every_5_seconds() {
     let (mut delivery, mut sink) = (delivery(), Sink::new(Mode::Full));
     let start = Instant::now();
-    delivery.deliver(&mut sink, &alert(1), start).unwrap();
+    delivery.deliver(&mut sink, alert(1).into(), start).unwrap();
     assert_eq!((sink.attempts, delivery.counts()), (1, counts(0, 1, 0)));
     // New alerts wait behind it: no attempt before 5 seconds, whatever comes.
     let early = start + 5 * SECOND - Duration::from_nanos(1);
-    delivery.deliver(&mut sink, &alert(2), early).unwrap();
+    delivery.deliver(&mut sink, alert(2).into(), early).unwrap();
     delivery.retry_if_due(&mut sink, early).unwrap();
     assert_eq!((sink.attempts, delivery.counts()), (1, counts(0, 2, 0)));
     // Still full: one attempt, and 5 more seconds.
@@ -135,7 +135,7 @@ fn an_alert_a_full_disk_refuses_waits_and_is_tried_every_5_seconds() {
     assert_eq!(delivery.retry_at, None);
     // Back to normal: no wait for the next one.
     delivery
-        .deliver(&mut sink, &alert(3), start + 10 * SECOND)
+        .deliver(&mut sink, alert(3).into(), start + 10 * SECOND)
         .unwrap();
     assert_eq!(sink.written(), ["1", "2", "3"]);
 }
@@ -145,7 +145,7 @@ fn an_alert_is_never_written_twice_when_the_disk_fills_again() {
     let (mut delivery, mut sink) = (delivery(), Sink::new(Mode::Full));
     let start = Instant::now();
     for n in 1..=3 {
-        delivery.deliver(&mut sink, &alert(n), start).unwrap();
+        delivery.deliver(&mut sink, alert(n).into(), start).unwrap();
     }
     sink.mode = Mode::Works;
     sink.room = 2;
@@ -169,7 +169,7 @@ fn past_8_mib_the_oldest_are_kept_and_the_newest_lost_then_reported() {
     for n in 0..fit + 7 {
         // Numbers of the same length, so every alert is.
         delivery
-            .deliver(&mut sink, &alert(1_000_000 + n as u64), start)
+            .deliver(&mut sink, alert(1_000_000 + n as u64).into(), start)
             .unwrap();
     }
     assert_eq!(delivery.counts(), counts(0, fit, 7));
@@ -185,7 +185,7 @@ fn past_8_mib_the_oldest_are_kept_and_the_newest_lost_then_reported() {
     assert_eq!(written[fit], "lost 7 of 7");
     // Reported once, and there is room again.
     delivery
-        .deliver(&mut sink, &alert(1), start + 5 * SECOND)
+        .deliver(&mut sink, alert(1).into(), start + 5 * SECOND)
         .unwrap();
     assert_eq!(sink.written().len(), fit + 2);
     assert_eq!(delivery.counts(), counts(fit as u64 + 2, 0, 7));
@@ -198,8 +198,12 @@ fn a_loss_the_journal_cannot_take_either_is_reported_later_with_the_next_ones() 
     let start = Instant::now();
     let mut bad = alert(1);
     bad.title = String::new();
-    delivery.deliver(&mut sink, &bad, start).unwrap();
-    delivery.deliver(&mut sink, &bad, start).unwrap();
+    delivery
+        .deliver(&mut sink, bad.clone().into(), start)
+        .unwrap();
+    delivery
+        .deliver(&mut sink, bad.clone().into(), start)
+        .unwrap();
     assert_eq!((sink.attempts, delivery.counts()), (1, counts(0, 0, 2)));
     sink.mode = Mode::Works;
     delivery
@@ -210,7 +214,7 @@ fn a_loss_the_journal_cannot_take_either_is_reported_later_with_the_next_ones() 
         .retry_if_due(&mut sink, start + 5 * SECOND)
         .unwrap();
     delivery
-        .deliver(&mut sink, &bad, start + 6 * SECOND)
+        .deliver(&mut sink, bad.clone().into(), start + 6 * SECOND)
         .unwrap();
     assert_eq!(sink.written(), ["lost 2 of 2", "lost 1 of 3"]);
 }
@@ -220,10 +224,12 @@ fn status_shows_the_20_latest_alerts_written_newest_first() {
     let (mut delivery, mut sink) = (delivery(), Sink::new(Mode::Works));
     let start = Instant::now();
     for n in 1..=25 {
-        delivery.deliver(&mut sink, &alert(n), start).unwrap();
+        delivery.deliver(&mut sink, alert(n).into(), start).unwrap();
     }
     sink.mode = Mode::Full;
-    delivery.deliver(&mut sink, &alert(26), start).unwrap();
+    delivery
+        .deliver(&mut sink, alert(26).into(), start)
+        .unwrap();
     let status = delivery.status();
     assert_eq!((status.written, status.pending, status.lost), (25, 1, 0));
     let seqs: Vec<u64> = status.latest.iter().map(|alert| alert.seq).collect();
@@ -232,7 +238,9 @@ fn status_shows_the_20_latest_alerts_written_newest_first() {
     // One that waited is shown once written, and so is the report on those lost.
     let mut bad = alert(27);
     bad.title = String::new();
-    delivery.deliver(&mut sink, &bad, start).unwrap();
+    delivery
+        .deliver(&mut sink, bad.clone().into(), start)
+        .unwrap();
     sink.mode = Mode::Works;
     delivery
         .retry_if_due(&mut sink, start + 5 * SECOND)
@@ -247,7 +255,7 @@ fn status_shows_the_20_latest_alerts_written_newest_first() {
 fn stopping_tries_a_last_time_without_waiting() {
     let (mut delivery, mut sink) = (delivery(), Sink::new(Mode::Full));
     let now = Instant::now();
-    delivery.deliver(&mut sink, &alert(1), now).unwrap();
+    delivery.deliver(&mut sink, alert(1).into(), now).unwrap();
     sink.mode = Mode::Works;
     delivery.finish(&mut sink, now).unwrap();
     assert_eq!(sink.written(), ["1"]);
@@ -258,8 +266,8 @@ fn stopping_tries_a_last_time_without_waiting() {
 fn what_still_waits_when_it_stops_is_counted_as_lost() {
     let (mut delivery, mut sink) = (delivery(), Sink::new(Mode::Full));
     let now = Instant::now();
-    delivery.deliver(&mut sink, &alert(1), now).unwrap();
-    delivery.deliver(&mut sink, &alert(2), now).unwrap();
+    delivery.deliver(&mut sink, alert(1).into(), now).unwrap();
+    delivery.deliver(&mut sink, alert(2).into(), now).unwrap();
     delivery.finish(&mut sink, now).unwrap();
     assert_eq!((sink.attempts, delivery.counts()), (2, counts(0, 0, 2)));
 }
@@ -269,7 +277,7 @@ fn a_journal_that_refuses_every_write_is_an_error() {
     let (mut delivery, mut sink) = (delivery(), Sink::new(Mode::Poisoned));
     let now = Instant::now();
     assert!(matches!(
-        delivery.deliver(&mut sink, &alert(1), now),
+        delivery.deliver(&mut sink, alert(1).into(), now),
         Err(JournalError::Poisoned)
     ));
     // The caller stops: the alert that waits, and 3 more it still had, are lost.

@@ -72,6 +72,7 @@ fn each_alert_is_one_escaped_warn_line() {
         bans: Bans::without_memory(&BansConfig::default()),
         pauses: Pauses::new(PauseMode::Off, None),
         allowed: tw_core::config::Allowed::default(),
+        approvals: PathBuf::from("/no/approvals.json"),
     };
     let engine = engine::spawn(events, setup, sender).unwrap();
 
@@ -108,7 +109,7 @@ fn each_alert_is_one_escaped_warn_line() {
         id: EventId::generate(),
         ..event
     });
-    let alert = alerts.recv_timeout(Duration::from_secs(10)).unwrap();
+    let alert = alerts.recv_timeout(Duration::from_secs(10)).unwrap().alert;
     drop(bus);
     engine.join().unwrap();
 

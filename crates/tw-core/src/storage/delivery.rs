@@ -12,11 +12,11 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use tw_api::{AlertStatus, AlertsStatus};
+use tw_api::{AlertStatus, AlertsStatus, AskedStatus};
 use tw_schema::alert::{Alert, AlertsNotWritten};
 use tw_schema::{Hostname, Timestamp};
 
-use crate::engine::alerts;
+use crate::engine::{Raised, alerts};
 use crate::journal::{Journal, JournalError, RecordKind};
 use crate::status;
 
@@ -53,8 +53,8 @@ pub(super) struct Delivered {
 #[derive(Debug)]
 pub(super) struct Delivery {
     host: Hostname,
-    /// Encoded alerts, oldest first.
-    pending: VecDeque<String>,
+    /// Encoded alerts, oldest first, each with what the owner can say is normal.
+    pending: VecDeque<(String, Option<AskedStatus>)>,
     pending_bytes: usize,
     /// When the journal may be tried again; `None` if it took the last alert.
     retry_at: Option<Instant>,
@@ -117,11 +117,11 @@ impl Delivery {
     pub(super) fn deliver(
         &mut self,
         sink: &mut impl AlertSink,
-        alert: &Alert,
+        raised: Raised,
         now: Instant,
     ) -> Result<(), JournalError> {
-        match alert.to_json() {
-            Ok(json) => self.keep(json),
+        match raised.alert.to_json() {
+            Ok(json) => self.keep(json, raised.asked),
             // No later attempt would do better.
             Err(error) => self.lose(1, &format!("cannot be encoded: {error}")),
         }
@@ -170,25 +170,25 @@ impl Delivery {
         }
     }
 
-    fn keep(&mut self, json: String) {
+    fn keep(&mut self, json: String, asked: Option<AskedStatus>) {
         if self.pending_bytes + json.len() > MAX_PENDING_BYTES {
             self.lose(1, "too many alerts already wait for the journal");
             return;
         }
         self.pending_bytes += json.len();
-        self.pending.push_back(json);
+        self.pending.push_back((json, asked));
     }
 
     fn flush(&mut self, sink: &mut impl AlertSink, now: Instant) -> Result<(), JournalError> {
-        while let Some(json) = self.pending.front() {
+        while let Some((json, _)) = self.pending.front() {
             if !self.wrote(sink.append_alert_json(json), now)? {
                 return Ok(());
             }
-            if let Some(json) = self.pending.pop_front() {
+            if let Some((json, asked)) = self.pending.pop_front() {
                 self.pending_bytes -= json.len();
                 // What waited is kept encoded, to count its size exactly.
                 if let Ok(alert) = Alert::from_json(json.as_bytes()) {
-                    self.show(&alert);
+                    self.show(&alert, asked);
                 }
             }
         }
@@ -210,7 +210,7 @@ impl Delivery {
         };
         if self.wrote(sink.append_alert_json(&json), now)? {
             self.reported = self.lost;
-            self.show(&alert);
+            self.show(&alert, None);
             alerts::log(&alert);
         }
         Ok(())
@@ -246,9 +246,10 @@ impl Delivery {
     }
 
     /// Keeps the alert just written for status.
-    fn show(&mut self, alert: &Alert) {
+    fn show(&mut self, alert: &Alert, asked: Option<AskedStatus>) {
         self.latest.truncate(LATEST - 1);
-        let alert = status::alert_status(self.last_seq, alert);
+        let mut alert = status::alert_status(self.last_seq, alert);
+        alert.asked = asked;
         self.fresh.push(alert.clone());
         self.latest.push_front(alert);
     }

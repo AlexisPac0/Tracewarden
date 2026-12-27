@@ -197,6 +197,7 @@ fn source(rules: Vec<RuleStatus>, refused: Refused, alerts: AlertsStatus) -> Sta
         pauses: PausesView::default(),
         devices: crate::devices::DevicesView::default(),
         profile: ProfileView::default(),
+        approvals: ApprovalsView::default(),
     }
 }
 

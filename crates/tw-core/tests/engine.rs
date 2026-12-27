@@ -30,6 +30,7 @@ use tw_engine::{LoadedRule, MAX_COLLECTED, MAX_KEYS, Rule};
 use tw_schema::alert::{
     Alert, Body, EventsDropped, JournalRestarted, Severity, Sha256, Suppressed, Suppression, Value,
 };
+use tw_schema::approval::{Approval, Approvals, Approved, Right, Seal};
 use tw_schema::{
     Action, AuthenticationTarget, Event, EventId, FilePath, Hostname, Keyword, Outcome, Process,
     Remote, Source, Target, Timestamp, UserName,
@@ -141,7 +142,7 @@ fn login(outcome: Outcome, user: &[u8], ip: &str, time: Timestamp) -> Event {
 struct Running {
     bus: Bus<Event>,
     engine: EngineHandle,
-    alerts: Receiver<Alert>,
+    alerts: Receiver<engine::Raised>,
     clock: FakeClock,
 }
 
@@ -161,6 +162,7 @@ fn setup(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>) -> EngineSetup {
         bans: bans(Mode::Off),
         pauses: Pauses::new(PauseMode::Off, None),
         allowed: tw_core::config::Allowed::default(),
+        approvals: PathBuf::from("/no/approvals.json"),
     }
 }
 
@@ -213,11 +215,18 @@ impl Running {
     fn finish(self) -> (Vec<Alert>, engine::EngineReport) {
         drop(self.bus);
         let report = self.engine.join().unwrap();
-        (self.alerts.try_iter().collect(), report)
+        (
+            self.alerts.try_iter().map(|raised| raised.alert).collect(),
+            report,
+        )
     }
 }
 
-fn next(alerts: &Receiver<Alert>) -> Alert {
+fn next(alerts: &Receiver<engine::Raised>) -> Alert {
+    next_raised(alerts).alert
+}
+
+fn next_raised(alerts: &Receiver<engine::Raised>) -> engine::Raised {
     alerts
         .recv_timeout(Duration::from_secs(10))
         .expect("no alert")
@@ -841,7 +850,7 @@ fn an_address_a_rule_fires_for_would_be_banned_and_the_alert_comes_first() {
     let bans = engine.bans();
     drop(bus);
     engine.join().unwrap();
-    let raised: Vec<Alert> = alerts.iter().collect();
+    let raised: Vec<Alert> = alerts.iter().map(|raised| raised.alert).collect();
     let ids: Vec<&str> = raised.iter().map(|alert| alert.feature.as_str()).collect();
     assert_eq!(ids, ["TW-IDN-001", "TW-RSP-001", "TW-IDN-001"]);
     let Body::Ban(ban) = &raised[1].body else {
@@ -870,7 +879,7 @@ fn the_rate_limits_do_not_protect_an_address() {
     } = running;
     drop(bus);
     engine.join().unwrap();
-    let raised: Vec<Alert> = alerts.iter().collect();
+    let raised: Vec<Alert> = alerts.iter().map(|raised| raised.alert).collect();
     let count = |id: &str| raised.iter().filter(|a| a.feature.as_str() == id).count();
     assert!(count("TW-IDN-001") <= 21, "{}", count("TW-IDN-001"));
     assert_eq!(count("TW-RSP-001"), 200);
@@ -930,20 +939,24 @@ fn what_a_ban_would_stop_is_counted_and_written_when_the_engine_stops() {
     assert!(written.contains("\"events\":3"), "{written}");
 }
 
+/// A rule on who reads secrets, as it ships.
+fn secrets_rule(id: &str) -> LoadedRule {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../rules/files/{id}.toml"));
+    let text = std::fs::read(&file).unwrap();
+    LoadedRule {
+        rule: Rule::from_toml(&file, &text).unwrap(),
+        file: PathBuf::from(format!("{DIR}/files/{id}.toml")),
+        sha256: Sha256::from_bytes([7; 32]),
+    }
+}
+
 #[test]
 fn a_program_the_owner_allows_raises_nothing() {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/files/TW-FIL-014.toml");
-    let text = std::fs::read(&file).unwrap();
-    let rule = LoadedRule {
-        rule: Rule::from_toml(&file, &text).unwrap(),
-        file: PathBuf::from(format!("{DIR}/files/TW-FIL-014.toml")),
-        sha256: Sha256::from_bytes([7; 32]),
-    };
     let mut allowed = tw_core::config::Allowed::default();
     allowed.secrets.allow = vec![PathBuf::from("/opt/backup")];
     let setup = EngineSetup {
         allowed,
-        ..setup(vec![rule], Vec::new())
+        ..setup(vec![secrets_rule("TW-FIL-014")], Vec::new())
     };
     let running = start_with(setup, 64);
     for exe in ["/opt/backup/bin/run", "/usr/bin/node"] {
@@ -1030,6 +1043,104 @@ fn acts(running: &Running, pid: u32, exe: &str, target: Target) {
         target,
     };
     running.bus.publish(event);
+}
+
+/// What the engine shows of the approvals, once `is_it` is true: it shows them after each event, not before the alert.
+fn shown_approvals(
+    running: &Running,
+    is_it: fn(&tw_api::ApprovalsStatus) -> bool,
+) -> tw_api::ApprovalsStatus {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let shown = running.engine.approvals().read();
+        if is_it(&shown) {
+            return shown;
+        }
+        assert!(Instant::now() < deadline, "{shown:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The script reads a token, and `sha256` is what is in it.
+fn script_reads(running: &Running, script: &str, sha256: u8) {
+    let mut event = failure(b"x", "203.0.113.7");
+    event.body = tw_schema::Body::Act {
+        actor: Process {
+            pid: 4242,
+            ppid: Some(1),
+            uid: 1000,
+            exe: FilePath::new("/usr/bin/python3.14").unwrap(),
+        },
+        target: Target::File(tw_schema::FileTarget {
+            path: FilePath::new("/home/alice/.aws/credentials").unwrap(),
+            secret: Some(tw_schema::Secret::ServerKey),
+            scrambled: false,
+            script: Some(FilePath::new(script).unwrap()),
+        }),
+    };
+    event.seals = vec![Seal {
+        path: FilePath::new(script).unwrap(),
+        sha256: Sha256::from_bytes([sha256; 32]),
+    }];
+    running.bus.publish(event);
+}
+
+#[test]
+fn what_the_owner_says_is_normal_raises_nothing_until_it_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let approvals = dir.path().join("approvals.json");
+    let setup = EngineSetup {
+        approvals: approvals.clone(),
+        ..setup(vec![secrets_rule("TW-FIL-018")], Vec::new())
+    };
+    let running = start_with(setup, 64);
+    let mine = "/home/alice/deploy.py";
+    script_reads(&running, mine, 1);
+    let raised = next_raised(&running.alerts);
+    let asked = raised.asked.unwrap();
+    assert_eq!(
+        (asked.right.as_str(), asked.refused, asked.changed),
+        ("tokens", None, false)
+    );
+    assert_eq!(asked.script.as_ref().unwrap().as_str(), mine);
+
+    let approved = |path: &str, sha256| Approved {
+        path: FilePath::new(path).unwrap(),
+        sha256,
+    };
+    let list = Approvals(vec![Approval {
+        id: EventId::generate(),
+        right: Right::Tokens,
+        program: approved("/usr/bin/python3.14", None),
+        script: Some(approved(mine, Some(Sha256::from_bytes([1; 32])))),
+        at: Timestamp::now(),
+    }]);
+    tw_os::approvals::save(&approvals, &list).unwrap();
+    // Nobody restarts anything: the file is looked at every second.
+    running.clock.advance(Duration::from_secs(2));
+    script_reads(&running, mine, 1);
+    script_reads(&running, "/home/alice/other.py", 1);
+    script_reads(&running, mine, 2);
+    let asked = [(); 2].map(|()| next_raised(&running.alerts).asked.unwrap());
+    let said = asked.map(|asked| (asked.script.unwrap().as_str().to_owned(), asked.changed));
+    assert_eq!(
+        said,
+        [
+            ("/home/alice/other.py".to_owned(), false),
+            (mine.to_owned(), true)
+        ]
+    );
+    let shown = shown_approvals(&running, |shown| shown.list.len() == 1);
+    assert_eq!(shown.trouble, "");
+    assert!(shown.list[0].sealed);
+
+    // A file that nobody can read approves nothing.
+    std::fs::write(&approvals, "{}").unwrap();
+    running.clock.advance(Duration::from_secs(2));
+    script_reads(&running, mine, 1);
+    assert!(next_raised(&running.alerts).asked.is_some());
+    let shown = shown_approvals(&running, |shown| shown.list.is_empty());
+    assert_ne!(shown.trouble, "");
 }
 
 #[test]
