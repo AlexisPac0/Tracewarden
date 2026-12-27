@@ -11,7 +11,9 @@ something that you wrote or script against does.
   (TW-NET-025). Programs that you allowed to read are left out.
 - **Programs that watch you.** An alert when a program listens to the keyboard (TW-PHY-015) or records the screen (TW-PHY-016), on Linux and on Windows, and when one reads all that you copy (TW-PHY-017) or when a script does it (TW-PHY-018), on Windows.
   Tracewarden never sees the keys, the screen or the copies. `[input] allow` is for your own tools, and `tracewarden capture` also says who records the screen on Linux.
-- For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before. Events are now `tw.event/3`, which adds the keyboard, the screen and the clipboard to `target.secret`.
+- **It is normal.** For the alerts about something of yours, such as a Python script for your shortcuts: a button in the application, or `sudo tracewarden approve NUMBER`. This script may then do this one thing, and not all of Python. The alert comes back if
+  the file changes. The password of an administrator is asked each time; on Windows, account control asks (TW-RSP-006).
+- For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before. Events are now `tw.event/3`, which adds the keyboard, the screen and the clipboard to `target.secret`, the script that opens a file, and `seals`.
 - [What Tracewarden sees, and what it does not](docs/COVERAGE.md), compared with the public list of what attackers do.
 
 ### Changed

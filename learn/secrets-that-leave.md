@@ -20,7 +20,7 @@ Do you know why? Honest reasons:
 - a browser that is in your home, or one that Tracewarden does not know;
 - an editor, or a tool for a cloud, that uses your key for you.
 
-Then tell Tracewarden, in `/etc/tracewarden/config.toml`, and `sudo systemctl restart tw-core`. A program that is allowed to read is followed no more:
+Then click on **It is normal** under the alert about what it read, in the application, or run `sudo tracewarden approve 1234`, with its number: a program that is allowed to read is followed no more. No script can be approved for passwords. For a whole folder, write it in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`:
 
 ```toml
 [secrets]

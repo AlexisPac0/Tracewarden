@@ -50,7 +50,7 @@ was still used by ransomware in 2025.
 - **Update, and restart after a new kernel**: `tracewarden audit` says when the newest is not the one that runs. Most flaws used are old.
 - Do not paste `curl … | sh` from a page without reading what it does.
 - Leave the macros of LibreOffice as they are: off for files that you did not write.
-- To allow a tool of yours, in `/etc/tracewarden/config.toml`:
+- For a tool of yours, click on **It is normal** under the alert, in the application, or run `sudo tracewarden approve 1234`, with its number: the alert comes back if its file changes. For a whole folder, in `/etc/tracewarden/config.toml`:
 
   ```toml
   [programs]

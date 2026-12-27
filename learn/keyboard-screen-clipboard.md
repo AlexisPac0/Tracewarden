@@ -23,7 +23,7 @@ Do you know why? Honest reasons:
 - you ran `evtest` or `libinput` yourself;
 - you share or record your screen with a program that Tracewarden does not know, or that is in your home.
 
-Then tell Tracewarden, in `/etc/tracewarden/config.toml`, and `sudo systemctl restart tw-core`. `[input]` is for the keyboard and the copies, `[capture]` for the screen, the webcam and the microphone:
+Then click on **It is normal** under the alert, in the application, or run `sudo tracewarden approve 1234`, with its number. This program or this script may then do it, and nothing else, until its file changes. For a whole folder, write it in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`. `[input]` is for the keyboard and the copies, `[capture]` for the screen, the webcam and the microphone:
 
 ```toml
 [input]
@@ -87,6 +87,7 @@ within a second of each is not pasting. The same program is told once in ten min
 - **The clipboard**: on Linux, nothing says who reads what you copy. Wayland only gives it to the window that you use.
 - On Windows, the programs that are in `Program Files`, except scripts: an administrator put them there. Nor those that listened before Tracewarden started.
 - On Windows, the older ways to take the screen or to ask for keys: Windows says nothing of them.
+- What goes through a script or a program that you approved: whatever runs as you can have it do something else. Approve what you use, and take back the rest: `tracewarden approve` lists it.
 - What is in the kernel, or in a small box between the keyboard and the machine. Look at the back of a machine that others can reach.
 - What is typed inside a page or a program that is itself a trap: it needs no right to read what you give it.
 
