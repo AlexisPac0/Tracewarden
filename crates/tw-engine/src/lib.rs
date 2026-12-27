@@ -11,6 +11,7 @@
 
 mod after;
 pub mod allow;
+pub mod approve;
 mod cidr;
 mod condition;
 mod count;
