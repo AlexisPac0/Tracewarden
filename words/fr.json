@@ -421,6 +421,15 @@
       "what": "Une clé USB n’a aucune raison de taper au clavier. C’est ainsi que les clés piégées prennent une machine.",
       "you": "C’est rare : seuls quelques outils pour développeurs font les deux."
     },
+    "TW-PHY-015": {
+      "title": "Un programme écoute le clavier",
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Normal si c’est ton outil pour les touches. Sinon, ne tape aucun mot de passe sur cette machine.",
+      "what": "Il reçoit chaque touche que tu presses, mots de passe compris, quelle que soit la fenêtre où tu écris.",
+      "you": "Oui, si tu t’en sers pour changer ce que font les touches, pour des raccourcis ou des macros."
+    },
     "TW-RSP-001": {
       "facts": [
         "{text:target.source_ip}"

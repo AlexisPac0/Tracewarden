@@ -1,0 +1,76 @@
+# Programs that need the keyboard for all to work, and those made to change what its keys do. Python and `evtest` are not here: a spy uses them.
+# To add one of your own: [input] allow, in config.toml (/etc/tracewarden). This file is replaced by updates.
+format = "tw.rule/1"
+id = "TW-PHY-015"
+title = "A program listens to the keyboard"
+severity = "high"
+attack = ["T1056.001"]                 # Input Capture: Keylogging
+learn = "keyboard-screen-clipboard"
+category = "file"
+about = ["actor.exe"]
+
+[[match]]
+field = "target.secret"
+equals = "keyboard"
+
+[[except]]
+field = "actor.exe"
+in = [
+    # They give the keyboard to the session that is in front, and know which keys turn the machine off.
+    "/usr/lib/systemd/systemd",
+    "/usr/lib/systemd/systemd-logind",
+    "/usr/lib/systemd/systemd-udevd",
+    "/usr/bin/udevadm",
+    "/usr/lib/elogind/elogind",
+    "/usr/libexec/elogind/elogind",
+    "/usr/bin/seatd",
+    "/usr/bin/acpid",
+    "/usr/sbin/acpid",
+    # The password of the disk, and terminals without a desktop.
+    "/usr/bin/plymouthd",
+    "/usr/sbin/plymouthd",
+    "/usr/bin/kmscon",
+    "/usr/libexec/kmscon/kmscon",
+    # Desktops, which get it from the first ones. Then Xorg, on Fedora, Arch, and Debian and Ubuntu.
+    "/usr/bin/gnome-shell",
+    "/usr/bin/kwin_wayland",
+    "/usr/bin/cosmic-comp",
+    "/usr/bin/gamescope",
+    "/usr/bin/Hyprland",
+    "/usr/bin/labwc",
+    "/usr/bin/niri",
+    "/usr/bin/river",
+    "/usr/bin/sway",
+    "/usr/bin/wayfire",
+    "/usr/bin/weston",
+    "/usr/libexec/Xorg",
+    "/usr/lib/Xorg",
+    "/usr/lib/xorg/Xorg",
+]
+
+[[except]]
+field = "actor.exe"
+in = [
+    # To change what the keys do.
+    "/usr/bin/kanata",
+    "/usr/bin/keyd",
+    "/usr/bin/kmonad",
+    "/usr/bin/xremap",
+    "/usr/bin/thd",
+    "/usr/sbin/thd",
+    # Braille.
+    "/usr/bin/brltty",
+    # Lights and settings of keyboards and mice, and their updates.
+    "/usr/bin/ckb-next-daemon",
+    "/usr/bin/logid",
+    "/usr/bin/openrgb",
+    "/usr/bin/ratbagd",
+    "/usr/libexec/ratbagd",
+    "/usr/libexec/fwupd/fwupd",
+    # Virtual machines that are given a keyboard.
+    "/usr/bin/qemu-kvm",
+    "/usr/bin/qemu-system-x86_64",
+    "/usr/libexec/qemu-kvm",
+    # Its controller is a keyboard too.
+    "/home/*/.local/share/Steam/ubuntu12_32/steam",
+]

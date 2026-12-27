@@ -1,5 +1,5 @@
-//! The programs the owner allows, besides those the rules know: `[secrets]`, `[tokens]`, `[encryption]`, `[capture]` and
-//! `[programs]` of `/etc/tracewarden/config.toml` (ADR 0022, ADR 0028, ADR 0029, ADR 0023, ADR 0027).
+//! The programs the owner allows, besides those the rules know: `[secrets]`, `[tokens]`, `[encryption]`, `[capture]`,
+//! `[input]` and `[programs]` of `/etc/tracewarden/config.toml` (ADR 0022, ADR 0028, ADR 0029, ADR 0023, ADR 0048, ADR 0027).
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +7,7 @@ use crate::condition;
 use serde::Deserialize;
 use tw_schema::{Body, Event, FilePath, Secret, Target};
 
-/// `[secrets]`, `[tokens]`, `[encryption]`, `[capture]` or `[programs]`: programs that the owner allows, besides those the rules know.
+/// `[secrets]`, `[tokens]`, `[encryption]`, `[capture]`, `[input]` or `[programs]`: programs that the owner allows, besides those the rules know.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
@@ -27,8 +27,10 @@ pub struct Allowed {
     pub tokens: AllowSection,
     /// Who may turn files to noise.
     pub encryption: AllowSection,
-    /// Who may open the webcam and the microphone.
+    /// Who may open the webcam and the microphone, and record the screen.
     pub capture: AllowSection,
+    /// Who may listen to the keyboard, and read all that is copied.
+    pub input: AllowSection,
     /// Who may start from a temporary folder or from memory, start a shell, or start what does; and go to the Internet from an odd place.
     pub programs: AllowSection,
 }
@@ -41,6 +43,7 @@ impl Allowed {
         tokens: AllowSection,
         encryption: AllowSection,
         capture: AllowSection,
+        input: AllowSection,
         programs: AllowSection,
     ) -> Self {
         Self {
@@ -48,6 +51,7 @@ impl Allowed {
             tokens,
             encryption,
             capture,
+            input,
             programs,
         }
     }
@@ -82,6 +86,9 @@ impl Allowed {
         if !self.capture.allow.iter().all(is_place) {
             return Err("capture.allow must be absolute paths to programs or their folders");
         }
+        if !self.input.allow.iter().all(is_place) {
+            return Err("input.allow must be absolute paths to programs or their folders");
+        }
         if !self.programs.allow.iter().all(is_place) {
             return Err("programs.allow must be absolute paths to programs or their folders");
         }
@@ -98,7 +105,10 @@ impl Allowed {
             Target::File(file) if file.scrambled => self.encryption.has(&actor.exe),
             Target::File(file) => match file.secret {
                 None => false,
-                Some(Secret::Camera | Secret::Microphone) => self.capture.has(&actor.exe),
+                Some(Secret::Camera | Secret::Microphone | Secret::Screen) => {
+                    self.capture.has(&actor.exe)
+                }
+                Some(Secret::Keyboard | Secret::Clipboard) => self.input.has(&actor.exe),
                 Some(Secret::PackageToken | Secret::GitToken | Secret::ServerKey) => {
                     self.tokens.has(&actor.exe) || self.secrets.has(&actor.exe)
                 }

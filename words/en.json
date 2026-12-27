@@ -380,6 +380,14 @@
       "what": "A USB stick has no reason to type. This is how trapped sticks take over a machine.",
       "you": "Rarely: only a few tools for developers do both."
     },
+    "TW-PHY-015": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Fine if it is a tool of yours for the keys. Otherwise, type no password on this machine.",
+      "what": "It gets each key that you press, passwords included, whatever window you type in.",
+      "you": "Yes, if you use it to change what keys do, for shortcuts or for macros."
+    },
     "TW-RSP-001": {
       "facts": [
         "{text:target.source_ip}"

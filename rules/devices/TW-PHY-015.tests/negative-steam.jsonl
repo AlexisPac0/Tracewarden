@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDG000000000000000KBD011","time":"2026-12-27T08:00:00Z","host":"pc","source":"fanotify.capture","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/home/alice/.local/share/Steam/ubuntu12_32/steam"},"target":{"path":"/dev/hidraw4","secret":"keyboard"},"container":null,"caused_by":null}
