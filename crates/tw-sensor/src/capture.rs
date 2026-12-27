@@ -31,6 +31,8 @@ use tw_schema::{
 };
 
 use crate::client::EventSender;
+use crate::exec::Recent;
+use crate::scripts;
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "fanotify.capture";
@@ -52,7 +54,7 @@ const MAX_TOLD: usize = 1024;
 const MAX_LOOKED: usize = 64;
 
 /// Settings of [`Capture`]. Start from [`CaptureConfig::default`] and change what you need.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct CaptureConfig {
     /// The folder devices are in (default `/dev`).
@@ -65,6 +67,8 @@ pub struct CaptureConfig {
     pub quiet: Duration,
     /// How long a program has a keyboard open before it is one that listens to it (default 1 s).
     pub glance: Duration,
+    /// The programs that started lately, to name what an interpreter runs.
+    pub recent: Recent,
 }
 
 impl Default for CaptureConfig {
@@ -75,6 +79,7 @@ impl Default for CaptureConfig {
             interval: Duration::from_secs(5),
             quiet: Duration::from_secs(600),
             glance: Duration::from_secs(1),
+            recent: Recent::default(),
         }
     }
 }
@@ -380,7 +385,15 @@ impl Watcher {
     fn tell(&mut self, kind: Secret, running: &Running, held: Option<PathBuf>) {
         let root = machine();
         let exe = self.programs.path(running, root, &homes_of(root));
-        let who = (exe, running.user, kind);
+        let Ok(exe) = FilePath::new(&exe) else {
+            tracing::warn!(
+                "a device was opened by a program whose path cannot be told: it is too long"
+            );
+            return;
+        };
+        let script = scripts::of(&self.config.recent, running.pid, running.parent, &exe);
+        let runs = script.as_ref().unwrap_or(&exe);
+        let who = (runs.as_str().to_owned(), running.user, kind);
         let now = Instant::now();
         let quiet = self.config.quiet;
         if self.told.get(&who).is_some_and(|last| now - *last < quiet) {
@@ -395,11 +408,7 @@ impl Watcher {
         let Some(path) = held.or_else(first) else {
             return;
         };
-        let (Ok(exe), Ok(path)) = (FilePath::new(&who.0), FilePath::new(path.to_string_lossy()))
-        else {
-            tracing::warn!(
-                "a device was opened by a program whose path cannot be told: it is too long"
-            );
+        let Ok(path) = FilePath::new(path.to_string_lossy()) else {
             return;
         };
         let event = Event {
@@ -419,7 +428,7 @@ impl Watcher {
                     path,
                     secret: Some(kind),
                     scrambled: false,
-                    script: None,
+                    script,
                 }),
             },
             container: None,

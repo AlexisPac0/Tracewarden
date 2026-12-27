@@ -12,6 +12,7 @@
 //! - `tools` (Windows only): the programs of the system that we ask;
 //! - [`secrets`]: where passwords, keys and tokens are in a home of Windows;
 //! - [`pairs`]: the processes that open one and go to the Internet, which one program knows on Linux, and two on Windows;
+//! - [`script`]: what an interpreter runs;
 //! - [`approvals`] and [`seal`]: what the owner said is normal, and what was in it;
 //! - [`accounts`]: the users, as numbers;
 //! - [`command`]: the words of a command of Windows, and what it looks like;
@@ -25,6 +26,7 @@ pub mod held;
 pub mod net;
 pub mod pairs;
 pub mod places;
+pub mod script;
 #[cfg(any(windows, test))]
 mod sddl;
 pub mod seal;

@@ -1,8 +1,10 @@
 //! The sensor on Windows: a service, or a program in a terminal.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use tw_os::places;
 use tw_os::service::{self, Way};
 use tw_os::stop::Stop;
 use tw_sensor::cli::Options;
@@ -55,7 +57,9 @@ fn serve(options: Options, stop: &Stop, way: Way) -> bool {
 }
 
 fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std::error::Error>> {
-    let client = Client::start(ClientConfig::new(options.socket))?;
+    let mut config = ClientConfig::new(options.socket);
+    config.approvals = Some(PathBuf::from(places::APPROVALS));
+    let client = Client::start(config)?;
     let heartbeat = Heartbeat::for_this_process()?.spawn(client.sender(), options.heartbeat)?;
     tracing::info!(
         version = tw_os::VERSION,

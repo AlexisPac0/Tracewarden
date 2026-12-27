@@ -1,10 +1,12 @@
 //! The sensor on Linux: all its sources, and the end of the rights of the start.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use tw_os::pairs::Pairs;
+use tw_os::places;
 use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
@@ -90,7 +92,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         || line.is_some())
     .then(|| Store::open(&options.state_dir))
     .transpose()?;
-    let client = Client::start(ClientConfig::new(options.socket))?;
+    let mut config = ClientConfig::new(options.socket);
+    config.approvals = Some(PathBuf::from(places::APPROVALS));
+    let client = Client::start(config)?;
     let heartbeat = Heartbeat::for_this_process()?.spawn(client.sender(), options.heartbeat)?;
     tracing::info!(
         version = tw_os::VERSION,
@@ -131,18 +135,23 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
             Web::start(config, store, client.sender())
         })
         .transpose()?;
+    let recent = Recent::default();
     // Who opens a secret and goes to the Internet.
     let pairs = Pairs::default();
     let secrets = gate
         .map(|gate| {
-            let config = SecretsConfig::default();
+            let mut config = SecretsConfig::default();
+            config.recent = recent.clone();
             Secrets::start(config, gate, client.sender(), pairs.clone())
         })
         .transpose()?;
     let capture = lines
-        .map(|lines| Capture::start(CaptureConfig::default(), lines, client.sender()))
+        .map(|lines| {
+            let mut config = CaptureConfig::default();
+            config.recent = recent.clone();
+            Capture::start(config, lines, client.sender())
+        })
         .transpose()?;
-    let recent = Recent::default();
     let exec = probes
         .map(|probes| Exec::start(probes, client.sender(), recent.clone()))
         .transpose()?;

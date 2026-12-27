@@ -1,7 +1,6 @@
 //! What our program in the kernel says of connections, in `crates/tw-ebpf/exec.bpf.c`: it tells when a process asks for one, before anything is sent.
 
 use std::fmt;
-use std::fs;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::sync::Arc;
@@ -16,9 +15,10 @@ use tw_program::{Programs, Running, homes_of, machine};
 use tw_schema::{FilePath, Process};
 
 use super::record::Record;
-use super::{Teller, is_here, script};
+use super::{Teller, is_here};
 use crate::client::EventSender;
 use crate::exec::{Recent, UNKNOWN};
+use crate::scripts;
 use crate::store::Store;
 
 /// Longest wait between two checks for [`Connections::stop`], in milliseconds.
@@ -26,9 +26,6 @@ const TICK: u8 = 100;
 
 /// How long the start of a program that just connected may take to be read, from the other list of the kernel.
 const LATE: Duration = Duration::from_millis(100);
-
-/// Most bytes read of the arguments of a process.
-const MAX_ARGS: usize = 4096;
 
 /// What the kernel says of connections. See [`crate::exec::Probes`].
 pub struct Line {
@@ -160,7 +157,7 @@ impl Who {
             self.exe(record)
         });
         let exe = found.unwrap_or_else(|| self.unknown.clone());
-        let program = self.script(record, &exe);
+        let program = scripts::of(&self.recent, record.pid, record.ppid, &exe);
         let actor = Process {
             pid: record.pid,
             ppid: Some(record.ppid),
@@ -181,32 +178,6 @@ impl Who {
         let path = self.programs.path(&running, root, &homes_of(root));
         FilePath::new(path).ok()
     }
-
-    /// The script that the interpreter `exe` runs, if it is one.
-    fn script(&self, record: &Record, exe: &FilePath) -> Option<FilePath> {
-        // A copy of a process runs the same as the one it comes from, until it starts something.
-        for pid in [record.pid, record.ppid] {
-            if let Some((process, script)) = self.recent.running(pid) {
-                if process.exe == *exe {
-                    return script;
-                }
-            }
-        }
-        let args = args(record.pid);
-        let typed = script::typed(exe.as_str(), &args)?;
-        let folder = || fs::read_link(format!("/proc/{}/cwd", record.pid)).ok();
-        FilePath::new(script::placed(typed, folder)).ok()
-    }
-}
-
-/// The arguments of a process, as it says them now.
-fn args(pid: u32) -> Vec<String> {
-    let mut bytes = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-    bytes.truncate(MAX_ARGS);
-    bytes
-        .split(|byte| *byte == 0)
-        .map(|arg| String::from_utf8_lossy(arg).into_owned())
-        .collect()
 }
 
 #[cfg(test)]

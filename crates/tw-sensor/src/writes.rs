@@ -32,6 +32,7 @@ use crate::client::EventSender;
 use crate::exec::{Recent, UNKNOWN};
 use crate::noise;
 use crate::reserve::Reserves;
+use crate::scripts;
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "fanotify.writes";
@@ -266,6 +267,8 @@ impl Teller {
         let Ok(path) = FilePath::new(readable(path.as_os_str())) else {
             return;
         };
+        let parent = actor.ppid.unwrap_or_default();
+        let script = scripts::of(&self.recent, pid, parent, &actor.exe);
         self.sender.send(&Event {
             id: EventId::generate(),
             time: Timestamp::now(),
@@ -278,7 +281,7 @@ impl Teller {
                     path,
                     secret: None,
                     scrambled: true,
-                    script: None,
+                    script,
                 }),
             },
             container: None,

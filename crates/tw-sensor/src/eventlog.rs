@@ -381,9 +381,9 @@ impl Follower {
                                 "who goes to other machines is NOT WATCHED: the firewall of Windows is off, or does not write it"
                             );
                         }
-                        Some(Said::Listens(kind, copy, actor)) => {
+                        Some(Said::Listens(kind, copy, actor, script)) => {
                             if let Some(listeners) = &mut self.listeners {
-                                listeners.tell(kind, copy, actor, Instant::now());
+                                listeners.tell(kind, copy, (actor, script), Instant::now());
                             }
                         }
                         Some(Said::Hears) => {

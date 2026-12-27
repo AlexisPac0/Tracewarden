@@ -22,18 +22,21 @@
 //! Resending never duplicates an event: `tw-core` publishes only whole frames, and a write that
 //! failed did not hand it the whole frame.
 
+use std::borrow::Cow;
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use tw_os::net::UnixStream;
 use tw_schema::Event;
 use tw_schema::framing;
+
+use crate::sealing::Sealing;
 
 /// How often an idle writer checks for a closed connection and for [`Client::stop`].
 const IDLE_CHECK: Duration = Duration::from_millis(100);
@@ -60,6 +63,8 @@ pub struct ClientConfig {
     pub backoff_min: Duration,
     /// Longest wait before reconnecting (default 5 s).
     pub backoff_max: Duration,
+    /// The file of what the owner approved: the files in it are sealed (default none).
+    pub approvals: Option<PathBuf>,
 }
 
 impl ClientConfig {
@@ -72,6 +77,7 @@ impl ClientConfig {
             queue_bytes: NonZeroUsize::new(8 * 1024 * 1024).unwrap_or(NonZeroUsize::MIN),
             backoff_min: Duration::from_millis(100),
             backoff_max: Duration::from_secs(5),
+            approvals: None,
         }
     }
 }
@@ -198,13 +204,15 @@ pub struct EventSender {
     queue: SyncSender<Queued>,
     shared: Arc<Shared>,
     max_bytes: usize,
+    /// `None` if nothing is sealed.
+    sealing: Option<Arc<Mutex<Sealing>>>,
 }
 
 impl EventSender {
     /// Queues `event` for `tw-core`; returns `false` if it was dropped (and counted) because the
     /// queue is full or the client stopped.
     pub fn send(&self, event: &Event) -> bool {
-        let queued = self.queue(event, None) == Offer::Queued;
+        let queued = self.queue(&self.sealed(event), None) == Offer::Queued;
         if !queued {
             bump(&self.shared.dropped);
         }
@@ -214,7 +222,24 @@ impl EventSender {
     /// Queues `event` for `tw-core`, and has `settled` count it once it leaves the queue. An
     /// event that is not queued is not counted as dropped: the source still has it.
     pub fn offer(&self, event: &Event, settled: &Settled) -> Offer {
-        self.queue(event, Some(settled.clone()))
+        self.queue(&self.sealed(event), Some(settled.clone()))
+    }
+
+    /// The event, with the seals of the files that it names and that were approved.
+    fn sealed<'e>(&self, event: &'e Event) -> Cow<'e, Event> {
+        let Some(sealing) = &self.sealing else {
+            return Cow::Borrowed(event);
+        };
+        // Each change of it is whole, even if a thread panicked while holding the lock.
+        let mut sealing = sealing.lock().unwrap_or_else(PoisonError::into_inner);
+        let seals = sealing.of(event, Instant::now());
+        if seals.is_empty() {
+            return Cow::Borrowed(event);
+        }
+        Cow::Owned(Event {
+            seals,
+            ..event.clone()
+        })
     }
 
     fn queue(&self, event: &Event, settled: Option<Settled>) -> Offer {
@@ -269,6 +294,10 @@ impl Client {
             queue,
             shared: Arc::clone(&shared),
             max_bytes: config.queue_bytes.get(),
+            sealing: config
+                .approvals
+                .clone()
+                .map(|path| Arc::new(Mutex::new(Sealing::new(path)))),
         };
         let writer = Writer {
             config,
