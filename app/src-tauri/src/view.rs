@@ -5,7 +5,8 @@
 
 use serde::Serialize;
 use tw_api::{
-    Activity, AlertStatus, DeviceStatus, History, ProfileStatus, SeverityStatus, ShownValue, Status,
+    Activity, AlertStatus, ApprovalStatus, ApprovalsStatus, AskedStatus, DeviceStatus, History,
+    ProfileStatus, SeverityStatus, ShownValue, Status,
 };
 use tw_audit::{Finding, OpenPort, Outcome, Report};
 use tw_cli::capture::{Now, User};
@@ -14,6 +15,8 @@ use tw_cli::status::StatusError;
 use tw_schema::Timestamp;
 use tw_schema::alert::Value;
 use tw_schema::escape::escaped;
+
+use crate::admin;
 
 /// Why `tw-core` could not be asked.
 #[derive(Debug, Serialize)]
@@ -32,8 +35,32 @@ enum Trouble {
     NotRunning,
     /// This user is not in its group.
     NotAllowed,
+    /// The administrator said no, or closed the window.
+    Declined,
     /// Anything else.
     Other,
+}
+
+impl Failure {
+    /// One that the user can do nothing special about.
+    pub fn other(message: String) -> Self {
+        Self {
+            kind: Trouble::Other,
+            message: safe(&message),
+        }
+    }
+}
+
+impl From<admin::Trouble> for Failure {
+    fn from(trouble: admin::Trouble) -> Self {
+        match trouble {
+            admin::Trouble::Declined => Self {
+                kind: Trouble::Declined,
+                message: String::new(),
+            },
+            admin::Trouble::Failed(why) => Self::other(why),
+        }
+    }
 }
 
 impl From<StatusError> for Failure {
@@ -68,6 +95,7 @@ pub struct State {
     devices: Vec<Device>,
     devices_more: u64,
     profile: Profile,
+    approvals: Approvals,
 }
 
 impl State {
@@ -84,6 +112,7 @@ impl State {
             devices: status.devices.present.iter().map(Device::from).collect(),
             devices_more: status.devices.present_more,
             profile: Profile::from(&status.profile),
+            approvals: Approvals::from(&status.approvals),
         }
     }
 }
@@ -131,6 +160,76 @@ impl From<&SeverityStatus> for Change {
     }
 }
 
+/// What was said to be normal (ADR 0049).
+#[derive(Debug, Serialize)]
+struct Approvals {
+    /// The latest first.
+    list: Vec<Approval>,
+    more: u64,
+    /// Why nothing is approved although there is a list; empty if all is well.
+    trouble: String,
+}
+
+/// One thing that was said to be normal.
+#[derive(Debug, Serialize)]
+struct Approval {
+    /// To take it back.
+    id: String,
+    right: String,
+    program: String,
+    script: Option<String>,
+    at: i64,
+    /// Whether it ends when the file changes.
+    sealed: bool,
+}
+
+impl From<&ApprovalsStatus> for Approvals {
+    fn from(approvals: &ApprovalsStatus) -> Self {
+        Self {
+            list: approvals.list.iter().map(Approval::from).collect(),
+            more: approvals.more,
+            trouble: safe(&approvals.trouble),
+        }
+    }
+}
+
+impl From<&ApprovalStatus> for Approval {
+    fn from(approval: &ApprovalStatus) -> Self {
+        Self {
+            id: safe(&approval.id),
+            right: safe(&approval.right),
+            program: safe(approval.program.as_str()),
+            script: approval.script.as_ref().map(|path| safe(path.as_str())),
+            at: millis(approval.at),
+            sealed: approval.sealed,
+        }
+    }
+}
+
+/// What can be said to be normal in an alert, or in what uses a device.
+#[derive(Debug, Serialize)]
+struct Normal {
+    right: String,
+    program: String,
+    script: Option<String>,
+    /// Why it cannot be approved from here, in one word.
+    refused: Option<String>,
+    /// Whether it was approved, and the file is another one since.
+    changed: bool,
+}
+
+impl From<&AskedStatus> for Normal {
+    fn from(asked: &AskedStatus) -> Self {
+        Self {
+            right: safe(&asked.right),
+            program: safe(asked.program.as_str()),
+            script: asked.script.as_ref().map(|path| safe(path.as_str())),
+            refused: asked.refused.as_ref().map(safe),
+            changed: asked.changed,
+        }
+    }
+}
+
 /// An alert.
 #[derive(Debug, Serialize)]
 struct Alert {
@@ -147,6 +246,7 @@ struct Alert {
     /// Whether it had already been raised for the same thing.
     repeat: bool,
     note: String,
+    normal: Option<Normal>,
 }
 
 impl From<&AlertStatus> for Alert {
@@ -167,6 +267,7 @@ impl From<&AlertStatus> for Alert {
             count: alert.count,
             repeat: alert.repeat,
             note: safe(&alert.note),
+            normal: alert.asked.as_ref().map(Normal::from),
         }
     }
 }
@@ -267,10 +368,20 @@ pub struct Capture {
 }
 
 #[derive(Debug, Serialize)]
-struct CaptureUser {
+pub struct CaptureUser {
     device: &'static str,
     program: String,
+    script: Option<String>,
     expected: bool,
+    /// Why it cannot be approved from here, in one word; `None` too if it is expected.
+    refused: Option<&'static str>,
+}
+
+impl CaptureUser {
+    /// Whether it is the one that the page has.
+    pub fn is(&self, device: &str, program: &str, script: Option<&str>) -> bool {
+        (self.device, &*self.program, self.script.as_deref()) == (device, program, script)
+    }
 }
 
 impl From<Now> for Capture {
@@ -287,7 +398,9 @@ impl From<&User> for CaptureUser {
         Self {
             device: user.device,
             program: safe(&user.program),
+            script: user.script.as_ref().map(safe),
             expected: user.expected,
+            refused: user.refusal(),
         }
     }
 }

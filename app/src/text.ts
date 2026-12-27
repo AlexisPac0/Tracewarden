@@ -85,6 +85,29 @@ const en = {
   olderAlerts: (n: number) => `${some(n, "older alert", "older alerts")} in the journal`,
   wasItYou: "Was it you?",
   whatToDo: "To look into it",
+  isNormal: "It is normal",
+  isNormalFor: (who: string) => `${who}: it is normal`,
+  doNotTell: "Not to be told again",
+  onlyIt:
+    "Only it: other scripts and programs still raise the alert. If its file changes, the alert comes back.",
+  asksPassword: "Your desktop asks for the password of an administrator.",
+  itIsMine: "Yes, it is mine",
+  cancel: "Cancel",
+  waitsForPassword: "Waiting for the password…",
+  declined: "Nothing changed: the password was not given.",
+  didNotWork: "It did not work:",
+  inTerminal: "In a terminal:",
+  saidNormal: (when: string) => `You said that this is normal, ${when}. To take it back: My PC now.`,
+  changedSince:
+    "You had said that this is normal, but the file is not the same any more. If you did not change it, look into it.",
+  refusals: {
+    interpreter:
+      "This program runs scripts, and which one is not known. To approve it would be to approve them all.",
+    tool: "Everyone has this tool, and thieves use it too: it cannot be said to be normal in one click.",
+    script: "No script can be approved for this: a thief could go through it.",
+    place: "Where this program is is not known, so it could not be told from another one.",
+    follows: "This follows another alert, about what the program read first. That is the one to look at.",
+  } as Record<string, string>,
   /** The first section of a sheet, as it is written there. */
   sheetStart: "What happened",
   markSeen: "Mark as seen",
@@ -117,6 +140,7 @@ const en = {
     "target.program": "Program or script",
     "actor.uid": "User number",
     "target.what": "What",
+    "target.script": "Script",
     "target.name": "Name, or started by",
     "target.command": "Command",
   } as Record<string, string>,
@@ -176,6 +200,13 @@ const en = {
   } as Record<string, string>,
   otherKind: "something else",
   noDevices: "Nothing is plugged in.",
+  approvals: "What you said is normal",
+  approvalsNote: "It raises no alert any more. Everything is still written in the journal.",
+  noApprovals: "Nothing yet. The button is under each alert about something that may be yours.",
+  approvalsTrouble: (why: string) => `The list cannot be read, so nothing in it counts: ${why}`,
+  may: "What it may do",
+  sinceWhen: "Since",
+  takeBack: "Take back",
   profile: "What this machine is",
   profileNote: "It says how serious each alert is. No protection is turned off.",
   profiles: {
@@ -277,6 +308,30 @@ const fr: Text = {
   olderAlerts: (n) => `${some(n, "alerte plus ancienne", "alertes plus anciennes")} dans le journal`,
   wasItYou: "C’était toi ?",
   whatToDo: "Pour y regarder de plus près",
+  isNormal: "C’est normal",
+  isNormalFor: (who) => `${who} : c’est normal`,
+  doNotTell: "Ne plus être prévenu",
+  onlyIt:
+    "Lui seul : les autres scripts et programmes lèvent toujours l’alerte. Si son fichier change, l’alerte revient.",
+  asksPassword: "Ton bureau va demander le mot de passe d’un administrateur.",
+  itIsMine: "Oui, c’est à moi",
+  cancel: "Annuler",
+  waitsForPassword: "J’attends le mot de passe…",
+  declined: "Rien n’a changé : le mot de passe n’a pas été donné.",
+  didNotWork: "Ça n’a pas marché :",
+  inTerminal: "Dans un terminal :",
+  saidNormal: (when) => `Tu as dit que c’est normal, ${when}. Pour revenir dessus : Mon PC en ce moment.`,
+  changedSince:
+    "Tu avais dit que c’est normal, mais le fichier n’est plus le même. Si ce n’est pas toi qui l’as changé, regarde de plus près.",
+  refusals: {
+    interpreter:
+      "Ce programme lance des scripts, et on ne sait pas lequel. L’autoriser, ce serait les autoriser tous.",
+    tool: "Tout le monde a cet outil, et les voleurs s’en servent aussi : on ne peut pas le dire normal d’un clic.",
+    script: "Aucun script ne peut être autorisé à faire ça : un voleur pourrait passer par lui.",
+    place: "On ne sait pas où est ce programme, donc on ne pourrait pas le distinguer d’un autre.",
+    follows:
+      "C’est la suite d’une autre alerte, sur ce que le programme a lu d’abord. C’est celle-là qu’il faut regarder.",
+  },
   sheetStart: "Ce qui s'est passé",
   markSeen: "Marquer comme vue",
   markNotSeen: "Remettre à regarder",
@@ -308,6 +363,7 @@ const fr: Text = {
     "target.program": "Programme ou script",
     "actor.uid": "Numéro d’utilisateur",
     "target.what": "Quoi",
+    "target.script": "Script",
     "target.name": "Nom, ou lancé par",
     "target.command": "Commande",
   },
@@ -367,6 +423,13 @@ const fr: Text = {
   },
   otherKind: "autre chose",
   noDevices: "Rien n’est branché.",
+  approvals: "Ce que tu as déclaré normal",
+  approvalsNote: "Ça ne lève plus d’alerte. Tout reste écrit dans le journal.",
+  noApprovals: "Rien pour l’instant. Le bouton est sous chaque alerte sur quelque chose qui peut être à toi.",
+  approvalsTrouble: (why) => `La liste ne peut pas être lue, donc rien n’y compte : ${why}`,
+  may: "Ce qu’il peut faire",
+  sinceWhen: "Depuis",
+  takeBack: "Retirer",
   profile: "Ce qu’est cette machine",
   profileNote: "Cela dit si une alerte est grave ou non. Aucune protection n’est éteinte.",
   profiles: {
@@ -414,6 +477,11 @@ const WINDOWS: Record<"en" | "fr", Partial<Text>> = {
       "The installation chooses who can. Choose yourself, in a terminal of an administrator, in the folder of the sources:",
     hiddenPrograms: "Only an administrator sees the programs of other accounts:",
     unknownChecks: (n) => `${some(n, "check needs", "checks need")} an administrator:`,
+    asksPassword:
+      "Windows asks for the agreement of an administrator, then Tracewarden shows once more what is approved.",
+    waitsForPassword: "Waiting for the administrator…",
+    declined: "Nothing changed: the administrator did not agree.",
+    inTerminal: "In a terminal of an administrator:",
   },
   fr: {
     noSensor:
@@ -424,6 +492,11 @@ const WINDOWS: Record<"en" | "fr", Partial<Text>> = {
       "C’est l’installation qui choisit qui le peut. Choisis-toi, dans un terminal d’administrateur, dans le dossier des sources :",
     hiddenPrograms: "Seul un administrateur voit les programmes des autres comptes :",
     unknownChecks: (n) => `${some(n, "contrôle demande", "contrôles demandent")} un administrateur :`,
+    asksPassword:
+      "Windows va demander l’accord d’un administrateur, puis Tracewarden montre encore une fois ce qui est autorisé.",
+    waitsForPassword: "J’attends l’administrateur…",
+    declined: "Rien n’a changé : l’administrateur n’a pas donné son accord.",
+    inTerminal: "Dans un terminal d’administrateur :",
   },
 };
 

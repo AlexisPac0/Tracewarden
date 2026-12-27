@@ -77,7 +77,7 @@ describe("the last 24 hours", () => {
       programs: ["TW-EXE-018"],
       files: [],
       network: ["TW-NET-002"],
-      devices: [],
+      devices: ["TW-PHY-015"],
     });
   });
 });

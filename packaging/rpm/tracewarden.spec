@@ -27,6 +27,8 @@ types. Each alert comes with a sheet that explains it. Everything stays on the m
 %package app
 Summary:        The desktop application of Tracewarden
 Requires:       %{name}%{?_isa} = %{version}-%{release}
+# Asks for the password of an administrator, to say that something is normal.
+Requires:       polkit
 
 %description app
 A window that shows what Tracewarden saw, what it means and what to do.
@@ -94,4 +96,5 @@ done
 %{_bindir}/tracewarden-app
 %{_datadir}/applications/tracewarden-app.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tracewarden.svg
+%{_datadir}/polkit-1/actions/io.github.alexispac0.tracewarden.policy
 %endif

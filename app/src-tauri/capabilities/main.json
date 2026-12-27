@@ -1,7 +1,16 @@
 {
   "identifier": "main",
-  "description": "What the page may call: these five, which change nothing. Nothing of Tauri itself.",
+  "description": "What the page may call. The last three change one thing, what is normal, once an administrator gave their password to the desktop (ADR 0049). Nothing of Tauri itself.",
   "local": true,
   "windows": ["main"],
-  "permissions": ["allow-follow", "allow-state", "allow-machine", "allow-score", "allow-sheets"]
+  "permissions": [
+    "allow-follow",
+    "allow-state",
+    "allow-machine",
+    "allow-score",
+    "allow-sheets",
+    "allow-approve",
+    "allow-approve-user",
+    "allow-take-back"
+  ]
 }

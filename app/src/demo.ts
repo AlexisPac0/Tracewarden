@@ -47,4 +47,7 @@ export const demo: Api = {
   machine: async () => machine as Machine,
   score: async () => score as Score,
   sheets: async () => sheets,
+  approve: async () => {},
+  approveUser: async () => {},
+  takeBack: async () => {},
 };

@@ -4,7 +4,7 @@
   `DESTDIR`, it copies the files for a package.
 - [windows/](windows/) installs it on Windows. `try.ps1` does what an intruder would on a machine of the CI, and looks for the alerts.
   [windows/setup/](windows/setup/) makes the installer, a file to open, which runs the same script.
-- [desktop/](desktop/) holds the entry of the application in the menu of the desktop.
+- [desktop/](desktop/) holds the entry of the application in the menu of the desktop, and [polkit/](polkit/) what it says when it asks for a password.
 - [rpm/](rpm/) makes the package of Fedora from a release build. `try.sh` installs it, sets off an alert, updates and removes it, on a machine of the CI.
 - [systemd/](systemd/) holds the units of `tw-core`, `tw-sensor` and the notifications, and the user
   `tracewarden`. Each restriction in them was tried on a running systemd: a filter too strict

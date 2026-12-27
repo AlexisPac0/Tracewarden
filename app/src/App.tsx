@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alerts, type Picked } from "./Alerts";
-import type { Api, Asked } from "./api";
+import type { Api } from "./api";
 import { grouped, toLookAt } from "./groups";
 import { Home, Trouble } from "./Home";
 import { useOnce, usePoll, useStored } from "./hooks";
@@ -40,12 +40,12 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
   const text = useText();
   const [screen, setScreen] = useState<Screen>("home");
   const [picked, setPicked] = useState<Picked>();
-  const [asked, setAsked] = useState<Asked>();
+  // Changes each time that what is on screen is known to be old.
+  const [turn, setTurn] = useState(0);
   const [topic, setTopic] = useState<string>();
   const [seen, setSeen] = useStored("seen", readSeen, writeSeen);
-  // The alert of a notification is more recent than what is on screen.
-  const state = usePoll(api.state, 5_000, asked);
-  const machine = usePoll(api.machine, 10_000);
+  const state = usePoll(api.state, 5_000, turn);
+  const machine = usePoll(api.machine, 10_000, turn);
   // It reads many files, and changes when someone fixes something.
   const score = usePoll(api.score, 600_000);
   const sheets = useOnce(api.sheets) ?? [];
@@ -57,7 +57,8 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
     // Without it, the application opens on its first screen.
     api
       .follow((asked) => {
-        setAsked(asked);
+        // The alert of a notification is more recent than what is on screen.
+        setTurn((turn) => turn + 1);
         setScreen(asked.screen);
         setPicked(asked.alert ?? undefined);
       })
@@ -78,6 +79,11 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
     setScreen("learn");
   };
 
+  // tw-core reads the list again within a second or two.
+  const approved = () => {
+    setTimeout(() => setTurn((turn) => turn + 1), 2_000);
+  };
+
   const shown = () => {
     // The sheets are in the application: they can be read whatever happens.
     if (screen === "learn") return <Learn sheets={sheets} topic={topic} read={read} />;
@@ -85,10 +91,20 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
     if (!state.data) return <main className="home quiet">{text.loading}</main>;
     if (screen === "alerts") {
       const props = { groups, waiting, sheets, seen, setSeen: mark, picked, pick: look, read, now };
-      return <Alerts older={state.data.alerts_more} {...props} />;
+      const { alerts_more, approvals } = state.data;
+      return (
+        <Alerts
+          older={alerts_more}
+          approvals={approvals.list}
+          approve={api.approve}
+          approved={approved}
+          {...props}
+        />
+      );
     }
     if (screen === "machine") {
-      return <MachineNow state={state.data} machine={machine.data} score={score.data} now={now} />;
+      const props = { state: state.data, machine: machine.data, score: score.data, now };
+      return <MachineNow api={api} approved={approved} {...props} />;
     }
     return (
       <Home

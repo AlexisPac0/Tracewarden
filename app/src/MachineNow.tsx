@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  type Api,
   type CaptureUser,
   type Device,
   type Machine,
@@ -11,35 +12,55 @@ import {
   type State,
 } from "./api";
 import { Words } from "./Markdown";
+import { Approvals, ItIsNormal } from "./Normal";
 import { Command, Level } from "./parts";
 import { commands, fileName, onWindows } from "./system";
 import { useText } from "./text";
 import { when } from "./time";
 
-type Props = { state: State; machine: Machine | undefined; score: Score | undefined; now: number };
+type Props = {
+  api: Pick<Api, "approveUser" | "takeBack">;
+  /** Once something was approved, or taken back. */
+  approved: () => void;
+  state: State;
+  machine: Machine | undefined;
+  score: Score | undefined;
+  now: number;
+};
 
 /** What the machine does now, and how well it is closed. */
-export function MachineNow({ state, machine, score, now }: Props) {
+export function MachineNow({ api, approved, state, machine, score, now }: Props) {
   const text = useText();
   return (
     <main className="home">
       <h1>{text.machine}</h1>
-      {machine && <Capture machine={machine} />}
+      {machine && <Capture machine={machine} approve={api.approveUser} approved={approved} />}
       {machine && <Ports ports={machine.ports} />}
       <Devices state={state} now={now} />
+      <Approvals approvals={state.approvals} takeBack={api.takeBack} done={approved} now={now} />
       {score && <Security score={score} />}
       {state.profile.name && <WhatItIs profile={state.profile} />}
     </main>
   );
 }
 
-function Capture({ machine: { capture } }: { machine: Machine }) {
+type CaptureProps = {
+  machine: Machine;
+  approve: Api["approveUser"];
+  approved: () => void;
+};
+
+function Capture({ machine: { capture }, approve, approved }: CaptureProps) {
   const text = useText();
   // Windows says when a program starts to record the screen, not who does now.
   const screen = !onWindows();
   const name = text.watching(screen);
   if ("Err" in capture) return <Unknown name={name} why={capture.Err} />;
   const { users, partial } = capture.Ok;
+  // One button for each, even for the webcam and the microphone at once.
+  const odd = new Map(
+    users.filter((user) => !user.expected).map((user) => [`${user.program} ${user.script}`, user]),
+  );
   return (
     <section aria-label={name}>
       <div className="eyes">
@@ -48,6 +69,16 @@ function Capture({ machine: { capture } }: { machine: Machine }) {
         {screen && <Eye device="screen" name={text.display} users={users} partial={partial} />}
       </div>
       {partial && <p className="quiet under">{text.noPipewire}</p>}
+      {[...odd].map(([key, user]) => (
+        <ItIsNormal
+          key={key}
+          subject={{ right: "capture", program: user.program, script: user.script }}
+          refused={user.refused}
+          named
+          act={() => approve(user)}
+          done={approved}
+        />
+      ))}
     </section>
   );
 }
@@ -64,7 +95,7 @@ type EyeProps = { device: CaptureUser["device"]; name: string; users: CaptureUse
 function Eye({ device, name, users, partial }: EyeProps) {
   const text = useText();
   const using = users.filter((user) => user.device === device);
-  const names = [...new Set(using.map((user) => fileName(user.program)))].join(", ");
+  const names = [...new Set(using.map((user) => fileName(user.script ?? user.program)))].join(", ");
   const isExpected = using.every((user) => user.expected);
   return (
     <div className={`eye ${using.length === 0 ? "" : isExpected ? "eye-used" : "eye-odd"}`}>

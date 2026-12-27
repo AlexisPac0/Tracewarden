@@ -94,7 +94,7 @@ function InUse({ machine }: { machine: Machine }) {
   if ("Err" in machine.capture) return text.notKnown;
   const { users, partial } = machine.capture.Ok;
   if (users.length === 0) return partial ? text.notKnown : text.nobody;
-  return users.map((user) => `${fileName(user.program)}, ${text[user.device]}`).join("; ");
+  return users.map((user) => `${fileName(user.script ?? user.program)}, ${text[user.device]}`).join("; ");
 }
 
 /** How many programs the network can reach. One can have several ports. */
@@ -121,7 +121,8 @@ export function Trouble({ failure }: { failure: Failure }) {
     <main className="home">
       <header>
         <h1>
-          {{ not_running: text.notWatched, not_allowed: text.cannotSee, other: text.noAnswer }[failure.kind]}
+          {{ not_running: text.notWatched, not_allowed: text.cannotSee }[failure.kind as string] ??
+            text.noAnswer}
         </h1>
         {failure.kind === "not_running" && <Advice says={text.notRunning} command={commands().start} />}
         {failure.kind === "not_allowed" && <Advice says={text.notAllowed} command={commands().join} />}
