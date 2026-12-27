@@ -71,7 +71,10 @@ A `file` event ([ADR 0022](adr/0022-who-reads-secrets.md)) says that a process o
 of secret in it (`secret`), such as the passwords of a browser or a token of GitHub ([ADR 0028](adr/0028-tokens-of-developers.md)). Or it says that a process wrote a file whose content now looks like chance (`scrambled`), as
 ransomware does ([ADR 0029](adr/0029-files-turned-to-noise.md)). A webcam or a microphone is one too
 ([ADR 0023](adr/0023-webcams-and-microphones.md)): its path is that of the device. So are the keyboard, the screen and the clipboard
-([ADR 0048](adr/0048-who-watches-you.md)): the event says who listens, never what is typed, shown or copied.
+([ADR 0048](adr/0048-who-watches-you.md)): the event says who listens, never what is typed, shown or copied. When the actor is an interpreter, `script` is what it runs.
+
+`seals` holds the SHA-256 of the files named by the event that the owner said are normal, and nothing else ([ADR 0049](adr/0049-saying-that-something-is-normal.md)): the sensor takes it, and the
+engine compares it with the one that was approved.
 
 A `web_request` event ([ADR 0018](adr/0018-reading-web-server-logs.md)) is a request read from the access log of a
 web server that was refused or looks like an attack: its address, path, status, and what it looks like (`sign`).
@@ -291,5 +294,5 @@ unknown key is an error) with `[sensor] socket`, `allowed_uid`, `[journal] dir`,
 `group` and `[rules] dir`. `tracewarden status` takes `--socket` and `--json`. `tw-sensor`
 reads no configuration file: it takes flags (`--socket`, `--state-dir`, `--no-journald`, `--no-files`,
 `--no-web`, `--web-log`,
-`--heartbeat-secs`), so the root process parses nothing it does not need to. Both log to stderr, one
+`--heartbeat-secs`), and one file, the list of what was approved, which only root can write: the root process parses nothing else. Both log to stderr, one
 line per entry, with control characters in logged values escaped.

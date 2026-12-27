@@ -33,7 +33,7 @@ changes the version of anything in, `tw-sensor`, `tw-core` or the command line.
 ### It only reads
 
 - It runs as the user, with no more rights than them, and changes nothing. A button that acts needs a decision of its own
-  (ADR 0010 says so too).
+  (ADR 0010 says so too): [ADR 0049](0049-saying-that-something-is-normal.md) is the first.
 - The page can call a short list of functions, written in Rust: no files, no commands, no network, none of Tauri's own plugins.
 - Its content policy refuses everything that is not part of the application. Fonts are inside it.
 - What it shows was partly written by attackers: names of files, of users, of USB sticks. It is always put on screen as text, never
