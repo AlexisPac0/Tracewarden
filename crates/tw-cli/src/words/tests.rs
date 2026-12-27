@@ -383,6 +383,33 @@ fn an_alert_of_a_newer_version_is_told_in_its_own_words() {
 }
 
 #[test]
+fn a_script_is_named_and_not_only_what_runs_it() {
+    let path = |path| tw_schema::FilePath::new(path).unwrap();
+    let python = "/usr/bin/python3.14";
+    let mut listens = alert("TW-PHY-015", vec![text("actor.exe", python)]);
+    listens.asked = Some(tw_api::AskedStatus {
+        right: "input".to_owned(),
+        program: path(python),
+        script: Some(path("/home/alice/keys.py")),
+        refused: None,
+        changed: false,
+    });
+    let told = french().alert(&listens);
+    assert!(
+        told.body.starts_with("~/keys.py (python3.14).\n"),
+        "{told:?}"
+    );
+    // What the file does is no matter of who opened it.
+    let mut reads = alert(
+        "TW-FIL-018",
+        vec![text("actor.exe", python), text("target.path", python)],
+    );
+    reads.asked = listens.asked.take();
+    let told = french().alert(&reads);
+    assert_eq!(told.body.matches("keys.py").count(), 1, "{told:?}");
+}
+
+#[test]
 fn whoever_films_is_told_as_an_alert_is() {
     let mut spotted = Spotted {
         time: Timestamp::now(),
@@ -393,6 +420,7 @@ fn whoever_films_is_told_as_an_alert_is() {
             device: "camera",
             program: "/home/alice/bin/spy".to_owned(),
             pid: Some(7),
+            script: None,
             through_pipewire: true,
             by_its_word: false,
             expected: false,
@@ -412,4 +440,11 @@ fn whoever_films_is_told_as_an_alert_is() {
     );
     spotted.feature = "TW-NEW-001".to_owned();
     assert_eq!(words.spotted(&spotted).title, spotted.title);
+    spotted.user.program = "/usr/bin/python3.14".to_owned();
+    spotted.user.script = Some("/home/alice/film.py".to_owned());
+    let told = words.spotted(&spotted);
+    assert!(
+        told.body.starts_with("~/film.py (python3.14), "),
+        "{told:?}"
+    );
 }

@@ -159,6 +159,7 @@ fn the_page_gets_the_machine_it_is_tested_with() {
         device,
         program: program.to_owned(),
         pid: Some(1),
+        script: None,
         through_pipewire: true,
         by_its_word: false,
         expected,

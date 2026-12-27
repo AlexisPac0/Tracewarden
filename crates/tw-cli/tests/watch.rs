@@ -167,6 +167,7 @@ fn spotted() -> News {
             device: "camera",
             program: "/tmp/\u{1b}[2Jx".to_owned(),
             pid: Some(7),
+            script: None,
             through_pipewire: true,
             by_its_word: false,
             expected: false,

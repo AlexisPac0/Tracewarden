@@ -42,8 +42,10 @@ fn users(judge: &Judge) -> BTreeSet<User> {
             let programs = in_use(&format!(r"{sid}\{STORE}\{name}")).unwrap_or_default();
             found.extend(programs.into_iter().map(|program| User {
                 device: kind.as_str(),
-                expected: judge.expects(kind, &program),
+                expected: judge.expects(kind, &program, None),
                 program,
+                // Windows does not say which one.
+                script: None,
                 pid: None,
                 through_pipewire: false,
                 by_its_word: false,

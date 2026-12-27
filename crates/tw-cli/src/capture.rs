@@ -8,8 +8,10 @@ use std::collections::BTreeSet;
 use std::fmt::{self, Write as _};
 
 use serde::Serialize;
+use tw_engine::approve::{Asked, Refusal};
 use tw_schema::alert::Severity;
-use tw_schema::{Secret, Timestamp};
+use tw_schema::approval::Right;
+use tw_schema::{FilePath, Secret, Timestamp};
 
 use crate::status::{escape, to_json};
 
@@ -45,6 +47,8 @@ pub struct User {
     pub device: &'static str,
     /// The path of the program, or what is known of it.
     pub program: String,
+    /// The script that it runs, if it is Python, Node or the like.
+    pub script: Option<String>,
     /// Its process, if it is known.
     pub pid: Option<u32>,
     /// Whether PipeWire stands between. Otherwise it has the device open.
@@ -53,6 +57,42 @@ pub struct User {
     pub by_its_word: bool,
     /// Whether the rule leaves it out, or the owner allows it.
     pub expected: bool,
+}
+
+impl User {
+    /// What it would need to be expected.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be approved, for a person to read.
+    pub fn asked(&self) -> Result<Asked, String> {
+        let asked = self
+            .needs()
+            .ok_or_else(|| "its path is not known".to_owned())?;
+        crate::approve::check(&asked)?;
+        Ok(asked)
+    }
+
+    /// Why it cannot be approved, in one word; `None` if it can, or if it is expected already.
+    #[must_use]
+    pub fn refusal(&self) -> Option<&'static str> {
+        if self.expected {
+            return None;
+        }
+        let refusal = self
+            .needs()
+            .map_or(Some(Refusal::Place), |asked| asked.refusal());
+        refusal.map(Refusal::as_str)
+    }
+
+    fn needs(&self) -> Option<Asked> {
+        let script = self.script.as_ref().map(FilePath::new).transpose().ok()?;
+        Some(Asked {
+            right: Right::Capture,
+            program: FilePath::new(&self.program).ok()?,
+            script,
+        })
+    }
 }
 
 /// What is heard in the session of the user.
@@ -132,6 +172,9 @@ fn write_user(out: &mut String, user: &User) -> fmt::Result {
 
 /// The program, and how it is known.
 fn write_who(out: &mut String, user: &User) -> fmt::Result {
+    if let Some(script) = &user.script {
+        write!(out, "{}, run by ", escape(script))?;
+    }
     out.push_str(&escape(&user.program));
     if let Some(pid) = user.pid {
         write!(out, " (process {pid})")?;

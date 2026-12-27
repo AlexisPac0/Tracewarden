@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use tw_engine::allow::Allowed;
+use tw_engine::approve::{self, Asked, Verdict};
 use tw_engine::{Rule, RuleError};
-use tw_os::places;
+use tw_os::{approvals, places, seal};
+use tw_schema::approval::Seal;
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
     Timestamp,
@@ -29,6 +31,8 @@ pub struct Judge {
     /// On the screen.
     screen: Rule,
     allowed: Allowed,
+    /// The file of what the owner said is normal, next to the configuration.
+    approvals: PathBuf,
     host: Hostname,
 }
 
@@ -90,15 +94,41 @@ impl Judge {
             devices: rule("TW-PHY-006.toml")?,
             screen: rule("TW-PHY-016.toml")?,
             allowed,
+            approvals: config.with_file_name("approvals.json"),
             host,
         })
     }
 
-    /// Whether `program` is expected to use this kind of device. One whose path cannot be written is not.
-    pub(super) fn expects(&self, kind: Secret, program: &str) -> bool {
+    /// Whether `program`, that runs `script` if it is an interpreter, is expected to use this kind of device. One whose path cannot be written is not.
+    pub(super) fn expects(&self, kind: Secret, program: &str, script: Option<&str>) -> bool {
         let rule = self.rule_on(kind.as_str());
-        self.event(kind, program)
-            .is_some_and(|event| self.allowed.allows(&event) || !rule.matches(&event))
+        self.event(kind, program, script).is_some_and(|event| {
+            self.allowed.allows(&event) || !rule.matches(&event) || self.is_approved(event)
+        })
+    }
+
+    /// Whether the owner said that this is normal. The list is read each time: few programs come this far.
+    fn is_approved(&self, mut event: Event) -> bool {
+        let Ok(approvals) = approvals::load(&self.approvals) else {
+            return false;
+        };
+        let Some(asked) = Asked::by(&event) else {
+            return false;
+        };
+        let is_named =
+            |path: &&FilePath| **path == asked.program || Some(*path) == asked.script.as_ref();
+        let sealed = |path: &FilePath| {
+            Some(Seal {
+                path: path.clone(),
+                sha256: seal::of(Path::new(path.as_str())).ok()?,
+            })
+        };
+        event.seals = approvals
+            .sealed()
+            .filter(is_named)
+            .filter_map(sealed)
+            .collect();
+        approve::judge(&approvals, &event) == Verdict::Normal
     }
 
     /// The rule on a kind of device, by its name.
@@ -111,7 +141,7 @@ impl Judge {
     }
 
     /// The event `tw-sensor` would have sent. It goes nowhere.
-    fn event(&self, kind: Secret, program: &str) -> Option<Event> {
+    fn event(&self, kind: Secret, program: &str, script: Option<&str>) -> Option<Event> {
         Some(Event {
             id: EventId::generate(),
             time: Timestamp::now(),
@@ -129,7 +159,7 @@ impl Judge {
                     path: FilePath::new("/dev").ok()?,
                     secret: Some(kind),
                     scrambled: false,
-                    script: None,
+                    script: script.map(FilePath::new).transpose().ok()?,
                 }),
             },
             container: None,
@@ -144,8 +174,8 @@ impl Judge {
 pub(super) struct Newcomers {
     /// Those that use a device now.
     present: BTreeSet<User>,
-    /// When each was told: its device and its program.
-    told: HashMap<(&'static str, String), Instant>,
+    /// When each was told: its device, its program and its script.
+    told: HashMap<(&'static str, String, Option<String>), Instant>,
 }
 
 impl Newcomers {
@@ -160,7 +190,7 @@ impl Newcomers {
             .retain(|_, last| now.duration_since(*last) < QUIET);
         let mut spotted = Vec::new();
         for user in users.difference(&self.present) {
-            let key = (user.device, user.program.clone());
+            let key = (user.device, user.program.clone(), user.script.clone());
             if user.expected || self.told.contains_key(&key) {
                 continue;
             }
