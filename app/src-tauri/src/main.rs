@@ -48,6 +48,7 @@ fn main() -> tauri::Result<()> {
             commands::sheets,
             commands::approve,
             commands::approve_user,
+            commands::allow_tool,
             commands::take_back,
             commands::cut_network,
             commands::give_network_back,

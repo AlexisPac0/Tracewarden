@@ -6,15 +6,18 @@ import { useText } from "./text";
 import { when } from "./time";
 import { said } from "./words";
 
-/** A program or a script, and what it would be allowed to do. */
-export type Subject = { right: string; program: string; script: string | null };
+/** A program or a script, and what it would be allowed to do. A tool that controls this machine is allowed by its name (ADR 0052). */
+export type Subject = { right: string; program: string; script: string | null; tool: string | null };
 
 export const isSame = (one: Subject, other: Subject) =>
-  one.right === other.right && one.program === other.program && one.script === other.script;
+  one.right === other.right &&
+  one.tool === other.tool &&
+  (one.tool !== null || (one.program === other.program && one.script === other.script));
 
-/** Its path, and what runs it. */
-export function Who({ subject: { program, script } }: { subject: Subject }) {
+/** The tool, or its path and what runs it. */
+export function Who({ subject: { program, script, tool } }: { subject: Subject }) {
   const { lang } = useText();
+  if (tool !== null) return <b>{tool}</b>;
   if (script === null) return <code>{program}</code>;
   const [before, after] = said[lang].approve.run_by.split("{script}");
   return (
@@ -45,40 +48,76 @@ type Props = {
 export function ItIsNormal({ subject, refused, changed, named, act, done, command }: Props) {
   const text = useText();
   const [open, setOpen] = useState(false);
-  const { waiting, trouble, run } = useAct();
   if (refused !== null) return <p className="quiet refused">{text.refusals[refused] ?? refused}</p>;
-  const words = said[text.lang].approve;
+  const { program, script, tool } = subject;
+  const isNormal = named ? text.isNormalFor(fileName(script ?? program)) : text.isNormal;
   return (
     <div className="normal">
       {changed && <p className="changed">{text.changedSince}</p>}
       {open ? (
-        <section className="normal-ask" aria-label={text.doNotTell}>
-          <h3>{text.doNotTell}</h3>
-          <p>
-            <Who subject={subject} />
-          </p>
-          <p>{words.then.replace("{right}", words.rights[subject.right] ?? subject.right)}</p>
-          <p className="quiet">{text.onlyIt}</p>
-          <p className="quiet">{text.asksPassword}</p>
-          <div className="actions">
-            <button type="button" className="first" disabled={waiting} onClick={() => run(act, done)}>
-              {waiting ? text.waitsForPassword : text.itIsMine}
-            </button>
-            {!waiting && (
-              <button type="button" className="second" onClick={() => setOpen(false)}>
-                {text.cancel}
-              </button>
-            )}
-          </div>
-          <Trouble trouble={trouble} command={command} />
-        </section>
+        <Ask subject={subject} act={act} done={done} cancel={() => setOpen(false)} command={command} />
       ) : (
         <button type="button" className="second" onClick={() => setOpen(true)}>
-          {named ? text.isNormalFor(fileName(subject.script ?? subject.program)) : text.isNormal}
+          {tool === null ? isNormal : text.allow(tool)}
         </button>
       )}
     </div>
   );
+}
+
+type AskProps = Pick<Props, "subject" | "act" | "done"> & {
+  cancel: () => void;
+  command?: string | undefined;
+};
+
+/** What is about to be approved, before the password is asked. */
+export function Ask({ subject, act, done, cancel, command }: AskProps) {
+  const text = useText();
+  const { waiting, trouble, run } = useAct();
+  const { tool } = subject;
+  const title = tool === null ? text.doNotTell : text.allow(tool);
+  // A tool is what thieves ask for: the button that stands out is the one that says no.
+  const [yes, first, second] =
+    tool === null ? [text.itIsMine, "first", "second"] : [text.yesAllow, "second", "first"];
+  return (
+    <section className="normal-ask" aria-label={title}>
+      <h3>{title}</h3>
+      {tool === null ? <OfProgram subject={subject} /> : <OfTool tool={tool} />}
+      <p className="quiet">{text.asksPassword}</p>
+      <div className="actions">
+        <button type="button" className={first} disabled={waiting} onClick={() => run(act, done)}>
+          {waiting ? text.waitsForPassword : yes}
+        </button>
+        {!waiting && (
+          <button type="button" className={second} onClick={cancel}>
+            {text.cancel}
+          </button>
+        )}
+      </div>
+      <Trouble trouble={trouble} command={command} />
+    </section>
+  );
+}
+
+function OfProgram({ subject }: { subject: Subject }) {
+  const text = useText();
+  const words = said[text.lang].approve;
+  return (
+    <>
+      <p>
+        <Who subject={subject} />
+      </p>
+      <p>{words.then.replace("{right}", words.rights[subject.right] ?? subject.right)}</p>
+      <p className="quiet">{text.onlyIt}</p>
+    </>
+  );
+}
+
+/** Whoever reads it may have a thief on the phone. */
+function OfTool({ tool }: { tool: string }) {
+  const { lang } = useText();
+  const words = said[lang].approve.control.replace("{tool}", tool);
+  return words.split("\n\n").map((part) => <p key={part}>{part}</p>);
 }
 
 /** Runs what an administrator has to agree to, which can take minutes. */

@@ -9,6 +9,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "sheets",
         "approve",
         "approve_user",
+        "allow_tool",
         "take_back",
         "cut_network",
         "give_network_back",

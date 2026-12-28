@@ -40,6 +40,7 @@
         "right": "input",
         "program": "/usr/bin/python3.14",
         "script": "/home/alice/keys.py",
+        "tool": null,
         "refused": null,
         "changed": false
       }
@@ -175,10 +176,20 @@
   "approvals": {
     "list": [
       {
+        "id": "01JFC8M0Q1R2S3T4V5W6X7Y8Z9",
+        "right": "control",
+        "program": "/usr/bin/rustdesk",
+        "script": null,
+        "tool": "RustDesk",
+        "at": 1797876300000,
+        "sealed": false
+      },
+      {
         "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S",
         "right": "capture",
         "program": "/usr/bin/python3.14",
         "script": "/home/alice/timelapse.py",
+        "tool": null,
         "at": 1797759000000,
         "sealed": true
       }
@@ -192,10 +203,31 @@
   },
   "stopped": [
     {
+      "time": 1798035607000,
+      "pid": 5120,
+      "program": "/home/alice/Downloads/anydesk",
+      "role": "controller",
+      "tool": "AnyDesk",
+      "outcome": "paused",
+      "closed": 1,
+      "paused": true
+    },
+    {
+      "time": 1798035606000,
+      "pid": 5118,
+      "program": "/home/alice/Downloads/anydesk",
+      "role": "controller",
+      "tool": "AnyDesk",
+      "outcome": "paused",
+      "closed": 2,
+      "paused": true
+    },
+    {
       "time": 1798034530000,
       "pid": 4242,
       "program": "/home/alice/Downloads/game",
       "role": "sender",
+      "tool": null,
       "outcome": "paused",
       "closed": 1,
       "paused": true
@@ -205,6 +237,7 @@
       "pid": 3100,
       "program": "/usr/bin/bash",
       "role": "parent",
+      "tool": null,
       "outcome": "would have been paused",
       "closed": 0,
       "paused": false

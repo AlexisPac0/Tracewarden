@@ -50,6 +50,7 @@ export const demo: Api = {
   sheets: async () => sheets,
   approve: async () => {},
   approveUser: async () => {},
+  allowTool: async () => {},
   takeBack: async () => {},
   cutNetwork: async () => {},
   giveNetworkBack: async () => {},

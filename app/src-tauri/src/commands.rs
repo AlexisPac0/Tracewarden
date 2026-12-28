@@ -1,5 +1,5 @@
-//! What the page may ask. Each command runs away from the thread that draws. The first five only read. The three that follow say what is normal (ADR 0049), and the
-//! last ones stop something, or let it go on (ADR 0050, ADR 0051).
+//! What the page may ask. Each command runs away from the thread that draws. The first five only read. The four that follow say what is normal (ADR 0049, ADR 0052),
+//! and the last ones stop something, or let it go on (ADR 0050, ADR 0051).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -7,7 +7,8 @@ use std::sync::Arc;
 use tauri::ipc::Channel;
 use tw_audit::Machine;
 use tw_cli::{approve, capture, internet, learn, pauses, status};
-use tw_schema::{EventId, FilePath};
+use tw_os::control;
+use tw_schema::{EventId, FilePath, ToolName};
 
 use crate::admin;
 use crate::view::{
@@ -84,6 +85,16 @@ pub fn approve_user(
     Ok(admin::approve(&approve::arguments(&asked))?)
 }
 
+/// Lets a tool that was stopped control this machine, wherever it is, and lets it go on. Only one of our list: the page cannot name anything else.
+#[tauri::command(async)]
+pub fn allow_tool(tool: String) -> Result<(), Failure> {
+    let tool = ToolName::new(&tool)
+        .ok()
+        .filter(|tool| control::names().any(|name| control::is_a(tool, name)))
+        .ok_or_else(|| Failure::other("it is no tool that is known".to_owned()))?;
+    Ok(admin::approve(&["--tool".to_owned(), tool.to_string()])?)
+}
+
 /// Takes back what was said to be normal.
 #[tauri::command(async)]
 pub fn take_back(id: String) -> Result<(), Failure> {
@@ -138,18 +149,16 @@ fn no_pause(pid: u32) -> Failure {
 pub fn let_in(program: String) -> Result<(), Failure> {
     let program = kept_out()
         .into_iter()
+        .map(|(program, _)| program)
         .find(|kept| view::is_shown_as(kept, &program))
         .ok_or_else(|| Failure::other("it is not kept out any more".to_owned()))?;
     Ok(admin::run("resume", &[program.as_str().to_owned()])?)
 }
 
-/// The programs that are kept out of the network. On Linux, only their connections are closed.
-fn kept_out() -> Vec<FilePath> {
+/// The programs that are kept out of the network, and the tool that each is, if it controls this machine. On Linux, only their connections are closed.
+fn kept_out() -> Vec<(FilePath, Option<ToolName>)> {
     #[cfg(windows)]
-    {
-        let programs = tw_os::network::shut_out_programs().unwrap_or_default();
-        programs.into_iter().map(|(program, _)| program).collect()
-    }
+    return tw_os::network::shut_out_programs().unwrap_or_default();
     #[cfg(unix)]
     Vec::new()
 }

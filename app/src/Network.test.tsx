@@ -82,17 +82,48 @@ it("lets a program that is paused go on, or ends it", async () => {
   expect(list.getByText(/Paused, 1 connection closed/)).toBeTruthy();
   // The one of a simulation is only told.
   expect(list.getByText("Would have been paused")).toBeTruthy();
-  expect(list.getAllByRole("button")).toHaveLength(2);
-  await user.click(list.getByRole("button", { name: "Let it go on" }));
+  const row = within(list.getByText("/home/alice/Downloads/game").closest("tr") as HTMLElement);
+  await user.click(row.getByRole("button", { name: "Let it go on" }));
   expect(resume).toHaveBeenCalledExactlyOnceWith(4242);
-  await user.click(list.getByRole("button", { name: "End the program" }));
+  await user.click(row.getByRole("button", { name: "End the program" }));
   expect(end).toHaveBeenCalledExactlyOnceWith(4242);
+});
+
+it("has one row for a tool that controls this machine, and never lets it go on without a yes", async () => {
+  const [allowTool, end] = [vi.fn(async () => {}), vi.fn(async (_: number) => {})];
+  const { user, list } = await stopped({ allowTool, end });
+  const row = within(list.getByText("AnyDesk").closest("tr") as HTMLElement);
+  expect(row.getByText("Lets someone control this PC")).toBeTruthy();
+  expect(row.getByText("Paused, 3 connections closed")).toBeTruthy();
+  expect(row.queryByRole("button", { name: "Let it go on" })).toBeNull();
+  await user.click(row.getByRole("button", { name: "End the program" }));
+  expect(end.mock.calls).toEqual([[5120], [5118]]);
+  await user.click(row.getByRole("button", { name: "Allow AnyDesk" }));
+  const asks = within(list.getByRole("region", { name: "Allow AnyDesk" }));
+  expect(asks.getByText(/Say no, and hang up/)).toBeTruthy();
+  expect(allowTool).not.toHaveBeenCalled();
+  await user.click(asks.getByRole("button", { name: "Yes, allow it" }));
+  expect(allowTool).toHaveBeenCalledExactlyOnceWith("AnyDesk");
+});
+
+it("allows a tool that Windows keeps out", async () => {
+  const kept_out = [{ program: "C:\\Users\\al\\Downloads\\help.exe", tool: "AnyDesk" }];
+  const allowTool = vi.fn(async () => {});
+  const { user, list } = await stopped({ ...withState({ stopped: [], kept_out }), allowTool });
+  expect(list.getByText("Kept out of the network")).toBeTruthy();
+  expect(list.queryByRole("button", { name: "Let it in again" })).toBeNull();
+  await user.click(list.getByRole("button", { name: "Allow AnyDesk" }));
+  await user.click(list.getByRole("button", { name: "Yes, allow it" }));
+  expect(allowTool).toHaveBeenCalledExactlyOnceWith("AnyDesk");
 });
 
 it("lets a program in that was kept out", async () => {
   const letIn = vi.fn(async () => {});
   const program = "C:\\Users\\al\\x.exe";
-  const { user, list } = await stopped({ ...withState({ stopped: [], kept_out: [program] }), letIn });
+  const { user, list } = await stopped({
+    ...withState({ stopped: [], kept_out: [{ program, tool: null }] }),
+    letIn,
+  });
   await user.click(list.getByRole("button", { name: "Let it in again" }));
   expect(letIn).toHaveBeenCalledExactlyOnceWith(program);
 });
@@ -112,4 +143,6 @@ it("says it all in French", async () => {
   const list = within(await screen.findByRole("region", { name: "Ce qui a été arrêté" }));
   expect(list.getByText(/Mis en pause, 1 connexion fermée/)).toBeTruthy();
   expect(list.getByText("Aurait été mis en pause (simulation)")).toBeTruthy();
+  await user.click(list.getByRole("button", { name: "Autoriser AnyDesk" }));
+  expect(list.getByText(/Dis non, et raccroche/)).toBeTruthy();
 });

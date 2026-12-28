@@ -43,6 +43,24 @@ it("says what is about to be approved, then only gives the number of the alert",
   expect(await button("Look at it again")).toBeTruthy();
 });
 
+it("allows a tool that controls this machine by its name, and warns of who asks for it", async () => {
+  const approve = vi.fn(async () => {});
+  const normal = {
+    right: "control",
+    program: "/home/alice/Downloads/anydesk",
+    script: null,
+    tool: "AnyDesk",
+  };
+  const user = await openKeys({ approve, state: async () => withKeys(normal) });
+  await user.click(await button("Allow AnyDesk"));
+  const asks = within(screen.getByRole("region", { name: "Allow AnyDesk" }));
+  expect(asks.getByText(/^AnyDesk will let someone elsewhere see this PC/)).toBeTruthy();
+  expect(asks.getByText(/It is a scam/)).toBeTruthy();
+  expect(asks.queryByText(/If its file changes/)).toBeNull();
+  await user.click(asks.getByRole("button", { name: "Yes, allow it" }));
+  expect(approve).toHaveBeenCalledExactlyOnceWith(130);
+});
+
 it("changes nothing when it is cancelled", async () => {
   const approve = vi.fn(async () => {});
   const user = await openKeys({ approve });
@@ -76,7 +94,13 @@ it("tells a file that changed from one that was approved since", async () => {
   expect(await screen.findByText(/the file is not the same any more/)).toBeTruthy();
   expect(await button("It is normal")).toBeTruthy();
   cleanup();
-  const approval = { id: "1", right: "input", program: "/usr/bin/python3.14", script: "/home/alice/keys.py" };
+  const approval = {
+    id: "1",
+    right: "input",
+    program: "/usr/bin/python3.14",
+    script: "/home/alice/keys.py",
+    tool: null,
+  };
   const list = [{ ...approval, at: Date.now(), sealed: true }];
   await openKeys({ state: async () => withKeys({}, { approvals: { list, more: 0, trouble: "" } }) });
   expect(await screen.findByText(/You said that this is normal, today/)).toBeTruthy();
@@ -89,8 +113,11 @@ it("lists what was approved, and takes it back", async () => {
   render(<App api={{ ...demo, takeBack }} />);
   await user.click(await button("My PC now"));
   const list = within(await screen.findByRole("region", { name: "What you said is normal" }));
-  expect(list.getByText("/home/alice/timelapse.py")).toBeTruthy();
-  await user.click(list.getByRole("button", { name: "Take back" }));
+  // A tool that controls this machine has only its name, wherever it is.
+  expect(list.getByText("RustDesk")).toBeTruthy();
+  expect(list.queryByText("/usr/bin/rustdesk")).toBeNull();
+  const row = list.getByText("/home/alice/timelapse.py").closest("tr") as HTMLElement;
+  await user.click(within(row).getByRole("button", { name: "Take back" }));
   expect(takeBack).toHaveBeenCalledExactlyOnceWith("01JF7Q2X9M4K8T3V5B6N0P1R2S");
 });
 
