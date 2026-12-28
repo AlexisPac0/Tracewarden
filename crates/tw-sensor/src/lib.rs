@@ -6,7 +6,7 @@
 //!
 //! Status: the connection to `tw-core` ([`client`]) and the journald, files, secrets, webcam,
 //! ports, privileges and web sources ([`journald`], [`files`], [`secrets`], [`capture`], [`ports`], [`privileged`],
-//! [`web`]) are in place, and so is what tells which programs start ([`exec`]).
+//! [`web`]) are in place, and so is what tells which programs start ([`exec`]), and which of them let someone else control this machine (`control`).
 //!
 //! Those sources are for Linux. On Windows, the event log tells a lot (`eventlog`, ADR 0032), and its script also
 //! looks at the ports (ADR 0037) and at who goes to other machines (ADR 0040).
@@ -16,6 +16,7 @@ pub mod capture;
 pub mod cli;
 pub mod client;
 pub mod connect;
+mod control;
 #[cfg(windows)]
 pub mod eventlog;
 #[cfg(unix)]

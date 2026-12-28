@@ -2,10 +2,9 @@
 
 use std::net::SocketAddr;
 
-use tw_os::accounts;
 use tw_os::command::words;
-use tw_os::script;
-use tw_schema::{FilePath, Process, Protocol, Secret};
+use tw_os::{accounts, control, script};
+use tw_schema::{FilePath, Process, Protocol, Secret, ToolName};
 
 use super::LOGS;
 use crate::ports::UNKNOWN;
@@ -43,6 +42,10 @@ pub(super) enum Said {
     Tells(bool),
     /// This process listens to the keyboard, records the screen, or read the copy with this number; then what it runs, if it is an interpreter.
     Listens(Secret, u64, Process, Option<FilePath>),
+    /// This process runs; which tool that lets someone else control this machine it is, if it is one.
+    Runs(Option<(ToolName, Process)>),
+    /// All that ran when the script started was said.
+    Ran,
     /// Windows says who does.
     Hears,
     /// It does not, and why.
@@ -82,6 +85,12 @@ pub(super) fn said(line: &[u8]) -> Option<Said> {
                 None => listens(std::str::from_utf8(listener).ok()?.strip_prefix(' ')?),
             },
         };
+    }
+    if line == b"&" {
+        return Some(Said::Ran);
+    }
+    if let Some(running) = line.strip_prefix(b"& ") {
+        return runs(std::str::from_utf8(running).ok()?);
     }
     if let Some(opening) = line.strip_prefix(b"< ") {
         return opens(std::str::from_utf8(opening).ok()?);
@@ -203,6 +212,26 @@ fn listens(line: &str) -> Option<Said> {
     Some(Said::Listens(kind, copy, actor, script))
 }
 
+/// `4242 4120 S-1-5-21-…-1001 C:\Program Files\x.exe|x.exe|X`: then the first name of the program and its product, that its maker wrote in it.
+fn runs(line: &str) -> Option<Said> {
+    let mut parts = line.splitn(4, ' ');
+    let pid = parts.next()?.parse().ok()?;
+    let ppid = parts.next()?.parse().ok()?;
+    let uid = accounts::number(parts.next()?).unwrap_or_default();
+    let (exe, written) = parts.next()?.split_once('|')?;
+    let written: Vec<&str> = written.split('|').collect();
+    let Some(tool) = control::tool_of(exe, &written) else {
+        return Some(Said::Runs(None));
+    };
+    let actor = Process {
+        pid,
+        ppid: Some(ppid),
+        uid,
+        exe: FilePath::new(exe).ok()?,
+    };
+    Some(Said::Runs(Some((tool, actor))))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,6 +322,25 @@ mod tests {
             "* screen 7 0 - x|",
             "*x",
         ] {
+            assert_eq!(said(bad.as_bytes()), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn what_runs_is_a_tool_by_its_name_or_by_what_its_maker_wrote() {
+        let line = r"& 4242 4120 S-1-5-21-1-2-3-1001 C:\x y\my invoice.exe||AnyDesk";
+        let Some(Said::Runs(Some((tool, actor)))) = said(line.as_bytes()) else {
+            panic!("{:?}", said(line.as_bytes()));
+        };
+        assert_eq!(tool.as_str(), "AnyDesk");
+        assert_eq!((actor.pid, actor.ppid, actor.uid), (4242, Some(4120), 1001));
+        assert_eq!(actor.exe.as_str(), r"C:\x y\my invoice.exe");
+        let service = br"& 7 4 S-1-5-18 C:\TeamViewer\TeamViewer_Service.exe||";
+        assert!(matches!(said(service), Some(Said::Runs(Some((_, actor)))) if actor.uid == 0));
+        let other = br"& 7 4 - C:\x\firefox.exe|firefox.exe|Firefox";
+        assert_eq!(said(other), Some(Said::Runs(None)));
+        assert_eq!(said(b"&"), Some(Said::Ran));
+        for bad in ["& ", "& x 4 - a|b", "& 7 4 - ab", "&x"] {
             assert_eq!(said(bad.as_bytes()), None, "{bad}");
         }
     }

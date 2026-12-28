@@ -1,7 +1,7 @@
 # Writes each new record of the logs that are watched, one per line: the number of the log, that of the record, then the record.
 # Also asks Windows to write there who opens or changes the files of a list, and what is added to the keys that start with a session (ADR 0034).
 # Also says which programs wait on a port (ADR 0037), which go to other machines (ADR 0040), which processes read a file of the list (ADR 0047), and who listens to
-# the keyboard, records the screen or reads what is copied (ADR 0048).
+# the keyboard, records the screen or reads what is copied (ADR 0048). And what the maker of each program that runs wrote in it (ADR 0052).
 # Started by tw-sensor, which puts values in place of the words in capitals below. No quote other than ' can be used here,
 # and no command of a module.
 $ErrorActionPreference = 'Stop'
@@ -44,10 +44,15 @@ function Remember($id, $at, $who) {
     }
 }
 
+# The short name that Windows still gives to each file: C:\Users\RUNNER~1.
+function Long($path) {
+    if ($path -like '?:\*~*') { try { return [IO.Path]::GetFullPath($path) } catch { } }
+    return $path
+}
+
 # The process that started it, its account, its program and its command.
 function About($from, $user, $path, $command) {
-    # The short name that Windows still gives to each file: C:\Users\RUNNER~1.
-    if ($path -like '?:\*~*') { try { $path = [IO.Path]::GetFullPath($path) } catch { } }
+    $path = Long $path
     $command = $ends.Replace([string]$command, ' ')
     if ($command.Length -gt 4000) { $command = $command.Substring(0, 4000) }
     '{0} {1} {2}|{3}' -f $from, $user, $path, $command
@@ -61,6 +66,41 @@ function Started($record) {
     # For the one who started it, unless it says for whom.
     if ($user -eq 'S-1-0-0') { $user = $said[0].Value }
     Remember ([int]$said[4].Value) $record.TimeCreated (About $said[7].Value $user $said[5].Value $said[8].Value)
+    if ($control) { Runs $said[4].Value $said[7].Value $user (Long $said[5].Value) }
+}
+
+# What each program says that it is: a tool that lets someone control this machine can have any name.
+$makers = @{}
+$ofWindows = '^C:\\Windows\\(System32|SysWOW64|WinSxS|servicing|SystemApps|Microsoft\.NET)\\'
+
+function Runs($id, $from, $user, $path) {
+    if ($path -notlike '?:\*' -or ($path -match $ofWindows -and $path -notmatch '\\(msra|quickassist|rserver3)\.exe$')) { return }
+    $text = '|'
+    try {
+        $at = [IO.File]::GetLastWriteTimeUtc($path)
+        $one = $makers[$path]
+        if ($null -eq $one -or $one.At -ne $at) {
+            $it = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+            $one = @{ At = $at; Text = $ends.Replace([string]$it.OriginalFilename + '|' + $it.ProductName, ' ') }
+            if ($one.Text.Length -gt 300) { $one.Text = '|' }
+            if ($makers.Count -ge 2000) { $makers.Clear() }
+            $makers[$path] = $one
+        }
+        $text = $one.Text
+    } catch { }
+    $out.WriteLine('& {0} {1} {2} {3}|{4}', $id, $from, $user, $path, $text)
+}
+
+# Those that run already.
+function RunNow {
+    $search = [Management.ManagementObjectSearcher]::new('SELECT Handle, ProcessId, ParentProcessId, ExecutablePath FROM Win32_Process')
+    foreach ($one in $search.Get()) {
+        $path = $one.ExecutablePath
+        if (-not $path -or $path -match $ofWindows) { continue }
+        $user = '-'
+        try { $user = $one.GetOwnerSid().Sid } catch { }
+        Runs $one.ProcessId $one.ParentProcessId $user $path
+    }
 }
 
 # Says which process read a file, from the record of an opening: the sensor puts it together with who went out.
@@ -108,7 +148,7 @@ function Look($number, $log, $reader) {
             if ($record.RecordId -gt $log.At) {
                 if ($log.Ids -contains $record.Id -and (IsWanted $record)) { Send $number $record }
                 if ($number -eq 0) {
-                    if ($record.Id -eq 4688 -and ($connections -or $listeners)) { Started $record }
+                    if ($record.Id -eq 4688 -and ($connections -or $listeners -or $control)) { Started $record }
                     if ($record.Id -eq 4663 -and $connections) { Opened $record }
                 }
                 $log.At = $record.RecordId
@@ -477,6 +517,7 @@ function LookAtListeners {
 
 $connections = CONNECTIONS
 $listeners = LISTENERS
+$control = CONTROL
 $ports = PORTS
 $deaf = 0
 $blind = $false
@@ -509,6 +550,10 @@ while (-not $parent.HasExited) {
         # Each half minute, and at once when the list changed.
         $now = [IO.File]::GetLastWriteTimeUtc($list)
         if ($now -ne $listed -or $turn % 60 -eq 0) { $listed = $now; WatchAll }
+    }
+    if ($control -and $turn -eq 0) {
+        try { RunNow } catch [IO.IOException] { exit 3 } catch { }
+        $out.WriteLine('&')
     }
     if ($ports -and $turn % 4 -eq 0) {
         try { LookAtPorts; $blind = $false }

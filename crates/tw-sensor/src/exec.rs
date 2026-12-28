@@ -25,7 +25,7 @@ use aya::maps::{Array, Map, MapData, RingBuf};
 use aya::programs::BtfTracePoint;
 use aya::{Btf, Ebpf};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
-use tw_os::script;
+use tw_os::{control as tools, script};
 use tw_program::readable;
 use tw_schema::{
     Action, Argv, ArgvTruncation, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget,
@@ -34,6 +34,8 @@ use tw_schema::{
 
 use crate::client::EventSender;
 use crate::connect::Line;
+use crate::control;
+use crate::store::Store;
 use record::Record;
 
 /// The `source` of every event of this module.
@@ -258,15 +260,24 @@ pub struct Exec {
 }
 
 impl Exec {
-    /// Starts telling what `probes` see, from a new thread. Each start is written in `recent` too.
+    /// Starts telling what `probes` see, from a new thread. Each start is written in `recent` too. With a `store`, the tools that let someone else control this
+    /// machine are told apart (ADR 0052).
     ///
     /// # Errors
     ///
     /// Fails if the thread cannot be started.
-    pub fn start(probes: Probes, sender: EventSender, recent: Recent) -> io::Result<Self> {
+    pub fn start(
+        probes: Probes,
+        store: Option<Store>,
+        sender: EventSender,
+        recent: Recent,
+    ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let mut teller = Teller::new(crate::host::this_host().map_err(io::Error::other)?)?;
         teller.recent = recent;
+        teller.control = store
+            .map(|store| control::Teller::new(store, sender.clone()))
+            .transpose()?;
         let stopping = Arc::clone(&stop);
         let thread = thread::Builder::new()
             .name("tw-sensor-exec".to_owned())
@@ -309,6 +320,9 @@ fn run(mut probes: Probes, mut teller: Teller, sender: &EventSender, stop: &Atom
                 sender.send(&event);
             }
         }
+        if let Some(control) = &mut teller.control {
+            control.tend(Instant::now());
+        }
         let count = |index: u32, before: u64| probes.lost.get(&index, 0).unwrap_or(before);
         let now_lost = [count(0, lost[0]), count(1, lost[1])];
         if now_lost != lost && last_report.is_none_or(|at| at.elapsed() >= LOST_REPORT_INTERVAL) {
@@ -324,10 +338,12 @@ fn run(mut probes: Probes, mut teller: Teller, sender: &EventSender, stop: &Atom
         // An error is a signal, or nothing the next turn does not say.
         let _ = poll(&mut wait, PollTimeout::from(TICK));
     }
+    if let Some(control) = &mut teller.control {
+        control.save();
+    }
 }
 
 /// Turns records into events.
-#[derive(Debug)]
 struct Teller {
     host: Hostname,
     source: Source,
@@ -336,6 +352,8 @@ struct Teller {
     /// When each different start was told, by its hash.
     told: HashMap<u64, Instant>,
     recent: Recent,
+    /// Tells those that let someone else control this machine.
+    control: Option<control::Teller>,
 }
 
 impl Teller {
@@ -347,6 +365,7 @@ impl Teller {
             unknown: FilePath::new(UNKNOWN).map_err(io::Error::other)?,
             told: HashMap::new(),
             recent: Recent::default(),
+            control: None,
         })
     }
 
@@ -377,15 +396,18 @@ impl Teller {
         let runs = runs.and_then(|path| {
             FilePath::new(readable(script::placed(path, folder).as_os_str())).ok()
         });
-        self.recent.add(
-            Process {
-                pid: record.pid,
-                ppid: Some(record.ppid),
-                uid: record.uid,
-                exe: exe.clone(),
-            },
-            runs,
-        );
+        let started = Process {
+            pid: record.pid,
+            ppid: Some(record.ppid),
+            uid: record.uid,
+            exe: exe.clone(),
+        };
+        if let Some(control) = &mut self.control {
+            if let Some(tool) = tools::tool_of(exe.as_str(), &[]) {
+                control.runs(tool, started.clone(), now);
+            }
+        }
+        self.recent.add(started, runs);
         let start = Start {
             uid: Some(record.uid),
             script,

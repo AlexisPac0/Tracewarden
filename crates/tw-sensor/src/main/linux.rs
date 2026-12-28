@@ -89,7 +89,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         || options.ports
         || options.privileged
         || options.web
-        || line.is_some())
+        || probes.is_some())
     .then(|| Store::open(&options.state_dir))
     .transpose()?;
     let mut config = ClientConfig::new(options.socket);
@@ -153,7 +153,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         })
         .transpose()?;
     let exec = probes
-        .map(|probes| Exec::start(probes, client.sender(), recent.clone()))
+        .map(|probes| Exec::start(probes, store.clone(), client.sender(), recent.clone()))
         .transpose()?;
     let connections = store
         .clone()
