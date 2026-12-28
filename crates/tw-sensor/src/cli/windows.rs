@@ -11,6 +11,7 @@ use crate::store::DEFAULT_STATE_DIR;
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-eventlog] [--no-homes]
                  [--no-ports] [--no-connections] [--no-listeners] [--no-extensions]
+                 [--no-firewall]
                  [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
@@ -29,6 +30,7 @@ Options:
   --no-listeners       do not watch who listens to the keyboard, records the screen or reads all
                        that is copied
   --no-extensions      do not look at which extensions the browsers have
+  --no-firewall        do not look at whether the firewall is on
   --heartbeat-secs N   seconds between heartbeat events, 1 to 3600 (default 5)
   -h, --help           show this help
   -V, --version        show the version";
@@ -53,6 +55,8 @@ pub struct Options {
     pub listeners: bool,
     /// Whether to look at the extensions of the browsers.
     pub extensions: bool,
+    /// Whether to look at whether the firewall is on.
+    pub firewall: bool,
     /// Interval between heartbeats.
     pub heartbeat: Duration,
 }
@@ -68,6 +72,7 @@ impl Default for Options {
             connections: true,
             listeners: true,
             extensions: true,
+            firewall: true,
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
         }
     }
@@ -91,6 +96,7 @@ impl Options {
             "--no-connections" => self.connections = false,
             "--no-listeners" => self.listeners = false,
             "--no-extensions" => self.extensions = false,
+            "--no-firewall" => self.firewall = false,
             _ => return Ok(false),
         }
         Ok(true)

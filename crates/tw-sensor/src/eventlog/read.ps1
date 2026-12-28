@@ -9,7 +9,8 @@ $parent = [Diagnostics.Process]::GetProcessById(PARENT)
 $logs = @(
     @{ Name = 'Security'; Ids = @(1102, 4624, 4625, 4657, 4663, 4688, 4697, 4698, 4720, 4732); Failed = 0; At = [long]AT0 },
     @{ Name = 'System'; Ids = @(104); Failed = 0; At = [long]AT1 },
-    @{ Name = 'Microsoft-Windows-Windows Defender/Operational'; Ids = @(1116, 5001, 5007, 5010, 5012); Failed = 0; At = [long]AT2 }
+    @{ Name = 'Microsoft-Windows-Windows Defender/Operational'; Ids = @(1116, 5001, 5007, 5010, 5012); Failed = 0; At = [long]AT2 },
+    @{ Name = 'Microsoft-Windows-Windows Firewall With Advanced Security/Firewall'; Ids = @(2003, 2004, 2005, 2082, 2097, 2099); Failed = 0; At = [long]AT3 }
 )
 $out = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), [Text.UTF8Encoding]::new($false))
 $out.NewLine = [string][char]10
@@ -113,8 +114,11 @@ function Opened($record) {
 }
 
 # Defender writes 5007 for each of its own settings, hundreds after an update: only what it no longer looks at is wanted.
+# The firewall writes the others for each rule: only those that are for no program and no service are.
 function IsWanted($record) {
-    $record.Id -ne 5007 -or ($record.Properties.Count -gt 3 -and [string]$record.Properties[3].Value -like '*\Exclusions\*')
+    if ($record.Id -eq 5007) { return $record.Properties.Count -gt 3 -and [string]$record.Properties[3].Value -like '*\Exclusions\*' }
+    if (@(2004, 2005, 2097, 2099) -contains $record.Id) { return $record.Properties.Count -gt 4 -and -not ([string]$record.Properties[3].Value + $record.Properties[4].Value) }
+    return $true
 }
 
 function Look($number, $log, $reader) {

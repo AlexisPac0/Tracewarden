@@ -12,6 +12,7 @@ pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
                  [--no-secrets] [--no-writes] [--no-capture] [--no-exec] [--no-connections]
                  [--no-ports] [--no-privileged] [--no-extensions]
+                 [--no-firewall]
                  [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
@@ -30,6 +31,7 @@ Options:
   --no-ports           do not watch which programs wait on a port
   --no-privileged      do not look for new programs with more rights (setuid)
   --no-extensions      do not look at which extensions the browsers have
+  --no-firewall        do not look at whether the firewall is on
   --no-web             do not read the access logs of web servers
   --web-log PATH       an access log to read besides those of nginx and Apache found in
                        /var/log; may be given again
@@ -65,6 +67,8 @@ pub struct Options {
     pub privileged: bool,
     /// Whether to look at the extensions of the browsers.
     pub extensions: bool,
+    /// Whether to look at whether the firewall is on.
+    pub firewall: bool,
     /// Whether to read the access logs of web servers.
     pub web: bool,
     /// Access logs to read besides those in the usual folders, absolute paths.
@@ -88,6 +92,7 @@ impl Default for Options {
             ports: true,
             privileged: true,
             extensions: true,
+            firewall: true,
             web: true,
             web_logs: Vec::new(),
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
@@ -113,6 +118,7 @@ impl Options {
             "--no-ports" => self.ports = false,
             "--no-privileged" => self.privileged = false,
             "--no-extensions" => self.extensions = false,
+            "--no-firewall" => self.firewall = false,
             "--no-web" => self.web = false,
             "--web-log" => {
                 let path = absolute_path(args, "--web-log", "a file")?;
