@@ -16,6 +16,7 @@
 mod known;
 pub(crate) mod list;
 pub(crate) mod look;
+mod ours;
 
 use std::io;
 use std::path::PathBuf;
@@ -230,7 +231,11 @@ impl Watcher {
                 // The times of a folder move with what is in it.
                 .filter(|change| change.action() != "rewrite" || found.seen.is_content()),
             };
-            if let Some(change) = change {
+            // An update of Tracewarden puts its rules there.
+            let is_news = |change: &Change| {
+                !matches!(change.action(), "create" | "modify") || !ours::is_a_rule(path, &after)
+            };
+            if let Some(change) = change.filter(is_news) {
                 if !self.tell(path, change) {
                     // What is not told is not known either.
                     self.known = Some(known);

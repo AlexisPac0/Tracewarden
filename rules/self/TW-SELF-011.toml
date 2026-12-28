@@ -1,9 +1,10 @@
 # An intruder with root can remove a rule rather than hide from it. tw-core reads rules when it
-# starts: this comes before, if it is running.
+# starts: this comes before, if it is running. The rules that an update of Tracewarden puts there are not told: the
+# sensor knows what they hold.
 format = "tw.rule/1"
 id = "TW-SELF-011"
 title = "Settings of Tracewarden changed"
-severity = "medium"                     # an update of Tracewarden does it too
+severity = "medium"
 attack = ["T1685"]                  # Disable or Modify Tools
 learn = "watched-files"
 category = "file_change"
