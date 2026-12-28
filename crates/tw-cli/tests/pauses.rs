@@ -4,7 +4,7 @@
 
 use tw_api::{PauseStatus, PausesStatus};
 use tw_cli::pauses::{render_json, render_text};
-use tw_schema::{FilePath, Timestamp};
+use tw_schema::{FilePath, Timestamp, ToolName};
 
 fn pause(pid: u32, exe: Option<&str>, role: &str, paused: bool, outcome: &str) -> PauseStatus {
     PauseStatus {
@@ -49,6 +49,7 @@ fn what_was_paused_is_shown_with_what_to_do() {
     let expected = "\
 Programs that encrypt your files: STOPPED.
 Programs that read your passwords and take them away: off.
+Tools that let someone elsewhere control this machine: off.
 
 2026-12-11T14:40:00Z  /tmp/update (process 42 of user 1000)
     encrypted files: paused
@@ -85,10 +86,10 @@ fn it_says_when_nothing_can_be_paused_or_nothing_happened() {
     assert!(text.contains("TW-ACT IS NOT THERE"), "{text}");
     assert!(text.contains("Nothing of the kind"), "{text}");
     let off = render_text(&pauses("off", Vec::new()), |_| false, &[]);
-    assert_eq!(off.matches(": off.\n").count(), 2, "{off}");
-    assert_eq!(off.lines().count(), 2, "{off}");
+    assert_eq!(off.matches(": off.\n").count(), 3, "{off}");
+    assert_eq!(off.lines().count(), 3, "{off}");
     let old = render_text(&PausesStatus::default(), |_| false, &[]);
-    assert_eq!(old.matches("not in this version of tw-core").count(), 2);
+    assert_eq!(old.matches("not in this version of tw-core").count(), 3);
 }
 
 #[test]
@@ -160,8 +161,46 @@ fn the_kernel_says_what_is_paused() {
 
 #[test]
 fn who_is_kept_out_of_the_network_is_shown() {
-    let program = FilePath::new("/x/thief.exe").unwrap();
-    let text = render_text(&pauses("off", Vec::new()), |_| false, &[program]);
-    assert!(text.contains("tracewarden resume PROGRAM"), "{text}");
-    assert!(text.ends_with("    /x/thief.exe\n"), "{text}");
+    let path = |path| FilePath::new(path).unwrap();
+    let tool = ToolName::new("Quick Assist").unwrap();
+    let programs = [
+        (path("/x/thief.exe"), None),
+        (path("/x/qa.exe"), Some(tool)),
+    ];
+    let text = render_text(&pauses("off", Vec::new()), |_| false, &programs);
+    let expected = "    /x/thief.exe
+        tracewarden resume \"/x/thief.exe\"
+    /x/qa.exe
+        tracewarden approve --tool \"Quick Assist\"
+";
+    assert!(text.ends_with(expected), "{text}");
+}
+
+#[test]
+fn a_tool_that_controls_the_machine_is_shown_by_its_name() {
+    let of = |pid, paused, shut_out, outcome| {
+        let mut one = pause(pid, Some("/x/anydesk"), "controller", paused, outcome);
+        one.tool = Some("AnyDesk".to_owned());
+        one.shut_out = shut_out;
+        one
+    };
+    let mut shown = pauses(
+        "off",
+        vec![
+            of(42, true, false, "paused"),
+            of(43, false, true, "kept out of the network"),
+        ],
+    );
+    shown.control = "pause".to_owned();
+    let text = render_text(&shown, |_| true, &[]);
+    let expected = "AnyDesk, /x/anydesk (process 42 of user 1000)
+    lets someone elsewhere control this machine: paused
+    STILL PAUSED. If it was you: sudo tracewarden approve --tool \"AnyDesk\"
+    If it was not:           kill -KILL 42
+";
+    assert!(text.contains(expected), "{text}");
+    let expected = "this machine: kept out of the network
+    If it is yours: tracewarden approve --tool \"AnyDesk\"
+";
+    assert!(text.ends_with(expected), "{text}");
 }

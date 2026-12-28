@@ -18,9 +18,10 @@ use tw_cli::{
 };
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
+use tw_os::control;
 use tw_schema::alert::Severity;
 use tw_schema::approval::Right;
-use tw_schema::{EventId, FilePath, Timestamp};
+use tw_schema::{EventId, FilePath, Timestamp, ToolName};
 
 /// What only one system has.
 #[cfg_attr(unix, path = "main/linux.rs")]
@@ -96,7 +97,8 @@ enum Command {
         #[arg(long, hide = true)]
         window: bool,
     },
-    /// Show the programs stopped because they encrypted files or took passwords away, or that would have been, and how to resume or end them.
+    /// Show the programs stopped because they encrypted files, took passwords away or let someone control this machine, or that would have been, and how to
+    /// resume or end them.
     Pauses {
         /// Print the list as JSON.
         #[arg(long)]
@@ -109,13 +111,16 @@ enum Command {
     /// to be normal.
     Approve {
         /// The number of the alert, as `tracewarden watch` shows it. Run it as root, or as an administrator.
-        #[arg(value_name = "NUMBER", conflicts_with_all = ["right", "remove", "json"])]
+        #[arg(value_name = "NUMBER", conflicts_with_all = ["right", "tool", "remove", "json"])]
         alert: Option<u64>,
         /// Without an alert, what to allow: secrets, tokens, encryption, capture, input or programs. As the lists of the configuration do.
         #[arg(long, requires = "program", conflicts_with_all = ["remove", "json"], value_parser = right)]
         right: Option<Right>,
+        /// A tool that may let someone elsewhere control this machine, such as AnyDesk.
+        #[arg(long, value_name = "NAME", conflicts_with_all = ["right", "remove", "json"], value_parser = tool)]
+        tool: Option<ToolName>,
         /// The program to allow it to.
-        #[arg(long, value_name = "PATH", requires = "right", value_parser = file_path)]
+        #[arg(long, value_name = "PATH", value_parser = file_path)]
         program: Option<FilePath>,
         /// The script that it runs, if it is Python, Node or the like: the others are not allowed then.
         #[arg(long, value_name = "PATH", requires = "program", value_parser = file_path)]
@@ -503,6 +508,7 @@ fn approve_or_list(command: &Command) -> Result<Option<String>, String> {
     let Command::Approve {
         alert,
         right,
+        tool,
         program,
         script,
         remove,
@@ -519,6 +525,16 @@ fn approve_or_list(command: &Command) -> Result<Option<String>, String> {
         return approve::take_back(file, *id).map(Some);
     }
     let asked = match (alert, right, program) {
+        (.., program) if tool.is_some() => {
+            // Where it was seen: only to be shown.
+            let named = tool.iter().find_map(|tool| file_path(tool.as_str()).ok());
+            Asked {
+                right: Right::Control,
+                program: program.clone().or(named).ok_or("a tool has a name")?,
+                script: None,
+                tool: tool.clone(),
+            }
+        }
         (Some(seq), ..) => {
             let history = status::fetch_history(socket).map_err(|error| error.to_string())?;
             approve::of_alert(&history.alerts, *seq)?
@@ -529,6 +545,9 @@ fn approve_or_list(command: &Command) -> Result<Option<String>, String> {
             script: script.clone(),
             tool: None,
         },
+        (None, None, Some(_)) => {
+            return Err("say what to allow it to, with --right".to_owned());
+        }
         _ => {
             let approvals = approve::read(file);
             return Ok(Some(if *json {
@@ -546,7 +565,17 @@ fn approve_or_list(command: &Command) -> Result<Option<String>, String> {
     if !is_normal {
         return Ok(None);
     }
-    approve::give(file, &asked).map(Some)
+    let said = approve::give(file, &asked)?;
+    // It was stopped until now.
+    let more = match &asked.tool {
+        Some(tool) => {
+            // What it starts as soon as it goes on would be stopped too.
+            approve::wait_for(tool, || Some(status::fetch(socket).ok()?.approvals));
+            pauses::let_go(tool)?
+        }
+        None => String::new(),
+    };
+    Ok(Some(said + &more))
 }
 
 /// Shows `what`, and asks whether it is normal.
@@ -565,10 +594,25 @@ fn confirms(what: &str) -> Result<bool, String> {
 }
 
 fn right(name: &str) -> Result<Right, String> {
-    Right::from_name(name).ok_or_else(|| {
-        let names: Vec<_> = Right::ALL.into_iter().map(Right::as_str).collect();
-        format!("one of {}", names.join(", "))
-    })
+    // A tool has it by its name: `--tool`.
+    let mut all = Right::ALL
+        .into_iter()
+        .filter(|right| *right != Right::Control);
+    all.clone()
+        .find(|right| right.as_str() == name)
+        .ok_or_else(|| {
+            let names: Vec<_> = all.by_ref().map(Right::as_str).collect();
+            format!("one of {}", names.join(", "))
+        })
+}
+
+fn tool(name: &str) -> Result<ToolName, String> {
+    let tool = ToolName::new(name).map_err(|error| error.to_string())?;
+    if control::names().any(|known| control::is_a(&tool, known)) {
+        return Ok(tool);
+    }
+    let names: Vec<_> = control::names().collect();
+    Err(format!("one of {}", names.join(", ")))
 }
 
 fn file_path(path: &str) -> Result<FilePath, String> {

@@ -11,8 +11,8 @@ export type Said = {
   alerts: Record<string, Words>;
   /** The titles in this language, by their title in English: for a feature that has several. */
   others?: Record<string, string>;
-  /** What is said of what is about to be approved (ADR 0049). */
-  approve: { rights: Record<string, string>; run_by: string; then: string; until: string };
+  /** What is said of what is about to be approved (ADR 0049), and all that is said of a tool that controls this machine (ADR 0052). */
+  approve: { rights: Record<string, string>; run_by: string; then: string; until: string; control: string };
 };
 
 export const said: Record<Language, Said> = { en, fr };

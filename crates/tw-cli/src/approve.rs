@@ -1,23 +1,29 @@
-//! `tracewarden approve` (TW-RSP-006, ADR 0049): to say that what an alert is about is normal, to list what was said to be, and to take it back.
+//! `tracewarden approve` (TW-RSP-006, ADR 0049): to say that what an alert is about is normal, to list what was said to be, and to take it back. A tool that lets
+//! someone elsewhere control this machine is approved by its name (ADR 0052).
 //!
 //! Only an administrator can write the list. The application runs this same command, with the password of one.
 
 use std::fmt::{self, Write as _};
 use std::io;
 use std::path::Path;
+use std::thread;
+use std::time::Duration;
 
 use tw_api::{AlertStatus, ApprovalStatus, ApprovalsStatus, AskedStatus};
 use tw_engine::approve::{Asked, Refusal};
 use tw_os::places::CONFIG;
 use tw_os::{approvals, seal};
 use tw_schema::approval::{Approval, Approvals, Approved, Right};
-use tw_schema::{EventId, FilePath, Timestamp};
+use tw_schema::{EventId, FilePath, Timestamp, ToolName};
 
 use crate::status::{escape, plural, to_json};
 use crate::words::Words;
 
 /// What comes before a command that needs all rights.
 const SUDO: &str = if cfg!(windows) { "" } else { "sudo " };
+
+/// When the approval of a tool ends.
+const TOOL: &str = "wherever it is, until you take it back";
 
 /// Said of an alert whose rule follows others.
 const FOLLOWS: &str = "follows";
@@ -97,8 +103,15 @@ fn write_one(out: &mut String, approval: &ApprovalStatus) -> fmt::Result {
     writeln!(
         out,
         "\n  {}\n    may {right}\n    {}; since {}\n    ID {}",
-        who(&approval.program, approval.script.as_ref()),
-        until(approval.sealed),
+        match &approval.tool {
+            Some(tool) => escape(tool),
+            None => who(&approval.program, approval.script.as_ref()),
+        },
+        if approval.tool.is_some() {
+            TOOL
+        } else {
+            until(approval.sealed)
+        },
         approval.at,
         escape(&approval.id)
     )
@@ -173,7 +186,10 @@ pub fn of_status(asked: &AskedStatus) -> Result<Asked, String> {
         right,
         program: asked.program.clone(),
         script: asked.script.clone(),
-        tool: None,
+        tool: asked
+            .tool
+            .as_deref()
+            .and_then(|tool| ToolName::new(tool).ok()),
     };
     check(&asked)?;
     Ok(asked)
@@ -208,9 +224,34 @@ pub(crate) fn check(asked: &Asked) -> Result<(), String> {
     ))
 }
 
+/// Waits until `tw-core` knows that `tool` is allowed, as `ask` says: it reads the list again within a second or two. Not for ever: it may not run.
+pub fn wait_for(tool: &ToolName, ask: impl Fn() -> Option<ApprovalsStatus>) {
+    const TRIES: u32 = 25;
+    const PAUSE: Duration = Duration::from_millis(200);
+    for _ in 0..TRIES {
+        let Some(approvals) = ask() else {
+            return;
+        };
+        let is_it = |one: &ApprovalStatus| one.tool.as_deref() == Some(tool.as_str());
+        if approvals.list.iter().any(is_it) {
+            return;
+        }
+        thread::sleep(PAUSE);
+    }
+}
+
 /// The arguments of `tracewarden approve` for `asked`: whoever gives their password sees them.
 #[must_use]
 pub fn arguments(asked: &Asked) -> Vec<String> {
+    if let Some(tool) = &asked.tool {
+        let program = asked.program.as_str().to_owned();
+        return vec![
+            "--tool".to_owned(),
+            tool.to_string(),
+            "--program".to_owned(),
+            program,
+        ];
+    }
     let mut args = vec![
         "--right".to_owned(),
         asked.right.as_str().to_owned(),
@@ -232,10 +273,25 @@ pub fn describe(asked: &Asked) -> Result<String, String> {
     let approval = seal_all(asked)?;
     Ok(format!(
         "{}\n  may {}, and raises no alert any more\n  {}\n",
-        who(&asked.program, asked.script.as_ref()),
+        name(asked),
         may(asked.right),
-        until(approval.is_sealed()),
+        ends(&approval),
     ))
+}
+
+/// What is approved: the tool, or the program.
+fn name(asked: &Asked) -> String {
+    match &asked.tool {
+        Some(tool) => tool.to_string(),
+        None => who(&asked.program, asked.script.as_ref()),
+    }
+}
+
+fn ends(approval: &Approval) -> &'static str {
+    match approval.tool {
+        Some(_) => TOOL,
+        None => until(approval.is_sealed()),
+    }
 }
 
 /// The same in `words`, for a window that ends with a question.
@@ -246,6 +302,9 @@ pub fn describe(asked: &Asked) -> Result<String, String> {
 pub fn ask_in(words: &Words, asked: &Asked) -> Result<String, String> {
     let approval = seal_all(asked)?;
     let said = &words.approve;
+    if let Some(tool) = &asked.tool {
+        return Ok(said.control.replace("{tool}", tool.as_str()));
+    }
     let program = escape(asked.program.as_str());
     let who = match &asked.script {
         Some(script) => said
@@ -273,7 +332,7 @@ fn seal_all(asked: &Asked) -> Result<Approval, String> {
     check(asked)?;
     let sealed = |path: &FilePath| {
         let file = Path::new(path.as_str());
-        let sha256 = if seal::is_of_administrators(file) {
+        let sha256 = if asked.tool.is_some() || seal::is_of_administrators(file) {
             None
         } else {
             let seal = seal::of(file);
@@ -289,7 +348,7 @@ fn seal_all(asked: &Asked) -> Result<Approval, String> {
         right: asked.right,
         program: sealed(&asked.program)?,
         script: asked.script.as_ref().map(sealed).transpose()?,
-        tool: None,
+        tool: asked.tool.clone(),
         at: Timestamp::now(),
     })
 }
@@ -304,15 +363,18 @@ pub fn give(path: &Path, asked: &Asked) -> Result<String, String> {
     let mut list = load(path)?;
     list.0.retain(|known| {
         let script = known.script.as_ref().map(|script| &script.path);
+        if asked.tool.is_some() {
+            return known.tool != asked.tool;
+        }
         !(known.right == asked.right
             && known.program.path == asked.program
             && script == asked.script.as_ref())
     });
     let said = format!(
         "{} may now {}: {}.\nTo take it back: {SUDO}tracewarden approve --remove {}\n",
-        who(&asked.program, asked.script.as_ref()),
+        name(asked),
         may(asked.right),
-        until(approval.is_sealed()),
+        ends(&approval),
         approval.id
     );
     list.0.push(approval);
@@ -335,6 +397,11 @@ pub fn take_back(path: &Path, id: EventId) -> Result<String, String> {
     let taken = list.0.remove(at);
     save(path, &list)?;
     let left = plural(list.0.len() as u64, "approval", "approvals");
+    if let Some(tool) = &taken.tool {
+        return Ok(format!(
+            "{tool} raises alerts again, and is stopped when it starts: close it if it runs. {left} left.\n"
+        ));
+    }
     Ok(format!(
         "{} raises alerts again. {left} left.\n",
         who(
@@ -420,6 +487,56 @@ mod tests {
         assert!(
             why.contains("runs scripts") && why.contains("[input]"),
             "{why}"
+        );
+    }
+
+    #[test]
+    fn a_tool_is_approved_by_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let list = dir.path().join("approvals.json");
+        let mut asked = Asked {
+            right: Right::Control,
+            program: path("/home/a/Downloads/gone/anydesk"),
+            script: None,
+            tool: Some(ToolName::new("AnyDesk").unwrap()),
+        };
+        assert_eq!(
+            arguments(&asked),
+            [
+                "--tool",
+                "AnyDesk",
+                "--program",
+                "/home/a/Downloads/gone/anydesk"
+            ]
+        );
+        let said = describe(&asked).unwrap();
+        assert!(
+            said.starts_with("AnyDesk\n  may let someone elsewhere"),
+            "{said}"
+        );
+        // Its file is not looked at: it can be gone.
+        give(&list, &asked).unwrap();
+        asked.program = path("/usr/bin/anydesk");
+        let said = give(&list, &asked).unwrap();
+        assert!(said.contains("until you take it back"), "{said}");
+        let known = approvals::load(&list).unwrap().0;
+        assert_eq!(known.len(), 1, "the same tool");
+        let shown = render_text(&read(&list));
+        assert!(
+            shown.contains("\n  AnyDesk\n") && !shown.contains("/usr/bin"),
+            "{shown}"
+        );
+        for (language, words) in [
+            (Language::English, "Someone on the phone"),
+            (Language::French, "Quelqu’un au téléphone"),
+        ] {
+            let text = ask_in(&Words::new(language, "").unwrap(), &asked).unwrap();
+            assert!(text.contains(words) && text.contains("AnyDesk"), "{text}");
+        }
+        let said = take_back(&list, known[0].id).unwrap();
+        assert!(
+            said.contains("AnyDesk raises alerts again, and is stopped"),
+            "{said}"
         );
     }
 
@@ -548,5 +665,35 @@ mod tests {
             ..ApprovalsStatus::default()
         };
         assert!(render_text(&broken).starts_with("NOTHING IS APPROVED"));
+    }
+
+    #[test]
+    fn a_tool_is_let_go_once_tw_core_knows_that_it_is_allowed() {
+        let tool = ToolName::new("AnyDesk").unwrap();
+        let allowed = ApprovalStatus {
+            id: "x".to_owned(),
+            right: "control".to_owned(),
+            program: path("/usr/bin/anydesk"),
+            script: None,
+            tool: Some("AnyDesk".to_owned()),
+            at: Timestamp::now(),
+            sealed: false,
+        };
+        let asked = std::cell::Cell::new(0);
+        wait_for(&tool, || {
+            asked.set(asked.get() + 1);
+            let list = if asked.get() < 3 {
+                vec![]
+            } else {
+                vec![allowed.clone()]
+            };
+            Some(ApprovalsStatus {
+                list,
+                ..ApprovalsStatus::default()
+            })
+        });
+        assert_eq!(asked.get(), 3);
+        // Nothing to wait for.
+        wait_for(&tool, || None);
     }
 }

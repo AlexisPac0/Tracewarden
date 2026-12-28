@@ -99,6 +99,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-NET-023 | Program that reads every packet | P2 | BPFDoor waits this way, without an open port. `tracewarden hunt` |
 | TW-NET-024 | Passwords that leave | P2 | The program that read the passwords of a browser or a keyring went to the Internet too: what a theft looks like (ADR 0047). TW-RSP-007 stops it |
 | TW-NET-025 | Keys and tokens that leave | P2 | The same with an SSH key, or a token of npm, GitHub or a cloud (ADR 0047) |
+| TW-NET-026 | Someone can control this machine | P2 | AnyDesk, TeamViewer and more than 50 others, by their name or by what their maker wrote in them: what false technical supports have people install (ADR 0052). TW-RSP-009 stops it |
+| TW-NET-027 | A tool to control this machine was there before | P2 | Told once, when Tracewarden first looks, and never stopped (ADR 0052) |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
@@ -122,6 +124,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-RSP-006 | It is normal | P1 | The owner approves one program or one script, for one thing, with the password of an administrator: `tracewarden approve`, or a button of the application. The alert comes back if the file changes (ADR 0049) |
 | TW-RSP-007 | Thieves of passwords are stopped | P2 | The program that read passwords and goes out is paused, and its connections closed. On Windows it is ended when it reads, and kept out of the network. Simulated until the owner says otherwise (ADR 0050) |
 | TW-RSP-008 | Cut the network | P1 | One click, or `tracewarden internet off`, without a password. A restart gives it back, or the password of an administrator (ADR 0051) |
+| TW-RSP-009 | Remote control waits for a yes | P2 | Such a tool is paused, or closed and kept out of the network on Windows, until its owner allows it with the password of an administrator. From the first day: there is nothing to learn from a simulation (ADR 0052) |
 | TW-WIN-001 | Protections of Windows | PW | Antivirus, tamper protection, account control, SmartScreen, in `tracewarden audit` (ADR 0031); an alert when the antivirus is turned off or told to look away |
 | TW-WIN-002 | New account or administrator | PW | How an intruder comes back with a password of their own |
 | TW-WIN-003 | Something suspicious that starts by itself | PW | A service, a task, a `Run` key or the Startup folder, with a command line, a script or a temporary file. `tracewarden hunt` looks at what was there before, and in rarer places: WMI, the login screen, hidden tasks |

@@ -10,10 +10,9 @@ What `tracewarden audit` and `tracewarden hunt` find is not counted: they look w
 
 The most useful for a PC, among what is not seen today:
 
-1. **Tools to control a PC from afar** ([T1219](https://attack.mitre.org/techniques/T1219/)): the ones that false technical supports have people install.
-2. **Extensions of the browser** ([T1176](https://attack.mitre.org/techniques/T1176/)) that appear without the browser having asked.
-3. **The firewall that is turned off** ([T1686](https://attack.mitre.org/techniques/T1686/)).
-4. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
+1. **Extensions of the browser** ([T1176](https://attack.mitre.org/techniques/T1176/)) that appear without the browser having asked.
+2. **The firewall that is turned off** ([T1686](https://attack.mitre.org/techniques/T1686/)).
+3. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
 
 ## Left out on purpose
 
@@ -25,7 +24,7 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-65 rules, for 45 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+67 rules, for 46 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -39,7 +38,7 @@ The most useful for a PC, among what is not seen today:
 | Looking around | 0 | 29 |
 | Going to other machines | 2 | 9 |
 | Gathering what is worth taking | 5 | 15 |
-| Talking to its owner | 4 | 18 |
+| Talking to its owner | 5 | 18 |
 | Taking data out | 3 | 9 |
 | Destroying, or asking for money | 2 | 15 |
 
@@ -168,9 +167,10 @@ No rule: [Data from Local System](https://attack.mitre.org/techniques/T1005/), [
 | [Application Layer Protocol](https://attack.mitre.org/techniques/T1071/) | TW-NET-018, TW-NET-019 |
 | [Non-Application Layer Protocol](https://attack.mitre.org/techniques/T1095/) | TW-NET-004, TW-NET-020 |
 | [Ingress Tool Transfer](https://attack.mitre.org/techniques/T1105/) | TW-WIN-009 |
+| [Remote Access Tools](https://attack.mitre.org/techniques/T1219/) | TW-NET-026, TW-NET-027 |
 | [Non-Standard Port](https://attack.mitre.org/techniques/T1571/) | TW-NET-002, TW-NET-017, TW-NET-022 |
 
-No rule: [Data Obfuscation](https://attack.mitre.org/techniques/T1001/), [Fallback Channels](https://attack.mitre.org/techniques/T1008/), [Proxy](https://attack.mitre.org/techniques/T1090/), [Communication Through Removable Media](https://attack.mitre.org/techniques/T1092/), [Web Service](https://attack.mitre.org/techniques/T1102/), [Multi-Stage Channels](https://attack.mitre.org/techniques/T1104/), [Data Encoding](https://attack.mitre.org/techniques/T1132/), [Traffic Signaling](https://attack.mitre.org/techniques/T1205/), [Remote Access Tools](https://attack.mitre.org/techniques/T1219/), [Dynamic Resolution](https://attack.mitre.org/techniques/T1568/), [Protocol Tunneling](https://attack.mitre.org/techniques/T1572/), [Encrypted Channel](https://attack.mitre.org/techniques/T1573/), [Content Injection](https://attack.mitre.org/techniques/T1659/), [Hide Infrastructure](https://attack.mitre.org/techniques/T1665/).
+No rule: [Data Obfuscation](https://attack.mitre.org/techniques/T1001/), [Fallback Channels](https://attack.mitre.org/techniques/T1008/), [Proxy](https://attack.mitre.org/techniques/T1090/), [Communication Through Removable Media](https://attack.mitre.org/techniques/T1092/), [Web Service](https://attack.mitre.org/techniques/T1102/), [Multi-Stage Channels](https://attack.mitre.org/techniques/T1104/), [Data Encoding](https://attack.mitre.org/techniques/T1132/), [Traffic Signaling](https://attack.mitre.org/techniques/T1205/), [Dynamic Resolution](https://attack.mitre.org/techniques/T1568/), [Protocol Tunneling](https://attack.mitre.org/techniques/T1572/), [Encrypted Channel](https://attack.mitre.org/techniques/T1573/), [Content Injection](https://attack.mitre.org/techniques/T1659/), [Hide Infrastructure](https://attack.mitre.org/techniques/T1665/).
 
 ### Taking data out
 

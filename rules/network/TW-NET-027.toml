@@ -1,0 +1,13 @@
+# Told once, when Tracewarden first looks: a tool that someone else installed is there before us (ADR 0052). It is never stopped.
+format = "tw.rule/1"
+id = "TW-NET-027"
+title = "A tool that lets someone control this machine was already there"
+severity = "medium"
+attack = ["T1219.002"]                 # Remote Access Tools: Remote Desktop Software
+learn = "remote-control"
+category = "control"
+about = ["target.tool", "actor.exe"]
+
+[[match]]
+field = "target.found"
+present = true

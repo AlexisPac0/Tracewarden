@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use tw_cli::{hunt, verify};
 use tw_engine::approve::Asked;
-use tw_schema::FilePath;
+use tw_schema::{FilePath, ToolName};
 
 use crate::print;
 
@@ -25,7 +25,7 @@ pub(crate) fn asks_to_let_in(_: &str) -> Result<bool, String> {
 }
 
 /// The programs kept out of the network: here, only their connections are closed.
-pub(crate) fn shut_out() -> Vec<FilePath> {
+pub(crate) fn shut_out() -> Vec<(FilePath, Option<ToolName>)> {
     Vec::new()
 }
 

@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDJ00000000000000CTR0006","time":"2026-12-28T08:00:00Z","host":"pc","source":"proc.control","category":"control","action":"found","actor":{"pid":4242,"ppid":4120,"uid":1001,"exe":"C:\\Program Files\\TeamViewer\\TeamViewer.exe"},"target":{"tool":"TeamViewer","found":true},"container":null,"caused_by":null}

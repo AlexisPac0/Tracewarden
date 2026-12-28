@@ -1,5 +1,5 @@
-//! `tracewarden pauses` (TW-RSP-005, TW-RSP-007): the programs that were paused because they encrypted files or took passwords away, or would have
-//! been, and what to do with them.
+//! `tracewarden pauses` (TW-RSP-005, TW-RSP-007, TW-RSP-009): the programs that were paused because they encrypted files, took passwords away or let someone
+//! elsewhere control this machine, or would have been, and what to do with them.
 //!
 //! It reads the status, as `tracewarden status` does. Whether a process is still paused is asked to the kernel, here: whoever may end or
 //! resume it needs nothing from `tw-core`.
@@ -9,7 +9,7 @@ use std::fs;
 
 use tw_api::{PauseStatus, PausesStatus};
 use tw_os::places::CONFIG;
-use tw_schema::FilePath;
+use tw_schema::{FilePath, ToolName};
 
 use crate::status::{escape, to_json};
 
@@ -34,7 +34,7 @@ pub fn render_json(pauses: &PausesStatus) -> String {
 pub fn render_text(
     pauses: &PausesStatus,
     is_paused: impl Fn(u32) -> bool,
-    shut_out: &[FilePath],
+    shut_out: &[(FilePath, Option<ToolName>)],
 ) -> String {
     let mut out = String::new();
     // Writing to a `String` cannot fail.
@@ -43,18 +43,76 @@ pub fn render_text(
     out
 }
 
-fn write_shut_out(out: &mut String, programs: &[FilePath]) -> fmt::Result {
+fn write_shut_out(out: &mut String, programs: &[(FilePath, Option<ToolName>)]) -> fmt::Result {
     if programs.is_empty() {
         return Ok(());
     }
     writeln!(
         out,
-        "\nKept out of the network, until an administrator lets them in with `tracewarden resume PROGRAM`:"
+        "\nKept out of the network, until an administrator lets them in with this command:"
     )?;
-    for program in programs {
-        writeln!(out, "    {}", escape(program.as_str()))?;
+    for (program, tool) in programs {
+        let path = escape(program.as_str());
+        let command = match tool {
+            Some(tool) => format!("tracewarden approve --tool \"{tool}\""),
+            None => format!("tracewarden resume \"{path}\""),
+        };
+        writeln!(out, "    {path}\n        {command}")?;
     }
     Ok(())
+}
+
+/// Lets `tool` go on, once it was approved: its processes that are paused. Gives what to print.
+///
+/// # Errors
+///
+/// Fails if the system refuses.
+#[cfg(unix)]
+pub fn let_go(tool: &ToolName) -> Result<String, String> {
+    use tw_os::control;
+
+    let processes = fs::read_dir("/proc").map_err(|error| error.to_string())?;
+    let mut gone_on = 0_u64;
+    for entry in processes.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let exe = fs::read_link(format!("/proc/{pid}/exe"));
+        let is_it = exe
+            .is_ok_and(|exe| control::tool_of(&exe.to_string_lossy(), &[]).as_ref() == Some(tool));
+        if is_it && is_paused(pid) && resume(&pid.to_string()).is_ok() {
+            gone_on += 1;
+        }
+    }
+    Ok(if gone_on == 0 {
+        String::new()
+    } else {
+        "It was stopped, and goes on.\n".to_owned()
+    })
+}
+
+/// Lets `tool` go to the network again, once it was approved. Gives what to print.
+///
+/// # Errors
+///
+/// Fails if the system refuses.
+#[cfg(windows)]
+pub fn let_go(tool: &ToolName) -> Result<String, String> {
+    use tw_os::network;
+
+    let failed = |error: std::io::Error| format!("it is approved, and cannot be let in: {error}");
+    let mut said = String::new();
+    for (program, stopped) in network::shut_out_programs().map_err(failed)? {
+        if stopped.as_ref() == Some(tool) {
+            network::let_in(&program).map_err(failed)?;
+            "It was closed, and may go to the network again: start it.\n".clone_into(&mut said);
+        }
+    }
+    Ok(said)
 }
 
 /// Lets what was stopped go on: `what` is the number of a process that is paused. Gives what to print.
@@ -175,7 +233,11 @@ pub(crate) fn summary(pauses: &PausesStatus) -> String {
     } else {
         format!("ransomware: {files}; thieves of passwords: {theft}")
     };
-    if !is_on(&pauses.mode) && !is_on(&pauses.theft) {
+    let said = format!("{said}; remote control: {}", how(&pauses.control));
+    if ![&pauses.mode, &pauses.theft, &pauses.control]
+        .into_iter()
+        .any(|mode| is_on(mode))
+    {
         return said;
     }
     let there = if pauses.connected {
@@ -204,6 +266,10 @@ fn write_text(
             "Programs that read your passwords and take them away",
             &pauses.theft,
         ),
+        (
+            "Tools that let someone elsewhere control this machine",
+            &pauses.control,
+        ),
     ];
     for (what, mode) in modes {
         let how = match mode.as_str() {
@@ -215,7 +281,7 @@ fn write_text(
     if modes.iter().any(|(_, mode)| *mode == "simulate") {
         writeln!(
             out,
-            "For real: `mode = \"{MODE}\"` under [ransomware] or [theft] in {CONFIG}."
+            "For real: `mode = \"{MODE}\"` under [ransomware], [theft] or [control] in {CONFIG}."
         )?;
     }
     if !modes.iter().any(|(_, mode)| is_on(mode)) {
@@ -243,6 +309,10 @@ fn write_pause(
     is_paused: &dyn Fn(u32) -> bool,
 ) -> fmt::Result {
     let exe = pause.exe.as_ref().map(|exe| escape(exe.as_str()));
+    let exe = match (&pause.tool, exe) {
+        (Some(tool), Some(exe)) => Some(format!("{}, {exe}", escape(tool))),
+        (_, exe) => exe,
+    };
     writeln!(
         out,
         "{}  {} (process {} of user {})",
@@ -255,6 +325,7 @@ fn write_pause(
         "parent" => "started what encrypted the files",
         "sender" => "went to the Internet after passwords were read",
         "reader" => "read passwords",
+        "controller" => "lets someone elsewhere control this machine",
         _ => "encrypted files",
     };
     let connections = match pause.closed {
@@ -263,15 +334,23 @@ fn write_pause(
         number => format!(", and {number} connections closed"),
     };
     writeln!(out, "    {role}: {}{connections}", escape(&pause.outcome))?;
+    if let Some(tool) = pause.tool.as_ref().filter(|_| pause.shut_out) {
+        return writeln!(
+            out,
+            "    If it is yours: tracewarden approve --tool \"{}\"",
+            escape(tool)
+        );
+    }
     if !pause.paused {
         return Ok(());
     }
     let pid = pause.pid;
     if is_paused(pid) {
-        writeln!(
-            out,
-            "    STILL PAUSED. If it was you: tracewarden resume {pid}"
-        )?;
+        let command = match &pause.tool {
+            Some(tool) => format!("sudo tracewarden approve --tool \"{}\"", escape(tool)),
+            None => format!("tracewarden resume {pid}"),
+        };
+        writeln!(out, "    STILL PAUSED. If it was you: {command}")?;
         writeln!(out, "    If it was not:           kill -KILL {pid}")
     } else {
         writeln!(out, "    not paused any more")
