@@ -30,6 +30,7 @@ use tw_schema::framing::{self, FrameError};
 
 use crate::EventBus;
 use crate::auth::{self, AuthCounts};
+use crate::extensions;
 use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 use crate::web::{self, WebCounts};
 use crate::winlog;
@@ -101,6 +102,7 @@ struct Parsers {
     auth: auth::Parser,
     web: web::Parser,
     winlog: winlog::Parser,
+    extensions: extensions::Parser,
 }
 
 /// What the listener saw, since it started.
@@ -237,17 +239,25 @@ impl ListenerView {
 
 impl Listener {
     /// Prepares the socket at `path`, then serves it from a new thread, publishing every event
-    /// on `bus`. Only peers whose uid is `allowed_uid` are served.
+    /// on `bus`. Only peers whose uid is `allowed_uid` are served. `extensions` remembers those of the browsers.
     ///
     /// # Errors
     ///
     /// Fails if the directory or the socket path is unsafe or in use (see [`ListenerError`]), or
     /// if a system call fails.
-    pub fn start(path: &Path, allowed_uid: u32, bus: EventBus) -> Result<Self, ListenerError> {
+    pub fn start(
+        path: &Path,
+        allowed_uid: u32,
+        bus: EventBus,
+        extensions: extensions::Parser,
+    ) -> Result<Self, ListenerError> {
         let socket = Socket::bind(path, None)?;
         let counters = Arc::new(Counters::default());
         let connected = Arc::new(Mutex::new(Connected::default()));
-        let parsers = Parsers::default();
+        let parsers = Parsers {
+            extensions,
+            ..Parsers::default()
+        };
         let service = Arc::new(Sensors {
             allowed_uid,
             bus,
@@ -465,11 +475,12 @@ fn read_frames(
         bump(&counters.events);
         parsers.winlog.name_writer(&mut event);
         let kept_elsewhere = parsers
-            .web
+            .extensions
             .parse(&event)
+            .or_else(|| parsers.web.parse(&event))
             .or_else(|| parsers.winlog.parse(&event));
         let parsed = match kept_elsewhere {
-            // Not the lines themselves: the web server keeps them (ADR 0018), and so does Windows (ADR 0032).
+            // Not the lines themselves: the web server keeps them (ADR 0018), and so do Windows (ADR 0032) and the browsers (ADR 0053).
             Some(events) => events,
             None => {
                 let mut others = parsers.auth.parse(&event);
