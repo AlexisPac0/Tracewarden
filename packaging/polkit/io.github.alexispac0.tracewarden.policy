@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
-<!-- What the desktop says when the application asks for a password (ADR 0049). It is asked each time, and the whole command is shown. -->
+<!-- What the desktop says when the application asks for a password (ADR 0049, ADR 0051). It is asked each time, and the whole command is shown. -->
 <policyconfig>
   <vendor>Tracewarden</vendor>
   <vendor_url>https://github.com/AlexisPac0/Tracewarden</vendor_url>
@@ -17,5 +17,19 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tracewarden</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">approve</annotate>
+  </action>
+  <!-- Only to give the network back: cutting it asks tw-core, and needs no password (ADR 0051). -->
+  <action id="io.github.alexispac0.tracewarden.internet">
+    <description>Give the network back</description>
+    <description xml:lang="fr">Remettre Internet</description>
+    <message>To give the network back, the password of an administrator is needed</message>
+    <message xml:lang="fr">Pour remettre Internet, il faut le mot de passe d’un administrateur</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tracewarden</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">internet</annotate>
   </action>
 </policyconfig>

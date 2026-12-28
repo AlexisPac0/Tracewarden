@@ -33,6 +33,7 @@ pub struct Words {
     #[serde(default)]
     others: BTreeMap<String, String>,
     pub(crate) approve: Approve,
+    network: Network,
     pub(crate) notice: Notice,
     /// The home of whoever reads, in which a file is theirs.
     #[serde(skip)]
@@ -66,6 +67,16 @@ pub(crate) struct Approve {
     pub(crate) then: String,
     pub(crate) until: String,
     pub(crate) updates: String,
+}
+
+/// What is asked in a window about the network (ADR 0051).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Network {
+    /// Before it is given back.
+    give_back: String,
+    /// Before a program that was shut out goes there again.
+    let_in: String,
 }
 
 /// The rest.
@@ -116,6 +127,20 @@ impl Words {
             home: home.trim_end_matches(['/', '\\']).to_owned(),
             ..words
         })
+    }
+
+    /// Asks whether to give the network back.
+    #[must_use]
+    pub fn give_back(&self) -> String {
+        self.network.give_back.clone()
+    }
+
+    /// Asks whether to let `program` go to the network again.
+    #[must_use]
+    pub fn let_in(&self, program: &str) -> String {
+        self.network
+            .let_in
+            .replace("{program}", &status::escape(program))
     }
 
     /// The words for this session.

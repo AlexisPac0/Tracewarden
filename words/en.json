@@ -432,6 +432,21 @@
       "what": "This program was encrypting files. On Linux it is paused: it does no more harm and loses nothing. On Windows it is closed, and what it had not saved is lost. In a simulation, it was only named.",
       "you": "If so, let it go on: “tracewarden pauses”, in a terminal, gives the command; on Windows, start it again. If not, on Linux, it gives the one to end it."
     },
+    "TW-RSP-007": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "If you know it: tracewarden pauses. If not, cut the network in Tracewarden, then change your passwords.",
+      "what": "This program read your passwords, then went to the Internet. On Linux, it is paused and its connections are closed. On Windows, it is closed as soon as it reads, and kept out of the network. In a simulation, it was only named.",
+      "you": "If so, let it go on, under What was stopped in My PC now. If not, end it, and look for how it came."
+    },
+    "TW-RSP-008": {
+      "facts": [],
+      "otherwise": "Nothing leaves this PC, and nothing comes in.",
+      "tip": "To give it back: open Tracewarden, or restart this PC.",
+      "what": "The network of this PC was cut with Tracewarden, or given back. While it is cut, nothing leaves this PC and nothing comes in, the local network included.",
+      "you": "If you cut it, give it back once you looked at the alerts: the password of an administrator is asked, or a restart does it. If nobody here did, look at the alerts that came before."
+    },
     "TW-SELF-006": {
       "facts": [],
       "tip": "Someone may have wanted to hide something. Look at what came just before.",
@@ -657,6 +672,10 @@
     "then": "It may then {right}, without any alert.",
     "until": "This file only: if it changes, the alert comes back.",
     "updates": "Its updates too: only an administrator can change it."
+  },
+  "network": {
+    "give_back": "Give the network back to this PC?\n\nA program that you do not know could again send what it took. Look at the alerts first.",
+    "let_in": "{program}\n\nIt read the passwords of your browser, and was closed. It may then go to the Internet again.\n\nIs it yours?"
   },
   "notice": {
     "actions": {

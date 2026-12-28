@@ -10,6 +10,7 @@ pub mod devices;
 #[cfg(windows)]
 pub mod dialog;
 pub mod hunt;
+pub mod internet;
 pub mod language;
 pub mod learn;
 pub mod notify;

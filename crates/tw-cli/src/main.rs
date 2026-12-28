@@ -13,7 +13,9 @@ use clap::{Parser, Subcommand};
 use tw_audit::Machine;
 use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
-use tw_cli::{approve, audit, bans, devices, learn, pauses, ports, profile, session, status};
+use tw_cli::{
+    approve, audit, bans, devices, internet, learn, pauses, ports, profile, session, status,
+};
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
 use tw_schema::alert::Severity;
@@ -67,7 +69,34 @@ enum Command {
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
     },
-    /// Show the programs paused because they were encrypting files, or that would have been, and how to resume or end them.
+    /// Cut the network of this machine, or give it back: nothing leaves, and nothing comes in. Without a word, says how it is.
+    Internet {
+        /// `off` cuts it, now and without a password. `on` gives it back: run it as root, or as an administrator. So does a restart.
+        #[arg(value_name = "off|on", conflicts_with = "json")]
+        want: Option<Switch>,
+        /// Cut it even if you are here through it, over SSH or a remote desktop.
+        #[arg(long, requires = "want")]
+        yes: bool,
+        /// Ask for a confirmation, and say what went wrong, in a window. Windows only, for the application.
+        #[arg(long, hide = true, conflicts_with_all = ["yes", "json"])]
+        window: bool,
+        /// Print how it is as JSON.
+        #[arg(long)]
+        json: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
+    /// Let a program that was stopped go on. `tracewarden pauses` lists them.
+    Resume {
+        /// On Linux, the number of the process. On Windows, the path of the program that is kept out of the network.
+        #[arg(value_name = "PROGRAM")]
+        what: String,
+        /// Ask for a confirmation, and say what went wrong, in a window. Windows only, for the application.
+        #[arg(long, hide = true)]
+        window: bool,
+    },
+    /// Show the programs stopped because they encrypted files or took passwords away, or that would have been, and how to resume or end them.
     Pauses {
         /// Print the list as JSON.
         #[arg(long)]
@@ -201,6 +230,15 @@ enum Command {
     Lab,
 }
 
+/// What is wanted of the network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum Switch {
+    /// Cut
+    Off,
+    /// Back
+    On,
+}
+
 /// The languages of the sheets.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 enum Lang {
@@ -218,6 +256,8 @@ impl Command {
             Self::Audit { .. }
             | Self::Bans { .. }
             | Self::Pauses { .. }
+            | Self::Internet { .. }
+            | Self::Resume { .. }
             | Self::Approve { .. }
             | Self::Capture { .. }
             | Self::Devices { .. }
@@ -308,7 +348,7 @@ fn main() -> ExitCode {
             Ok(found) => print(&if *json {
                 pauses::render_json(&found.pauses)
             } else {
-                pauses::render_text(&found.pauses, pauses::is_paused)
+                pauses::render_text(&found.pauses, pauses::is_paused, &system::shut_out())
             }),
             Err(error) => {
                 eprintln!("tracewarden: {error}");
@@ -317,24 +357,42 @@ fn main() -> ExitCode {
         };
     }
     if let Command::Approve { window, .. } = &cli.command {
-        return match approve_or_list(&cli.command) {
-            Ok(Some(text)) => print(&text),
-            Ok(None) => {
-                let printed = print("Nothing was changed.\n");
-                if *window {
-                    ExitCode::from(DECLINED)
-                } else {
-                    printed
-                }
-            }
-            Err(error) => {
-                if *window {
-                    system::tell_in_a_window(&error);
-                }
-                eprintln!("tracewarden: {error}");
-                ExitCode::FAILURE
-            }
+        return conclude(approve_or_list(&cli.command), *window);
+    }
+    if let Command::Internet {
+        want,
+        yes,
+        window,
+        json,
+        socket,
+    } = &cli.command
+    {
+        let done = match want {
+            None => status::fetch(socket)
+                .map(|found| {
+                    Some(if *json {
+                        internet::render_json(&found.network)
+                    } else {
+                        internet::render_text(&found.network)
+                    })
+                })
+                .map_err(|error| error.to_string()),
+            Some(Switch::Off) if !yes && internet::is_from_afar() => Err(
+                "you are here through the network, and would be cut off. Only a restart, or someone at the machine, would give it back. If this is what you want, add --yes"
+                    .to_owned(),
+            ),
+            Some(Switch::Off) => internet::cut(socket).map(Some),
+            Some(Switch::On) => after_a_yes(*window, system::asks_to_give_back, internet::give_back),
         };
+        return conclude(done, *window);
+    }
+    if let Command::Resume { what, window } = &cli.command {
+        let done = after_a_yes(
+            *window,
+            || system::asks_to_let_in(what),
+            || pauses::resume(what),
+        );
+        return conclude(done, *window);
     }
     if let Command::Devices { json, socket } = &cli.command {
         return match status::fetch(socket) {
@@ -403,8 +461,42 @@ fn main() -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// How `tracewarden approve --window` ends when the answer is no: as `pkexec` does.
+/// How a command with `--window` ends when the answer is no: as `pkexec` does.
 const DECLINED: u8 = 126;
+
+/// Does `what`, once `asks` had a yes if there is a window to ask in; `None` if the answer was no.
+fn after_a_yes(
+    window: bool,
+    asks: impl FnOnce() -> Result<bool, String>,
+    what: impl FnOnce() -> Result<String, String>,
+) -> Result<Option<String>, String> {
+    if window && !asks()? {
+        return Ok(None);
+    }
+    what().map(Some)
+}
+
+/// Prints what was done, that nothing was, or why; in a window too, if whoever asked has no terminal.
+fn conclude(done: Result<Option<String>, String>, window: bool) -> ExitCode {
+    match done {
+        Ok(Some(text)) => print(&text),
+        Ok(None) => {
+            let printed = print("Nothing was changed.\n");
+            if window {
+                ExitCode::from(DECLINED)
+            } else {
+                printed
+            }
+        }
+        Err(error) => {
+            if window {
+                system::tell_in_a_window(&error);
+            }
+            eprintln!("tracewarden: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
 /// Runs `tracewarden approve`, and gives what to print; `None` if the answer was no.
 fn approve_or_list(command: &Command) -> Result<Option<String>, String> {

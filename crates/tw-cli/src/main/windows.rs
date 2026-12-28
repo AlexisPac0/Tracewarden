@@ -4,16 +4,42 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use tw_cli::words::Words;
-use tw_cli::{approve, dialog, hunt};
+use tw_cli::{approve, dialog, hunt, pauses};
 use tw_engine::approve::Asked;
+use tw_schema::FilePath;
 
 use crate::print;
 
 /// Asks in a window whether `asked` is normal.
 pub(crate) fn confirms_in_a_window(asked: &Asked) -> Result<bool, String> {
-    let words = Words::of_this_session().map_err(|error| error.to_string())?;
-    dialog::ask(&approve::ask_in(&words, asked)?)
-        .map_err(|error| format!("cannot show a window: {error}"))
+    ask(&approve::ask_in(&words()?, asked)?)
+}
+
+/// Asks in a window whether to give the network back.
+pub(crate) fn asks_to_give_back() -> Result<bool, String> {
+    ask(&words()?.give_back())
+}
+
+/// Asks in a window whether to let the program `what` go to the network again.
+pub(crate) fn asks_to_let_in(what: &str) -> Result<bool, String> {
+    let program = pauses::shut_out(what)?;
+    ask(&words()?.let_in(program.as_str()))
+}
+
+/// The programs kept out of the network.
+pub(crate) fn shut_out() -> Vec<FilePath> {
+    tw_os::network::shut_out_programs().unwrap_or_else(|error| {
+        eprintln!("tracewarden: cannot see who is kept out of the network: {error}");
+        Vec::new()
+    })
+}
+
+fn words() -> Result<Words, String> {
+    Words::of_this_session().map_err(|error| error.to_string())
+}
+
+fn ask(text: &str) -> Result<bool, String> {
+    dialog::ask(text).map_err(|error| format!("cannot show a window: {error}"))
 }
 
 /// Says in a window what went wrong.

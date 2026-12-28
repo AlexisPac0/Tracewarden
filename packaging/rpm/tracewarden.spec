@@ -17,6 +17,8 @@ BuildRequires:  systemd-rpm-macros
 # Shows the alerts on the desktop, and who uses the webcam through PipeWire.
 Recommends:     libnotify
 Recommends:     pipewire-utils
+# Cuts the network when asked to. Fedora has it, for its firewall.
+Recommends:     nftables
 
 %description
 Tracewarden watches a machine and says when something looks like an attack: passwords
@@ -61,6 +63,10 @@ fi
 
 %preun
 %systemd_preun tw-act.service tw-sensor.service tw-core.service
+# Nobody is left offline by a program that is gone.
+if [ $1 -eq 0 ]; then
+    nft delete table inet tracewarden_cut 2>/dev/null || :
+fi
 
 %postun
 %systemd_postun_with_restart tw-core.service tw-sensor.service tw-act.service

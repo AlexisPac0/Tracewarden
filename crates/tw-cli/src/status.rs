@@ -26,6 +26,9 @@ use tw_schema::escape::{Escaped, escaped, is_printable, quoted};
 /// How long to wait for `tw-core`, for each of sending the request and reading the answer.
 pub const TIMEOUT: Duration = Duration::from_secs(5);
 
+/// The same for cutting the network: `tw-core` waits for `tw-act`, and on Windows that one starts a PowerShell.
+const CUT_TIMEOUT: Duration = Duration::from_secs(15);
+
 /// Why no status could be shown. Every message is one line, safe to print.
 #[derive(Debug)]
 #[non_exhaustive]
@@ -49,7 +52,7 @@ pub enum StatusError {
     },
     /// `tw-core` closed the connection without answering: it refused this user.
     Refused,
-    /// `tw-core` did not answer within [`TIMEOUT`].
+    /// `tw-core` did not answer in time.
     TimedOut,
     /// `tw-core` answered with an error.
     Answered(String),
@@ -101,11 +104,7 @@ impl fmt::Display for StatusError {
                 "tw-core refused the request: only root and members of its API group \
                  (tracewarden by default) may ask",
             ),
-            Self::TimedOut => write!(
-                f,
-                "tw-core did not answer within {} seconds",
-                TIMEOUT.as_secs()
-            ),
+            Self::TimedOut => f.write_str("tw-core did not answer in time"),
             Self::Answered(message) => {
                 write!(f, "tw-core answered with an error: {}", escape(message))
             }
@@ -150,12 +149,29 @@ pub fn fetch_history(socket: &Path) -> Result<History, StatusError> {
     }
 }
 
+/// Asks `tw-core` at `socket` to cut the network of this machine. Gives how it is then: see [`tw_api::NetworkStatus::state`].
+///
+/// # Errors
+///
+/// See [`StatusError`].
+pub fn cut_network(socket: &Path) -> Result<String, StatusError> {
+    match ask_for(socket, &Request::CutNetwork, CUT_TIMEOUT)? {
+        Response::Network(state) => Ok(state),
+        _ => Err(unknown_answer()),
+    }
+}
+
 fn unknown_answer() -> StatusError {
     StatusError::Answered("an answer of an unknown kind".to_owned())
 }
 
 /// Sends `request` and reads the answer, unless it is an error.
 fn ask(socket: &Path, request: &Request) -> Result<Response, StatusError> {
+    ask_for(socket, request, TIMEOUT)
+}
+
+/// The same, for no longer than `patience`.
+fn ask_for(socket: &Path, request: &Request, patience: Duration) -> Result<Response, StatusError> {
     let io_error = |source| StatusError::Io {
         socket: socket.to_path_buf(),
         source,
@@ -164,8 +180,8 @@ fn ask(socket: &Path, request: &Request) -> Result<Response, StatusError> {
         Ok(stream) => stream,
         Err(error) => return Err(connect_error(socket, error)),
     };
-    stream.set_read_timeout(Some(TIMEOUT)).map_err(io_error)?;
-    stream.set_write_timeout(Some(TIMEOUT)).map_err(io_error)?;
+    stream.set_read_timeout(Some(patience)).map_err(io_error)?;
+    stream.set_write_timeout(Some(patience)).map_err(io_error)?;
     let exchange = tw_api::write_request(&mut stream, request)
         .and_then(|()| tw_api::read_response(&mut stream));
     match exchange {
@@ -304,6 +320,9 @@ fn write_text(out: &mut String, status: &Status) -> fmt::Result {
     write_rules(out, &status.rules)?;
     writeln!(out, "bans      {}", crate::bans::summary(&status.bans))?;
     writeln!(out, "pauses    {}", crate::pauses::summary(&status.pauses))?;
+    if let Some(network) = crate::internet::summary(&status.network) {
+        writeln!(out, "network   {network}")?;
+    }
     writeln!(
         out,
         "approved  {}",
