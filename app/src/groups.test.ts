@@ -122,6 +122,7 @@ describe("each rule", () => {
       file: ["programs", "devices", "files"],
       file_change: ["files", "programs"],
       control: ["network"],
+      extension: ["programs"],
     };
     expect(lanes[category ?? ""]).toContain(laneOf(feature));
   });

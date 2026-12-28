@@ -226,6 +226,9 @@ function Normals({ group, alert, setSeen, approvals, approve, approved, now }: D
   });
 }
 
+/** The fields whose values have words of their own. */
+const VALUED = new Set(["action", "target.what", "target.origin"]);
+
 function Facts({ alert }: { alert: Alert }) {
   const text = useText();
   // The values of a field one under the other: many names typed, many pages asked for.
@@ -238,7 +241,7 @@ function Facts({ alert }: { alert: Alert }) {
   const value = (fact: Fact) =>
     fact.value === null
       ? text.absent
-      : fact.field === "action" || fact.field === "target.what"
+      : VALUED.has(fact.field)
         ? (text.values[fact.value] ?? fact.value)
         : fact.value;
   return (
