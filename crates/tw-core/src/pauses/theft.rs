@@ -143,6 +143,8 @@ impl Pauses {
                 uid: did.process.uid,
                 role,
                 rule: rule.clone(),
+                tool: None,
+                start: None,
             };
             let shown = status(&waiting, now, Some(&did.process.exe), NOT_THERE);
             let left = self.send(waiting, did.time, mode.simulates());

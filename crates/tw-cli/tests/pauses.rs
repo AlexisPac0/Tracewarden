@@ -18,6 +18,7 @@ fn pause(pid: u32, exe: Option<&str>, role: &str, paused: bool, outcome: &str) -
         outcome: outcome.to_owned(),
         closed: 0,
         shut_out: false,
+        tool: None,
     }
 }
 
@@ -25,6 +26,7 @@ fn pauses(mode: &str, latest: Vec<PauseStatus>) -> PausesStatus {
     PausesStatus {
         mode: mode.to_owned(),
         theft: "off".to_owned(),
+        control: "off".to_owned(),
         connected: true,
         total: 1,
         latest,

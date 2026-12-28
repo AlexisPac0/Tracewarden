@@ -61,7 +61,7 @@ impl Bench {
         link.set(Some(ours));
         let (answers, receiver) = mpsc::sync_channel(16);
         Self {
-            pauses: Pauses::new(mode, theft, Some((link.clone(), receiver))),
+            pauses: Pauses::new(mode, theft, PauseMode::Off, Some((link.clone(), receiver))),
             link,
             actor: BufReader::new(theirs),
             answers,

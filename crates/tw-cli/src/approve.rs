@@ -398,6 +398,7 @@ mod tests {
             right: "input".to_owned(),
             program: path("/usr/bin/python3.14"),
             script: Some(path("/home/a/keys.py")),
+            tool: None,
             refused: refused.map(str::to_owned),
             changed: false,
         }
@@ -525,6 +526,7 @@ mod tests {
                 right: "input".to_owned(),
                 program: path("/usr/bin/python3.14"),
                 script: Some(path("/home/a/\u{202e}keys.py")),
+                tool: None,
                 at: Timestamp::now(),
                 sealed: true,
             }],

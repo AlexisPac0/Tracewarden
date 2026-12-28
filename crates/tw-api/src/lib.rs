@@ -362,6 +362,9 @@ pub struct AskedStatus {
     pub program: FilePath,
     /// The script that it runs, if it is an interpreter.
     pub script: Option<FilePath>,
+    /// The tool, if it lets someone elsewhere control this machine (ADR 0052): it is approved by its name.
+    #[serde(default)]
+    pub tool: Option<String>,
     /// Why it cannot be approved from here: `interpreter`, `tool`, `script`, `place` or `follows`. `None` if it can.
     pub refused: Option<String>,
     /// Whether it was approved, and the file is another one since.
@@ -399,6 +402,9 @@ pub struct ApprovalStatus {
     pub program: FilePath,
     /// The script, if it is about one.
     pub script: Option<FilePath>,
+    /// The tool, if it is about one: `program` is then where it was.
+    #[serde(default)]
+    pub tool: Option<String>,
     /// When it was given.
     pub at: Timestamp,
     /// Whether it ends when the file changes. Otherwise only an administrator can change it.
@@ -412,6 +418,7 @@ impl From<&Approval> for ApprovalStatus {
             right: approval.right.as_str().to_owned(),
             program: approval.program.path.clone(),
             script: approval.script.as_ref().map(|script| script.path.clone()),
+            tool: approval.tool.as_ref().map(ToString::to_string),
             at: approval.at,
             sealed: approval.is_sealed(),
         }
@@ -489,6 +496,9 @@ pub struct PausesStatus {
     /// The same for the thieves of passwords. Empty from an older `tw-core`, which does not stop them.
     #[serde(default)]
     pub theft: String,
+    /// The same for the tools that let someone elsewhere control this machine (ADR 0052). Empty from an older `tw-core`, which does not stop them.
+    #[serde(default)]
+    pub control: String,
     /// Whether `tw-act` is there: without it, nothing can be paused.
     pub connected: bool,
     /// How many were paused, or would have been, since `tw-core` started.
@@ -509,7 +519,7 @@ pub struct PauseStatus {
     /// Its program, if it was still there.
     pub exe: Option<FilePath>,
     /// `writer`: it turned files to noise; `parent`: it started what did; `sender`: it went to the Internet once a secret was read; `reader`: it read
-    /// the secret.
+    /// the secret; `controller`: it lets someone elsewhere control this machine.
     pub role: String,
     /// The rule that fired.
     pub rule: String,
@@ -523,6 +533,9 @@ pub struct PauseStatus {
     /// Whether its program was shut out of the network, on Windows: it still is, until its owner lets it in.
     #[serde(default)]
     pub shut_out: bool,
+    /// The name of the tool, if it lets someone elsewhere control this machine.
+    #[serde(default)]
+    pub tool: Option<String>,
 }
 
 /// Whether the network of this machine is cut (ADR 0051).

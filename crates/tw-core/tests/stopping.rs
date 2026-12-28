@@ -148,7 +148,7 @@ fn watch(
         host: Hostname::new("pc").unwrap(),
         tampered: None,
         bans: Bans::without_memory(&BansConfig::default()),
-        pauses: Pauses::new(ransomware, theft, Some((link, answers))),
+        pauses: Pauses::new(ransomware, theft, PauseMode::Off, Some((link, answers))),
         network: NetworkWatch::default(),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),
