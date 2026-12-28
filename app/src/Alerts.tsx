@@ -233,7 +233,10 @@ function Facts({ alert }: { alert: Alert }) {
   const text = useText();
   // The values of a field one under the other: many names typed, many pages asked for.
   const fields = new Map<string, Fact[]>();
-  for (const fact of alert.facts) fields.set(fact.field, [...(fields.get(fact.field) ?? []), fact]);
+  // What is not known says nothing beside the rest.
+  const known = alert.facts.filter((fact) => fact.value !== null);
+  for (const fact of known.length > 0 ? known : alert.facts)
+    fields.set(fact.field, [...(fields.get(fact.field) ?? []), fact]);
   const script = alert.normal?.script;
   if (script) fields.set("target.script", [{ field: "target.script", value: script }]);
   const count = (alert.count ?? 1) > 1 || alert.repeat;
