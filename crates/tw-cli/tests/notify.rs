@@ -186,7 +186,7 @@ fn an_alert_becomes_one_notification() {
             "--urgency=critical",
             "--",
             "SSH login after many failures",
-            "accounts tried: root.\nIf it is not you, unplug the network and change the password.",
+            "accounts tried: root.\nIf it is not you, cut the network and change the password.",
         ]]
     );
 }

@@ -1,6 +1,6 @@
 {
   "identifier": "main",
-  "description": "What the page may call. The last three change one thing, what is normal, once an administrator gave their password to the desktop (ADR 0049). Nothing of Tauri itself.",
+  "description": "What the page may call. From approve on, they change what is normal (ADR 0049), cut the network or give it back (ADR 0051), and let a program that was stopped go on or end it. What makes this PC less safe waits for the password of an administrator, that the desktop asks for. Nothing of Tauri itself.",
   "local": true,
   "windows": ["main"],
   "permissions": [
@@ -11,6 +11,11 @@
     "allow-sheets",
     "allow-approve",
     "allow-approve-user",
-    "allow-take-back"
+    "allow-take-back",
+    "allow-cut-network",
+    "allow-give-network-back",
+    "allow-resume",
+    "allow-end",
+    "allow-let-in"
   ]
 }

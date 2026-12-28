@@ -280,7 +280,7 @@ fn a_secret_that_leaves_is_named_with_the_program_and_where_it_goes() {
     assert_eq!(
         told.body,
         "~/Downloads/game a lu ~/.mozilla/firefox/ab12.default-release/logins.json, connecté à 203.0.113.7.\n\
-         Coupe le réseau maintenant, puis déconnecte tes comptes depuis un autre appareil."
+         Coupe Internet maintenant, puis déconnecte tes comptes depuis un autre appareil."
     );
 }
 
@@ -348,9 +348,9 @@ fn what_is_missing_is_left_out() {
     let absent = shown("actor.exe", Value::Absent);
     let both = vec![text("target.exe", "/usr/bin/bash"), absent];
     let told = body(alert("TW-EXE-002", both));
-    assert!(told.starts_with("bash.\nCoupe le réseau"), "{told}");
+    assert!(told.starts_with("bash.\nCoupe Internet"), "{told}");
     // Nothing but the advice.
-    assert!(body(alert("TW-EXE-002", Vec::new())).starts_with("Coupe le réseau"));
+    assert!(body(alert("TW-EXE-002", Vec::new())).starts_with("Coupe Internet"));
 
     let mut many = alert("TW-IDN-002", vec![ip("203.0.113.7")]);
     for user in ["root", "admin", "root", "al", "x"] {

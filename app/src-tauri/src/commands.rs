@@ -1,15 +1,18 @@
-//! What the page may ask. Each command runs away from the thread that draws. All only read, except the last three (ADR 0049).
+//! What the page may ask. Each command runs away from the thread that draws. The first five only read. The three that follow say what is normal (ADR 0049), and the
+//! last ones stop something, or let it go on (ADR 0050, ADR 0051).
 
 use std::path::Path;
 use std::sync::Arc;
 
 use tauri::ipc::Channel;
 use tw_audit::Machine;
-use tw_cli::{approve, capture, learn, status};
-use tw_schema::EventId;
+use tw_cli::{approve, capture, internet, learn, pauses, status};
+use tw_schema::{EventId, FilePath};
 
 use crate::admin;
-use crate::view::{Capture, CaptureUser, Failure, MachineView, Port, ScoreView, SheetView, State};
+use crate::view::{
+    self, Capture, CaptureUser, Failure, MachineView, Port, ScoreView, SheetView, State,
+};
 use crate::window::{Asked, Wanted};
 
 /// Tells `page` which screen to show, each time a notification asks for one.
@@ -23,7 +26,13 @@ pub fn follow(asked: tauri::State<'_, Arc<Asked>>, page: Channel<Wanted>) {
 pub fn state() -> Result<State, Failure> {
     let socket = Path::new(tw_api::DEFAULT_SOCKET);
     let status = status::fetch(socket)?;
-    Ok(State::new(&status, &status::fetch_history(socket)?))
+    let history = status::fetch_history(socket)?;
+    Ok(State::new(
+        &status,
+        &history,
+        pauses::is_paused,
+        &kept_out(),
+    ))
 }
 
 /// Who uses the webcam and the microphone, who records the screen, and who waits for connections, now.
@@ -82,4 +91,62 @@ pub fn take_back(id: String) -> Result<(), Failure> {
         .parse()
         .map_err(|_| Failure::other("it is no ID".to_owned()))?;
     Ok(admin::approve(&["--remove".to_owned(), id.to_string()])?)
+}
+
+/// Cuts the network of this machine, now. No password is asked: each second counts.
+#[tauri::command(async)]
+pub fn cut_network() -> Result<(), Failure> {
+    let done = internet::cut(Path::new(tw_api::DEFAULT_SOCKET));
+    done.map(drop).map_err(Failure::other)
+}
+
+/// Gives the network back, once an administrator agrees.
+#[tauri::command(async)]
+pub fn give_network_back() -> Result<(), Failure> {
+    Ok(admin::run("internet", &["on".to_owned()])?)
+}
+
+/// Lets the process `pid` go on, that was paused. It is one of this user, so no password is needed.
+#[tauri::command(async)]
+pub fn resume(pid: u32) -> Result<(), Failure> {
+    #[cfg(unix)]
+    return pauses::resume(&pid.to_string())
+        .map(drop)
+        .map_err(Failure::other);
+    #[cfg(windows)]
+    Err(no_pause(pid))
+}
+
+/// Ends the process `pid`, that was paused.
+#[tauri::command(async)]
+pub fn end(pid: u32) -> Result<(), Failure> {
+    #[cfg(unix)]
+    return pauses::end(&pid.to_string())
+        .map(drop)
+        .map_err(Failure::other);
+    #[cfg(windows)]
+    Err(no_pause(pid))
+}
+
+#[cfg(windows)]
+fn no_pause(pid: u32) -> Failure {
+    Failure::other(format!("Windows cannot pause a program: {pid} was not"))
+}
+
+/// Lets a program that is kept out of the network go there again, once an administrator agrees: on Windows. The page gives back what it was given.
+#[tauri::command(async)]
+pub fn let_in(program: String) -> Result<(), Failure> {
+    let program = kept_out()
+        .into_iter()
+        .find(|kept| view::is_shown_as(kept, &program))
+        .ok_or_else(|| Failure::other("it is not kept out any more".to_owned()))?;
+    Ok(admin::run("resume", &[program.as_str().to_owned()])?)
+}
+
+/// The programs that are kept out of the network. On Linux, only their connections are closed.
+fn kept_out() -> Vec<FilePath> {
+    #[cfg(windows)]
+    return tw_os::network::shut_out_programs().unwrap_or_default();
+    #[cfg(unix)]
+    Vec::new()
 }

@@ -6,6 +6,7 @@ import { Home, Trouble } from "./Home";
 import { useOnce, usePoll, useStored } from "./hooks";
 import { Learn } from "./Learn";
 import { MachineNow } from "./MachineNow";
+import { CutNetwork, NetworkIsCut } from "./Network";
 import { Logo } from "./parts";
 import { LANGUAGES, type Language, LanguageContext, languageOf, useText } from "./text";
 
@@ -79,7 +80,7 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
     setScreen("learn");
   };
 
-  // tw-core reads the list again within a second or two.
+  // tw-core sees each change within a second or two.
   const approved = () => {
     setTimeout(() => setTurn((turn) => turn + 1), 2_000);
   };
@@ -135,9 +136,27 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
             {name === "alerts" && waiting.length > 0 && <span className="badge">{waiting.length}</span>}
           </button>
         ))}
+        {state.data && (
+          <CutNetwork
+            network={state.data.network}
+            cut={api.cutNetwork}
+            done={() => setTurn((turn) => turn + 1)}
+          />
+        )}
         <LanguagePicker setLang={setLang} />
       </nav>
-      {shown()}
+      <div className="screen">
+        {state.data && (
+          <NetworkIsCut
+            network={state.data.network}
+            giveBack={api.giveNetworkBack}
+            done={approved}
+            read={() => read("network-cut")}
+            now={now}
+          />
+        )}
+        {shown()}
+      </div>
     </>
   );
 }

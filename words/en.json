@@ -5,8 +5,8 @@
         "{program:target.exe}",
         "started by {path:actor.exe}"
       ],
-      "tip": "Unplug the network, unless you are trying a flaw for a course.",
-      "what": "It did not go through sudo or anything that gives this right. A flaw of the system was very likely used. Unplug the network first.",
+      "tip": "Cut the network, unless you are trying a flaw for a course.",
+      "what": "It did not go through sudo or anything that gives this right. A flaw of the system was very likely used. Cut the network first.",
       "you": "Almost never. Only if you are trying a flaw on purpose, for a course."
     },
     "TW-EXE-003": {
@@ -22,8 +22,8 @@
         "From {text:target.remote_ip}",
         "with {program:target.exe}"
       ],
-      "tip": "Unplug the network now: what they type runs here.",
-      "what": "What they type runs here, and they read the answers. Unplug the network first.",
+      "tip": "Cut the network now: what they type runs here.",
+      "what": "What they type runs here, and they read the answers. Cut the network first.",
       "you": "Only if you opened it yourself, for a course or a test."
     },
     "TW-EXE-005": {
@@ -64,7 +64,7 @@
         "{program:target.exe}",
         "started by {path:actor.exe}"
       ],
-      "tip": "It leaves nothing on the disk, often to hide. Unplug the network if you do not know it.",
+      "tip": "It leaves nothing on the disk, often to hide. Cut the network if you do not know it.",
       "what": "There is nothing to find on the disk, and that is usually the reason to do it.",
       "you": "Rarely: a few tools for containers do it."
     },
@@ -92,7 +92,7 @@
       "facts": [
         "By {path:actor.exe}"
       ],
-      "tip": "Not you? Unplug the network, then change your passwords from another device.",
+      "tip": "Not you? Cut the network, then change your passwords from another device.",
       "what": "Only a browser reads this file. With it, a thief opens your accounts, often without any password.",
       "you": "Yes, if you import your passwords into another browser, or save your files with a tool we do not know."
     },
@@ -183,7 +183,7 @@
         "From {text:target.source_ip}",
         "accounts tried: {text:target.user}"
       ],
-      "tip": "If it is not you, unplug the network and change the password.",
+      "tip": "If it is not you, cut the network and change the password.",
       "what": "After many wrong passwords, this address got in. It may have found the right one.",
       "you": "Yes, if it was you who hesitated between several passwords."
     },
@@ -258,8 +258,8 @@
         "{program:target.program} to {text:target.remote_ip}",
         "port {text:target.remote_port}"
       ],
-      "tip": "Unplug the network: someone may be typing in it from elsewhere.",
-      "what": "A shell never needs to. Someone may be typing in it from elsewhere. Unplug the network first.",
+      "tip": "Cut the network: someone may be typing in it from elsewhere.",
+      "what": "A shell never needs to. Someone may be typing in it from elsewhere. Cut the network first.",
       "you": "Only if a script of yours tests a site with /dev/tcp."
     },
     "TW-NET-017": {
@@ -267,7 +267,7 @@
         "{path:actor.exe}",
         "port {text:target.port_number}"
       ],
-      "tip": "An intruder comes back this way. Unplug the network if you did not start it yourself.",
+      "tip": "An intruder comes back this way. Cut the network if you did not start it yourself.",
       "what": "It waits for someone to connect, from a place or with a tool that attackers use to come back. On Windows, PowerShell is one.",
       "you": "Only if you started it yourself, for a course or to send a file."
     },
@@ -292,7 +292,7 @@
         "{path:actor.exe} to {text:target.remote_ip}",
         "port {text:target.remote_port}"
       ],
-      "tip": "Fine if you just used it yourself. Otherwise, unplug the network.",
+      "tip": "Fine if you just used it yourself. Otherwise, cut the network.",
       "what": "This tool carries anything from one machine to another, or runs a script. Attackers use it to send files out or to get orders.",
       "you": "Yes, if you know this tool and just used it."
     },
@@ -301,8 +301,8 @@
         "{path:actor.exe} to {text:target.remote_ip}",
         "port {text:target.remote_port}"
       ],
-      "tip": "Unplug the network: a thief of passwords may be hiding in it.",
-      "what": "This program has nothing to do on the Internet. Thieves of passwords start one, empty it, and hide in it. Unplug the network first.",
+      "tip": "Cut the network: a thief of passwords may be hiding in it.",
+      "what": "This program has nothing to do on the Internet. Thieves of passwords start one, empty it, and hide in it. Cut the network first.",
       "you": "Very unlikely."
     },
     "TW-NET-022": {
@@ -310,7 +310,7 @@
         "{path:target.program} to {text:target.remote_ip}",
         "port {text:target.remote_port}"
       ],
-      "tip": "Fine for a script of your own. Otherwise, unplug the network.",
+      "tip": "Fine for a script of your own. Otherwise, cut the network.",
       "what": "PowerShell often goes to web sites, and rarely elsewhere. Someone may be typing in it from another machine.",
       "you": "Yes, if a script of yours sends mail, asks a database or tests a port."
     },
@@ -325,8 +325,8 @@
         "{path:target.program} read {path:target.path}",
         "connected to {text:target.remote_ip}"
       ],
-      "tip": "Unplug the network now, then sign out of your accounts from another device.",
-      "what": "The same program opened your passwords and went to the Internet: this is what a theft looks like. Unplug the network first, then sign out of your accounts and change their passwords from another device.",
+      "tip": "Cut the network now, then sign out of your accounts from another device.",
+      "what": "The same program opened your passwords and went to the Internet: this is what a theft looks like. Cut the network first, then sign out of your accounts and change their passwords from another device.",
       "you": "Only if it is a backup that goes to a cloud, or a browser that we do not know."
     },
     "TW-NET-025": {
@@ -334,7 +334,7 @@
         "{path:target.program} read {path:target.path}",
         "connected to {text:target.remote_ip}"
       ],
-      "tip": "Fine if it is a tool of yours. Otherwise, unplug the network and make new keys.",
+      "tip": "Fine if it is a tool of yours. Otherwise, cut the network and make new keys.",
       "what": "The same program opened a key or a token of yours and went to the Internet. With it, a thief gets into your code or your servers.",
       "you": "Yes, if you just used an editor or a tool that signs in with this key."
     },
@@ -594,7 +594,7 @@
       "facts": [
         "{text:target.command}"
       ],
-      "tip": "Unplug the network if you were not installing a tool.",
+      "tip": "Cut the network if you were not installing a tool.",
       "what": "The tools of Windows were used to bring in something else. Look at the address in the command.",
       "you": "Possibly, if you just installed a tool for developers."
     },
@@ -602,8 +602,8 @@
       "facts": [
         "{text:target.command}"
       ],
-      "tip": "Unplug the network, then change your passwords from another device.",
-      "what": "It can now log in as you, here and elsewhere. Unplug the network, then change your passwords from another device.",
+      "tip": "Cut the network, then change your passwords from another device.",
+      "what": "It can now log in as you, here and elsewhere. Cut the network, then change your passwords from another device.",
       "you": "Almost never. Only if you did it on purpose, for a course."
     },
     "TW-WIN-012": {
@@ -619,7 +619,7 @@
         "From {text:target.source_ip}",
         "accounts tried: {text:target.user}"
       ],
-      "tip": "If it is not you, unplug the network and change the password.",
+      "tip": "If it is not you, cut the network and change the password.",
       "what": "After many wrong passwords, this address got in. It may have found the right one.",
       "you": "Yes, if it was you who hesitated between several passwords."
     },

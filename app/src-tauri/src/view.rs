@@ -6,15 +6,15 @@
 use serde::Serialize;
 use tw_api::{
     Activity, AlertStatus, ApprovalStatus, ApprovalsStatus, AskedStatus, DeviceStatus, History,
-    ProfileStatus, SeverityStatus, ShownValue, Status,
+    NetworkStatus, PauseStatus, ProfileStatus, SeverityStatus, ShownValue, Status,
 };
 use tw_audit::{Finding, OpenPort, Outcome, Report};
 use tw_cli::capture::{Now, User};
 use tw_cli::learn::{Language, Sheet};
 use tw_cli::status::StatusError;
-use tw_schema::Timestamp;
 use tw_schema::alert::Value;
 use tw_schema::escape::escaped;
+use tw_schema::{FilePath, Timestamp};
 
 use crate::admin;
 
@@ -96,11 +96,21 @@ pub struct State {
     devices_more: u64,
     profile: Profile,
     approvals: Approvals,
+    network: Network,
+    /// What was stopped, or would have been, the latest first.
+    stopped: Vec<Stopped>,
+    /// The programs kept out of the network, on Windows.
+    kept_out: Vec<String>,
 }
 
 impl State {
-    /// From the two answers of `tw-core`.
-    pub fn new(status: &Status, history: &History) -> Self {
+    /// From the two answers of `tw-core`, and from this machine: whether a process is paused now, and the programs that are kept out of the network.
+    pub fn new(
+        status: &Status,
+        history: &History,
+        is_paused: impl Fn(u32) -> bool,
+        kept_out: &[FilePath],
+    ) -> Self {
         Self {
             uptime_secs: status.uptime_secs,
             sensor: !status.sensor.connections.is_empty(),
@@ -113,6 +123,69 @@ impl State {
             devices_more: status.devices.present_more,
             profile: Profile::from(&status.profile),
             approvals: Approvals::from(&status.approvals),
+            network: Network::from(&status.network),
+            stopped: status
+                .pauses
+                .latest
+                .iter()
+                .map(|pause| Stopped::of(pause, &is_paused))
+                .collect(),
+            kept_out: kept_out
+                .iter()
+                .map(|program| safe(program.as_str()))
+                .collect(),
+        }
+    }
+}
+
+/// Whether the page shows `program` as `shown`.
+pub fn is_shown_as(program: &FilePath, shown: &str) -> bool {
+    safe(program.as_str()) == shown
+}
+
+/// Whether the network of this machine is cut (ADR 0051).
+#[derive(Debug, Serialize)]
+struct Network {
+    /// As [`NetworkStatus::state`].
+    state: String,
+    since: Option<i64>,
+}
+
+impl From<&NetworkStatus> for Network {
+    fn from(network: &NetworkStatus) -> Self {
+        Self {
+            state: safe(&network.state),
+            since: network.since.map(millis),
+        }
+    }
+}
+
+/// A process that was stopped, or would have been (ADR 0030, ADR 0050).
+#[derive(Debug, Serialize)]
+struct Stopped {
+    time: i64,
+    pid: u32,
+    /// `None` if it was gone.
+    program: Option<String>,
+    /// As [`PauseStatus::role`].
+    role: String,
+    /// What was done, or why it was not, in the words of `tw-act`.
+    outcome: String,
+    closed: u32,
+    /// Whether it is paused now.
+    paused: bool,
+}
+
+impl Stopped {
+    fn of(pause: &PauseStatus, is_paused: impl Fn(u32) -> bool) -> Self {
+        Self {
+            time: millis(pause.time),
+            pid: pause.pid,
+            program: pause.exe.as_ref().map(|exe| safe(exe.as_str())),
+            role: safe(&pause.role),
+            outcome: safe(&pause.outcome),
+            closed: pause.closed,
+            paused: pause.paused && is_paused(pause.pid),
         }
     }
 }

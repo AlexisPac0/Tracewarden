@@ -14,6 +14,9 @@ export type Commands = {
   audit: string;
   /** Says that what an alert is about is normal. */
   approve: (seq: number) => string;
+  /** Cuts the network, and gives it back. */
+  cut: string;
+  giveBack: string;
   /** Says what this machine is, and has tw-core read it. */
   profile: (name: ProfileName) => string;
 };
@@ -25,6 +28,8 @@ const LINUX: Commands = {
   ports: "sudo tracewarden ports",
   audit: "sudo tracewarden audit",
   approve: (seq) => `sudo tracewarden approve ${seq}`,
+  cut: "tracewarden internet off",
+  giveBack: "sudo tracewarden internet on",
   profile: (name) => `sudo tracewarden profile ${name} --set\nsudo systemctl restart tw-core`,
 };
 
@@ -36,6 +41,8 @@ const WINDOWS: Commands = {
   ports: "tracewarden ports",
   audit: "tracewarden audit",
   approve: (seq) => `tracewarden approve ${seq}`,
+  cut: "tracewarden internet off",
+  giveBack: "tracewarden internet on",
   profile: (name) => `tracewarden profile ${name} --set\nRestart-Service TracewardenCore`,
 };
 

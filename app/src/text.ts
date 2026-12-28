@@ -11,6 +11,22 @@ const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : m
 const word = (n: number, words: readonly string[]) => words[n] ?? String(n);
 
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+/** What `tw-act` says that it did, or why it did not: the words of `crates/tw-schema/src/act.rs`. */
+const OUTCOMES: Record<string, string> = {
+  paused: "Mis en pause",
+  "would have been paused": "Aurait été mis en pause (simulation)",
+  ended: "Fermé",
+  "would have been ended": "Aurait été fermé (simulation)",
+  "already gone": "Déjà terminé",
+  "already gone, and its number given to another process": "Déjà terminé",
+  "spared: a service of the system": "Épargné : un service du système",
+  "spared: the session or Tracewarden lives by it": "Épargné : ta session ou Tracewarden en dépend",
+  "spared: it is part of the desktop": "Épargné : il fait partie du bureau",
+  "spared: too many in the last minute": "Épargné : trop en une minute",
+  "the system refused": "Le système a refusé",
+  "tw-act is not there": "Rien : tw-act ne répond pas",
+};
+
 const NOMBRES = ["Aucune", "Une", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit", "Neuf", "Dix"];
 
 const en = {
@@ -204,6 +220,38 @@ const en = {
   approvalsNote: "It raises no alert any more. Everything is still written in the journal.",
   noApprovals: "Nothing yet. The button is under each alert about something that may be yours.",
   approvalsTrouble: (why: string) => `The list cannot be read, so nothing in it counts: ${why}`,
+
+  cutNetwork: "Cut the network",
+  cutMeans: "Nothing will leave this PC, and nothing will come in, your local network included.",
+  cutNow: "Cut it now",
+  cutting: "Cutting…",
+  networkIsCut: "The network is cut on this PC",
+  cutSince: (when: string) => `Since ${when}.`,
+  nothingLeaves:
+    "Nothing leaves, and nothing comes in. The password of an administrator gives it back, or a restart.",
+  whatNow: "What to do now",
+  giveNetworkBack: "Give it back",
+
+  stopped: "What was stopped",
+  stoppedNote: "The programs that encrypted files, or read passwords and went to the Internet.",
+  whatItDid: "What it did",
+  whatWasDone: "What was done",
+  alreadyGone: "Already gone",
+  roles: {
+    writer: "Encrypted your files",
+    parent: "Started what encrypted your files",
+    sender: "Went to the Internet after passwords were read",
+    reader: "Read your passwords",
+  } as Record<string, string>,
+  /** What `tw-act` said, which is in English. */
+  outcomes: (outcome: string): string => outcome.charAt(0).toUpperCase() + outcome.slice(1),
+  closedConnections: (n: number) => some(n, "connection closed", "connections closed"),
+  letItGoOn: "Let it go on",
+  endIt: "End the program",
+  or: "or",
+  isKeptOut: "Kept out of the network",
+  letItIn: "Let it in again",
+
   may: "What it may do",
   sinceWhen: "Since",
   takeBack: "Take back",
@@ -427,6 +475,38 @@ const fr: Text = {
   approvalsNote: "Ça ne lève plus d’alerte. Tout reste écrit dans le journal.",
   noApprovals: "Rien pour l’instant. Le bouton est sous chaque alerte sur quelque chose qui peut être à toi.",
   approvalsTrouble: (why) => `La liste ne peut pas être lue, donc rien n’y compte : ${why}`,
+
+  cutNetwork: "Couper Internet",
+  cutMeans: "Rien ne sortira plus de ce PC, et rien n’y entrera, réseau local compris.",
+  cutNow: "Couper maintenant",
+  cutting: "Coupure…",
+  networkIsCut: "Internet est coupé sur ce PC",
+  cutSince: (when) => `Depuis ${when}.`,
+  nothingLeaves:
+    "Rien n’en sort, et rien n’y entre. Le mot de passe d’un administrateur le remet, ou un redémarrage.",
+  whatNow: "Que faire maintenant",
+  giveNetworkBack: "Remettre Internet",
+
+  stopped: "Ce qui a été arrêté",
+  stoppedNote:
+    "Les programmes qui ont chiffré des fichiers, ou lu des mots de passe puis sont allés sur Internet.",
+  whatItDid: "Ce qu’il a fait",
+  whatWasDone: "Ce qui a été fait",
+  alreadyGone: "Déjà terminé",
+  roles: {
+    writer: "A chiffré tes fichiers",
+    parent: "A lancé ce qui chiffrait tes fichiers",
+    sender: "Est allé sur Internet après une lecture de mots de passe",
+    reader: "A lu tes mots de passe",
+  },
+  outcomes: (outcome) => OUTCOMES[outcome] ?? outcome,
+  closedConnections: (n) => some(n, "connexion fermée", "connexions fermées"),
+  letItGoOn: "Laisser continuer",
+  endIt: "Fermer le programme",
+  or: "ou",
+  isKeptOut: "Interdit d’Internet",
+  letItIn: "Laisser passer",
+
   may: "Ce qu’il peut faire",
   sinceWhen: "Depuis",
   takeBack: "Retirer",

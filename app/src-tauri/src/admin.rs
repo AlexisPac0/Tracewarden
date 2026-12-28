@@ -1,4 +1,4 @@
-//! Runs `tracewarden approve` with the rights of an administrator (ADR 0049). The desktop asks for the password in a window of its own: it never comes here.
+//! Runs a command of `tracewarden` with the rights of an administrator (ADR 0049, ADR 0051). The desktop asks for the password in a window of its own: it never comes here.
 
 #[cfg(unix)]
 use std::process::Command;
@@ -12,17 +12,28 @@ pub enum Trouble {
     Failed(String),
 }
 
-/// Runs `tracewarden approve` with `args`, once an administrator agrees. Waits for as long as they think.
+/// Runs `tracewarden approve` with `args`. See [`run`].
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn approve(args: &[String]) -> Result<(), Trouble> {
+    #[cfg(unix)]
+    let args = &[&["--yes".to_owned()], args].concat();
+    run("approve", args)
+}
+
+/// Runs `tracewarden` with `command` and its `args`, once an administrator agrees. Waits for as long as they think.
 ///
 /// # Errors
 ///
 /// Fails if they do not, or if the command does.
 #[cfg(unix)]
-pub fn approve(args: &[String]) -> Result<(), Trouble> {
+pub fn run(command: &str, args: &[String]) -> Result<(), Trouble> {
     // Full paths, never looked up: whoever changes `PATH` must not be the one that gets the rights.
-    let mut command = Command::new("/usr/bin/pkexec");
-    command.args(["/usr/bin/tracewarden", "approve", "--yes"]);
-    let out = command.args(args).output().map_err(|error| {
+    let mut pkexec = Command::new("/usr/bin/pkexec");
+    pkexec.args(["/usr/bin/tracewarden", command]);
+    let out = pkexec.args(args).output().map_err(|error| {
         Trouble::Failed(format!("cannot ask for a password with pkexec: {error}"))
     })?;
     judge(out.status.code(), &out.stderr)
@@ -45,20 +56,20 @@ $started.WaitForExit()
 exit $started.ExitCode
 ";
 
-/// Runs `tracewarden approve` with `args`, once an administrator agrees. The command then shows what it is about to do, as Windows only names the program. Waits
+/// Runs `tracewarden` with `command` and its `args`, once an administrator agrees. The command then shows what it is about to do, as Windows only names the program. Waits
 /// for as long as they think.
 ///
 /// # Errors
 ///
 /// Fails if they do not, or if the command does.
 #[cfg(windows)]
-pub fn approve(args: &[String]) -> Result<(), Trouble> {
+pub fn run(command: &str, args: &[String]) -> Result<(), Trouble> {
     let failed = |error: std::io::Error| Trouble::Failed(format!("cannot ask Windows: {error}"));
     // The one that was installed with this application.
     let program = std::env::current_exe().map_err(failed)?;
     let out = tw_os::tools::powershell(SCRIPT)
         .env("TW_PROGRAM", program.with_file_name("tracewarden.exe"))
-        .env("TW_ARGS", line(args)?)
+        .env("TW_ARGS", line(command, args)?)
         .output()
         .map_err(failed)?;
     if out.status.code() == Some(1) && out.stderr.is_empty() {
@@ -69,8 +80,8 @@ pub fn approve(args: &[String]) -> Result<(), Trouble> {
 
 /// The arguments in one line, as Windows wants them.
 #[cfg(windows)]
-fn line(args: &[String]) -> Result<String, Trouble> {
-    let mut line = "approve --window".to_owned();
+fn line(command: &str, args: &[String]) -> Result<String, Trouble> {
+    let mut line = format!("{command} --window");
     for arg in args {
         // No path has the first one, and none that can be approved ends with the second.
         if arg.contains('"') || arg.ends_with('\\') {
@@ -131,11 +142,14 @@ mod tests {
         assert!(!SCRIPT.contains('"'), "it is one argument");
         let args = |args: &[&str]| args.iter().map(|&arg| arg.to_owned()).collect::<Vec<_>>();
         assert_eq!(
-            line(&args(&["--program", r"C:\Program Files\x y.exe"])),
+            line(
+                "approve",
+                &args(&["--program", r"C:\Program Files\x y.exe"])
+            ),
             Ok(r#"approve --window "--program" "C:\Program Files\x y.exe""#.to_owned())
         );
         for odd in ["a\" --right \"secrets", r"C:\x\"] {
-            assert!(line(&args(&[odd])).is_err(), "{odd}");
+            assert!(line("approve", &args(&[odd])).is_err(), "{odd}");
         }
     }
 }
