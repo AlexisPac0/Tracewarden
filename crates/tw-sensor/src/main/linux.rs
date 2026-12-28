@@ -12,6 +12,7 @@ use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::connect::Connections;
 use tw_sensor::exec::{Exec, Probes, Recent};
+use tw_sensor::extensions::Extensions;
 use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::journald::{Journald, JournaldConfig};
@@ -108,6 +109,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         connections = line.is_some(),
         ports = options.ports,
         privileged = options.privileged,
+        extensions = options.extensions,
         web = options.web,
         "tw-sensor started"
     );
@@ -125,6 +127,10 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .filter(|_| options.privileged)
         .map(|store| Privileged::start(PrivilegedConfig::default(), store, client.sender()))
+        .transpose()?;
+    let extensions = options
+        .extensions
+        .then(|| Extensions::start(PathBuf::from("/"), client.sender()))
         .transpose()?;
     let web = store
         .clone()
@@ -221,6 +227,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(secrets) = secrets {
         secrets.stop();
+    }
+    if let Some(extensions) = extensions {
+        extensions.stop();
     }
     if let Some(web) = web {
         web.stop();

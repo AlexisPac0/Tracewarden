@@ -10,6 +10,7 @@ use tw_os::stop::Stop;
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::eventlog::{EventLog, Wanted};
+use tw_sensor::extensions::Extensions;
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::homes::Homes;
 use tw_sensor::store::Store;
@@ -69,6 +70,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         ports = options.ports,
         connections = options.connections,
         listeners = options.listeners,
+        extensions = options.extensions,
         "tw-sensor started"
     );
     let homes = options
@@ -88,6 +90,10 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
             EventLog::start(store, wanted, client.sender())
         })
         .transpose()?;
+    let extensions = options
+        .extensions
+        .then(|| Extensions::start(PathBuf::from(r"C:\"), client.sender()))
+        .transpose()?;
     let mut drops = Drops::new();
     while !stop.asked() {
         drops.look(&client);
@@ -97,6 +103,9 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     heartbeat.stop();
     if let Some(homes) = homes {
         homes.stop();
+    }
+    if let Some(extensions) = extensions {
+        extensions.stop();
     }
     if let Some(eventlog) = eventlog {
         eventlog.stop();
