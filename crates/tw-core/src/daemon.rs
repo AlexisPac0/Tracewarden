@@ -41,6 +41,7 @@ use crate::bans::Bans;
 use crate::config::CoreConfig;
 use crate::devices::{Devices, DevicesView};
 use crate::engine::{self, EngineHandle, EngineSetup};
+use crate::extensions;
 use crate::history::HistoryKeeper;
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
@@ -126,7 +127,12 @@ impl Daemon {
         let bus = builder.build();
         let devices_bus = bus.clone();
         let bus_monitor = bus.monitor();
-        let listener = Listener::start(&config.sensor.socket, config.sensor.allowed_uid, bus)?;
+        let listener = Listener::start(
+            &config.sensor.socket,
+            config.sensor.allowed_uid,
+            bus,
+            extensions::Parser::open(&config.extensions),
+        )?;
 
         let (journal, report) = match Journal::open(&config.journal.dir, JournalConfig::default()) {
             // Repairs are logged by `open` itself; status keeps their summary.

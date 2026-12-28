@@ -179,8 +179,13 @@ fn source(rules: Vec<RuleStatus>, refused: Refused, alerts: AlertsStatus) -> Sta
     let bus = crate::EventBus::builder().build();
     let monitor = bus.monitor();
     let uid = tw_os::user_id();
-    let listener =
-        crate::listener::Listener::start(&dir.path().join("run").join("s.sock"), uid, bus).unwrap();
+    let listener = crate::listener::Listener::start(
+        &dir.path().join("run").join("s.sock"),
+        uid,
+        bus,
+        crate::extensions::Parser::default(),
+    )
+    .unwrap();
     let view = listener.view();
     listener.stop();
     StatusSource {

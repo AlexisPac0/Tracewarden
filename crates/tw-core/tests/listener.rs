@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use tw_core::EventBus;
 use tw_core::bus::{Recv, Subscriber};
+use tw_core::extensions::Parser;
 use tw_core::listener::{DRAIN_DEADLINE, Listener, ListenerCounts, ListenerError, MAX_CONNECTIONS};
 use tw_os::net::{UnixListener, UnixStream};
 use tw_schema::framing::{self, PREAMBLE};
@@ -93,7 +94,7 @@ fn start_as(allowed_uid: u32) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("run").join("sensor.sock");
     let (bus, events) = bus();
-    let listener = Listener::start(&path, allowed_uid, bus).unwrap();
+    let listener = Listener::start(&path, allowed_uid, bus, Parser::default()).unwrap();
     Setup {
         _dir: dir,
         path,
@@ -285,7 +286,12 @@ fn an_existing_directory_open_to_others_is_refused_and_left_alone() {
         let dir = tmp.path().join(format!("run-{mode:o}"));
         fs::create_dir(&dir).unwrap();
         fs::set_permissions(&dir, fs::Permissions::from_mode(mode)).unwrap();
-        let result = Listener::start(&dir.join("sensor.sock"), my_uid(), bus().0);
+        let result = Listener::start(
+            &dir.join("sensor.sock"),
+            my_uid(),
+            bus().0,
+            Parser::default(),
+        );
         assert!(
             matches!(result, Err(ListenerError::DirectoryTooOpen { .. })),
             "{mode:o}"
@@ -297,9 +303,14 @@ fn an_existing_directory_open_to_others_is_refused_and_left_alone() {
     let dir = tmp.path().join("run-700");
     fs::create_dir(&dir).unwrap();
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
-    Listener::start(&dir.join("sensor.sock"), my_uid(), bus().0)
-        .unwrap()
-        .stop();
+    Listener::start(
+        &dir.join("sensor.sock"),
+        my_uid(),
+        bus().0,
+        Parser::default(),
+    )
+    .unwrap()
+    .stop();
 }
 
 #[cfg(unix)]
@@ -311,7 +322,12 @@ fn a_symlink_in_place_of_the_directory_is_refused() {
     fs::set_permissions(&real, fs::Permissions::from_mode(0o750)).unwrap();
     let link = tmp.path().join("run");
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    let result = Listener::start(&link.join("sensor.sock"), my_uid(), bus().0);
+    let result = Listener::start(
+        &link.join("sensor.sock"),
+        my_uid(),
+        bus().0,
+        Parser::default(),
+    );
     assert!(matches!(result, Err(ListenerError::NotADirectory(_))));
 }
 
@@ -332,7 +348,12 @@ fn a_directory_where_others_can_put_a_file_is_refused() {
     };
     // What every folder of ProgramData has.
     icacls(&["/grant", "*S-1-5-32-545:(CI)(WD,AD,WEA,WA)"]);
-    let result = Listener::start(&dir.join("sensor.sock"), my_uid(), bus().0);
+    let result = Listener::start(
+        &dir.join("sensor.sock"),
+        my_uid(),
+        bus().0,
+        Parser::default(),
+    );
     assert!(
         matches!(&result, Err(ListenerError::DirectoryNotPrivate { who, .. }) if who == "S-1-5-32-545"),
         "{result:?}"
@@ -340,9 +361,14 @@ fn a_directory_where_others_can_put_a_file_is_refused() {
     // Those who may only write to the socket were chosen.
     icacls(&["/remove", "*S-1-5-32-545"]);
     icacls(&["/grant", "*S-1-5-32-545:(OI)(IO)(W)"]);
-    Listener::start(&dir.join("sensor.sock"), my_uid(), bus().0)
-        .unwrap()
-        .stop();
+    Listener::start(
+        &dir.join("sensor.sock"),
+        my_uid(),
+        bus().0,
+        Parser::default(),
+    )
+    .unwrap()
+    .stop();
 }
 
 #[test]
@@ -353,7 +379,7 @@ fn a_stale_socket_is_replaced() {
     // A crashed tw-core leaves its socket file behind; nobody listens on it.
     drop(UnixListener::bind(&path).unwrap());
     assert!(path.exists());
-    let listener = Listener::start(&path, my_uid(), bus().0).unwrap();
+    let listener = Listener::start(&path, my_uid(), bus().0, Parser::default()).unwrap();
     let mut stream = connect(&path);
     stream.write_all(&PREAMBLE).unwrap();
     drop(stream);
@@ -363,7 +389,7 @@ fn a_stale_socket_is_replaced() {
 #[test]
 fn a_live_socket_or_another_file_is_never_replaced() {
     let setup = start();
-    let second = Listener::start(&setup.path, my_uid(), bus().0);
+    let second = Listener::start(&setup.path, my_uid(), bus().0, Parser::default());
     assert!(matches!(second, Err(ListenerError::AlreadyRunning(_))));
     // The first one still works.
     let mut stream = connect(&setup.path);
@@ -375,7 +401,7 @@ fn a_live_socket_or_another_file_is_never_replaced() {
 
     let file = setup.path.with_file_name("not-a-socket");
     fs::write(&file, "keep me").unwrap();
-    let result = Listener::start(&file, my_uid(), bus().0);
+    let result = Listener::start(&file, my_uid(), bus().0, Parser::default());
     assert!(matches!(result, Err(ListenerError::NotASocket(_))));
     assert_eq!(fs::read_to_string(&file).unwrap(), "keep me");
 }
@@ -554,7 +580,7 @@ fn counter(event: &Event) -> usize {
 fn start_at(path: &Path) -> (Listener, Subscriber<Event>) {
     let mut builder = EventBus::builder();
     let events = builder.subscribe("test", NonZeroUsize::new(1 << 20).unwrap());
-    let listener = Listener::start(path, my_uid(), builder.build()).unwrap();
+    let listener = Listener::start(path, my_uid(), builder.build(), Parser::default()).unwrap();
     (listener, events)
 }
 
