@@ -1,0 +1,13 @@
+# It is still on, and that is what makes it quiet (ADR 0054). Programs add a rule for themselves all day: only those for anyone, to any program, are here.
+format = "tw.rule/1"
+id = "TW-NET-029"
+title = "The firewall was told to let anyone in"
+severity = "medium"
+attack = ["T1686"]   # Disable or Modify System Firewall
+learn = "firewall"
+category = "system"
+about = ["target.name", "target.exe", "target.command"]
+
+[[match]]
+field = "target.what"
+equals = "firewall_weakened"

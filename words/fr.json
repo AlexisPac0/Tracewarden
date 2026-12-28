@@ -430,6 +430,28 @@
       "what": "Il était sur ce PC avant Tracewarden, qui ne l’arrête donc pas. Avec lui, quelqu’un d’autre peut voir ton écran et se servir de ton PC. Un faux support technique l’a peut-être laissé.",
       "you": "Oui, si tu t’en sers, ou si ton entreprise ou ton école l’a installé."
     },
+    "TW-NET-028": {
+      "title": "Le pare-feu a été éteint",
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}",
+        "{path:target.exe}"
+      ],
+      "tip": "Rallume-le, sauf si c’était toi.",
+      "what": "Le pare-feu décide de qui peut entrer depuis le réseau. Sans lui, n’importe qui sur le même Wi-Fi atteint tout ce qui attend sur ce PC. Les programmes malveillants l’éteignent pour qu’on puisse les joindre, et pour que rien ne retienne ce qu’ils font ensuite.",
+      "you": "Peut-être, pour un jeu, une imprimante ou un serveur qui ne marchait pas. Rallume-le, et n’autorise que ce programme."
+    },
+    "TW-NET-029": {
+      "title": "On a dit au pare-feu de laisser entrer n’importe qui",
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}",
+        "{path:target.exe}"
+      ],
+      "tip": "Annule-le, sauf si c’était toi.",
+      "what": "Le pare-feu est allumé, mais il n’arrête plus grand-chose : n’importe qui peut atteindre tous les programmes de ce PC, ou son bureau à distance. C’est plus discret que de l’éteindre, parce que tout reste vert.",
+      "you": "Peut-être, si un guide t’a dit de tout ouvrir pour faire marcher quelque chose. Autorise plutôt ce seul programme."
+    },
     "TW-PHY-001": {
       "title": "Un nouvel appareil a été branché",
       "facts": [

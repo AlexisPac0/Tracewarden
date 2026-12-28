@@ -388,6 +388,26 @@
       "what": "It was on this PC before Tracewarden, which does not stop it. With it, someone else can see your screen and use your PC. A false technical support may have left it.",
       "you": "Yes, if you use it, or if your company or your school installed it."
     },
+    "TW-NET-028": {
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}",
+        "{path:target.exe}"
+      ],
+      "tip": "Turn it on again, unless it was you.",
+      "what": "The firewall decides who may come in from the network. Without it, anyone on the same Wi-Fi reaches whatever waits on this PC. Malware turns it off so that it can be reached, and so that nothing holds back what it does next.",
+      "you": "Possibly, for a game, a printer or a server that would not work. Turn it on again, and allow only that program."
+    },
+    "TW-NET-029": {
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}",
+        "{path:target.exe}"
+      ],
+      "tip": "Undo it, unless it was you.",
+      "what": "The firewall is on, and no longer stops much: anyone may reach every program of this PC, or its remote desktop. It is quieter than turning it off, because everything still looks green.",
+      "you": "Possibly, if a guide told you to open everything to make something work. Allow only that program instead."
+    },
     "TW-PHY-001": {
       "facts": [
         "{text:target.vendor}",
