@@ -56,5 +56,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0049](0049-saying-that-something-is-normal.md) | Saying that something is normal, with the password of an administrator | Accepted |
 | [0050](0050-stopping-a-thief-of-passwords.md) | Stopping a thief of passwords | Accepted |
 | [0051](0051-cutting-the-network.md) | A button that cuts the network | Accepted |
+| [0052](0052-who-controls-this-machine.md) | Who controls this machine | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
