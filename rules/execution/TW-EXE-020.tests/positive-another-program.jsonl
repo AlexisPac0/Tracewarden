@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDJ000000000000000000007","time":"2026-12-28T08:00:00Z","host":"pc","source":"tw-core.extensions","category":"extension","action":"add","target":{"browser":"Firefox","id":"side@example.com","name":"Side","origin":"program","path":"/home/alice/.mozilla/firefox/x.default/extensions.json"},"container":null,"caused_by":null}
