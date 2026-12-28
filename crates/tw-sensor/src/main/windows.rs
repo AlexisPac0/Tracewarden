@@ -83,6 +83,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
                 ports: options.ports,
                 connections: options.connections,
                 listeners: options.listeners,
+                control: true,
             };
             EventLog::start(store, wanted, client.sender())
         })

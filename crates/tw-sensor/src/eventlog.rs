@@ -4,7 +4,8 @@
 //! here, only the two numbers are.
 //!
 //! The same script says which programs wait on a port, for [`crate::ports`] (ADR 0037), which go to other machines, for [`crate::connect`] (ADR 0040), and who
-//! listens to the keyboard, records the screen or reads all that is copied (`listeners`, ADR 0048).
+//! listens to the keyboard, records the screen or reads all that is copied (`listeners`, ADR 0048). It says what the maker of each program wrote in it too, for
+//! `crate::control` (ADR 0052).
 //!
 //! **Nothing is skipped in silence.** The numbers of the last records that left the queue are kept on disk, and reading resumes there. The first run
 //! starts at the end of each log. When the queue is full, reading waits: Windows keeps the rest.
@@ -30,6 +31,7 @@ use tw_schema::{
 
 use crate::client::EventSender;
 use crate::connect;
+use crate::control;
 use crate::forward::Forwarder;
 use crate::homes;
 use crate::lines::{CHUNK, Lines, Next};
@@ -79,6 +81,8 @@ pub struct Wanted {
     pub connections: bool,
     /// Who listens to the keyboard, records the screen or reads all that is copied.
     pub listeners: bool,
+    /// Which tools let someone else control this machine.
+    pub control: bool,
 }
 
 /// The running source. Stop it with [`EventLog::stop`]; dropping it stops it too.
@@ -105,6 +109,7 @@ impl EventLog {
                 trace: wanted.listeners.then(|| store.path(listeners::TRACE)),
                 ports: wanted.ports,
                 connections: wanted.connections,
+                control: wanted.control,
             },
             unwatched: 0,
             ports: wanted
@@ -122,6 +127,10 @@ impl EventLog {
                         pairs.clone(),
                     )
                 })
+                .transpose()?,
+            control: wanted
+                .control
+                .then(|| control::Teller::new(store.clone(), sender.clone()))
                 .transpose()?,
             listeners: wanted
                 .listeners
@@ -234,6 +243,7 @@ struct Asks {
     trace: Option<PathBuf>,
     ports: bool,
     connections: bool,
+    control: bool,
 }
 
 /// The script, with where to start and what it is asked. Without its comments: the command that starts a program cannot be longer than 32 KiB.
@@ -253,6 +263,7 @@ fn script(places: Places, asks: &Asks) -> String {
         .replace("PORTS", as_said(asks.ports))
         .replace("CONNECTIONS", as_said(asks.connections))
         .replace("LISTENERS", as_said(asks.trace.is_some()))
+        .replace("CONTROL", as_said(asks.control))
         .replace("PICKED", &FIRST_PICKED.to_string())
         .replace("'TRACE", &format!("'{}", path(&asks.trace)))
         .replace("'LIST'", &format!("'{}'", path(&asks.list)));
@@ -286,6 +297,8 @@ struct Follower {
     ports_looked: bool,
     /// `None` if nobody wants to know who goes to other machines.
     connections: Option<connect::Teller>,
+    /// `None` if nobody wants to know which tools let someone else control this machine.
+    control: Option<control::Teller>,
     /// `None` if nobody wants to know who listens.
     listeners: Option<listeners::Teller>,
     /// The processes that opened a secret, and those that went out.
@@ -320,6 +333,9 @@ impl Follower {
         }
         if let Some(connections) = &mut self.connections {
             connections.finish();
+        }
+        if let Some(control) = &mut self.control {
+            control.save();
         }
     }
 
@@ -386,6 +402,17 @@ impl Follower {
                                 listeners.tell(kind, copy, (actor, script), Instant::now());
                             }
                         }
+                        Some(Said::Runs(runs)) => {
+                            if let (Some(control), Some((tool, actor))) = (&mut self.control, runs)
+                            {
+                                control.runs(tool, actor, Instant::now());
+                            }
+                        }
+                        Some(Said::Ran) => {
+                            if let Some(control) = &mut self.control {
+                                control.all_was_said();
+                            }
+                        }
                         Some(Said::Hears) => {
                             tracing::info!(
                                 "Windows says who listens to the keyboard, records the screen or reads what is copied"
@@ -421,6 +448,9 @@ impl Follower {
             }
             if let Some(connections) = &mut self.connections {
                 connections.save();
+            }
+            if let Some(control) = &mut self.control {
+                control.tend(Instant::now());
             }
         }
     }
@@ -575,6 +605,7 @@ mod tests {
             trace: Some(PathBuf::from(r"C:\it's\trace")),
             ports: true,
             connections: true,
+            control: true,
             parent: 7,
         };
         let script = script(Places([Some(12), None, Some(3)]), &asks);
@@ -591,6 +622,7 @@ mod tests {
             "PICKED",
             "CONNECTIONS",
             "LISTENERS",
+            "CONTROL",
             "'TRACE",
         ] {
             assert!(!script.contains(word), "{word}");

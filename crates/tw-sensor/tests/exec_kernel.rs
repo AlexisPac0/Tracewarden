@@ -57,7 +57,7 @@ impl Bench {
         let line = probes.line().expect("the kernel takes the second one too");
         assert!(probes.line().is_none());
         let recent = Recent::default();
-        let exec = Exec::start(probes, client.sender(), recent.clone()).unwrap();
+        let exec = Exec::start(probes, None, client.sender(), recent.clone()).unwrap();
         let store = Store::open(&dir.path().join("state")).unwrap();
         let connections =
             Connections::start(line, recent, store, client.sender(), Pairs::default()).unwrap();
