@@ -1,0 +1,1 @@
+{"schema": "tw.event/3", "id": "01KBD000000000000000000102", "time": "2026-12-26T10:00:00Z", "host": "pc", "source": "tw-core.windows", "category": "system", "action": "system", "target": {"what": "firewall_weakened", "name": "rdp", "exe": "C:\\Windows\\System32\\netsh.exe", "suspicious": true}, "container": null, "caused_by": null}

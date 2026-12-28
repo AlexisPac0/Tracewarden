@@ -10,8 +10,7 @@ What `tracewarden audit` and `tracewarden hunt` find is not counted: they look w
 
 The most useful for a PC, among what is not seen today:
 
-1. **The firewall that is turned off** ([T1686](https://attack.mitre.org/techniques/T1686/)).
-2. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
+1. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
 
 ## Left out on purpose
 
@@ -23,7 +22,7 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-70 rules, for 47 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+72 rules, for 48 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -32,7 +31,7 @@ The most useful for a PC, among what is not seen today:
 | Staying after a restart | 10 | 20 |
 | Getting more rights | 9 | 13 |
 | Hiding | 7 | 28 |
-| Turning protections off | 2 | 12 |
+| Turning protections off | 3 | 12 |
 | Taking passwords and keys | 7 | 16 |
 | Looking around | 0 | 29 |
 | Going to other machines | 2 | 9 |
@@ -118,8 +117,9 @@ No rule: [Direct Volume Access](https://attack.mitre.org/techniques/T1006/), [Ro
 | --- | --- |
 | [Modify Authentication Process](https://attack.mitre.org/techniques/T1556/) | TW-IDN-009 |
 | [Disable or Modify Tools](https://attack.mitre.org/techniques/T1685/) | TW-FIL-001, TW-SELF-011, TW-SELF-012, TW-WIN-001, TW-WIN-004 |
+| [Disable or Modify System Firewall](https://attack.mitre.org/techniques/T1686/) | TW-NET-028, TW-NET-029 |
 
-No rule: [Modify Registry](https://attack.mitre.org/techniques/T1112/), [Rogue Domain Controller](https://attack.mitre.org/techniques/T1207/), [File and Directory Permissions Modification](https://attack.mitre.org/techniques/T1222/), [Domain or Tenant Policy Modification](https://attack.mitre.org/techniques/T1484/), [Subvert Trust Controls](https://attack.mitre.org/techniques/T1553/), [Disable or Modify System Firewall](https://attack.mitre.org/techniques/T1686/), [Exploitation for Defense Impairment](https://attack.mitre.org/techniques/T1687/), [Safe Mode Boot](https://attack.mitre.org/techniques/T1688/), [Downgrade Attack](https://attack.mitre.org/techniques/T1689/), [Prevent Command History Logging](https://attack.mitre.org/techniques/T1690/).
+No rule: [Modify Registry](https://attack.mitre.org/techniques/T1112/), [Rogue Domain Controller](https://attack.mitre.org/techniques/T1207/), [File and Directory Permissions Modification](https://attack.mitre.org/techniques/T1222/), [Domain or Tenant Policy Modification](https://attack.mitre.org/techniques/T1484/), [Subvert Trust Controls](https://attack.mitre.org/techniques/T1553/), [Exploitation for Defense Impairment](https://attack.mitre.org/techniques/T1687/), [Safe Mode Boot](https://attack.mitre.org/techniques/T1688/), [Downgrade Attack](https://attack.mitre.org/techniques/T1689/), [Prevent Command History Logging](https://attack.mitre.org/techniques/T1690/).
 
 ### Taking passwords and keys
 

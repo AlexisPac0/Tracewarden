@@ -104,6 +104,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-NET-025 | Keys and tokens that leave | P2 | The same with an SSH key, or a token of npm, GitHub or a cloud (ADR 0047) |
 | TW-NET-026 | Someone can control this machine | P2 | AnyDesk, TeamViewer and more than 50 others, by their name or by what their maker wrote in them: what false technical supports have people install (ADR 0052). TW-RSP-009 stops it |
 | TW-NET-027 | A tool to control this machine was there before | P2 | Told once, when Tracewarden first looks, and never stopped (ADR 0052) |
+| TW-NET-028 | Firewall turned off | P2 | By a command, a setting of Windows, or a service that does not come back: firewalld, ufw, nftables, iptables, and the firewall of Windows (ADR 0054) |
+| TW-NET-029 | Firewall that lets anyone in | P2 | It is still on: the way in is open by default, or a rule lets anyone reach any program or the remote desktop (ADR 0054) |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |

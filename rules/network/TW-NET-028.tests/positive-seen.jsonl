@@ -1,0 +1,1 @@
+{"schema": "tw.event/3", "id": "01KBD000000000000000000102", "time": "2026-12-26T10:00:00Z", "host": "pc", "source": "scan.firewall", "category": "system", "action": "system", "target": {"what": "firewall_off", "name": "private, public", "suspicious": true}, "container": null, "caused_by": null}

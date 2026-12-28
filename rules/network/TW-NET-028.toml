@@ -1,0 +1,13 @@
+# Whoever does it, and however: a command, a setting of Windows, or a service that does not come back (ADR 0054).
+format = "tw.rule/1"
+id = "TW-NET-028"
+title = "The firewall was turned off"
+severity = "high"
+attack = ["T1686"]   # Disable or Modify System Firewall
+learn = "firewall"
+category = "system"
+about = ["target.name", "target.exe", "target.command"]
+
+[[match]]
+field = "target.what"
+equals = "firewall_off"
