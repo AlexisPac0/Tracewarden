@@ -1,10 +1,13 @@
-//! The alert format `tw.alert/1` (ADR 0013): what `tw-core` stores in the journal when a rule
+//! The alert formats `tw.alert/1` (ADR 0013) and `tw.alert/2`: what `tw-core` stores in the journal when a rule
 //! fires, or when Tracewarden reports on itself.
 //!
 //! Every limit is checked both ways: [`Alert::to_json`] refuses to write an alert that
 //! [`Alert::from_json`] would refuse to read. Decoding is strict, as for events: the schema must
-//! be exactly [`ALERT_SCHEMA`], unknown fields and duplicate keys are refused, and an alert has
+//! be one of [`ALERT_SCHEMAS`], unknown fields and duplicate keys are refused, and an alert has
 //! exactly one body, which must match its `feature`.
+//!
+//! `tw.alert/2` adds what is done about a theft (ADR 0050) and the network that was cut (ADR 0051). An alert without any of it is
+//! still written in `tw.alert/1`.
 
 use std::fmt;
 use std::net::{IpAddr, Ipv6Addr};
@@ -13,12 +16,12 @@ use std::str::FromStr;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::act::Role;
+use crate::act::{Role, is_zero};
 use crate::wire::preview;
 use crate::{EventId, FilePath, Hostname, JsonError, RawText, Timestamp, ValidationError};
 
-/// Identifier of the alert format written by this build.
-pub const ALERT_SCHEMA: &str = "tw.alert/1";
+/// The alert formats that this build reads. It writes the first one that can hold the alert.
+pub const ALERT_SCHEMAS: [&str; 2] = ["tw.alert/1", "tw.alert/2"];
 
 /// Largest JSON encoding of a valid alert, in bytes; larger input is refused before decoding.
 /// The worst case fills every limit with control characters (see `tests/alert.rs`).
@@ -34,9 +37,11 @@ pub const MAX_FILE_BYTES: usize = 256;
 ///
 /// A new body with its own ID must be added here (ADR 0013); a test checks that
 /// this list holds exactly the IDs of [`Body::self_feature`].
-pub const SELF_FEATURES: [&str; 6] = [
+pub const SELF_FEATURES: [&str; 8] = [
     "TW-RSP-001",
     "TW-RSP-005",
+    "TW-RSP-007",
+    "TW-RSP-008",
     "TW-SELF-006",
     "TW-SELF-008",
     "TW-SELF-009",
@@ -293,8 +298,10 @@ pub enum Body {
     JournalRestarted(JournalRestarted),
     /// TW-RSP-001: an address was banned, or would have been.
     Ban(Ban),
-    /// TW-RSP-005: a process was paused, or would have been.
+    /// TW-RSP-005 or TW-RSP-007: a process was paused, or would have been.
     Pause(Pause),
+    /// TW-RSP-008: the network was cut, or is back.
+    Network(NetworkChange),
 }
 
 impl Body {
@@ -308,7 +315,9 @@ impl Body {
             Self::AlertsNotWritten(_) => Some("TW-SELF-010"),
             Self::JournalRestarted(_) => Some("TW-SELF-006"),
             Self::Ban(_) => Some("TW-RSP-001"),
+            Self::Pause(pause) if pause.role.is_theft() => Some("TW-RSP-007"),
             Self::Pause(_) => Some("TW-RSP-005"),
+            Self::Network(_) => Some("TW-RSP-008"),
         }
     }
 }
@@ -507,7 +516,7 @@ pub struct Ban {
     pub simulated: bool,
 }
 
-/// A process was paused, or would have been (ADR 0030).
+/// A process was paused, or would have been (ADR 0030, ADR 0050).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pause {
@@ -526,6 +535,23 @@ pub struct Pause {
     /// Whether it was ended, and not paused: what is done on Windows (ADR 0035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ended: bool,
+    /// How many of its connections were closed. Since `tw.alert/2`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub closed: u32,
+    /// Whether its program was shut out of the network, on Windows. Since `tw.alert/2`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shut_out: bool,
+}
+
+/// The network of this machine was cut, or is back (ADR 0051). Since `tw.alert/2`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkChange {
+    /// Whether it is cut.
+    pub cut: bool,
+    /// Who asked for it, when it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<u32>,
 }
 
 impl Alert {
@@ -565,7 +591,8 @@ impl Alert {
                     Body::RulesRefused(_) => "a rules_refused body is for TW-SELF-009",
                     Body::AlertsNotWritten(_) => "an alerts_not_written body is for TW-SELF-010",
                     Body::Ban(_) => "a ban body is for TW-RSP-001",
-                    Body::Pause(_) => "a pause body is for TW-RSP-005",
+                    Body::Pause(_) => "a pause body is for TW-RSP-005, or TW-RSP-007 about a theft",
+                    Body::Network(_) => "a network body is for TW-RSP-008",
                     _ => "a journal_restarted body is for TW-SELF-006",
                 },
             });
@@ -583,8 +610,8 @@ impl Alert {
         if expected.is_none() && SELF_FEATURES.contains(&self.feature.as_str()) {
             return Err(invalid(
                 "feature",
-                "TW-SELF-006, 008, 009, 010, TW-RSP-001 and 005 are for Tracewarden's own alerts, \
-                 not a rule's",
+                "TW-SELF-006, 008, 009, 010, TW-RSP-001, 005, 007 and 008 are for Tracewarden's own \
+                 alerts, not a rule's",
             ));
         }
         match &self.body {
@@ -594,8 +621,21 @@ impl Alert {
             Body::Suppression(suppression) => suppression.check(),
             Body::Ban(ban) => ban.check(),
             Body::Pause(pause) => pause.check(),
-            Body::StateFull(_) | Body::EventsDropped(_) | Body::AlertsNotWritten(_) => Ok(()),
+            Body::StateFull(_)
+            | Body::EventsDropped(_)
+            | Body::AlertsNotWritten(_)
+            | Body::Network(_) => Ok(()),
         }
+    }
+
+    /// The first format that can hold it.
+    fn schema(&self) -> &'static str {
+        let is_new = match &self.body {
+            Body::Network(_) => true,
+            Body::Pause(pause) => pause.role.is_theft() || pause.closed > 0 || pause.shut_out,
+            _ => false,
+        };
+        ALERT_SCHEMAS[usize::from(is_new)]
     }
 }
 
@@ -826,6 +866,8 @@ struct WireAlert {
     ban: Option<Ban>,
     #[serde(default)]
     pause: Option<Pause>,
+    #[serde(default)]
+    network: Option<NetworkChange>,
 }
 
 /// Why a decoded alert was refused; it quotes input only through [`preview`], short and escaped.
@@ -842,9 +884,10 @@ impl TryFrom<WireAlert> for Alert {
     type Error = Refusal;
 
     fn try_from(wire: WireAlert) -> Result<Self, Refusal> {
-        if wire.schema != ALERT_SCHEMA {
+        if !ALERT_SCHEMAS.contains(&wire.schema.as_str()) {
+            let [first, last] = ALERT_SCHEMAS;
             return Err(Refusal(format!(
-                "unsupported alert schema {}, this build reads \"{ALERT_SCHEMA}\"",
+                "unsupported alert schema {}, this build reads \"{first}\" and \"{last}\"",
                 preview(&wire.schema)
             )));
         }
@@ -858,6 +901,7 @@ impl TryFrom<WireAlert> for Alert {
             wire.journal_restarted.map(Body::JournalRestarted),
             wire.ban.map(Body::Ban),
             wire.pause.map(Body::Pause),
+            wire.network.map(Body::Network),
         ];
         let mut bodies = bodies.into_iter().flatten();
         let (Some(body), None) = (bodies.next(), bodies.next()) else {
@@ -877,6 +921,14 @@ impl TryFrom<WireAlert> for Alert {
             body,
         };
         alert.check().map_err(|error| Refusal(error.to_string()))?;
+        // One spelling for each: what is written again is what was read.
+        if alert.schema() != wire.schema {
+            return Err(Refusal(format!(
+                "this alert is written in \"{}\", not in \"{}\"",
+                alert.schema(),
+                wire.schema
+            )));
+        }
         Ok(alert)
     }
 }
@@ -905,7 +957,7 @@ impl Serialize for Alert {
         use serde::ser::Error as _;
         self.check().map_err(S::Error::custom)?;
         WireAlertRef {
-            schema: ALERT_SCHEMA,
+            schema: self.schema(),
             id: self.id,
             time: self.time,
             host: &self.host,

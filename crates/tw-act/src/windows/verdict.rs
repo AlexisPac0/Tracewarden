@@ -64,8 +64,8 @@ pub(super) fn spares(facts: &Facts, ask: &Ask, any_session: bool) -> Option<Outc
     }
     match ask.role {
         // It wrote the noise itself. Windows starts its desktop again when it ends.
-        Role::Writer => None,
-        Role::Parent => DESKTOP.contains(&exe.as_str()).then_some(Outcome::Desktop),
+        Role::Writer | Role::Sender => None,
+        Role::Parent | Role::Reader => DESKTOP.contains(&exe.as_str()).then_some(Outcome::Desktop),
     }
 }
 

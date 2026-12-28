@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use tw_api::{PauseStatus, PausesStatus};
 use tw_engine::KeyValue;
-use tw_schema::act::{Answer, Ask, Outcome, Role};
+use tw_schema::act::{Answer, Ask, Outcome, Request, Role};
 use tw_schema::alert::{FeatureId, Pause};
 use tw_schema::{Body, Event, FilePath, Target, Timestamp};
 
@@ -231,16 +231,20 @@ impl Pauses {
             if trail.asked.contains(&(pid, role)) {
                 continue;
             }
-            let ask = Ask {
-                id: self.next_id,
+            let id = self.next_id;
+            let request = Request::Stop(Ask {
+                id,
                 pid,
                 seen,
                 role,
                 simulate: !matches!(self.mode, PauseMode::Pause | PauseMode::End),
-            };
+            });
             self.next_id += 1;
             let left = self.waiting.len() < MAX_WAITING
-                && self.actor.as_ref().is_some_and(|(link, _)| link.ask(&ask));
+                && self
+                    .actor
+                    .as_ref()
+                    .is_some_and(|(link, _)| link.ask(&request));
             let waiting = Waiting {
                 pid,
                 uid: user,
@@ -248,7 +252,7 @@ impl Pauses {
             };
             if left {
                 trail.asked.insert((pid, role));
-                self.waiting.insert(ask.id, waiting);
+                self.waiting.insert(id, waiting);
             } else if trail.missed.insert((pid, role)) {
                 tracing::error!(pid, "tw-act is not there: this process goes on encrypting");
                 let shown = status(&waiting, now, None, "tw-act is not there");
@@ -284,6 +288,8 @@ impl Pauses {
                     by,
                     simulated: matches!(answer.outcome, Outcome::WouldPause | Outcome::WouldEnd),
                     ended,
+                    closed: answer.closed,
+                    shut_out: answer.shut_out,
                 });
             }
         }

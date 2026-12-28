@@ -8,7 +8,8 @@
 )]
 
 use std::fs::{self, Permissions};
-use std::io::Read as _;
+use std::io::{ErrorKind, Read as _, Write as _};
+use std::net::{IpAddr, TcpListener, UdpSocket};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::process::{Child, Command};
@@ -17,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use tw_act::{Actor, link};
 use tw_schema::Timestamp;
-use tw_schema::act::{self, Answer, Ask, Outcome, PREAMBLE, Role};
+use tw_schema::act::{self, Ask, Outcome, PREAMBLE, Reply, Request, Role};
 
 struct Sleeper(Child);
 
@@ -92,6 +93,50 @@ fn a_process_is_paused_and_can_go_on() {
     sleeper.wait_for('S');
 }
 
+/// The address of this machine for the others; `None` if it has no network.
+fn my_address() -> Option<IpAddr> {
+    let any = UdpSocket::bind("0.0.0.0:0").unwrap();
+    // Sends nothing: only asks which way it would go.
+    any.connect("192.0.2.1:9").ok()?;
+    let ip = any.local_addr().unwrap().ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+}
+
+#[test]
+fn the_connections_of_a_thief_are_closed_and_not_those_of_another() {
+    let Some(ip) = my_address() else {
+        eprintln!("SKIPPED: no network");
+        return;
+    };
+    let listener = TcpListener::bind((ip, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let script = format!("exec 3<>/dev/tcp/{ip}/{port}; read -r line <&3");
+    let thief = Sleeper(Command::new("bash").args(["-c", &script]).spawn().unwrap());
+    let (mut other_end, _) = listener.accept().unwrap();
+    thief.wait_for('S');
+    let mut actor = actor();
+    let mut ask = |role, simulate| {
+        let ask = Ask {
+            role,
+            ..ask(thief.0.id(), simulate)
+        };
+        let answer = actor.answer(&ask);
+        (answer.outcome, answer.closed)
+    };
+    assert_eq!(ask(Role::Writer, true), (Outcome::WouldPause, 0));
+    assert_eq!(ask(Role::Sender, true), (Outcome::WouldPause, 1));
+    assert_eq!(ask(Role::Writer, false), (Outcome::Paused, 0));
+    thief.wait_for('T');
+    other_end.write_all(b"still open").unwrap();
+    if !nix::unistd::getuid().is_root() {
+        eprintln!("SKIPPED: only root can close a connection of others");
+        return;
+    }
+    assert_eq!(ask(Role::Sender, false), (Outcome::Paused, 1));
+    let error = other_end.read(&mut [0; 8]).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::ConnectionReset);
+}
+
 #[test]
 fn what_is_gone_or_new_or_not_in_a_session_is_left_alone() {
     let sleeper = Sleeper::new();
@@ -143,13 +188,16 @@ fn it_obeys_the_owner_of_the_folder_and_no_other_message() {
     let mut hello = [0; 8];
     core.read_exact(&mut hello).unwrap();
     assert_eq!(hello, PREAMBLE);
-    act::write(&mut core, &ask(sleeper.0.id(), false)).unwrap();
-    let answer: Answer = act::read(&mut core).unwrap().unwrap();
+    let request = Request::Stop(ask(sleeper.0.id(), false));
+    act::write(&mut core, &request).unwrap();
+    let Some(Reply::Stop(answer)) = act::read(&mut core).unwrap() else {
+        panic!("no answer about the process");
+    };
     assert_eq!(answer.outcome, Outcome::Paused);
     sleeper.wait_for('T');
     act::write(&mut core, &"kill everyone").unwrap();
     assert!(served.join().unwrap().is_err(), "it leaves");
-    assert_eq!(act::read::<Answer>(&mut core).unwrap(), None);
+    assert_eq!(act::read::<Reply>(&mut core).unwrap(), None);
 }
 
 #[test]

@@ -18,6 +18,7 @@ use tw_os::{access, accounts, tools};
 use tw_schema::FilePath;
 use tw_schema::act::{Ask, Outcome, Seen};
 
+use crate::Stopped;
 use verdict::Facts;
 
 const SCRIPT: &str = include_str!("windows/hold.ps1");
@@ -50,10 +51,6 @@ pub(crate) struct Held {
 }
 
 impl System {
-    /// What is done, and what a simulation says.
-    pub(crate) const DONE: Outcome = Outcome::Ended;
-    pub(crate) const WOULD: Outcome = Outcome::WouldEnd;
-
     pub(crate) fn for_sessions(_: &str) -> Self {
         Self { any_session: true }
     }
@@ -88,7 +85,17 @@ impl Held {
         &self.facts.process
     }
 
-    pub(crate) fn stop(mut self) -> Outcome {
+    /// What a simulation says.
+    #[expect(clippy::unused_self, reason = "Linux looks at its connections")]
+    pub(crate) fn would(&self, _: bool) -> Stopped {
+        Stopped::only(Outcome::WouldEnd)
+    }
+
+    pub(crate) fn stop(self, _: bool) -> Stopped {
+        Stopped::only(self.end())
+    }
+
+    fn end(mut self) -> Outcome {
         if let Err(error) = self.script.input.write_all(b"end\n") {
             tracing::error!(%error, "PowerShell does not listen");
             return Outcome::Failed;

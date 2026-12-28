@@ -72,7 +72,11 @@ impl Bench {
 
     /// The processes asked for since the last time.
     fn asked(&mut self) -> Vec<Ask> {
-        std::iter::from_fn(|| act::read(&mut self.actor).ok().flatten()).collect()
+        let mut next = || match act::read(&mut self.actor).ok().flatten()? {
+            Request::Stop(ask) => Some(ask),
+            Request::Network(_) => panic!("nobody asked about the network"),
+        };
+        std::iter::from_fn(&mut next).collect()
     }
 
     fn whom(&mut self) -> Vec<(u32, Role)> {
@@ -204,6 +208,8 @@ fn an_answer_is_told_and_one_that_nobody_asked_for_is_not() {
         id,
         outcome,
         process,
+        closed: 0,
+        shut_out: false,
     };
     bench
         .answers
@@ -263,6 +269,8 @@ fn on_windows_it_is_ended_or_would_have_been() {
                 id,
                 outcome,
                 process,
+                closed: 0,
+                shut_out: false,
             })
             .unwrap();
         let ended = bench.pauses.answers(at(2));

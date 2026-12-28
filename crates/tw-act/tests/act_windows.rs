@@ -15,7 +15,7 @@ use tw_act::{Actor, link};
 use tw_os::access;
 use tw_os::net::UnixListener;
 use tw_schema::Timestamp;
-use tw_schema::act::{self, Answer, Ask, Outcome, PREAMBLE, Role};
+use tw_schema::act::{self, Ask, Outcome, PREAMBLE, Reply, Request, Role};
 
 struct Sleeper(Child);
 
@@ -119,8 +119,11 @@ fn it_obeys_one_message_and_only_in_a_folder_that_is_closed() {
     let mut hello = [0; 8];
     core.read_exact(&mut hello).unwrap();
     assert_eq!(hello, PREAMBLE);
-    act::write(&mut core, &ask(sleeper.0.id(), false)).unwrap();
-    let answer: Answer = act::read(&mut core).unwrap().unwrap();
+    let request = Request::Stop(ask(sleeper.0.id(), false));
+    act::write(&mut core, &request).unwrap();
+    let Some(Reply::Stop(answer)) = act::read(&mut core).unwrap() else {
+        panic!("no answer about the process");
+    };
     assert_eq!(answer.outcome, Outcome::Ended);
     assert!(!sleeper.is_running());
     act::write(&mut core, &"kill everyone").unwrap();
