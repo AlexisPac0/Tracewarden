@@ -50,8 +50,8 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 `caused_by` links each event to its cause: it is what the provenance graph is built from.
 
-Categories are `process`, `file`, `authentication`, `log`, `file_change`, `web_request`, `device`, `port`, `connection`, `system`
-and `control`
+Categories are `process`, `file`, `authentication`, `log`, `file_change`, `web_request`, `device`, `port`, `connection`, `system`,
+`control` and `extension`
 ([ADR 0011](adr/0011-event-schema-v2.md)). A `log` event carries a record as a sensor read it,
 for example one line of `journalctl --output=json`, and has no actor: the sensor does not read
 the record, so it cannot know who wrote it. `tw-core` parses it and publishes an
@@ -79,6 +79,9 @@ engine compares it with the one that was approved.
 
 A `control` event ([ADR 0052](adr/0052-who-controls-this-machine.md)) says that a tool that lets someone elsewhere use this machine runs, by its name (`tool`): whether it is new
 (`new`), or was there when the sensor first looked (`found`). Its actor is the process of the tool.
+
+An `extension` event ([ADR 0053](adr/0053-extensions-of-the-browser.md)) says that a browser has an extension that it did not have, where it comes from (`origin`) and whether it sees every page
+(`sees_all`). It has no actor: the browser does not write who added it. `tw-core` makes it from the file of the browser, which the sensor sends as it is, in pieces.
 
 A `web_request` event ([ADR 0018](adr/0018-reading-web-server-logs.md)) is a request read from the access log of a
 web server that was refused or looks like an attack: its address, path, status, and what it looks like (`sign`).

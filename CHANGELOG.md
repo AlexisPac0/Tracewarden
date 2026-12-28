@@ -18,9 +18,11 @@ something that you wrote or script against does.
 - **Someone else uses your PC.** AnyDesk, TeamViewer, RustDesk and more than 50 others are stopped as soon as they start, whatever their file is called on Windows: this is what false technical supports have people install (TW-NET-026, TW-RSP-009). They
   work again once you say that it is you, with the password of an administrator: a button of the application, or `tracewarden approve --tool AnyDesk`. **This is the one thing that Tracewarden stops without having been asked to**; `mode = "simulate"` under
   `[control]` has it only tell. A tool that was there before this version is told once, and never stopped (TW-NET-027).
+- **Extensions of the browser.** An alert when Chrome, Edge, Firefox or one of eight others has a new one: high if it runs from a folder, which is how thieves add one without the browser asking (TW-EXE-019), medium if a file, a rule or another program put it there
+  (TW-EXE-020), low if it comes from the store (TW-EXE-021). `tracewarden hunt` shows those that were there before.
 - **Cut the network.** A button of the application, or `tracewarden internet off`: nothing leaves this machine and nothing comes in, local network included. Cutting asks for no password; giving it back asks for that of an administrator, or a restart
   (TW-RSP-008).
-- For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before. Events are now `tw.event/3`, which adds the keyboard, the screen and the clipboard to `target.secret`, the script that opens a file, `seals`, and the category `control`.
+- For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before. Events are now `tw.event/3`, which adds the keyboard, the screen and the clipboard to `target.secret`, the script that opens a file, `seals`, and the categories `control` and `extension`.
 - [What Tracewarden sees, and what it does not](docs/COVERAGE.md), compared with the public list of what attackers do.
 
 ### Changed
