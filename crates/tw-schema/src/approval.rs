@@ -1,12 +1,13 @@
 //! What the owner said is normal: the format `tw.approvals/1`, and the seals that go with it (ADR 0049).
 //!
 //! An approval is about one program, or about one script and the program that runs it, and gives one right. A file that others than an administrator can
-//! change is approved with its SHA-256: once it is another one, the approval does not hold any more.
+//! change is approved with its SHA-256: once it is another one, the approval does not hold any more. A tool that controls the machine is approved by its name
+//! (ADR 0052).
 
 use serde::{Deserialize, Serialize};
 
 use crate::alert::Sha256;
-use crate::{EventId, FilePath, Timestamp};
+use crate::{EventId, FilePath, Timestamp, ToolName};
 
 /// The format of the file.
 const FORMAT: &str = "tw.approvals/1";
@@ -42,17 +43,20 @@ pub enum Right {
     Input,
     /// To start from an odd place, and to go to the Internet from there.
     Programs,
+    /// To let someone elsewhere see and use this machine (ADR 0052).
+    Control,
 }
 
 impl Right {
     /// Every right.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Secrets,
         Self::Tokens,
         Self::Encryption,
         Self::Capture,
         Self::Input,
         Self::Programs,
+        Self::Control,
     ];
 
     /// Its name, as in the configuration.
@@ -65,6 +69,7 @@ impl Right {
             Self::Capture => "capture",
             Self::Input => "input",
             Self::Programs => "programs",
+            Self::Control => "control",
         }
     }
 
@@ -78,7 +83,7 @@ impl Right {
     /// little to protect what cannot be taken back.
     #[must_use]
     pub fn is_for_scripts(self) -> bool {
-        !matches!(self, Self::Secrets | Self::Encryption)
+        !matches!(self, Self::Secrets | Self::Encryption | Self::Control)
     }
 }
 
@@ -104,6 +109,9 @@ pub struct Approval {
     pub program: Approved,
     /// The script that it runs. The approval is then for this one, not for all that the program can run.
     pub script: Option<Approved>,
+    /// The tool that may control this machine, wherever it is: `program` is then where it was seen, and does not count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<ToolName>,
     /// When it was given.
     pub at: Timestamp,
 }
@@ -201,6 +209,7 @@ mod tests {
                 path: FilePath::new("/home/alice/keys.py").unwrap(),
                 sha256: Some(Sha256::from_bytes([7; 32])),
             }),
+            tool: None,
             at: Timestamp::from_unix_nanos(1_798_444_800_000_000_000).unwrap(),
         }])
     }

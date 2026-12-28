@@ -1,4 +1,4 @@
-//! What `tw-core` asks of `tw-act`, and what it answers (ADR 0030, ADR 0050, ADR 0051).
+//! What `tw-core` asks of `tw-act`, and what it answers (ADR 0030, ADR 0050, ADR 0051, ADR 0052).
 //!
 //! `tw-act` connects to a socket of `tw-core` and sends [`PREAMBLE`]. Then `tw-core` sends a [`Request`] in each frame, and `tw-act`
 //! one [`Reply`] to each, in the frames of [`crate::framing`].
@@ -64,6 +64,8 @@ pub enum Role {
     Sender,
     /// It read the secret.
     Reader,
+    /// It lets someone elsewhere control this machine (ADR 0052).
+    Controller,
 }
 
 impl Role {
@@ -75,13 +77,20 @@ impl Role {
             Self::Parent => "parent",
             Self::Sender => "sender",
             Self::Reader => "reader",
+            Self::Controller => "controller",
         }
     }
 
-    /// Whether it is about a secret: its connections are closed too, and on Windows its program is shut out of the network.
+    /// Whether it is about a secret.
     #[must_use]
     pub fn is_theft(self) -> bool {
         matches!(self, Self::Sender | Self::Reader)
+    }
+
+    /// Whether its connections are closed too, and on Windows its program shut out of the network.
+    #[must_use]
+    pub fn is_cut_off(self) -> bool {
+        self.is_theft() || self == Self::Controller
     }
 }
 
@@ -165,6 +174,10 @@ pub enum Outcome {
     Ended,
     /// It would have been.
     WouldEnd,
+    /// Its program was shut out of the network, and it runs: a service of Windows, which would start again (ADR 0052).
+    ShutOut,
+    /// It would have been.
+    WouldShutOut,
     /// It is gone already.
     Gone,
     /// Another process has its number now.
@@ -182,6 +195,18 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    /// Whether something was done, or would have been: it was not spared.
+    #[must_use]
+    pub fn is_done(self) -> bool {
+        self.is_simulated() || matches!(self, Self::Paused | Self::Ended | Self::ShutOut)
+    }
+
+    /// Whether this is only what would have been done.
+    #[must_use]
+    pub fn is_simulated(self) -> bool {
+        matches!(self, Self::WouldPause | Self::WouldEnd | Self::WouldShutOut)
+    }
+
     /// In a few words, for people.
     #[must_use]
     pub fn reason(self) -> &'static str {
@@ -190,6 +215,8 @@ impl Outcome {
             Self::WouldPause => "would have been paused",
             Self::Ended => "ended",
             Self::WouldEnd => "would have been ended",
+            Self::ShutOut => "kept out of the network",
+            Self::WouldShutOut => "would have been kept out of the network",
             Self::Gone => "already gone",
             Self::Another => "already gone, and its number given to another process",
             Self::System => "spared: a service of the system",

@@ -1,5 +1,6 @@
 //! The programs the owner allows, besides those the rules know: `[secrets]`, `[tokens]`, `[encryption]`, `[capture]`,
-//! `[input]` and `[programs]` of `/etc/tracewarden/config.toml` (ADR 0022, ADR 0028, ADR 0029, ADR 0023, ADR 0048, ADR 0027).
+//! `[input]` and `[programs]` of `/etc/tracewarden/config.toml` (ADR 0022, ADR 0028, ADR 0029, ADR 0023, ADR 0048, ADR 0027); and in `[control]`, the tools
+//! that may control this machine (ADR 0052).
 
 use std::path::{Path, PathBuf};
 
@@ -33,18 +34,30 @@ pub struct Allowed {
     pub input: AllowSection,
     /// Who may start from a temporary folder or from memory, start a shell, or start what does; and go to the Internet from an odd place.
     pub programs: AllowSection,
+    /// Which tools may let someone elsewhere control this machine.
+    pub control: ToolsSection,
+}
+
+/// `[control]`: the tools that the owner allows, by their names. What else is there is for `tw-core`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct ToolsSection {
+    /// Their names, as alerts say them.
+    pub allow: Vec<String>,
 }
 
 impl Allowed {
     /// The lists of a configuration already read.
     #[must_use]
-    pub const fn new(
+    pub fn new(
         secrets: AllowSection,
         tokens: AllowSection,
         encryption: AllowSection,
         capture: AllowSection,
         input: AllowSection,
         programs: AllowSection,
+        control: Vec<String>,
     ) -> Self {
         Self {
             secrets,
@@ -53,6 +66,7 @@ impl Allowed {
             capture,
             input,
             programs,
+            control: ToolsSection { allow: control },
         }
     }
 
@@ -122,6 +136,10 @@ impl Allowed {
             }
             Target::Connection(connection) => {
                 self.programs.has(&actor.exe) || self.programs.has(&connection.program)
+            }
+            Target::Control(control) => {
+                let mut names = self.control.allow.iter();
+                names.any(|name| tw_os::control::is_a(&control.tool, name))
             }
             _ => false,
         }

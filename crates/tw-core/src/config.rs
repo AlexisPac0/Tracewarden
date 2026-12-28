@@ -249,6 +249,7 @@ impl CoreConfig {
             self.capture.clone(),
             self.input.clone(),
             self.programs.clone(),
+            Vec::new(),
         )
     }
 

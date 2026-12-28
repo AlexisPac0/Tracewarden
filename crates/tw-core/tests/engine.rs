@@ -1117,6 +1117,7 @@ fn what_the_owner_says_is_normal_raises_nothing_until_it_changes() {
         right: Right::Tokens,
         program: approved("/usr/bin/python3.14", None),
         script: Some(approved(mine, Some(Sha256::from_bytes([1; 32])))),
+        tool: None,
         at: Timestamp::now(),
     }]);
     tw_os::approvals::save(&approvals, &list).unwrap();

@@ -6,10 +6,10 @@
 use serde_json::Value as Json;
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, Category, Change, CommandLine, Container,
-    ContainerId, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind, FileMode,
-    FilePath, FileState, FileTarget, Hostname, Keyword, Outcome, PortTarget, Privilege, Process,
-    ProcessTarget, Protocol, RawText, Remote, RequestUri, Secret, Sign, Source, Start,
-    SystemChange, SystemName, Target, Timestamp, Trace, UserName, WebRequest,
+    ContainerId, ControlTarget, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind,
+    FileMode, FilePath, FileState, FileTarget, Hostname, Keyword, Outcome, PortTarget, Privilege,
+    Process, ProcessTarget, Protocol, RawText, Remote, RequestUri, Secret, Sign, Source, Start,
+    SystemChange, SystemName, Target, Timestamp, ToolName, Trace, UserName, WebRequest,
 };
 
 use super::{Field, Value};
@@ -52,6 +52,11 @@ fn samples() -> Vec<(Category, Event)> {
             address: "2001:db8::1".parse().unwrap(),
             number: 5353,
             is_new: true,
+        }),
+        Target::Control(ControlTarget {
+            tool: ToolName::new("AnyDesk").unwrap(),
+            is_new: true,
+            is_found: true,
         }),
     ];
     let acts = targets.into_iter().map(|target| Body::Act {

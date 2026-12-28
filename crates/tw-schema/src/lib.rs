@@ -25,6 +25,7 @@ pub mod approval;
 mod argv;
 mod auth;
 mod connection;
+mod control;
 mod device;
 mod error;
 pub mod escape;
@@ -44,6 +45,7 @@ mod wire;
 pub use argv::{Argv, ArgvTruncation};
 pub use auth::{AUTH_PROGRAMS, AuthenticationTarget, Outcome, Remote, UserName};
 pub use connection::ConnectionTarget;
+pub use control::ControlTarget;
 pub use device::{Device, DeviceId, DeviceKind, DeviceKinds};
 pub use error::{JsonError, ValidationError};
 pub use event::{
@@ -55,7 +57,7 @@ pub use log_record::LogRecord;
 pub use port::{PortTarget, Protocol};
 pub use raw::RawText;
 pub use system::{CommandLine, SystemChange, SystemName, Trace};
-pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Keyword, Source, Verb};
+pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Keyword, Source, ToolName, Verb};
 pub use timestamp::Timestamp;
 pub use web::{CutText, RequestUri, Sign, UserAgent, WebRequest};
 

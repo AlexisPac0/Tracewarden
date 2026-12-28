@@ -163,6 +163,7 @@ mod tests {
                     path: FilePath::new(script).unwrap(),
                     sha256,
                 }),
+                tool: None,
                 at: Timestamp::now(),
             };
             approvals::save(&list, &Approvals(vec![approval])).unwrap();

@@ -18,7 +18,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::act::{Role, is_zero};
 use crate::wire::preview;
-use crate::{EventId, FilePath, Hostname, JsonError, RawText, Timestamp, ValidationError};
+use crate::{
+    EventId, FilePath, Hostname, JsonError, RawText, Timestamp, ToolName, ValidationError,
+};
 
 /// The alert formats that this build reads. It writes the first one that can hold the alert.
 pub const ALERT_SCHEMAS: [&str; 2] = ["tw.alert/1", "tw.alert/2"];
@@ -37,11 +39,12 @@ pub const MAX_FILE_BYTES: usize = 256;
 ///
 /// A new body with its own ID must be added here (ADR 0013); a test checks that
 /// this list holds exactly the IDs of [`Body::self_feature`].
-pub const SELF_FEATURES: [&str; 8] = [
+pub const SELF_FEATURES: [&str; 9] = [
     "TW-RSP-001",
     "TW-RSP-005",
     "TW-RSP-007",
     "TW-RSP-008",
+    "TW-RSP-009",
     "TW-SELF-006",
     "TW-SELF-008",
     "TW-SELF-009",
@@ -298,7 +301,7 @@ pub enum Body {
     JournalRestarted(JournalRestarted),
     /// TW-RSP-001: an address was banned, or would have been.
     Ban(Ban),
-    /// TW-RSP-005 or TW-RSP-007: a process was paused, or would have been.
+    /// TW-RSP-005, TW-RSP-007 or TW-RSP-009: a process was paused, or would have been.
     Pause(Pause),
     /// TW-RSP-008: the network was cut, or is back.
     Network(NetworkChange),
@@ -315,8 +318,11 @@ impl Body {
             Self::AlertsNotWritten(_) => Some("TW-SELF-010"),
             Self::JournalRestarted(_) => Some("TW-SELF-006"),
             Self::Ban(_) => Some("TW-RSP-001"),
-            Self::Pause(pause) if pause.role.is_theft() => Some("TW-RSP-007"),
-            Self::Pause(_) => Some("TW-RSP-005"),
+            Self::Pause(pause) => Some(match pause.role {
+                Role::Writer | Role::Parent => "TW-RSP-005",
+                Role::Sender | Role::Reader => "TW-RSP-007",
+                Role::Controller => "TW-RSP-009",
+            }),
             Self::Network(_) => Some("TW-RSP-008"),
         }
     }
@@ -541,6 +547,9 @@ pub struct Pause {
     /// Whether its program was shut out of the network, on Windows. Since `tw.alert/2`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shut_out: bool,
+    /// The tool that it is, if it lets someone elsewhere control this machine (ADR 0052). Since `tw.alert/2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<ToolName>,
 }
 
 /// The network of this machine was cut, or is back (ADR 0051). Since `tw.alert/2`.
@@ -591,7 +600,9 @@ impl Alert {
                     Body::RulesRefused(_) => "a rules_refused body is for TW-SELF-009",
                     Body::AlertsNotWritten(_) => "an alerts_not_written body is for TW-SELF-010",
                     Body::Ban(_) => "a ban body is for TW-RSP-001",
-                    Body::Pause(_) => "a pause body is for TW-RSP-005, or TW-RSP-007 about a theft",
+                    Body::Pause(_) => {
+                        "a pause body is for TW-RSP-005, TW-RSP-007 about a theft, or TW-RSP-009 about a tool that controls the machine"
+                    }
                     Body::Network(_) => "a network body is for TW-RSP-008",
                     _ => "a journal_restarted body is for TW-SELF-006",
                 },
@@ -610,7 +621,7 @@ impl Alert {
         if expected.is_none() && SELF_FEATURES.contains(&self.feature.as_str()) {
             return Err(invalid(
                 "feature",
-                "TW-SELF-006, 008, 009, 010, TW-RSP-001, 005, 007 and 008 are for Tracewarden's own \
+                "TW-SELF-006, 008, 009, 010, TW-RSP-001, 005, 007, 008 and 009 are for Tracewarden's own \
                  alerts, not a rule's",
             ));
         }
@@ -632,7 +643,7 @@ impl Alert {
     fn schema(&self) -> &'static str {
         let is_new = match &self.body {
             Body::Network(_) => true,
-            Body::Pause(pause) => pause.role.is_theft() || pause.closed > 0 || pause.shut_out,
+            Body::Pause(pause) => pause.role.is_cut_off() || pause.closed > 0 || pause.shut_out,
             _ => false,
         };
         ALERT_SCHEMAS[usize::from(is_new)]

@@ -5,9 +5,9 @@ use std::fmt;
 use crate::approval::Seal;
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
-    Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, Device, EventId, FileChange,
-    FilePath, Hostname, JsonError, LogRecord, PortTarget, Remote, Source, SystemChange, Timestamp,
-    WebRequest,
+    Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, ControlTarget, Device,
+    EventId, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget, Remote, Source,
+    SystemChange, Timestamp, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -173,6 +173,8 @@ pub enum Category {
     Port,
     /// A program connects to another machine; the target is a [`ConnectionTarget`]. Since `tw.event/2`.
     Connection,
+    /// A program runs that lets someone elsewhere control this machine; the target is a [`ControlTarget`]. Since `tw.event/3`.
+    Control,
     /// Something about the system was changed or tried, as its log tells it; a [`SystemChange`], without an actor. Since
     /// `tw.event/2`.
     System,
@@ -192,6 +194,7 @@ impl Category {
             Self::Device => "device",
             Self::Port => "port",
             Self::Connection => "connection",
+            Self::Control => "control",
             Self::System => "system",
         }
     }
@@ -252,6 +255,8 @@ pub enum Target {
     Port(PortTarget),
     /// Another machine the program goes to: category `connection`.
     Connection(ConnectionTarget),
+    /// A tool that lets someone elsewhere control this machine: category `control`.
+    Control(ControlTarget),
 }
 
 impl Target {
@@ -264,6 +269,7 @@ impl Target {
             Self::Authentication(_) => Category::Authentication,
             Self::Port(_) => Category::Port,
             Self::Connection(_) => Category::Connection,
+            Self::Control(_) => Category::Control,
         }
     }
 }

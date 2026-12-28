@@ -91,6 +91,7 @@ impl User {
             right: Right::Capture,
             program: FilePath::new(&self.program).ok()?,
             script,
+            tool: None,
         })
     }
 }

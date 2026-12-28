@@ -67,6 +67,8 @@ pub(crate) enum Field {
     TargetName,
     TargetCommand,
     TargetSuspicious,
+    TargetTool,
+    TargetFound,
 }
 
 /// The value of a field in one event, borrowed from it.
@@ -111,7 +113,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 51] = [
+    pub(crate) const ALL: [Self; 53] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -163,6 +165,8 @@ impl Field {
         Self::TargetName,
         Self::TargetCommand,
         Self::TargetSuspicious,
+        Self::TargetTool,
+        Self::TargetFound,
     ];
 
     /// The field's path in the event's JSON.
@@ -212,6 +216,8 @@ impl Field {
             Self::TargetName => "target.name",
             Self::TargetCommand => "target.command",
             Self::TargetSuspicious => "target.suspicious",
+            Self::TargetTool => "target.tool",
+            Self::TargetFound => "target.found",
             Self::TargetIs(kind) => match kind {
                 DeviceKind::Keyboard => "target.is.keyboard",
                 DeviceKind::Pointer => "target.is.pointer",
@@ -270,8 +276,9 @@ impl Field {
             | Self::TargetIs(_) => category == Category::Device,
             Self::TargetNew => matches!(
                 category,
-                Category::Device | Category::Port | Category::Connection
+                Category::Device | Category::Port | Category::Connection | Category::Control
             ),
+            Self::TargetTool | Self::TargetFound => category == Category::Control,
             Self::TargetProtocol => matches!(category, Category::Port | Category::Connection),
             Self::TargetAddress | Self::TargetPortNumber => category == Category::Port,
             Self::TargetService
@@ -313,6 +320,7 @@ impl Field {
                 | Self::TargetName
                 | Self::TargetCommand
                 | Self::TargetSuspicious
+                | Self::TargetFound
         )
     }
 
@@ -393,7 +401,15 @@ impl Field {
             | Self::TargetScrambled
             | Self::TargetFileless
             | Self::TargetGainedRoot
-            | Self::TargetSuspicious => Kind::Flag,
+            | Self::TargetSuspicious
+            | Self::TargetFound => Kind::Flag,
+            Self::TargetTool => Kind::Text(|v| {
+                let mut names = tw_os::control::names();
+                let is_one = names.any(|name| name == v);
+                is_one.then_some(()).ok_or_else(|| {
+                    "no tool in the list of `tw_os::control` has this name".to_owned()
+                })
+            }),
             Self::TargetWhat => Kind::Text(|v| {
                 let mut names = Trace::ALL.into_iter().map(Trace::as_str);
                 names.any(|name| name == v).then_some(()).ok_or_else(|| {
@@ -494,6 +510,10 @@ impl Field {
             Some(Target::Connection(connection)) => Some(connection),
             _ => None,
         };
+        let control = match event.target() {
+            Some(Target::Control(control)) => Some(control),
+            _ => None,
+        };
         let start = match event.target() {
             Some(Target::Process(target)) => Some(&target.start),
             _ => None,
@@ -586,6 +606,7 @@ impl Field {
                 .map(|d| d.is_new)
                 .or(port.map(|p| p.is_new))
                 .or(connection.map(|c| c.is_new))
+                .or(control.map(|c| c.is_new))
                 .filter(|is_new| *is_new)
                 .map(|_| Value::True),
             Self::TargetProtocol => port
@@ -615,6 +636,8 @@ impl Field {
             Self::TargetName => said(system.and_then(|s| s.name.as_ref()).map(CutText::text)),
             Self::TargetCommand => said(system.and_then(|s| s.command.as_ref()).map(CutText::text)),
             Self::TargetSuspicious => system.filter(|s| s.is_suspicious).map(|_| Value::True),
+            Self::TargetTool => control.map(|c| text(c.tool.as_str())),
+            Self::TargetFound => control.filter(|c| c.is_found).map(|_| Value::True),
             Self::TargetIs(kind) => device
                 .filter(|d| d.kinds.contains(kind))
                 .map(|_| Value::True),
