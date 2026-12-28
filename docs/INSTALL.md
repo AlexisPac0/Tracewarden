@@ -362,7 +362,8 @@ and `real_ip_header` in nginx, or `mod_remoteip` in Apache.
 | `/var/lib/tracewarden/bans.json` | the bans of the last 30 days |
 | `/var/lib/tracewarden/history.json` | the last alerts and the activity of two days, for the application. The journal has everything |
 | `/var/lib/tracewarden/devices.json` | the USB devices seen on this machine. Without it, those plugged in at the next start are taken as known |
-| `/var/lib/tracewarden-sensor/` | how far the sensor read |
+| `/var/lib/tracewarden/extensions.json` | the extensions of the browsers seen on this machine |
+| `/var/lib/tracewarden-sensor/` | how far the sensor read, and what it knew: the ports, the programs with more rights, the firewall that was on |
 
 After a change to the rules or the configuration: `sudo systemctl restart tw-core`.
 

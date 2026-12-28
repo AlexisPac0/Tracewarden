@@ -60,7 +60,7 @@ points at it. Text that may not be valid UTF-8, such as a log record or a userna
 byte for byte (`RawText`), written as an array of byte values when it is not UTF-8; a username
 is cut at 1 KiB, explicitly.
 
-A `system` event ([ADR 0032](adr/0032-event-log-of-windows.md)) says what was done to a Windows machine: a service installed, the antivirus
+A `system` event ([ADR 0032](adr/0032-event-log-of-windows.md), and [ADR 0054](adr/0054-the-firewall-that-is-turned-off.md) on Linux) says what was done to the machine: a service installed, the antivirus
 turned off, a log emptied. It has no actor, as Windows does not always say which program did it.
 
 A `file_change` event ([ADR 0017](adr/0017-watching-files.md)) says that a watched file is not as it was,

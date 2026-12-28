@@ -27,6 +27,7 @@ everything stays on the machine.
 | Files being encrypted by a ransomware | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | A tool that lets someone control your PC, as false technical supports have you install | ✓, and pauses it until you allow it | ✓, and closes it until you allow it |
 | An extension that a program slipped into a browser | ✓ | ✓ |
+| The firewall that is turned off, or told to let anyone in | ✓ | ✓ |
 | Suspicious programs: a shell given to someone else, a hidden command | ✓ | ✓ |
 | A program that becomes root without the right to | ✓ | |
 | What starts by itself, new accounts, changed settings | ✓ | ✓ |
@@ -47,7 +48,7 @@ And when you ask:
 | `tracewarden verify` | Did someone replace a program? Linux only |
 | `tracewarden ports`, `devices`, `capture` | What is open, plugged in, filming, now? |
 | `tracewarden internet off` | Cut the network, now. Also a button of the application |
-| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 30 sheets, in English and in French |
+| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 31 sheets, in English and in French |
 
 ## Why Tracewarden
 
