@@ -11,7 +11,8 @@ use crate::store::DEFAULT_STATE_DIR;
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
                  [--no-secrets] [--no-writes] [--no-capture] [--no-exec] [--no-connections]
-                 [--no-ports] [--no-privileged] [--no-web | --web-log PATH …] [--heartbeat-secs N]
+                 [--no-ports] [--no-privileged] [--no-extensions]
+                 [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
 
@@ -28,6 +29,7 @@ Options:
   --no-connections     do not watch which programs go to other machines
   --no-ports           do not watch which programs wait on a port
   --no-privileged      do not look for new programs with more rights (setuid)
+  --no-extensions      do not look at which extensions the browsers have
   --no-web             do not read the access logs of web servers
   --web-log PATH       an access log to read besides those of nginx and Apache found in
                        /var/log; may be given again
@@ -61,6 +63,8 @@ pub struct Options {
     pub ports: bool,
     /// Whether to look for new programs with more rights than whoever starts them.
     pub privileged: bool,
+    /// Whether to look at the extensions of the browsers.
+    pub extensions: bool,
     /// Whether to read the access logs of web servers.
     pub web: bool,
     /// Access logs to read besides those in the usual folders, absolute paths.
@@ -83,6 +87,7 @@ impl Default for Options {
             connections: true,
             ports: true,
             privileged: true,
+            extensions: true,
             web: true,
             web_logs: Vec::new(),
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
@@ -107,6 +112,7 @@ impl Options {
             "--no-connections" => self.connections = false,
             "--no-ports" => self.ports = false,
             "--no-privileged" => self.privileged = false,
+            "--no-extensions" => self.extensions = false,
             "--no-web" => self.web = false,
             "--web-log" => {
                 let path = absolute_path(args, "--web-log", "a file")?;

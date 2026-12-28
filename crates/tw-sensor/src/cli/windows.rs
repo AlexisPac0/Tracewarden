@@ -10,7 +10,8 @@ use crate::store::DEFAULT_STATE_DIR;
 /// Help text.
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-eventlog] [--no-homes]
-                 [--no-ports] [--no-connections] [--no-listeners] [--heartbeat-secs N]
+                 [--no-ports] [--no-connections] [--no-listeners] [--no-extensions]
+                 [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
 
@@ -27,6 +28,7 @@ Options:
   --no-connections     do not watch which programs go to other machines
   --no-listeners       do not watch who listens to the keyboard, records the screen or reads all
                        that is copied
+  --no-extensions      do not look at which extensions the browsers have
   --heartbeat-secs N   seconds between heartbeat events, 1 to 3600 (default 5)
   -h, --help           show this help
   -V, --version        show the version";
@@ -49,6 +51,8 @@ pub struct Options {
     pub connections: bool,
     /// Whether to watch who listens to the keyboard, records the screen or reads all that is copied.
     pub listeners: bool,
+    /// Whether to look at the extensions of the browsers.
+    pub extensions: bool,
     /// Interval between heartbeats.
     pub heartbeat: Duration,
 }
@@ -63,6 +67,7 @@ impl Default for Options {
             ports: true,
             connections: true,
             listeners: true,
+            extensions: true,
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
         }
     }
@@ -85,6 +90,7 @@ impl Options {
             "--no-ports" => self.ports = false,
             "--no-connections" => self.connections = false,
             "--no-listeners" => self.listeners = false,
+            "--no-extensions" => self.extensions = false,
             _ => return Ok(false),
         }
         Ok(true)
