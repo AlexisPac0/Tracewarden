@@ -19,7 +19,7 @@ const ASK: &str = include_str!("ask.ps1");
 const SIGNED: &str = include_str!("signed.ps1");
 
 /// Longest part of a file that is read.
-const MAX_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_BYTES: u64 = super::super::extensions::MOST;
 
 /// Most links followed from one to the next.
 const MAX_LINKS: usize = 8;

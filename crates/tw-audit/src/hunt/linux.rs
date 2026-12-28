@@ -9,7 +9,9 @@ mod startup;
 
 use std::sync::atomic::AtomicU64;
 
-use super::{Hunted, Key, Kind, Notes, Start, key_shown, shortened};
+use tw_os::extensions::OF_LINUX;
+
+use super::{Hunted, Key, Kind, Notes, Start, extensions, key_shown, shortened};
 use crate::machine::Machine;
 use crate::packages::{Owned, PackagesError};
 use crate::tree::Tree;
@@ -126,12 +128,32 @@ pub fn hunt(machine: &Machine, is_live: bool, done: &AtomicU64) -> Hunted {
     };
     startup::look(&place, &mut notes);
     doors::look(&place, &mut notes);
+    browsers(&place, &mut notes);
     files::look(&place, is_live, done, &mut notes);
     if is_live {
         running::look(&place, &mut notes);
         kernel::look(&place, &mut notes);
     }
     notes.finish()
+}
+
+/// The extensions of the browsers of each person.
+fn browsers(place: &Place<'_>, notes: &mut Notes) {
+    for home in &place.homes {
+        for browser in OF_LINUX {
+            let profiles = format!("{home}/{}", browser.profiles);
+            for profile in place.names(&profiles, notes) {
+                for file in browser.family.files() {
+                    let path = format!("{profiles}/{profile}/{file}");
+                    match place.tree.file(path.as_bytes(), extensions::MOST) {
+                        Ok(Some(text)) => extensions::look(&path, &text, notes),
+                        Ok(None) => {}
+                        Err(error) => notes.unknown(cannot_read(&path, &error)),
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
