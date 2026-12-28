@@ -1,5 +1,6 @@
-//! Who is never ended, whatever `tw-core` asks (ADR 0035).
+//! Who is never ended, whatever `tw-core` asks (ADR 0035, ADR 0052).
 
+use tw_schema::ToolName;
 use tw_schema::act::{Ask, Outcome, Role, Seen};
 
 /// How much later than it was seen a process may have started: two clocks of the same machine.
@@ -45,6 +46,15 @@ pub(super) struct Facts {
     pub(super) started: i128,
     /// The session it is in: 0 is that of the services.
     pub(super) session: u32,
+    /// The tool that it is, if it lets someone elsewhere control this machine.
+    pub(super) tool: Option<ToolName>,
+}
+
+impl Facts {
+    /// Whether Windows runs it, and not a person.
+    pub(super) fn is_service(&self) -> bool {
+        self.session == 0 || self.process.uid < FIRST_PERSON
+    }
 }
 
 /// Why this process is not to be ended; `None` if it may be.
@@ -59,7 +69,11 @@ pub(super) fn spares(facts: &Facts, ask: &Ask, any_session: bool) -> Option<Outc
     if is_vital || exe.starts_with(OURS) {
         return Some(Outcome::Vital);
     }
-    if !any_session && (facts.session == 0 || facts.process.uid < FIRST_PERSON) {
+    // Those that are installed run as a service, which is what lets someone in. We know them by ourselves: nothing else of Windows can be named here.
+    if ask.role == Role::Controller && facts.tool.is_some() {
+        return None;
+    }
+    if !any_session && facts.is_service() {
         return Some(Outcome::System);
     }
     match ask.role {
@@ -87,6 +101,7 @@ mod tests {
             },
             started: NOW - 1_000_000_000,
             session: 1,
+            tool: tw_os::control::tool_of(exe, &[]),
         }
     }
 
@@ -137,6 +152,29 @@ mod tests {
         check(&of_windows, system, system);
         let desktop = Some(Outcome::Desktop);
         check(&facts(r"C:\Windows\explorer.exe"), None, desktop);
+    }
+
+    #[test]
+    fn a_tool_that_controls_the_machine_may_be_stopped_as_a_service_and_nothing_else() {
+        let asked = |exe: &str, role| {
+            let mut service = facts(exe);
+            service.session = 0;
+            service.process.uid = 0;
+            let ask = Ask {
+                id: 1,
+                pid: 4242,
+                seen: Timestamp::from_unix_nanos(NOW).unwrap(),
+                role,
+                simulate: false,
+            };
+            (spares(&service, &ask, false), service.is_service())
+        };
+        let system = Some(Outcome::System);
+        let tool = r"C:\Program Files (x86)\AnyDesk\AnyDesk.exe";
+        assert_eq!(asked(tool, Role::Controller), (None, true));
+        assert_eq!(asked(tool, Role::Reader), (system, true));
+        let other = r"C:\Program Files\MySQL\mysqld.exe";
+        assert_eq!(asked(other, Role::Controller), (system, true));
     }
 
     #[test]

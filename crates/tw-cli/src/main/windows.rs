@@ -28,10 +28,11 @@ pub(crate) fn asks_to_let_in(what: &str) -> Result<bool, String> {
 
 /// The programs kept out of the network.
 pub(crate) fn shut_out() -> Vec<FilePath> {
-    tw_os::network::shut_out_programs().unwrap_or_else(|error| {
+    let programs = tw_os::network::shut_out_programs().unwrap_or_else(|error| {
         eprintln!("tracewarden: cannot see who is kept out of the network: {error}");
         Vec::new()
-    })
+    });
+    programs.into_iter().map(|(program, _)| program).collect()
 }
 
 fn words() -> Result<Words, String> {

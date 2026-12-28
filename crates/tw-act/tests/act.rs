@@ -12,7 +12,7 @@ use std::io::{ErrorKind, Read as _, Write as _};
 use std::net::{IpAddr, TcpListener, UdpSocket};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -135,6 +135,44 @@ fn the_connections_of_a_thief_are_closed_and_not_those_of_another() {
     assert_eq!(ask(Role::Sender, false), (Outcome::Paused, 1));
     let error = other_end.read(&mut [0; 8]).unwrap_err();
     assert_eq!(error.kind(), ErrorKind::ConnectionReset);
+}
+
+#[ignore = "another test starts it, under the name of a tool"]
+#[test]
+fn a_program_that_waits() {
+    thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+fn a_tool_that_controls_this_machine_is_known_by_its_name_even_as_a_service() {
+    let dir = tempfile::tempdir().unwrap();
+    let started = |name: &str| {
+        // This test itself, under another name: the commands of some systems do not work under one that is not theirs.
+        let program = dir.path().join(name);
+        fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+        let sleeper = Command::new(program)
+            .args(["--ignored", "--exact", "a_program_that_waits"])
+            .stdout(Stdio::null())
+            .spawn();
+        let sleeper = Sleeper(sleeper.unwrap());
+        sleeper.wait_for('S');
+        sleeper
+    };
+    let (tool, other) = (started("anydesk"), started("backup"));
+    let mut elsewhere = Actor::for_sessions("/no.slice/");
+    let mut ask = |sleeper: &Sleeper, role| {
+        let ask = Ask {
+            role,
+            ..ask(sleeper.0.id(), false)
+        };
+        elsewhere.answer(&ask).outcome
+    };
+    assert_eq!(ask(&other, Role::Controller), Outcome::System);
+    assert_eq!(ask(&tool, Role::Sender), Outcome::System);
+    assert_eq!(tool.state(), 'S');
+    assert_eq!(ask(&tool, Role::Controller), Outcome::Paused);
+    tool.wait_for('T');
+    assert_eq!(other.state(), 'S');
 }
 
 #[test]
