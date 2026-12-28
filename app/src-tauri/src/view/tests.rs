@@ -140,19 +140,40 @@ fn status() -> Status {
             "more": 0,
             "trouble": "",
         },
+        "network": { "state": "open", "since": null, "uid": null },
+        "pauses": {
+            "mode": "simulate", "theft": "pause", "connected": true, "total": 2,
+            "latest": [{
+                "time": "2026-12-23T14:02:10Z", "pid": 4242, "uid": 1000, "exe": "/home/alice/Downloads/game", "role": "sender",
+                "rule": "TW-NET-024", "paused": true, "outcome": "paused", "closed": 1,
+            }, {
+                "time": "2026-12-22T21:15:00Z", "pid": 3100, "uid": 1000, "exe": "/usr/bin/bash", "role": "parent",
+                "rule": "TW-FIL-007", "paused": false, "outcome": "would have been paused",
+            }],
+        },
     }))
     .unwrap()
 }
 
 #[test]
 fn the_page_gets_the_state_it_is_tested_with() {
-    let state = State::new(&status(), &history());
+    let state = State::new(&status(), &history(), |pid| pid == 4242, &[]);
     assert_fixture("state", &state);
 
     // The character that turns text around is shown; the rest is only text to the page.
     let user = state.alerts[3].facts[1].value.as_deref();
     assert_eq!(user, Some(r"\u{202e}<b>root</b>"));
     assert_eq!(state.devices[2].name, "046d:000a");
+}
+
+#[test]
+fn what_was_stopped_says_whether_it_still_is() {
+    let kept_out = [FilePath::new(r"C:\Users\al\x.exe").unwrap()];
+    let state = State::new(&status(), &history(), |_| false, &kept_out);
+    assert!(state.stopped.iter().all(|one| !one.paused));
+    assert_eq!(state.kept_out, [r"C:\Users\al\x.exe"]);
+    assert!(is_shown_as(&kept_out[0], &state.kept_out[0]));
+    assert!(!is_shown_as(&kept_out[0], "C:"));
 }
 
 #[test]

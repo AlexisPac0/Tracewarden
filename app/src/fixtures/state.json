@@ -185,5 +185,30 @@
     ],
     "more": 0,
     "trouble": ""
-  }
+  },
+  "network": {
+    "state": "open",
+    "since": null
+  },
+  "stopped": [
+    {
+      "time": 1798034530000,
+      "pid": 4242,
+      "program": "/home/alice/Downloads/game",
+      "role": "sender",
+      "outcome": "paused",
+      "closed": 1,
+      "paused": true
+    },
+    {
+      "time": 1797974100000,
+      "pid": 3100,
+      "program": "/usr/bin/bash",
+      "role": "parent",
+      "outcome": "would have been paused",
+      "closed": 0,
+      "paused": false
+    }
+  ],
+  "kept_out": []
 }

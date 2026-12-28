@@ -155,11 +155,83 @@ legend {
   clip-path: inset(50%);
 }
 
+/* The buttons that cut the network, at the end of the menu. */
+nav > .cut,
+nav > .cut-ask {
+  margin-top: auto;
+}
+
+nav > .cut,
+.cut {
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--high);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--high);
+  font-weight: 600;
+}
+
+nav > .cut:hover {
+  background: #fff;
+  color: var(--high);
+}
+
+.cut-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--high);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 15px;
+}
+
+.cut-now,
+.cut-now:hover {
+  background: var(--high);
+  color: #fff;
+}
+
+.screen {
+  min-width: 0;
+}
+
+.is-cut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  padding: 20px clamp(20px, 4vw, 56px);
+  background: var(--high);
+  color: #fff;
+}
+
+.is-cut .first {
+  border-color: #fff;
+  background: #fff;
+  color: var(--high);
+}
+
+.is-cut .second {
+  border-color: #fff;
+  background: none;
+  color: #fff;
+}
+
 .languages {
   display: flex;
   gap: 4px;
   margin-top: auto;
   padding: 16px 0 0;
+}
+
+nav > .cut + .languages,
+nav > .cut-ask + .languages {
+  margin-top: 0;
 }
 
 .languages button {
@@ -822,6 +894,10 @@ thead th {
   padding: 12px 22px;
 }
 
+.boxed td button {
+  white-space: nowrap;
+}
+
 .boxed tbody tr:last-child > * {
   border-bottom: 0;
 }
@@ -972,6 +1048,10 @@ details[open] summary {
 
 .normal-ask .actions {
   margin-top: 8px;
+}
+
+.boxed .actions > button {
+  flex: 1 0 100%;
 }
 
 .normal code,

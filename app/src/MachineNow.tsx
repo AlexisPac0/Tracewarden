@@ -14,13 +14,14 @@ import {
 import { Words } from "./Markdown";
 import { Approvals, ItIsNormal } from "./Normal";
 import { Command, Level } from "./parts";
+import { Stopped } from "./Stopped";
 import { commands, fileName, onWindows } from "./system";
 import { useText } from "./text";
 import { when } from "./time";
 
 type Props = {
-  api: Pick<Api, "approveUser" | "takeBack">;
-  /** Once something was approved, or taken back. */
+  api: Pick<Api, "approveUser" | "takeBack" | "resume" | "end" | "letIn">;
+  /** Once something was approved, taken back, or let go on. */
   approved: () => void;
   state: State;
   machine: Machine | undefined;
@@ -34,6 +35,7 @@ export function MachineNow({ api, approved, state, machine, score, now }: Props)
   return (
     <main className="home">
       <h1>{text.machine}</h1>
+      <Stopped api={api} state={state} done={approved} now={now} />
       {machine && <Capture machine={machine} approve={api.approveUser} approved={approved} />}
       {machine && <Ports ports={machine.ports} />}
       <Devices state={state} now={now} />

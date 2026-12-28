@@ -71,6 +71,25 @@ export type State = {
   devices_more: number;
   profile: Profile;
   approvals: { list: Approval[]; more: number; trouble: string };
+  /** The state is `open`, `cut`, or a word that says why it cannot be; empty from an older `tw-core`. */
+  network: { state: string; since: number | null };
+  stopped: Stopped[];
+  /** The programs that may not go to the network, on Windows. */
+  kept_out: string[];
+};
+
+/** A process that was stopped, or would have been (ADR 0030, ADR 0050). */
+export type Stopped = {
+  time: number;
+  pid: number;
+  program: string | null;
+  role: string;
+  /** What was done, or why it was not, in the words of `tw-act`. */
+  outcome: string;
+  /** How many of its connections were closed. */
+  closed: number;
+  /** Whether it is paused now. */
+  paused: boolean;
 };
 
 export type Failure = { kind: "not_running" | "not_allowed" | "declined" | "other"; message: string };
@@ -127,6 +146,16 @@ export type Api = {
   approveUser(user: CaptureUser): Promise<void>;
   /** Takes an approval back. */
   takeBack(id: string): Promise<void>;
+  /** Cuts the network of this machine, now and without a password. */
+  cutNetwork(): Promise<void>;
+  /** Gives it back, once an administrator agrees. */
+  giveNetworkBack(): Promise<void>;
+  /** Lets a process that is paused go on. */
+  resume(pid: number): Promise<void>;
+  /** Ends it. */
+  end(pid: number): Promise<void>;
+  /** Lets a program go to the network again, once an administrator agrees. */
+  letIn(program: string): Promise<void>;
 };
 
 export const tauri: Api = {
@@ -138,6 +167,11 @@ export const tauri: Api = {
   approve: (seq) => invoke("approve", { seq }),
   approveUser: ({ device, program, script }) => invoke("approve_user", { device, program, script }),
   takeBack: (id) => invoke("take_back", { id }),
+  cutNetwork: () => invoke("cut_network"),
+  giveNetworkBack: () => invoke("give_network_back"),
+  resume: (pid) => invoke("resume", { pid }),
+  end: (pid) => invoke("end", { pid }),
+  letIn: (program) => invoke("let_in", { program }),
 };
 
 /** What went wrong, whatever was thrown. */

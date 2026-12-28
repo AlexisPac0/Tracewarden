@@ -1,8 +1,8 @@
 //! The desktop application of Tracewarden (TW-UI-006, ADR 0026).
 //!
 //! It shows what the command line shows, from the same place: `tw-core`, through its local socket, and the machine
-//! itself as this user sees it. It opens no port. It changes one thing, the list of what is normal, once an administrator
-//! gave their password to the desktop (ADR 0049).
+//! itself as this user sees it. It opens no port. It changes the list of what is normal, once an administrator gave their password to the desktop
+//! (ADR 0049), cuts the network and gives it back (ADR 0051), and lets a program that was stopped go on or ends it.
 
 #![forbid(unsafe_code)]
 // Without a terminal behind the window.
@@ -48,7 +48,12 @@ fn main() -> tauri::Result<()> {
             commands::sheets,
             commands::approve,
             commands::approve_user,
-            commands::take_back
+            commands::take_back,
+            commands::cut_network,
+            commands::give_network_back,
+            commands::resume,
+            commands::end,
+            commands::let_in
         ])
         .setup(move |app| {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())

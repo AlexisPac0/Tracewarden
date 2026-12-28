@@ -14,6 +14,7 @@ export function stateAt(now: number): State {
     ...given,
     alerts: given.alerts.map((alert) => ({ ...alert, time: alert.time + moved })),
     activity: given.activity.map((slice) => ({ ...slice, at: slice.at + moved })),
+    stopped: given.stopped.map((one) => ({ ...one, time: one.time + moved })),
     devices: given.devices.map((device) => ({ ...device, since: device.since && device.since + moved })),
   };
 }
@@ -50,4 +51,9 @@ export const demo: Api = {
   approve: async () => {},
   approveUser: async () => {},
   takeBack: async () => {},
+  cutNetwork: async () => {},
+  giveNetworkBack: async () => {},
+  resume: async () => {},
+  end: async () => {},
+  letIn: async () => {},
 };

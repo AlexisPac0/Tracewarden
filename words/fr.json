@@ -6,8 +6,8 @@
         "{program:target.exe}",
         "lancé par {path:actor.exe}"
       ],
-      "tip": "Coupe le réseau, sauf si tu essaies une faille pour un cours.",
-      "what": "Il n’est pas passé par sudo ni par rien qui donne ce droit. Une faille du système a très probablement servi. Commence par couper le réseau.",
+      "tip": "Coupe Internet, sauf si tu essaies une faille pour un cours.",
+      "what": "Il n’est pas passé par sudo ni par rien qui donne ce droit. Une faille du système a très probablement servi. Commence par couper Internet.",
       "you": "Presque jamais. Seulement si tu essaies une faille exprès, pour un cours."
     },
     "TW-EXE-003": {
@@ -25,8 +25,8 @@
         "Depuis {text:target.remote_ip}",
         "avec {program:target.exe}"
       ],
-      "tip": "Coupe le réseau tout de suite : ce qu’il tape s’exécute ici.",
-      "what": "Ce qu’il tape s’exécute ici, et il lit les réponses. Commence par couper le réseau.",
+      "tip": "Coupe Internet tout de suite : ce qu’il tape s’exécute ici.",
+      "what": "Ce qu’il tape s’exécute ici, et il lit les réponses. Commence par couper Internet.",
       "you": "Seulement si tu l’as ouvert toi-même, pour un cours ou un essai."
     },
     "TW-EXE-005": {
@@ -72,7 +72,7 @@
         "{program:target.exe}",
         "lancé par {path:actor.exe}"
       ],
-      "tip": "Il ne laisse rien sur le disque, souvent pour se cacher. Coupe le réseau si tu ne le connais pas.",
+      "tip": "Il ne laisse rien sur le disque, souvent pour se cacher. Coupe Internet si tu ne le connais pas.",
       "what": "Il n’y a rien à trouver sur le disque, et c’est en général la raison de le faire.",
       "you": "C’est rare : quelques outils pour conteneurs le font."
     },
@@ -103,7 +103,7 @@
       "facts": [
         "Par {path:actor.exe}"
       ],
-      "tip": "Ce n’est pas toi ? Coupe le réseau, puis change tes mots de passe depuis un autre appareil.",
+      "tip": "Ce n’est pas toi ? Coupe Internet, puis change tes mots de passe depuis un autre appareil.",
       "what": "Seul un navigateur lit ce fichier. Avec lui, un voleur ouvre tes comptes, souvent sans mot de passe.",
       "you": "Oui, si tu importes tes mots de passe dans un autre navigateur, ou si tu sauvegardes tes fichiers avec un outil que nous ne connaissons pas."
     },
@@ -203,7 +203,7 @@
         "Depuis {text:target.source_ip}",
         "comptes essayés : {text:target.user}"
       ],
-      "tip": "Si ce n’est pas toi, coupe le réseau et change le mot de passe.",
+      "tip": "Si ce n’est pas toi, coupe Internet et change le mot de passe.",
       "what": "Après beaucoup de mots de passe faux, cette adresse est entrée. Elle a peut-être trouvé le bon.",
       "you": "Oui, si c’est toi qui as hésité entre plusieurs mots de passe."
     },
@@ -287,8 +287,8 @@
         "{program:target.program} vers {text:target.remote_ip}",
         "port {text:target.remote_port}"
       ],
-      "tip": "Coupe le réseau : quelqu’un y tape peut-être depuis ailleurs.",
-      "what": "Un shell n’en a jamais besoin. Quelqu’un y tape peut-être depuis ailleurs. Débranche d’abord le réseau.",
+      "tip": "Coupe Internet : quelqu’un y tape peut-être depuis ailleurs.",
+      "what": "Un shell n’en a jamais besoin. Quelqu’un y tape peut-être depuis ailleurs. Coupe d’abord Internet.",
       "you": "Seulement si un script à toi teste un site avec /dev/tcp."
     },
     "TW-NET-017": {
@@ -297,7 +297,7 @@
         "{path:actor.exe}",
         "port {text:target.port_number}"
       ],
-      "tip": "Un intrus revient par là. Coupe le réseau si tu ne l’as pas lancé toi-même.",
+      "tip": "Un intrus revient par là. Coupe Internet si tu ne l’as pas lancé toi-même.",
       "what": "Il attend que quelqu’un se connecte, depuis un endroit ou avec un outil que les attaquants utilisent pour revenir. Sous Windows, PowerShell en est un.",
       "you": "Seulement si tu l’as lancé toi-même, pour un cours ou pour envoyer un fichier."
     },
@@ -325,7 +325,7 @@
         "{path:actor.exe} vers {text:target.remote_ip}",
         "port {text:target.remote_port}"
       ],
-      "tip": "Normal si tu viens de l’utiliser toi-même. Sinon, coupe le réseau.",
+      "tip": "Normal si tu viens de l’utiliser toi-même. Sinon, coupe Internet.",
       "what": "Cet outil transporte n’importe quoi d’une machine à une autre, ou lance un script. Les attaquants s’en servent pour sortir des fichiers ou recevoir des ordres.",
       "you": "Oui, si tu connais cet outil et que tu viens de l’utiliser."
     },
@@ -335,8 +335,8 @@
         "{path:actor.exe} vers {text:target.remote_ip}",
         "port {text:target.remote_port}"
       ],
-      "tip": "Coupe le réseau : un voleur de mots de passe s’y cache peut-être.",
-      "what": "Ce programme n’a rien à faire sur Internet. Les voleurs de mots de passe en lancent un, le vident et se cachent dedans. Débranche d’abord le réseau.",
+      "tip": "Coupe Internet : un voleur de mots de passe s’y cache peut-être.",
+      "what": "Ce programme n’a rien à faire sur Internet. Les voleurs de mots de passe en lancent un, le vident et se cachent dedans. Coupe d’abord Internet.",
       "you": "Très peu probable."
     },
     "TW-NET-022": {
@@ -345,7 +345,7 @@
         "{path:target.program} vers {text:target.remote_ip}",
         "port {text:target.remote_port}"
       ],
-      "tip": "Normal pour un script à toi. Sinon, coupe le réseau.",
+      "tip": "Normal pour un script à toi. Sinon, coupe Internet.",
       "what": "PowerShell va souvent sur des sites web, et rarement ailleurs. Quelqu’un y tape peut-être depuis une autre machine.",
       "you": "Oui, si un script à toi envoie un mail, interroge une base de données ou teste un port."
     },
@@ -361,8 +361,8 @@
         "{path:target.program} a lu {path:target.path}",
         "connecté à {text:target.remote_ip}"
       ],
-      "tip": "Coupe le réseau maintenant, puis déconnecte tes comptes depuis un autre appareil.",
-      "what": "Le même programme a ouvert tes mots de passe et est allé sur Internet : c’est à ça que ressemble un vol. Coupe d’abord le réseau, puis déconnecte tes comptes et change leurs mots de passe depuis un autre appareil.",
+      "tip": "Coupe Internet maintenant, puis déconnecte tes comptes depuis un autre appareil.",
+      "what": "Le même programme a ouvert tes mots de passe et est allé sur Internet : c’est à ça que ressemble un vol. Coupe d’abord Internet, puis déconnecte tes comptes et change leurs mots de passe depuis un autre appareil.",
       "you": "Seulement si c’est une sauvegarde qui part dans un cloud, ou un navigateur que nous ne connaissons pas."
     },
     "TW-NET-025": {
@@ -371,7 +371,7 @@
         "{path:target.program} a lu {path:target.path}",
         "connecté à {text:target.remote_ip}"
       ],
-      "tip": "Normal si c’est un de tes outils. Sinon, coupe le réseau et crée de nouvelles clés.",
+      "tip": "Normal si c’est un de tes outils. Sinon, coupe Internet et crée de nouvelles clés.",
       "what": "Le même programme a ouvert une de tes clés ou un de tes jetons et est allé sur Internet. Avec, un voleur entre dans ton code ou sur tes serveurs.",
       "you": "Oui, si tu viens d’utiliser un éditeur ou un outil qui se connecte avec cette clé."
     },
@@ -655,7 +655,7 @@
       "facts": [
         "{text:target.command}"
       ],
-      "tip": "Coupe le réseau si tu n’étais pas en train d’installer un outil.",
+      "tip": "Coupe Internet si tu n’étais pas en train d’installer un outil.",
       "what": "Les outils de Windows ont servi à faire entrer autre chose. Regarde l’adresse dans la commande.",
       "you": "Peut-être, si tu viens d’installer un outil de développeur."
     },
@@ -664,8 +664,8 @@
       "facts": [
         "{text:target.command}"
       ],
-      "tip": "Coupe le réseau, puis change tes mots de passe depuis un autre appareil.",
-      "what": "Il peut maintenant se connecter à ta place, ici et ailleurs. Coupe le réseau, puis change tes mots de passe depuis un autre appareil.",
+      "tip": "Coupe Internet, puis change tes mots de passe depuis un autre appareil.",
+      "what": "Il peut maintenant se connecter à ta place, ici et ailleurs. Coupe Internet, puis change tes mots de passe depuis un autre appareil.",
       "you": "Presque jamais. Seulement si tu l’as fait exprès, pour un cours."
     },
     "TW-WIN-012": {
@@ -683,7 +683,7 @@
         "Depuis {text:target.source_ip}",
         "comptes essayés : {text:target.user}"
       ],
-      "tip": "Si ce n’est pas toi, coupe le réseau et change le mot de passe.",
+      "tip": "Si ce n’est pas toi, coupe Internet et change le mot de passe.",
       "what": "Après beaucoup de mots de passe faux, cette adresse est entrée. Elle a peut-être trouvé le bon.",
       "you": "Oui, si c’est toi qui as hésité entre plusieurs mots de passe."
     },

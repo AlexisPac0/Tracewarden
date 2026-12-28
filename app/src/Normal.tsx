@@ -82,7 +82,7 @@ export function ItIsNormal({ subject, refused, changed, named, act, done, comman
 }
 
 /** Runs what an administrator has to agree to, which can take minutes. */
-function useAct() {
+export function useAct() {
   const [waiting, setWaiting] = useState(false);
   const [trouble, setTrouble] = useState<Failure>();
   const run = (act: () => Promise<void>, done: () => void) => {
@@ -95,7 +95,13 @@ function useAct() {
   return { waiting, trouble, run };
 }
 
-function Trouble({ trouble, command }: { trouble: Failure | undefined; command?: string | undefined }) {
+export function Trouble({
+  trouble,
+  command,
+}: {
+  trouble: Failure | undefined;
+  command?: string | undefined;
+}) {
   const text = useText();
   if (!trouble) return null;
   if (trouble.kind === "declined") return <p role="alert">{text.declined}</p>;

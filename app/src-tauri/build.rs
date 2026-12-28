@@ -10,6 +10,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "approve",
         "approve_user",
         "take_back",
+        "cut_network",
+        "give_network_back",
+        "resume",
+        "end",
+        "let_in",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))?;
     Ok(())
