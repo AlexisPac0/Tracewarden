@@ -15,6 +15,7 @@ pub mod daemon;
 pub mod devices;
 pub mod engine;
 pub mod extensions;
+pub mod firewall;
 pub mod history;
 pub mod journal;
 mod keep;

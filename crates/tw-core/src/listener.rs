@@ -31,6 +31,7 @@ use tw_schema::framing::{self, FrameError};
 use crate::EventBus;
 use crate::auth::{self, AuthCounts};
 use crate::extensions;
+use crate::firewall;
 use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 use crate::web::{self, WebCounts};
 use crate::winlog;
@@ -103,6 +104,7 @@ struct Parsers {
     web: web::Parser,
     winlog: winlog::Parser,
     extensions: extensions::Parser,
+    firewall: firewall::Parser,
 }
 
 /// What the listener saw, since it started.
@@ -474,6 +476,9 @@ fn read_frames(
         };
         bump(&counters.events);
         parsers.winlog.name_writer(&mut event);
+        if !parsers.firewall.settle(&mut event, Instant::now()) {
+            continue;
+        }
         let kept_elsewhere = parsers
             .extensions
             .parse(&event)
@@ -485,13 +490,16 @@ fn read_frames(
             None => {
                 let mut others = parsers.auth.parse(&event);
                 others.extend(parsers.winlog.openings_behind(&event));
+                others.extend(parsers.firewall.parse(&event, Instant::now()));
                 // The log event first: the others point back at it.
                 bus.publish(event);
                 others
             }
         };
-        for event in parsed {
-            bus.publish(event);
+        for mut event in parsed {
+            if parsers.firewall.settle(&mut event, Instant::now()) {
+                bus.publish(event);
+            }
         }
     }
 }

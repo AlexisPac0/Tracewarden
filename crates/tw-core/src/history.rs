@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tw_api::{Activity, AlertStatus, History};
-use tw_schema::{Body, Event, Secret, Target, Timestamp};
+use tw_schema::{Body, Event, Secret, Target, Timestamp, Trace};
 
 use crate::keep;
 use crate::status::fit;
@@ -215,7 +215,11 @@ impl Topic {
             Body::FileChange(_) => Some(Self::Files),
             Body::WebRequest(_) => Some(Self::Network),
             Body::Device(_) => Some(Self::Devices),
-            Body::System(_) | Body::Extension(_) => Some(Self::Programs),
+            Body::System(change) => match change.what {
+                Trace::FirewallOff | Trace::FirewallWeakened => Some(Self::Network),
+                _ => Some(Self::Programs),
+            },
+            Body::Extension(_) => Some(Self::Programs),
             _ => None,
         }
     }
