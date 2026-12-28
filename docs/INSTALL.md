@@ -1,6 +1,6 @@
 # Install
 
-Tracewarden is young. It watches and warns, and blocks nothing unless you ask for it. The versions are on [this page](https://github.com/AlexisPac0/Tracewarden/releases/latest), with what is new in each.
+Tracewarden is young. It watches and warns, and stops one thing without being asked: [a tool that lets someone else control this machine](#someone-else-uses-your-pc). The versions are on [this page](https://github.com/AlexisPac0/Tracewarden/releases/latest), with what is new in each.
 
 Fedora has [a package](#on-fedora-with-a-package), and Windows [an installer](#on-windows). Elsewhere, it needs Linux with systemd and journald (Debian, Ubuntu, Arch...), and is
 built [from the sources](#install-or-update-from-the-sources), with [rustup](https://rustup.rs) and `clang` (`sudo dnf install clang`, or `sudo apt install clang`).
@@ -259,6 +259,25 @@ mode = "pause"             # "end" on Windows
   with what runs it: all of Python, for example.
 
 A tool of yours that reads them, to save your profile for example, goes in the list first: `tracewarden learn stolen-secrets`.
+
+## Someone else uses your PC
+
+AnyDesk, TeamViewer, RustDesk and more than 50 others let someone elsewhere see and use this machine. False technical supports have people install them. **Tracewarden stops them as soon as they start**, until you say that it is you: a button of the application, or
+
+```sh
+sudo tracewarden approve --tool AnyDesk
+```
+
+On Windows, in a terminal of an administrator, without `sudo`. A tool that was there before Tracewarden is only told once: nothing changes for it.
+
+For a machine that you reach this way yourself, before you install the tool:
+
+```toml
+[control]
+allow = ["RustDesk"]       # or mode = "simulate", to be told and nothing more
+```
+
+SSH and Remote Desktop are not concerned. See `tracewarden learn remote-control`.
 
 ## Cutting the network
 

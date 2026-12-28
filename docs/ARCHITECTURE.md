@@ -11,7 +11,7 @@ on the model of OpenSSH's privilege separation. Decisions behind this design are
 | --- | --- | --- |
 | `tw-sensor` | root, reduced to what is needed after loading | Loads eBPF programs, reads journald, fanotify, udev and network sources, normalises events and sends them to `tw-core`. Little logic, little code. |
 | `tw-core` | Dedicated `tracewarden` user, no privileges | Event bus, rule engine, correlation, provenance graph, storage, local API, learning sheets. Most of the code. |
-| `tw-act` | root, closed list of actions | Pauses ransomware and thieves of passwords, whose connections it closes ([ADR 0030](adr/0030-pausing-ransomware.md), [ADR 0050](adr/0050-stopping-a-thief-of-passwords.md)), or ends them on Windows ([ADR 0035](adr/0035-ending-ransomware-on-windows.md)); cuts the network ([ADR 0051](adr/0051-cutting-the-network.md)); later bans, quarantines files, snapshots VMs. Only when `tw-core` asks, and it checks each request itself. Small enough to be audited line by line. |
+| `tw-act` | root, closed list of actions | Pauses ransomware and thieves of passwords, whose connections it closes ([ADR 0030](adr/0030-pausing-ransomware.md), [ADR 0050](adr/0050-stopping-a-thief-of-passwords.md)), or ends them on Windows ([ADR 0035](adr/0035-ending-ransomware-on-windows.md)); stops the tools that let someone elsewhere control this machine, services included ([ADR 0052](adr/0052-who-controls-this-machine.md)); cuts the network ([ADR 0051](adr/0051-cutting-the-network.md)); later bans, quarantines files, snapshots VMs. Only when `tw-core` asks, and it checks each request itself. Small enough to be audited line by line. |
 
 Interfaces (CLI, terminal UI, web dashboard) only talk to the `tw-core` API, over a Unix socket
 restricted to the `tracewarden` group. No network port is open by default. The audit-only mode
@@ -50,7 +50,8 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 `caused_by` links each event to its cause: it is what the provenance graph is built from.
 
-Categories are `process`, `file`, `authentication`, `log`, `file_change`, `web_request`, `device`, `port` and `system`
+Categories are `process`, `file`, `authentication`, `log`, `file_change`, `web_request`, `device`, `port`, `connection`, `system`
+and `control`
 ([ADR 0011](adr/0011-event-schema-v2.md)). A `log` event carries a record as a sensor read it,
 for example one line of `journalctl --output=json`, and has no actor: the sensor does not read
 the record, so it cannot know who wrote it. `tw-core` parses it and publishes an
@@ -75,6 +76,9 @@ ransomware does ([ADR 0029](adr/0029-files-turned-to-noise.md)). A webcam or a m
 
 `seals` holds the SHA-256 of the files named by the event that the owner said are normal, and nothing else ([ADR 0049](adr/0049-saying-that-something-is-normal.md)): the sensor takes it, and the
 engine compares it with the one that was approved.
+
+A `control` event ([ADR 0052](adr/0052-who-controls-this-machine.md)) says that a tool that lets someone elsewhere use this machine runs, by its name (`tool`): whether it is new
+(`new`), or was there when the sensor first looked (`found`). Its actor is the process of the tool.
 
 A `web_request` event ([ADR 0018](adr/0018-reading-web-server-logs.md)) is a request read from the access log of a
 web server that was refused or looks like an attack: its address, path, status, and what it looks like (`sign`).
