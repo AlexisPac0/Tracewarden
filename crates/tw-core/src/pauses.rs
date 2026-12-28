@@ -1,8 +1,11 @@
-//! Pausing ransomware (TW-RSP-005, ADR 0030): which processes `tw-core` asks `tw-act` to pause, or to say that it would.
+//! Pausing ransomware (TW-RSP-005, ADR 0030) and thieves of passwords (TW-RSP-007, ADR 0050): which processes `tw-core` asks `tw-act` to
+//! pause, or to say that it would.
 //!
 //! The engine thread owns a [`Pauses`]. It shows it every file turned to noise, and every firing. Once TW-FIL-007 fired for a user, and
 //! for ten minutes after the last such file, each process of that user is asked for that turned two files to noise, and so is
-//! the parent of two processes that did. `tw-act` checks, and answers.
+//! the parent of two processes that did. For a theft, the firing names the processes (`theft`). `tw-act` checks, and answers.
+
+mod theft;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -12,14 +15,15 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use tw_api::{PauseStatus, PausesStatus};
-use tw_engine::KeyValue;
+use tw_engine::{Did, KeyValue};
 use tw_schema::act::{Answer, Ask, Outcome, Request, Role};
 use tw_schema::alert::{FeatureId, Pause};
 use tw_schema::{Body, Event, FilePath, Target, Timestamp};
 
 use crate::actor::ActorLink;
+use theft::Thieves;
 
-/// The only rule that has something paused.
+/// The only rule that has a ransomware paused.
 const RULE: &str = "TW-FIL-007";
 
 /// The field of its key that names a user.
@@ -42,7 +46,10 @@ const MAX_WAITING: usize = 256;
 /// Most shown.
 const MAX_SHOWN: usize = 32;
 
-/// `mode` in `[ransomware]`.
+/// What is shown when nobody could be asked.
+const NOT_THERE: &str = "tw-act is not there";
+
+/// `mode` in `[ransomware]` and `[theft]`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
@@ -63,13 +70,18 @@ impl PauseMode {
     pub(crate) fn check(self) -> Result<(), &'static str> {
         match self {
             Self::Pause if cfg!(windows) => Err(
-                "ransomware.mode: Windows cannot pause a program; \"end\" closes it, and \"simulate\" says which",
+                "`mode = \"pause\"`: Windows cannot pause a program; \"end\" closes it, and \"simulate\" says which",
             ),
             Self::End if !cfg!(windows) => Err(
-                "ransomware.mode: \"end\" is for Windows; \"pause\" stops a program here, and can be undone",
+                "`mode = \"end\"` is for Windows; \"pause\" stops a program here, and can be undone",
             ),
             _ => Ok(()),
         }
+    }
+
+    /// Whether nothing is done but to say what would be.
+    fn simulates(self) -> bool {
+        !matches!(self, Self::Pause | Self::End)
     }
 
     /// Its name, as in the configuration.
@@ -91,7 +103,7 @@ impl PauseMode {
 pub struct RansomwareSection {
     /// What to do (default: simulate).
     pub mode: PauseMode,
-    /// The socket `tw-act` connects to (default `/run/tracewarden/act.sock`).
+    /// The socket `tw-act` connects to (default `/run/tracewarden/act.sock`), for all that it does.
     pub socket: PathBuf,
     /// The only user it may be (default 0: it runs as root).
     pub allowed_uid: u32,
@@ -105,6 +117,15 @@ impl Default for RansomwareSection {
             allowed_uid: 0,
         }
     }
+}
+
+/// `[theft]`: what to do when a program takes passwords away (ADR 0050).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct TheftSection {
+    /// What to do (default: simulate).
+    pub mode: PauseMode,
 }
 
 /// A file turned to noise.
@@ -133,12 +154,16 @@ struct Waiting {
     pid: u32,
     uid: u32,
     role: Role,
+    /// The rule that fired.
+    rule: FeatureId,
 }
 
 /// Whom `tw-core` has paused, or would have.
 #[derive(Debug)]
 pub struct Pauses {
+    /// For ransomware.
     mode: PauseMode,
+    thieves: Thieves,
     /// The way to `tw-act` and its answers; `None` when the socket could not be set up.
     actor: Option<(ActorLink, Receiver<Answer>)>,
     users: HashMap<u32, Trail>,
@@ -150,11 +175,16 @@ pub struct Pauses {
 }
 
 impl Pauses {
-    /// As `mode` says, through `actor`.
+    /// As `ransomware` and `theft` say, through `actor`.
     #[must_use]
-    pub fn new(mode: PauseMode, actor: Option<(ActorLink, Receiver<Answer>)>) -> Self {
+    pub fn new(
+        ransomware: PauseMode,
+        theft: PauseMode,
+        actor: Option<(ActorLink, Receiver<Answer>)>,
+    ) -> Self {
         Self {
-            mode,
+            mode: ransomware,
+            thieves: Thieves::new(theft),
             actor,
             users: HashMap::new(),
             waiting: HashMap::new(),
@@ -205,8 +235,15 @@ impl Pauses {
         }
     }
 
-    /// Takes a firing into account: that of TW-FIL-007 raises the alarm for its user.
-    pub fn fired(&mut self, rule: &FeatureId, key: &[(&'static str, KeyValue)], now: Timestamp) {
+    /// Takes a firing into account: that of TW-FIL-007 raises the alarm for its user, and that of a theft names `who` to stop.
+    pub fn fired(
+        &mut self,
+        rule: &FeatureId,
+        key: &[(&'static str, KeyValue)],
+        who: &[Did],
+        now: Timestamp,
+    ) {
+        self.stop_thieves(rule, who, now);
         if self.mode == PauseMode::Off || rule.as_str() != RULE {
             return;
         }
@@ -222,43 +259,64 @@ impl Pauses {
         }
     }
 
+    /// Takes into account a firing that is not told again (ADR 0050): a thief can be started twice.
+    pub fn fired_again(&mut self, rule: &FeatureId, who: &[Did], now: Timestamp) {
+        self.stop_thieves(rule, who, now);
+    }
+
     /// Asks for each process of `user` that has to be paused and was not asked for yet.
     fn ask(&mut self, user: u32, now: Timestamp) {
-        let Some(trail) = self.users.get_mut(&user) else {
+        let Some(trail) = self.users.get(&user) else {
+            return;
+        };
+        let Ok(rule) = FeatureId::new(RULE) else {
             return;
         };
         for (pid, role, seen) in culprits(&trail.files) {
-            if trail.asked.contains(&(pid, role)) {
+            let is_new = |trail: &Trail| !trail.asked.contains(&(pid, role));
+            if !self.users.get(&user).is_some_and(is_new) {
                 continue;
             }
-            let id = self.next_id;
-            let request = Request::Stop(Ask {
-                id,
-                pid,
-                seen,
-                role,
-                simulate: !matches!(self.mode, PauseMode::Pause | PauseMode::End),
-            });
-            self.next_id += 1;
-            let left = self.waiting.len() < MAX_WAITING
-                && self
-                    .actor
-                    .as_ref()
-                    .is_some_and(|(link, _)| link.ask(&request));
             let waiting = Waiting {
                 pid,
                 uid: user,
                 role,
+                rule: rule.clone(),
+            };
+            let shown = status(&waiting, now, None, NOT_THERE);
+            let left = self.send(waiting, seen, self.mode.simulates());
+            let Some(trail) = self.users.get_mut(&user) else {
+                return;
             };
             if left {
                 trail.asked.insert((pid, role));
-                self.waiting.insert(id, waiting);
             } else if trail.missed.insert((pid, role)) {
                 tracing::error!(pid, "tw-act is not there: this process goes on encrypting");
-                let shown = status(&waiting, now, None, "tw-act is not there");
                 show(&mut self.latest, shown);
             }
         }
+    }
+
+    /// Sends the request; whether it left.
+    fn send(&mut self, waiting: Waiting, seen: Timestamp, simulate: bool) -> bool {
+        let id = self.next_id;
+        self.next_id += 1;
+        let request = Request::Stop(Ask {
+            id,
+            pid: waiting.pid,
+            seen,
+            role: waiting.role,
+            simulate,
+        });
+        let left = self.waiting.len() < MAX_WAITING
+            && self
+                .actor
+                .as_ref()
+                .is_some_and(|(link, _)| link.ask(&request));
+        if left {
+            self.waiting.insert(id, waiting);
+        }
+        left
     }
 
     /// The pauses that `tw-act` answered about since the last time, those that were made or would have been.
@@ -275,17 +333,22 @@ impl Pauses {
             let exe = answer.process.as_ref().map(|process| &process.exe);
             let mut shown = status(&asked, now, exe, answer.outcome.reason());
             shown.paused = answer.outcome == Outcome::Paused;
+            shown.closed = answer.closed;
+            shown.shut_out = answer.shut_out && answer.outcome == Outcome::Ended;
             show(&mut self.latest, shown);
             let ended = matches!(answer.outcome, Outcome::Ended | Outcome::WouldEnd);
             let is_done = ended || matches!(answer.outcome, Outcome::Paused | Outcome::WouldPause);
-            if let (true, Some(process), Ok(by)) = (is_done, answer.process, FeatureId::new(RULE)) {
+            if let (true, Some(process)) = (is_done, answer.process) {
                 self.total += 1;
+                if asked.role.is_theft() {
+                    self.thieves.stopped(asked.pid);
+                }
                 paused.push(Pause {
                     pid: asked.pid,
                     uid: process.uid,
                     exe: process.exe,
                     role: asked.role,
-                    by,
+                    by: asked.rule,
                     simulated: matches!(answer.outcome, Outcome::WouldPause | Outcome::WouldEnd),
                     ended,
                     closed: answer.closed,
@@ -300,6 +363,7 @@ impl Pauses {
     pub(crate) fn status(&self) -> PausesStatus {
         PausesStatus {
             mode: self.mode.as_str().to_owned(),
+            theft: self.thieves.mode().as_str().to_owned(),
             connected: self
                 .actor
                 .as_ref()
@@ -350,8 +414,10 @@ fn status(asked: &Waiting, now: Timestamp, exe: Option<&FilePath>, outcome: &str
         uid: asked.uid,
         exe: exe.cloned(),
         role: asked.role.as_str().to_owned(),
-        rule: RULE.to_owned(),
+        rule: asked.rule.to_string(),
         paused: false,
+        closed: 0,
+        shut_out: false,
         outcome: outcome.to_owned(),
     }
 }

@@ -11,7 +11,7 @@ use super::*;
 
 const ALICE: u32 = 1000;
 
-fn at(seconds: i128) -> Timestamp {
+pub(super) fn at(seconds: i128) -> Timestamp {
     Timestamp::from_unix_nanos(1_797_000_000_000_000_000 + seconds * 1_000_000_000).unwrap()
 }
 
@@ -42,22 +42,26 @@ fn wrote(uid: u32, pid: u32, parent: u32, path: &str, time: i128) -> Event {
     }
 }
 
-struct Bench {
-    pauses: Pauses,
-    link: ActorLink,
-    actor: BufReader<UnixStream>,
-    answers: SyncSender<Answer>,
+pub(super) struct Bench {
+    pub(super) pauses: Pauses,
+    pub(super) link: ActorLink,
+    pub(super) actor: BufReader<UnixStream>,
+    pub(super) answers: SyncSender<Answer>,
 }
 
 impl Bench {
     fn new(mode: PauseMode) -> Self {
+        Self::with(mode, PauseMode::Off)
+    }
+
+    pub(super) fn with(mode: PauseMode, theft: PauseMode) -> Self {
         let (ours, theirs) = UnixStream::pair().unwrap();
         theirs.set_nonblocking(true).unwrap();
         let link = ActorLink::default();
         link.set(Some(ours));
         let (answers, receiver) = mpsc::sync_channel(16);
         Self {
-            pauses: Pauses::new(mode, Some((link.clone(), receiver))),
+            pauses: Pauses::new(mode, theft, Some((link.clone(), receiver))),
             link,
             actor: BufReader::new(theirs),
             answers,
@@ -67,11 +71,11 @@ impl Bench {
     fn alarm(&mut self, uid: u32, time: i128) {
         let rule = FeatureId::new("TW-FIL-007").unwrap();
         let key = [("actor.uid", KeyValue::Integer(u64::from(uid)))];
-        self.pauses.fired(&rule, &key, at(time));
+        self.pauses.fired(&rule, &key, &[], at(time));
     }
 
     /// The processes asked for since the last time.
-    fn asked(&mut self) -> Vec<Ask> {
+    pub(super) fn asked(&mut self) -> Vec<Ask> {
         let mut next = || match act::read(&mut self.actor).ok().flatten()? {
             Request::Stop(ask) => Some(ask),
             Request::Network(_) => panic!("nobody asked about the network"),
@@ -154,7 +158,7 @@ fn others_are_left_alone() {
     // Another rule asks for nothing.
     let rule = FeatureId::new("TW-FIL-019").unwrap();
     let key = [("actor.uid", KeyValue::Integer(1001))];
-    bench.pauses.fired(&rule, &key, at(5));
+    bench.pauses.fired(&rule, &key, &[], at(5));
     assert_eq!(bench.whom(), []);
 }
 

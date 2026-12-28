@@ -56,6 +56,7 @@ fn status() -> Status {
         },
         pauses: tw_api::PausesStatus {
             mode: "simulate".to_owned(),
+            theft: "simulate".to_owned(),
             connected: true,
             total: 1,
             latest: Vec::new(),
@@ -190,16 +191,14 @@ rules     2 loaded, 1 refused
             TW-IDN-001 (9f9f9f9f9f9f…): 3 alerts, 40 held back, 1 key tracked
             and 1 more loaded
 bans      simulated, nothing is blocked: 2 now, 5 since start, 3 spared; see `tracewarden bans`
-pauses    simulated, nothing is {}: 1 since start; see `tracewarden pauses`
+pauses    ransomware and thieves of passwords: simulated; 1 since start; see `tracewarden pauses`
 approved  1 program or script; see `tracewarden approve`
 devices   4 plugged into USB, 9 known; see `tracewarden devices`
 alerts    4 written, 0 pending, 0 lost
             #117 2025-12-06T05:48:20Z high TW-IDN-001 Failed logins
                 target.source_ip 203.0.113.7, 5 events; target.user \"root\", \"admin\"; 3 more values
 ",
-        "ab".repeat(32),
-        // Windows cannot pause a program.
-        if cfg!(windows) { "ended" } else { "paused" }
+        "ab".repeat(32)
     );
     assert_eq!(text, expected);
 }

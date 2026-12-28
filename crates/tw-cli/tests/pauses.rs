@@ -16,12 +16,15 @@ fn pause(pid: u32, exe: Option<&str>, role: &str, paused: bool, outcome: &str) -
         rule: "TW-FIL-007".to_owned(),
         paused,
         outcome: outcome.to_owned(),
+        closed: 0,
+        shut_out: false,
     }
 }
 
 fn pauses(mode: &str, latest: Vec<PauseStatus>) -> PausesStatus {
     PausesStatus {
         mode: mode.to_owned(),
+        theft: "off".to_owned(),
         connected: true,
         total: 1,
         latest,
@@ -42,7 +45,8 @@ fn what_was_paused_is_shown_with_what_to_do() {
         ],
     );
     let expected = "\
-A program that encrypts your files is STOPPED.
+Programs that encrypt your files: STOPPED.
+Programs that read your passwords and take them away: off.
 
 2026-12-11T14:40:00Z  /tmp/update (process 42 of user 1000)
     encrypted files: paused
@@ -64,10 +68,9 @@ A program that encrypts your files is STOPPED.
 fn a_simulation_says_that_it_is_one() {
     let would = pause(42, Some("/x"), "writer", false, "would have been paused");
     let text = render_text(&pauses("simulate", vec![would]), |_| true);
-    assert!(
-        text.starts_with(&format!("SIMULATION: nothing is {STOPPED}.")),
-        "{text}"
-    );
+    let said = format!("Programs that encrypt your files: SIMULATION, nothing is {STOPPED}.\n");
+    assert!(text.starts_with(&said), "{text}");
+    assert!(text.contains("For real: `mode = "), "{text}");
     assert!(text.contains("would have been paused"), "{text}");
     assert!(!text.contains("kill"), "nothing to undo: {text}");
 }
@@ -78,10 +81,40 @@ fn it_says_when_nothing_can_be_paused_or_nothing_happened() {
     nobody.connected = false;
     let text = render_text(&nobody, |_| false);
     assert!(text.contains("TW-ACT IS NOT THERE"), "{text}");
-    assert!(text.contains("No file was encrypted"), "{text}");
-    assert!(render_text(&pauses("off", Vec::new()), |_| false).starts_with("Pauses are off"));
+    assert!(text.contains("Nothing of the kind"), "{text}");
+    let off = render_text(&pauses("off", Vec::new()), |_| false);
+    assert_eq!(off.matches(": off.\n").count(), 2, "{off}");
+    assert_eq!(off.lines().count(), 2, "{off}");
     let old = render_text(&PausesStatus::default(), |_| false);
-    assert_eq!(old, "not in this version of tw-core\n");
+    assert_eq!(old.matches("not in this version of tw-core").count(), 2);
+}
+
+#[test]
+fn a_thief_is_shown_with_its_connections() {
+    let mut sender = pause(50, Some("/usr/bin/curl"), "sender", true, "paused");
+    sender.rule = "TW-NET-024".to_owned();
+    sender.closed = 2;
+    let mut reader = pause(
+        42,
+        Some("/tmp/x"),
+        "reader",
+        false,
+        "would have been paused",
+    );
+    reader.closed = 1;
+    let mut shown = pauses("off", vec![sender, reader]);
+    shown.theft = "pause".to_owned();
+    let text = render_text(&shown, |_| false);
+    assert!(
+        text.contains(
+            "went to the Internet after passwords were read: paused, and 2 connections closed\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("read passwords: would have been paused, and 1 connection closed\n"),
+        "{text}"
+    );
 }
 
 #[test]

@@ -160,7 +160,7 @@ fn setup(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>) -> EngineSetup {
         host: Hostname::new("tw-host").unwrap(),
         tampered: None,
         bans: bans(Mode::Off),
-        pauses: Pauses::new(PauseMode::Off, None),
+        pauses: Pauses::new(PauseMode::Off, PauseMode::Off, None),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),
     }
@@ -889,7 +889,7 @@ fn the_rate_limits_do_not_protect_an_address() {
 fn start_banning(rules: Vec<LoadedRule>) -> Running {
     let setup = EngineSetup {
         bans: bans(Mode::Simulate),
-        pauses: Pauses::new(PauseMode::Off, None),
+        pauses: Pauses::new(PauseMode::Off, PauseMode::Off, None),
         ..setup(rules, Vec::new())
     };
     start_with(setup, 512)
@@ -918,7 +918,7 @@ fn what_a_ban_would_stop_is_counted_and_written_when_the_engine_stops() {
     config.file = dir.path().join("bans.json");
     let setup = EngineSetup {
         bans: Bans::open(&config),
-        pauses: Pauses::new(PauseMode::Off, None),
+        pauses: Pauses::new(PauseMode::Off, PauseMode::Off, None),
         ..setup(vec![loaded_about("TW-IDN-001")], Vec::new())
     };
     let running = start_with(setup, 64);

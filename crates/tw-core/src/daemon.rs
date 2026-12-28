@@ -148,14 +148,15 @@ impl Daemon {
             }
         };
         let ransomware = &config.ransomware;
-        let (actor, link) = match (ransomware.mode != PauseMode::Off)
+        let is_off = ransomware.mode == PauseMode::Off && config.theft.mode == PauseMode::Off;
+        let (actor, link) = match (!is_off)
             .then(|| ActorSocket::start(&ransomware.socket, ransomware.allowed_uid))
             .transpose()
         {
             Ok(Some((socket, link, answers))) => (Some(socket), Some((link, answers))),
             Ok(None) => (None, None),
             Err(error) => {
-                tracing::error!(%error, "no socket for tw-act: ransomware will NOT BE PAUSED");
+                tracing::error!(%error, "no socket for tw-act: NOTHING WILL BE STOPPED");
                 (None, None)
             }
         };
@@ -169,7 +170,7 @@ impl Daemon {
                 .as_ref()
                 .map(|tampering| restarted(tampering, &config.journal.dir)),
             bans: Bans::open(&config.bans),
-            pauses: Pauses::new(ransomware.mode, link),
+            pauses: Pauses::new(ransomware.mode, config.theft.mode, link),
             allowed: config.allowed(),
             approvals: config.approvals.file.clone(),
         };

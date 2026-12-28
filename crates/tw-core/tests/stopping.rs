@@ -1,4 +1,4 @@
-//! From files turned to noise to a process that is paused: the real rule, the engine, the socket, and `tw-act` on a real process.
+//! From what a program did to the process that is paused: the real rules, the engine, the socket, and `tw-act` on a real process.
 
 #![cfg(unix)] // `tw-act` only exists for Linux.
 #![allow(
@@ -22,10 +22,11 @@ use tw_core::engine::{self, EngineSetup};
 use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::RulesLoad;
 use tw_engine::{LoadedRule, Rule};
+use tw_schema::act::Role;
 use tw_schema::alert::{Alert, Body as AlertBody, Severity, Sha256};
 use tw_schema::{
-    Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Source, Target,
-    Timestamp,
+    Action, Body, ConnectionTarget, Event, EventId, FilePath, FileTarget, Hostname, Process,
+    Protocol, Secret, Source, Target, Timestamp,
 };
 
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -46,23 +47,23 @@ impl Drop for Sleeper {
     }
 }
 
-fn rule() -> LoadedRule {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/files/TW-FIL-007.toml");
+fn rule(name: &str) -> LoadedRule {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../rules/{name}.toml"));
     let text = fs::read(&file).unwrap();
     LoadedRule {
         rule: Rule::from_toml(&file, &text).unwrap(),
-        file: PathBuf::from("/rules/files/TW-FIL-007.toml"),
+        file: PathBuf::from(format!("/rules/{name}.toml")),
         sha256: Sha256::from_bytes([7; 32]),
     }
 }
 
-fn wrote(pid: u32, number: u32) -> Event {
+fn act(pid: u32, action: &str, target: Target) -> Event {
     Event {
         id: EventId::generate(),
         time: Timestamp::now(),
         host: Hostname::new("pc").unwrap(),
-        source: Source::new("fanotify.writes").unwrap(),
-        action: Action::new("write").unwrap(),
+        source: Source::new("test.stopping").unwrap(),
+        action: Action::new(action).unwrap(),
         body: Body::Act {
             actor: Process {
                 pid,
@@ -70,12 +71,7 @@ fn wrote(pid: u32, number: u32) -> Event {
                 uid: 1000,
                 exe: FilePath::new("/usr/bin/sleep").unwrap(),
             },
-            target: Target::File(FileTarget {
-                path: FilePath::new(format!("/home/a/{number}.jpg")).unwrap(),
-                secret: None,
-                scrambled: true,
-                script: None,
-            }),
+            target,
         },
         container: None,
         caused_by: None,
@@ -83,8 +79,46 @@ fn wrote(pid: u32, number: u32) -> Event {
     }
 }
 
-/// Five files by a process that sleeps; gives the alerts, and whether the process is paused.
-fn encrypt(mode: PauseMode) -> (Vec<Alert>, char) {
+/// It turned a file to noise.
+fn wrote(pid: u32, number: u32) -> Event {
+    let file = FileTarget {
+        path: FilePath::new(format!("/home/a/{number}.jpg")).unwrap(),
+        secret: None,
+        scrambled: true,
+        script: None,
+    };
+    act(pid, "write", Target::File(file))
+}
+
+/// It read the cookies of a browser, then went out.
+fn stole(pid: u32) -> [Event; 2] {
+    let file = FileTarget {
+        path: FilePath::new("/home/a/.mozilla/firefox/x/cookies.sqlite").unwrap(),
+        secret: Some(Secret::Browser),
+        scrambled: false,
+        script: None,
+    };
+    let to = ConnectionTarget {
+        protocol: Protocol::Tcp,
+        program: FilePath::new("/usr/bin/sleep").unwrap(),
+        ip: "203.0.113.7".parse().unwrap(),
+        port: 443,
+        is_new: false,
+    };
+    [
+        act(pid, "open", Target::File(file)),
+        act(pid, "connect", Target::Connection(to)),
+    ]
+}
+
+/// Publishes what processes that sleep did, and waits for `raised` alerts. Gives them, and the state of each process.
+fn watch(
+    rules: &[&str],
+    (ransomware, theft): (PauseMode, PauseMode),
+    processes: usize,
+    raised: usize,
+    does: impl Fn(u32) -> Vec<Event>,
+) -> (Vec<Alert>, Vec<char>) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("run/act.sock");
     let us = nix::unistd::getuid().as_raw();
@@ -106,39 +140,53 @@ fn encrypt(mode: PauseMode) -> (Vec<Alert>, char) {
     let (sender, alerts) = mpsc::sync_channel(64);
     let setup = EngineSetup {
         rules: RulesLoad {
-            rules: vec![rule()],
+            rules: rules.iter().map(|name| rule(name)).collect(),
             refused: Vec::new(),
         },
         rules_dir: PathBuf::from("/rules"),
         host: Hostname::new("pc").unwrap(),
         tampered: None,
         bans: Bans::without_memory(&BansConfig::default()),
-        pauses: Pauses::new(mode, Some((link, answers))),
+        pauses: Pauses::new(ransomware, theft, Some((link, answers))),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),
     };
     let engine = engine::spawn(events, setup, sender).unwrap();
-    let sleeper = Sleeper(Command::new("sleep").arg("60").spawn().unwrap());
-    for number in 0..5 {
-        bus.publish(wrote(sleeper.0.id(), number));
+    let sleepers: Vec<Sleeper> = (0..processes)
+        .map(|_| Sleeper(Command::new("sleep").arg("60").spawn().unwrap()))
+        .collect();
+    for event in sleepers.iter().flat_map(|sleeper| does(sleeper.0.id())) {
+        bus.publish(event);
     }
-    let raised: Vec<Alert> = (0..2)
-        .map(|_| alerts.recv_timeout(PATIENCE).expect("two alerts").alert)
+    let raised: Vec<Alert> = (0..raised)
+        .map(|_| alerts.recv_timeout(PATIENCE).expect("an alert").alert)
         .collect();
     // Paused, it stops at its next step: right after its start, that takes a moment.
-    let settled = if mode == PauseMode::Pause { 'T' } else { 'S' };
+    let settled = if [ransomware, theft].contains(&PauseMode::Pause) {
+        'T'
+    } else {
+        'S'
+    };
     let deadline = Instant::now() + PATIENCE;
-    while sleeper.state() != settled && Instant::now() < deadline {
+    let states = || -> Vec<char> { sleepers.iter().map(Sleeper::state).collect() };
+    while states().iter().any(|&state| state != settled) && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
     }
-    let state = sleeper.state();
+    let states = states();
     let pauses = engine.pauses();
     drop(bus);
     engine.join().unwrap();
-    assert_eq!(pauses.read().total, 1);
+    assert_eq!(pauses.read().total, processes as u64);
     socket.stop();
     actor.join().unwrap().unwrap();
-    (raised, state)
+    (raised, states)
+}
+
+fn encrypt(mode: PauseMode) -> (Vec<Alert>, char) {
+    let modes = (mode, PauseMode::Off);
+    let five = |pid| (0..5).map(|number| wrote(pid, number)).collect();
+    let (alerts, states) = watch(&["files/TW-FIL-007"], modes, 1, 2, five);
+    (alerts, states[0])
 }
 
 #[test]
@@ -163,4 +211,34 @@ fn a_simulation_says_the_same_and_changes_nothing() {
         panic!("{:?}", alerts[1]);
     };
     assert!(pause.simulated);
+}
+
+#[test]
+fn a_thief_is_paused_each_time_and_told_once() {
+    let rules = ["files/TW-FIL-004", "network/TW-NET-024"];
+    let modes = (PauseMode::Off, PauseMode::Pause);
+    // The first is told by both rules. The second reads the same file for the same program, and is paused all the same.
+    let (alerts, states) = watch(&rules, modes, 2, 5, |pid| stole(pid).to_vec());
+    assert_eq!(states, ['T', 'T']);
+    let mut told: Vec<&str> = alerts.iter().map(|alert| alert.feature.as_str()).collect();
+    told.sort_unstable();
+    assert_eq!(
+        told,
+        [
+            "TW-FIL-004",
+            "TW-FIL-004",
+            "TW-NET-024",
+            "TW-RSP-007",
+            "TW-RSP-007"
+        ]
+    );
+    for alert in &alerts {
+        if let AlertBody::Pause(pause) = &alert.body {
+            assert_eq!(alert.severity, Severity::High);
+            assert_eq!(
+                (pause.role, pause.by.as_str()),
+                (Role::Sender, "TW-NET-024")
+            );
+        }
+    }
 }

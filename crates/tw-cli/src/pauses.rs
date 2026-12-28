@@ -1,5 +1,5 @@
-//! `tracewarden pauses` (TW-RSP-005): the programs that were paused because files were being encrypted, or would have been, and what
-//! to do with them.
+//! `tracewarden pauses` (TW-RSP-005, TW-RSP-007): the programs that were paused because they encrypted files or took passwords away, or would have
+//! been, and what to do with them.
 //!
 //! It reads the status, as `tracewarden status` does. Whether a process is still paused is asked to the kernel, here: whoever may end or
 //! resume it needs nothing from `tw-core`.
@@ -46,26 +46,41 @@ pub fn is_paused(pid: u32) -> bool {
     })
 }
 
+/// What is done about one of the two: `mode` in the configuration.
+fn how(mode: &str) -> String {
+    match mode {
+        "simulate" => "simulated".to_owned(),
+        "pause" | "end" => STOPPED.to_owned(),
+        "off" => "off".to_owned(),
+        "" => "not in this version of tw-core".to_owned(),
+        other => escape(other),
+    }
+}
+
 /// One line for `tracewarden status`.
 pub(crate) fn summary(pauses: &PausesStatus) -> String {
+    let (files, theft) = (how(&pauses.mode), how(&pauses.theft));
+    let said = if files == theft {
+        format!("ransomware and thieves of passwords: {files}")
+    } else {
+        format!("ransomware: {files}; thieves of passwords: {theft}")
+    };
+    if !is_on(&pauses.mode) && !is_on(&pauses.theft) {
+        return said;
+    }
     let there = if pauses.connected {
         ""
     } else {
         "; TW-ACT IS NOT THERE"
     };
-    match pauses.mode.as_str() {
-        "simulate" => format!(
-            "simulated, nothing is {STOPPED}: {} since start{there}; see `tracewarden pauses`",
-            pauses.total
-        ),
-        "pause" | "end" => format!(
-            "ransomware is {STOPPED}: {} since start{there}; see `tracewarden pauses`",
-            pauses.total
-        ),
-        "off" => "off".to_owned(),
-        "" => "not in this version of tw-core".to_owned(),
-        other => escape(other),
-    }
+    format!(
+        "{said}; {} since start{there}; see `tracewarden pauses`",
+        pauses.total
+    )
+}
+
+fn is_on(mode: &str) -> bool {
+    !matches!(mode, "" | "off")
 }
 
 fn write_text(
@@ -73,20 +88,28 @@ fn write_text(
     pauses: &PausesStatus,
     is_paused: &dyn Fn(u32) -> bool,
 ) -> fmt::Result {
-    match pauses.mode.as_str() {
-        "simulate" => writeln!(
+    let modes = [
+        ("Programs that encrypt your files", &pauses.mode),
+        (
+            "Programs that read your passwords and take them away",
+            &pauses.theft,
+        ),
+    ];
+    for (what, mode) in modes {
+        let how = match mode.as_str() {
+            "simulate" => format!("SIMULATION, nothing is {STOPPED}"),
+            _ => how(mode),
+        };
+        writeln!(out, "{what}: {how}.")?;
+    }
+    if modes.iter().any(|(_, mode)| *mode == "simulate") {
+        writeln!(
             out,
-            "SIMULATION: nothing is {STOPPED}. This is what would be done about ransomware.\n\
-             For real: `mode = \"{MODE}\"` under [ransomware] in {CONFIG}."
-        )?,
-        "pause" | "end" => writeln!(out, "A program that encrypts your files is {STOPPED}.")?,
-        "off" => {
-            return writeln!(
-                out,
-                "Pauses are off: see `mode` under [ransomware] in {CONFIG}."
-            );
-        }
-        _ => return writeln!(out, "{}", summary(pauses)),
+            "For real: `mode = \"{MODE}\"` under [ransomware] or [theft] in {CONFIG}."
+        )?;
+    }
+    if !modes.iter().any(|(_, mode)| is_on(mode)) {
+        return Ok(());
     }
     if !pauses.connected {
         writeln!(
@@ -95,7 +118,7 @@ fn write_text(
         )?;
     }
     if pauses.latest.is_empty() {
-        return writeln!(out, "\nNo file was encrypted since tw-core started.");
+        return writeln!(out, "\nNothing of the kind since tw-core started.");
     }
     writeln!(out)?;
     for pause in &pauses.latest {
@@ -120,9 +143,16 @@ fn write_pause(
     )?;
     let role = match pause.role.as_str() {
         "parent" => "started what encrypted the files",
+        "sender" => "went to the Internet after passwords were read",
+        "reader" => "read passwords",
         _ => "encrypted files",
     };
-    writeln!(out, "    {role}: {}", escape(&pause.outcome))?;
+    let connections = match pause.closed {
+        0 => String::new(),
+        1 => ", and 1 connection closed".to_owned(),
+        number => format!(", and {number} connections closed"),
+    };
+    writeln!(out, "    {role}: {}{connections}", escape(&pause.outcome))?;
     if !pause.paused {
         return Ok(());
     }
