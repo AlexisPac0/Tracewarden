@@ -11,6 +11,7 @@ use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::eventlog::{EventLog, Wanted};
 use tw_sensor::extensions::Extensions;
+use tw_sensor::firewall::Firewall;
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::homes::Homes;
 use tw_sensor::store::Store;
@@ -71,11 +72,16 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         connections = options.connections,
         listeners = options.listeners,
         extensions = options.extensions,
+        firewall = options.firewall,
         "tw-sensor started"
     );
     let homes = options
         .homes
         .then(|| Homes::start(store.clone(), client.sender()))
+        .transpose()?;
+    let firewall = options
+        .firewall
+        .then(|| Firewall::start(PathBuf::from(r"C:\"), store.clone(), client.sender()))
         .transpose()?;
     let eventlog = options
         .eventlog
@@ -103,6 +109,9 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     heartbeat.stop();
     if let Some(homes) = homes {
         homes.stop();
+    }
+    if let Some(firewall) = firewall {
+        firewall.stop();
     }
     if let Some(extensions) = extensions {
         extensions.stop();

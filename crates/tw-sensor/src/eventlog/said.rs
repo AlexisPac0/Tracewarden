@@ -251,7 +251,7 @@ mod tests {
         let record = b"0 7 <Event a='b c'> </Event>";
         let found = Said::Record(0, 7, b"<Event a='b c'> </Event>".to_vec());
         assert_eq!(said(record), Some(found));
-        for bad in [&b""[..], b"3 7 x", b"0", b"0 -7 x", b"x 7 x", b"0 \xff x"] {
+        for bad in [&b""[..], b"4 7 x", b"0", b"0 -7 x", b"x 7 x", b"0 \xff x"] {
             assert_eq!(said(bad), None, "{bad:?}");
         }
     }

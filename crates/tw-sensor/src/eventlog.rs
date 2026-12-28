@@ -48,10 +48,11 @@ pub const ACTION: &str = "record";
 const SCRIPT: &str = include_str!("eventlog/read.ps1");
 
 /// What is not seen when a log cannot be read, in the order of the script.
-const LOGS: [&str; 3] = [
+const LOGS: [&str; 4] = [
     "programs and logins are NOT WATCHED",
     "whether a log is emptied is not watched",
     "what Windows Defender does is not watched",
+    "who changes the firewall is not known",
 ];
 
 /// Longest wait before looking again at the stop flag and the queue.
@@ -203,9 +204,10 @@ impl Places {
         let mut places = Self::default();
         let mut words = text.split(' ');
         for place in &mut places.0 {
-            *place = match words.next()? {
-                "-" => None,
-                word => Some(number(word)?),
+            *place = match words.next() {
+                // A log that the version before did not read is at the end, and read from now on.
+                Some("-") | None => None,
+                Some(word) => Some(number(word)?),
             };
         }
         words.next().is_none().then_some(places)
@@ -580,13 +582,15 @@ mod tests {
 
     #[test]
     fn places_are_kept_as_they_are() {
-        for text in ["592841 4802 -", "- - -", "0 0 9223372036854775807"] {
+        for text in ["592841 4802 - -", "- - - -", "0 0 9223372036854775807 7"] {
             assert_eq!(Places::parse(text).unwrap().to_string(), text);
         }
+        // As the version before wrote them, with one log less.
+        let older = Places::parse("592841 4802 -").unwrap();
+        assert_eq!(older.to_string(), "592841 4802 - -");
         for bad in [
             "",
-            "1 2",
-            "1 2 3 4",
+            "1 2 3 4 5",
             "1  2 3",
             "a 2 3",
             "1 2 9223372036854775808",
@@ -608,8 +612,13 @@ mod tests {
             control: true,
             parent: 7,
         };
-        let script = script(Places([Some(12), None, Some(3)]), &asks);
-        for at in ["At = [long]12 ", "At = [long]-1 ", "At = [long]3 "] {
+        let script = script(Places([Some(12), None, Some(3), Some(4)]), &asks);
+        for at in [
+            "At = [long]12 ",
+            "At = [long]-1 ",
+            "At = [long]3 ",
+            "At = [long]4 ",
+        ] {
             assert!(script.contains(at), "{at}");
         }
         assert!(script.contains(r"$list = 'C:\it''s\watched'"));
@@ -618,6 +627,7 @@ mod tests {
         for word in [
             "PARENT",
             "AT0",
+            "AT3",
             "PORTS",
             "PICKED",
             "CONNECTIONS",
@@ -652,7 +662,7 @@ mod tests {
         let (log, end, record) = next(&first);
         assert_eq!((log, record.len()), (0, 0), "the end of the Security log");
         drop(first);
-        let places = Places([Some(end.saturating_sub(5000)), None, None]);
+        let places = Places([Some(end.saturating_sub(5000)), None, None, None]);
         let back = Reader::spawn(places, &asks).unwrap();
         let mut last = end.saturating_sub(5000);
         for _ in 0..20 {

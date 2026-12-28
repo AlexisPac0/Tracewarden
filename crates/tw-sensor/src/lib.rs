@@ -8,7 +8,7 @@
 //! ports, privileges and web sources ([`journald`], [`files`], [`secrets`], [`capture`], [`ports`], [`privileged`],
 //! [`web`]) are in place, and so is what tells which programs start ([`exec`]), and which of them let someone else control this machine (`control`).
 //!
-//! What the browsers write about their extensions ([`extensions`]) is sent on both systems.
+//! What the browsers write about their extensions ([`extensions`]) is sent on both systems, and so is a firewall that goes off ([`firewall`]).
 //!
 //! The other sources are for Linux. On Windows, the event log tells a lot (`eventlog`, ADR 0032), and its script also
 //! looks at the ports (ADR 0037) and at who goes to other machines (ADR 0040).
@@ -26,6 +26,7 @@ pub mod exec;
 pub mod extensions;
 #[cfg(unix)]
 pub mod files;
+pub mod firewall;
 mod forward;
 pub mod heartbeat;
 #[cfg(any(windows, test))]

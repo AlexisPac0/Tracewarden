@@ -14,6 +14,7 @@ use tw_sensor::connect::Connections;
 use tw_sensor::exec::{Exec, Probes, Recent};
 use tw_sensor::extensions::Extensions;
 use tw_sensor::files::{Files, FilesConfig};
+use tw_sensor::firewall::Firewall;
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::journald::{Journald, JournaldConfig};
 use tw_sensor::ports::{Ports, PortsConfig};
@@ -90,6 +91,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         || options.ports
         || options.privileged
         || options.web
+        || options.firewall
         || probes.is_some())
     .then(|| Store::open(&options.state_dir))
     .transpose()?;
@@ -110,6 +112,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         ports = options.ports,
         privileged = options.privileged,
         extensions = options.extensions,
+        firewall = options.firewall,
         web = options.web,
         "tw-sensor started"
     );
@@ -131,6 +134,11 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let extensions = options
         .extensions
         .then(|| Extensions::start(PathBuf::from("/"), client.sender()))
+        .transpose()?;
+    let firewall = store
+        .clone()
+        .filter(|_| options.firewall)
+        .map(|store| Firewall::start(PathBuf::from("/"), store, client.sender()))
         .transpose()?;
     let web = store
         .clone()
@@ -230,6 +238,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(extensions) = extensions {
         extensions.stop();
+    }
+    if let Some(firewall) = firewall {
+        firewall.stop();
     }
     if let Some(web) = web {
         web.stop();
