@@ -1,4 +1,4 @@
-//! The read-only local API, for `tracewarden` and the application (trust boundary 4, ADR 0010).
+//! The local API, for `tracewarden` and the application (trust boundary 4, ADR 0010).
 //!
 //! The socket is prepared, served and removed by [`crate::socket`], like the sensor socket. It
 //! gets mode 0660 and the configured group, so the kernel lets only root, our own user and the
@@ -24,7 +24,7 @@ use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 /// Most API connections served at once; more are refused and counted.
 pub const MAX_CONNECTIONS: usize = 8;
 
-/// How long a connection may take in total, from accept to the response sent.
+/// How long a connection may take in total, from accept to the response sent, without the time that it takes to answer.
 pub const DEADLINE: Duration = Duration::from_secs(2);
 
 /// Who may use the API.
@@ -179,8 +179,8 @@ impl Counters {
     }
 }
 
-/// Answers each request.
-type AnswerFn = dyn Fn(Request) -> Response + Send + Sync;
+/// Answers each request, given who asks: their user, which Windows does not say.
+type AnswerFn = dyn Fn(Request, Option<u32>) -> Response + Send + Sync;
 
 /// The running API server. Stop it with [`ApiServer::stop`]; dropping it stops it too.
 #[derive(Debug)]
@@ -200,7 +200,7 @@ impl ApiServer {
     pub fn start(
         path: &Path,
         access: Access,
-        answer: impl Fn(Request) -> Response + Send + Sync + 'static,
+        answer: impl Fn(Request, Option<u32>) -> Response + Send + Sync + 'static,
     ) -> Result<Self, SocketError> {
         let socket = Socket::bind(path, access.socket_group)?;
         let counters = Arc::new(Counters::default());
@@ -234,7 +234,7 @@ impl ApiServer {
     pub fn start_for_group(
         path: &Path,
         group: &str,
-        answer: impl Fn(Request) -> Response + Send + Sync + 'static,
+        answer: impl Fn(Request, Option<u32>) -> Response + Send + Sync + 'static,
     ) -> Result<Self, ApiStartError> {
         Ok(Self::start(path, groups::access(group)?, answer)?)
     }
@@ -305,12 +305,12 @@ impl Service for Api {
         }
     }
 
-    fn serve(&self, stream: UnixStream, _peer: Peer) {
+    fn serve(&self, stream: UnixStream, peer: Peer) {
         let mut stream = Deadline {
             stream,
             at: Instant::now() + DEADLINE,
         };
-        match self.answer(&mut stream) {
+        match self.answer(&mut stream, cfg!(unix).then_some(peer.uid)) {
             Ok(()) => bump(&self.counters.served),
             Err(error) => {
                 bump(self.counters.fault(&error));
@@ -322,8 +322,12 @@ impl Service for Api {
 }
 
 impl Api {
-    fn answer(&self, stream: &mut Deadline) -> Result<(), ApiError> {
-        let response = (self.answer)(tw_api::read_request(stream)?);
+    fn answer(&self, stream: &mut Deadline, asker: Option<u32>) -> Result<(), ApiError> {
+        let request = tw_api::read_request(stream)?;
+        let left = stream.at.saturating_duration_since(Instant::now());
+        let response = (self.answer)(request, asker);
+        // What we took to answer is not the fault of whoever asks: cutting the network waits for `tw-act`.
+        stream.at = Instant::now() + left;
         tw_api::write_response(stream, &response)
     }
 }

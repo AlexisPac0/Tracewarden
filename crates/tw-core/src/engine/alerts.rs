@@ -8,8 +8,8 @@ use tw_schema::act::Role;
 use tw_schema::alert::{
     Alert, AlertsNotWritten, Ban, Body, Collected, CollectedValue, Detection, EventsDropped,
     FeatureId, HeldField, HeldKey, JournalRestarted, KeyField, MAX_COLLECTED_TEXT_BYTES,
-    MAX_FILE_BYTES, MAX_HELD_TEXT_BYTES, MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED, Pause,
-    Refused, RuleRef, RulesRefused, Severity, StateFull, Value,
+    MAX_FILE_BYTES, MAX_HELD_TEXT_BYTES, MAX_KEY_TEXT_BYTES, MAX_REASON_BYTES, MAX_REFUSED,
+    NetworkChange, Pause, Refused, RuleRef, RulesRefused, Severity, StateFull, Value,
 };
 use tw_schema::{EventId, Hostname, RawText, Timestamp};
 
@@ -336,6 +336,23 @@ pub(crate) fn pause(host: &Hostname, time: Timestamp, pause: Pause) -> Option<Al
     ))
 }
 
+/// TW-RSP-008: the network was cut, or is back.
+pub(crate) fn network(host: &Hostname, time: Timestamp, change: NetworkChange) -> Option<Alert> {
+    let (severity, title) = match change.cut {
+        // Whoever is at another session wonders why nothing works.
+        true => (Severity::Medium, "The network was cut"),
+        false => (Severity::Info, "The network is back"),
+    };
+    Some(alert(
+        host,
+        time,
+        self_feature("TW-RSP-008")?,
+        severity,
+        title,
+        Body::Network(change),
+    ))
+}
+
 /// Logs `alert` as one line at warn level. Attacker text (usernames, file names) is in fields,
 /// which the logger escapes.
 pub(crate) fn log(alert: &Alert) {
@@ -421,9 +438,10 @@ pub(crate) fn summary(alert: &Alert) -> String {
             },
             body.by
         ),
-        Body::Network(body) => match body.cut {
-            true => write!(line, "the network is cut"),
-            false => write!(line, "the network is back"),
+        Body::Network(body) => match (body.cut, body.uid) {
+            (true, Some(uid)) => write!(line, "cut, asked by the user {uid}"),
+            (true, None) => write!(line, "cut"),
+            (false, _) => write!(line, "back"),
         },
     };
     line

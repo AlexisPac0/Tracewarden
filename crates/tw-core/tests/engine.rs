@@ -22,6 +22,7 @@ use tw_core::bus::Bus;
 use tw_core::engine::{self, EngineHandle, EngineSetup};
 use tw_core::history::HistoryKeeper;
 use tw_core::journal::{self, Entry, Journal, JournalConfig};
+use tw_core::network::NetworkWatch;
 use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::{RefusedFile, RulesLoad};
 use tw_core::storage;
@@ -161,6 +162,7 @@ fn setup(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>) -> EngineSetup {
         tampered: None,
         bans: bans(Mode::Off),
         pauses: Pauses::new(PauseMode::Off, PauseMode::Off, None),
+        network: NetworkWatch::default(),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),
     }
@@ -890,6 +892,7 @@ fn start_banning(rules: Vec<LoadedRule>) -> Running {
     let setup = EngineSetup {
         bans: bans(Mode::Simulate),
         pauses: Pauses::new(PauseMode::Off, PauseMode::Off, None),
+        network: NetworkWatch::default(),
         ..setup(rules, Vec::new())
     };
     start_with(setup, 512)
@@ -919,6 +922,7 @@ fn what_a_ban_would_stop_is_counted_and_written_when_the_engine_stops() {
     let setup = EngineSetup {
         bans: Bans::open(&config),
         pauses: Pauses::new(PauseMode::Off, PauseMode::Off, None),
+        network: NetworkWatch::default(),
         ..setup(vec![loaded_about("TW-IDN-001")], Vec::new())
     };
     let running = start_with(setup, 64);

@@ -26,6 +26,7 @@ use crate::devices::DevicesView;
 use crate::engine::{ApprovalsView, RulesView, alerts};
 use crate::journal::OpenReport;
 use crate::listener::{ListenerCounts, ListenerView};
+use crate::network::NetworkWatch;
 use crate::pauses::PausesView;
 use crate::rules::RulesLoad;
 use crate::storage::{AlertsView, JournalStateView};
@@ -71,6 +72,8 @@ pub(crate) struct StatusSource {
     pub(crate) bans: BansView,
     /// What the engine has paused.
     pub(crate) pauses: PausesView,
+    /// Whether the network is cut.
+    pub(crate) network: NetworkWatch,
     /// What is plugged in.
     pub(crate) devices: DevicesView,
     /// What this machine is said to be.
@@ -134,6 +137,7 @@ impl StatusSource {
                     ..pauses
                 }
             },
+            network: self.network.status(),
             approvals: {
                 let approvals = self.approvals.read();
                 let all = approvals.list.len();
@@ -366,6 +370,15 @@ pub(crate) fn alert_status(seq: u64, alert: &Alert) -> AlertStatus {
             status.values_more = (suppression.keys.len() - status.values.len()) as u64;
             status.note = "alerts held back by the rate limits".to_owned();
         }
+        Body::Pause(pause) => {
+            // Which program it was, as in the alert that had it stopped.
+            if let Ok(exe) = RawText::new(pause.exe.as_str()) {
+                status.key = vec![shown("actor.exe", &Value::Text(exe), false)];
+            }
+            status.note = alerts::cut(&alerts::summary(alert), MAX_NOTE_BYTES);
+        }
+        // The title says it all.
+        Body::Network(_) => {}
         _ => status.note = alerts::cut(&alerts::summary(alert), MAX_NOTE_BYTES),
     }
     status

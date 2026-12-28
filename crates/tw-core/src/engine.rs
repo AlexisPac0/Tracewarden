@@ -8,6 +8,7 @@
 //! - A firing that names an address may have it banned ([`crate::bans`]), for now in words only: a
 //!   `ban` alert follows the one that says why.
 //! - A firing of TW-FIL-007 or of TW-NET-024 may have a process paused ([`crate::pauses`]): a `pause` alert follows once `tw-act` answered.
+//! - The network that was cut or given back is told too ([`crate::network`]).
 //! - Rules that follow others (ADR 0047) are told of every firing of those, whatever the limits say.
 //! - Refused rule files raise TW-SELF-009 at start; a rule that drops keys, and events the bus
 //!   dropped for the engine (checked every second, reported at most once an hour, and when the
@@ -44,6 +45,7 @@ use tw_schema::{Event, Hostname, Timestamp};
 use crate::bans::{Bans, BansView};
 use crate::bus::{Recv, Subscriber};
 use crate::config::Allowed;
+use crate::network::NetworkWatch;
 use crate::pauses::{Pauses, PausesView};
 use crate::rules::RulesLoad;
 use alerts::RuleInfo;
@@ -71,6 +73,8 @@ pub struct EngineSetup {
     pub bans: Bans,
     /// Which processes to pause.
     pub pauses: Pauses,
+    /// Whether the network is cut.
+    pub network: NetworkWatch,
     /// Who may open secrets, the webcam and the microphone, besides those the rules know.
     pub allowed: Allowed,
     /// The file of what the owner said is normal.
@@ -254,6 +258,7 @@ fn run(
             Recv::Closed => break,
         }
         engine.report_pauses(clock.wall());
+        engine.report_network(clock.wall());
         let now = clock.monotonic();
         engine.approved.look(now);
         if let Some(approvals) = engine.approved.news() {
@@ -309,6 +314,7 @@ struct Engine {
     drops: DropReporter,
     bans: Bans,
     pauses: Pauses,
+    network: NetworkWatch,
     allowed: Allowed,
     approved: Approved,
     alerts: SyncSender<Raised>,
@@ -324,6 +330,7 @@ impl Engine {
             tampered,
             bans,
             pauses,
+            network,
             allowed,
             approvals,
         } = setup;
@@ -352,6 +359,7 @@ impl Engine {
             drops: DropReporter::default(),
             bans,
             pauses,
+            network,
             allowed,
             approved: Approved::new(approvals),
             alerts,
@@ -505,6 +513,14 @@ impl Engine {
     fn report_pauses(&mut self, wall: Timestamp) {
         for pause in self.pauses.answers(wall) {
             let alert = alerts::pause(&self.host, wall, pause);
+            self.raise(alert);
+        }
+    }
+
+    /// Raises an alert each time that the network was cut, or is back.
+    fn report_network(&mut self, wall: Timestamp) {
+        for change in self.network.news(Instant::now()) {
+            let alert = alerts::network(&self.host, wall, change);
             self.raise(alert);
         }
     }

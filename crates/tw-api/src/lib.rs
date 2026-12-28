@@ -111,9 +111,11 @@ pub enum Request {
     Status,
     /// The alerts and the activity of the last days (ADR 0026).
     History,
+    /// To cut the network of this machine, now. The only one that changes something: nothing here gives it back (ADR 0051).
+    CutNetwork,
 }
 
-/// The JSON form of a request: `{"request":"status"}` or `{"request":"history"}`, nothing else.
+/// The JSON form of a request: `{"request":"status"}`, `{"request":"history"}` or `{"request":"cut_network"}`, nothing else.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RequestEnvelope {
@@ -125,9 +127,10 @@ struct RequestEnvelope {
 enum RequestKind {
     Status,
     History,
+    CutNetwork,
 }
 
-/// What `tw-core` answers: `{"status":{...}}`, `{"history":{...}}` or `{"error":"..."}`.
+/// What `tw-core` answers: `{"status":{...}}`, `{"history":{...}}`, `{"network":"cut"}` or `{"error":"..."}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -136,6 +139,8 @@ pub enum Response {
     Status(Box<Status>),
     /// The answer to [`Request::History`].
     History(History),
+    /// The answer to [`Request::CutNetwork`]: how the network is after it, as in [`NetworkStatus::state`].
+    Network(String),
     /// The request was understood but could not be served.
     Error(String),
 }
@@ -217,6 +222,9 @@ pub struct Status {
     /// What was paused. Absent from older `tw-core` versions, read as nothing.
     #[serde(default)]
     pub pauses: PausesStatus,
+    /// Whether the network is cut. Absent from older `tw-core` versions, read as empty.
+    #[serde(default)]
+    pub network: NetworkStatus,
     /// What is plugged in. Absent from older `tw-core` versions, read as nothing.
     #[serde(default)]
     pub devices: DevicesStatus,
@@ -517,6 +525,18 @@ pub struct PauseStatus {
     pub shut_out: bool,
 }
 
+/// Whether the network of this machine is cut (ADR 0051).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetworkStatus {
+    /// `open`; `cut`; `no_firewall`: there is nothing here to cut it with; `failed`: the system refused; `unknown`: `tw-act` did not say. Empty from an
+    /// older `tw-core`, which cannot cut it.
+    pub state: String,
+    /// Since when it is cut, or when it was first seen to be.
+    pub since: Option<Timestamp>,
+    /// Who asked for it, when it is known.
+    pub uid: Option<u32>,
+}
+
 /// What is plugged into USB now (ADR 0020).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DevicesStatus {
@@ -698,6 +718,7 @@ pub fn write_request(writer: &mut impl Write, request: &Request) -> Result<(), A
         request: match request {
             Request::Status => RequestKind::Status,
             Request::History => RequestKind::History,
+            Request::CutNetwork => RequestKind::CutNetwork,
         },
     };
     let json = serde_json::to_vec(&envelope).map_err(|error| ApiError::Invalid(error.into()))?;
@@ -720,6 +741,7 @@ pub fn read_request(reader: &mut impl Read) -> Result<Request, ApiError> {
     Ok(match envelope.request {
         RequestKind::Status => Request::Status,
         RequestKind::History => Request::History,
+        RequestKind::CutNetwork => Request::CutNetwork,
     })
 }
 
