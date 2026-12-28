@@ -24,6 +24,7 @@ pub mod approvals;
 pub mod command;
 pub mod held;
 pub mod net;
+pub mod network;
 pub mod pairs;
 pub mod places;
 pub mod script;
