@@ -1,6 +1,6 @@
 //! System events (`tw.event/2`): something about the system itself was changed or tried, as its own log tells it (ADR 0032).
 //!
-//! `tw-core` builds them from the event log of Windows. Who did it is only a name, and not always there: a log does not say which process
+//! `tw-core` builds them from the event log of Windows, and on Linux from the commands that turn the firewall off (ADR 0054). Who did it is only a name, and not always there: a log does not say which process
 //! asked, so there is no actor.
 
 use crate::{CutText, FilePath, UserName};
@@ -40,6 +40,10 @@ pub enum Trace {
     AntivirusOff,
     /// The antivirus was told to look away.
     AntivirusWeakened,
+    /// The firewall was turned off.
+    FirewallOff,
+    /// The firewall was told to let everyone in.
+    FirewallWeakened,
     /// The antivirus found something.
     MalwareFound,
     /// A log was emptied.
@@ -64,11 +68,13 @@ pub enum Trace {
 
 impl Trace {
     /// Every trace, the most serious first: a command with several has the first of them.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::PasswordsDumped,
         Self::BackupsDeleted,
         Self::AntivirusOff,
         Self::AntivirusWeakened,
+        Self::FirewallOff,
+        Self::FirewallWeakened,
         Self::MalwareFound,
         Self::LogCleared,
         Self::DownloadAndRun,
@@ -89,6 +95,8 @@ impl Trace {
             Self::BackupsDeleted => "backups_deleted",
             Self::AntivirusOff => "antivirus_off",
             Self::AntivirusWeakened => "antivirus_weakened",
+            Self::FirewallOff => "firewall_off",
+            Self::FirewallWeakened => "firewall_weakened",
             Self::MalwareFound => "malware_found",
             Self::LogCleared => "log_cleared",
             Self::DownloadAndRun => "download_and_run",
