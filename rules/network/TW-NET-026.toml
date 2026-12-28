@@ -1,0 +1,20 @@
+# AnyDesk, TeamViewer and their like (ADR 0052). They are honest programs: a false support has them installed, then uses the machine as if it were sitting at it.
+# What was there before Tracewarden is TW-NET-027. TW-RSP-009 stops the others until their owner says yes.
+# To allow one: a button of the application, or [control] allow, in config.toml (/etc/tracewarden, C:\ProgramData\Tracewarden).
+format = "tw.rule/1"
+id = "TW-NET-026"
+title = "A tool that lets someone control this machine started"
+severity = "high"
+attack = ["T1219.002"]                 # Remote Access Tools: Remote Desktop Software
+learn = "remote-control"
+category = "control"
+about = ["target.tool", "actor.exe"]
+
+[[match]]
+field = "target.new"
+present = true
+
+# Such a tool has several processes: the others are `more`, and are stopped as well.
+[[match]]
+field = "action"
+equals = "run"

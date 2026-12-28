@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 use tw_api::{AlertStatus, AskedStatus, ShownValue};
+use tw_schema::ToolName;
 use tw_schema::alert::Value;
 use tw_schema::escape::is_printable;
 
@@ -67,6 +68,8 @@ pub(crate) struct Approve {
     pub(crate) then: String,
     pub(crate) until: String,
     pub(crate) updates: String,
+    /// The whole question about a tool that lets someone elsewhere control this machine (ADR 0052).
+    pub(crate) control: String,
 }
 
 /// What is asked in a window about the network (ADR 0051).
@@ -238,6 +241,12 @@ impl Words {
             .find_map(|field| said.titles.get(&text(field)?));
         if let Some(title) = of_value {
             return Some(title.clone());
+        }
+        // Its name is one of our list.
+        let tool = text("target.tool").and_then(|tool| ToolName::new(tool).ok());
+        if let Some((tool, title)) = tool.zip(said.titles.get("tool")) {
+            let is_ours = tw_os::control::names().any(|name| tw_os::control::is_a(&tool, name));
+            return is_ours.then(|| title.replace("{name}", tool.as_str()));
         }
         let place = place::of(&text("target.path")?, &self.home)?;
         let title = said.titles.get(place.kind)?;

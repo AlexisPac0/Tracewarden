@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use tw_cli::words::Words;
 use tw_cli::{approve, dialog, hunt, pauses};
 use tw_engine::approve::Asked;
-use tw_schema::FilePath;
+use tw_schema::{FilePath, ToolName};
 
 use crate::print;
 
@@ -27,12 +27,11 @@ pub(crate) fn asks_to_let_in(what: &str) -> Result<bool, String> {
 }
 
 /// The programs kept out of the network.
-pub(crate) fn shut_out() -> Vec<FilePath> {
-    let programs = tw_os::network::shut_out_programs().unwrap_or_else(|error| {
+pub(crate) fn shut_out() -> Vec<(FilePath, Option<ToolName>)> {
+    tw_os::network::shut_out_programs().unwrap_or_else(|error| {
         eprintln!("tracewarden: cannot see who is kept out of the network: {error}");
         Vec::new()
-    });
-    programs.into_iter().map(|(program, _)| program).collect()
+    })
 }
 
 fn words() -> Result<Words, String> {

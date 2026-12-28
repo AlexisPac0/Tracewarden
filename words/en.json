@@ -338,6 +338,28 @@
       "what": "The same program opened a key or a token of yours and went to the Internet. With it, a thief gets into your code or your servers.",
       "you": "Yes, if you just used an editor or a tool that signs in with this key."
     },
+    "TW-NET-026": {
+      "titles": {
+        "tool": "{name} lets someone control your PC"
+      },
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Someone on the phone had you install it? Hang up, it is a scam. If it is you, allow it in Tracewarden.",
+      "what": "With it, someone else sees your screen and uses your PC as if they were sitting at it: your mail, your bank, your files. False technical supports always begin this way. Tracewarden stops it until you allow it, unless you chose otherwise in its settings.",
+      "you": "Yes, if you just installed it to help someone, or to be helped by someone that you called yourself. Never if they called you."
+    },
+    "TW-NET-027": {
+      "titles": {
+        "tool": "{name} can control your PC, and was already there"
+      },
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Do you use it? Then there is nothing to do. Otherwise, remove it: someone may have left it.",
+      "what": "It was on this PC before Tracewarden, which does not stop it. With it, someone else can see your screen and use your PC. A false technical support may have left it.",
+      "you": "Yes, if you use it, or if your company or your school installed it."
+    },
     "TW-PHY-001": {
       "facts": [
         "{text:target.vendor}",
@@ -446,6 +468,14 @@
       "tip": "To give it back: open Tracewarden, or restart this PC.",
       "what": "The network of this PC was cut with Tracewarden, or given back. While it is cut, nothing leaves this PC and nothing comes in, the local network included.",
       "you": "If you cut it, give it back once you looked at the alerts: the password of an administrator is asked, or a restart does it. If nobody here did, look at the alerts that came before."
+    },
+    "TW-RSP-009": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Is it yours? Allow it in Tracewarden. Otherwise, remove it.",
+      "what": "This tool lets someone elsewhere see and use this PC, and nobody allowed it here. On Linux, it is paused and its connections are closed. On Windows, it is closed and kept out of the network. In a simulation, it was only named.",
+      "you": "If so, allow it, under What was stopped in My PC now. If not, hang up if someone is on the phone, and remove it."
     },
     "TW-SELF-006": {
       "facts": [],
@@ -659,6 +689,7 @@
     }
   },
   "approve": {
+    "control": "{tool} will let someone elsewhere see this PC and use it as if they were sitting at it.\n\nSomeone on the phone, or a message on the screen, asks you to say yes? It is a scam: neither your bank nor Microsoft does this. Say no, and hang up.\n\nIs it you, or someone that you called yourself?",
     "question": "Is it normal?",
     "rights": {
       "secrets": "read your passwords, your private keys and your tokens",

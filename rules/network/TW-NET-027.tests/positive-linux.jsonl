@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDJ00000000000000CTR0008","time":"2026-12-28T08:00:00Z","host":"pc","source":"proc.control","category":"control","action":"found","actor":{"pid":4242,"ppid":4120,"uid":0,"exe":"/usr/bin/anydesk"},"target":{"tool":"AnyDesk","found":true},"container":null,"caused_by":null}

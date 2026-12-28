@@ -375,6 +375,30 @@
       "what": "Le même programme a ouvert une de tes clés ou un de tes jetons et est allé sur Internet. Avec, un voleur entre dans ton code ou sur tes serveurs.",
       "you": "Oui, si tu viens d’utiliser un éditeur ou un outil qui se connecte avec cette clé."
     },
+    "TW-NET-026": {
+      "title": "Un outil permet à quelqu’un de contrôler ton PC",
+      "titles": {
+        "tool": "{name} permet à quelqu’un de contrôler ton PC"
+      },
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "On te l’a fait installer au téléphone ? Raccroche, c’est une arnaque. Si c’est toi, autorise-le dans Tracewarden.",
+      "what": "Avec lui, quelqu’un d’autre voit ton écran et se sert de ton PC comme s’il était assis devant : tes mails, ta banque, tes fichiers. Les faux supports techniques commencent toujours comme ça. Tracewarden l’arrête tant que tu ne l’as pas autorisé, sauf si tu en as décidé autrement dans ses réglages.",
+      "you": "Oui, si tu viens de l’installer pour aider quelqu’un, ou pour être aidé par quelqu’un que tu as appelé toi-même. Jamais si c’est lui qui t’a appelé."
+    },
+    "TW-NET-027": {
+      "title": "Un outil qui peut contrôler ton PC était déjà là",
+      "titles": {
+        "tool": "{name} peut contrôler ton PC, et était déjà là"
+      },
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Tu t’en sers ? Alors il n’y a rien à faire. Sinon, désinstalle-le : quelqu’un l’a peut-être laissé.",
+      "what": "Il était sur ce PC avant Tracewarden, qui ne l’arrête donc pas. Avec lui, quelqu’un d’autre peut voir ton écran et se servir de ton PC. Un faux support technique l’a peut-être laissé.",
+      "you": "Oui, si tu t’en sers, ou si ton entreprise ou ton école l’a installé."
+    },
     "TW-PHY-001": {
       "title": "Un nouvel appareil a été branché",
       "facts": [
@@ -491,6 +515,14 @@
       "tip": "Pour le remettre : ouvre Tracewarden, ou redémarre ce PC.",
       "what": "Internet a été coupé sur ce PC avec Tracewarden, ou remis. Tant qu’il est coupé, rien ne sort de ce PC et rien n’y entre, réseau local compris.",
       "you": "Si c’est toi, remets-le une fois que tu as regardé les alertes : le mot de passe d’un administrateur est demandé, ou un redémarrage suffit. Si ce n’est personne d’ici, regarde les alertes d’avant."
+    },
+    "TW-RSP-009": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "C’est à toi ? Autorise-le dans Tracewarden. Sinon, désinstalle-le.",
+      "what": "Cet outil permet à quelqu’un, ailleurs, de voir ce PC et de s’en servir, et personne ne l’a autorisé ici. Sous Linux, il est mis en pause et ses connexions sont fermées. Sous Windows, il est fermé et interdit d’Internet. En simulation, il a seulement été nommé.",
+      "you": "Si oui, autorise-le, sous Ce qui a été arrêté dans Mon PC en ce moment. Sinon, raccroche si quelqu’un est au téléphone, et désinstalle-le."
     },
     "TW-SELF-006": {
       "title": "Le journal a été modifié : la suite a été mise de côté et recommencée",
@@ -731,6 +763,8 @@
     "A program would have been paused (simulation)": "Un programme aurait été mis en pause (simulation)",
     "A program was ended": "Un programme a été fermé",
     "A program would have been ended (simulation)": "Un programme aurait été fermé (simulation)",
+    "A tool to control this machine was stopped": "Un outil qui contrôle ce PC a été arrêté",
+    "A tool to control this machine would have been stopped (simulation)": "Un outil qui contrôle ce PC aurait été arrêté (simulation)",
     "A program that took passwords was paused": "Un programme qui prenait des mots de passe a été mis en pause",
     "A program that took passwords would have been paused (simulation)": "Un programme qui prenait des mots de passe aurait été mis en pause (simulation)",
     "A program that took passwords was ended": "Un programme qui prenait des mots de passe a été fermé",
@@ -743,6 +777,7 @@
     "The engine missed events: detections may have been missed": "Tracewarden n’a pas tout vu : des attaques ont pu passer inaperçues"
   },
   "approve": {
+    "control": "{tool} permettra à quelqu’un d’autre de voir ce PC et de s’en servir comme s’il était assis devant.\n\nQuelqu’un au téléphone, ou un message à l’écran, te demande de dire oui ? C’est une arnaque : ni ta banque ni Microsoft ne font ça. Dis non, et raccroche.\n\nC’est toi, ou quelqu’un que tu as appelé toi-même ?",
     "question": "C’est normal ?",
     "rights": {
       "secrets": "lire tes mots de passe, tes clés privées et tes jetons",
