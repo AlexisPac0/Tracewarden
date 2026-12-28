@@ -491,6 +491,10 @@ fn scout(config: &SecretsConfig, gate: &Gate, watched: &Mutex<Arc<Watched>>, sto
             &before,
             &mut |file, is_folder| gate.mark(file, is_folder),
             &mut |path, error| {
+                // Links that Chrome leaves beside its profiles while it runs: they lead to none.
+                if path.contains("/Singleton") {
+                    return;
+                }
                 if told.insert(path.to_owned()) {
                     let path = readable(Path::new(path).as_os_str());
                     tracing::warn!(path = %path.escape_debug(), %error, "this secret is not watched");
