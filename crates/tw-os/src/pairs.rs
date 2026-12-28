@@ -11,7 +11,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use tw_schema::{Event, Process};
+use tw_schema::{Event, Process, Secret, Target};
 
 /// How long what a process did is remembered: a little less than the hour that `tw-core` looks back.
 const KEPT: Duration = Duration::from_secs(58 * 60);
@@ -22,6 +22,10 @@ const MOST_GONE: usize = 2048;
 
 /// How many times in a while the same program is followed once it opened the same secret: `git` or `ssh` may run every ten seconds.
 const MOST_TIMES: u32 = 6;
+
+/// The same for the passwords of a browser or of the desktop, that few programs read. A thief is stopped each time (ADR 0050): a few quick starts must not
+/// hide the next one.
+const MOST_TIMES_PASSWORDS: u32 = 60;
 
 /// Most programs and secrets whose times are counted.
 const MOST_COUNTED: usize = 4096;
@@ -95,8 +99,11 @@ impl Memory {
     ) -> Vec<Event> {
         self.forget(now);
         let is_same = |(before, done): &(String, Done)| done.who == *who && before == path;
-        if untold.is_some() && (self.opened.iter().any(is_same) || !self.count(who, path, now)) {
-            return Vec::new();
+        if let Some(event) = &untold {
+            let most = most_times(event);
+            if self.opened.iter().any(is_same) || self.count(who, path, now) > most {
+                return Vec::new();
+            }
         }
         self.opened.retain(|before| !is_same(before));
         if self.opened.len() >= MOST_OPENED {
@@ -165,8 +172,8 @@ impl Memory {
         }
     }
 
-    /// Whether this program did not open this secret too many times to be followed again.
-    fn count(&mut self, who: &Process, path: &str, now: Instant) -> bool {
+    /// How many times this program opened this secret in a while, with this one.
+    fn count(&mut self, who: &Process, path: &str, now: Instant) -> u32 {
         if self.times.len() >= MOST_COUNTED {
             let is_recent = |since: Instant| now.duration_since(since) < KEPT;
             self.times.retain(|_, (since, _)| is_recent(*since));
@@ -180,7 +187,18 @@ impl Memory {
             (*since, *times) = (now, 0);
         }
         *times = times.saturating_add(1);
-        *times <= MOST_TIMES
+        *times
+    }
+}
+
+/// How many times a program that opens this secret is followed.
+fn most_times(event: &Event) -> u32 {
+    let Some(Target::File(file)) = event.target() else {
+        return MOST_TIMES;
+    };
+    match file.secret {
+        Some(Secret::Browser | Secret::Keyring | Secret::GpgKey) => MOST_TIMES_PASSWORDS,
+        _ => MOST_TIMES,
     }
 }
 
@@ -199,9 +217,7 @@ pub fn is_near(ip: IpAddr) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use tw_schema::{
-        Action, Body, EventId, FilePath, FileTarget, Hostname, Secret, Source, Target, Timestamp,
-    };
+    use tw_schema::{Action, Body, EventId, FilePath, FileTarget, Hostname, Source, Timestamp};
 
     use super::*;
 
@@ -216,11 +232,15 @@ mod tests {
         }
     }
 
-    /// Any event: only its number is looked at here.
+    /// Any event: only its number and its secret are looked at here.
     fn event() -> Event {
+        opening(Secret::Browser)
+    }
+
+    fn opening(secret: Secret) -> Event {
         let target = Target::File(FileTarget {
             path: FilePath::new(COOKIES).unwrap(),
-            secret: Some(Secret::Browser),
+            secret: Some(secret),
             scrambled: false,
             script: None,
         });
@@ -341,18 +361,20 @@ mod tests {
 
     #[test]
     fn a_program_that_runs_all_the_time_is_followed_a_few_times() {
-        let mut pairs = Memory::default();
-        let now = Instant::now();
-        let mut run = |pid, path: &str, now| {
-            let who = process(pid, 1, "/usr/bin/git");
-            pairs.opened(&who, path, Some(event()), now);
-            pairs.gone(&who, Some(event()), now).len()
-        };
-        let told: usize = (100..600).map(|pid| run(pid, COOKIES, now)).sum();
-        assert_eq!(told, 2 * 6);
-        // Another secret, or later: it is followed.
-        assert_eq!(run(600, "/home/al/.ssh/id", now), 2);
-        assert_eq!(run(601, COOKIES, now + KEPT), 2);
+        for (secret, most) in [(Secret::GitToken, 6), (Secret::Browser, 60)] {
+            let mut pairs = Memory::default();
+            let now = Instant::now();
+            let mut run = |pid, path: &str, now| {
+                let who = process(pid, 1, "/usr/bin/git");
+                pairs.opened(&who, path, Some(opening(secret)), now);
+                pairs.gone(&who, Some(event()), now).len()
+            };
+            let told: usize = (100..600).map(|pid| run(pid, COOKIES, now)).sum();
+            assert_eq!(told, 2 * most);
+            // Another secret, or later: it is followed.
+            assert_eq!(run(600, "/home/al/.ssh/id", now), 2);
+            assert_eq!(run(601, COOKIES, now + KEPT), 2);
+        }
     }
 
     #[test]
