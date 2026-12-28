@@ -364,3 +364,20 @@ fn ransomware_is_simulated_until_the_owner_says_otherwise() {
         assert!(load(&format!("[ransomware]\n{bad}\n")).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn a_theft_is_simulated_until_the_owner_says_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let load = |text: &str| CoreConfig::load(&write(dir.path(), text));
+    assert_eq!(load("").unwrap().theft.mode, PauseMode::Simulate);
+    let read = load("[theft]\nmode = \"pause\"\n").unwrap();
+    assert_eq!(read.theft.mode, PauseMode::Pause);
+    assert_eq!(
+        read.ransomware.mode,
+        PauseMode::Simulate,
+        "each has its own"
+    );
+    for bad in ["mode = \"end\"", "mode = \"cut\"", "socket = \"/x\""] {
+        assert!(load(&format!("[theft]\n{bad}\n")).is_err(), "{bad}");
+    }
+}

@@ -48,6 +48,9 @@
 //! [ransomware]
 //! mode = "simulate"          # or "pause" ("end" on Windows), or "off"
 //!
+//! [theft]
+//! mode = "simulate"          # the same
+//!
 //! [capture]
 //! allow = ["/home/alice/apps/obs"]
 //!
@@ -71,7 +74,7 @@ use tw_os::places;
 
 use crate::bans::BansConfig;
 use crate::devices::DevicesConfig;
-use crate::pauses::RansomwareSection;
+use crate::pauses::{RansomwareSection, TheftSection};
 
 /// Default path of the configuration file.
 pub const DEFAULT_CONFIG_PATH: &str = places::CONFIG;
@@ -119,6 +122,8 @@ pub struct CoreConfig {
     pub bans: BansConfig,
     /// What to do when files are being encrypted (ADR 0030).
     pub ransomware: RansomwareSection,
+    /// What to do when a program takes passwords away (ADR 0050).
+    pub theft: TheftSection,
     /// What is plugged into this machine (ADR 0020).
     pub devices: DevicesConfig,
     /// Who may open passwords and private keys (ADR 0022).
@@ -312,6 +317,7 @@ impl CoreConfig {
             rules: RulesSection::default(),
             bans,
             ransomware,
+            theft: TheftSection::default(),
             devices,
             secrets: AllowSection::default(),
             tokens: AllowSection::default(),
@@ -347,6 +353,7 @@ impl CoreConfig {
             return Err("approvals.file must be an absolute path to a file");
         }
         self.ransomware.mode.check()?;
+        self.theft.mode.check()?;
         let socket = &self.ransomware.socket;
         if !socket.is_absolute() || socket.file_name().is_none() {
             return Err("ransomware.socket must be an absolute path to a file");

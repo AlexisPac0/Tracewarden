@@ -304,22 +304,28 @@ pub(crate) fn ban(host: &Hostname, time: Timestamp, ban: Ban) -> Option<Alert> {
     ))
 }
 
-/// TW-RSP-005: a process was paused or ended, or would have been.
+/// TW-RSP-005, or TW-RSP-007 for a theft: a process was paused or ended, or would have been.
 pub(crate) fn pause(host: &Hostname, time: Timestamp, pause: Pause) -> Option<Alert> {
-    let (severity, title) = match (pause.simulated, pause.ended) {
-        (true, false) => (
-            Severity::Info,
-            "A program would have been paused (simulation)",
-        ),
-        (true, true) => (
-            Severity::Info,
-            "A program would have been ended (simulation)",
-        ),
-        // Someone has to decide what comes next.
-        (false, false) => (Severity::High, "A program was paused"),
-        (false, true) => (Severity::High, "A program was ended"),
+    let is_theft = pause.role.is_theft();
+    let title = match (is_theft, pause.simulated, pause.ended) {
+        (false, true, false) => "A program would have been paused (simulation)",
+        (false, true, true) => "A program would have been ended (simulation)",
+        (false, false, false) => "A program was paused",
+        (false, false, true) => "A program was ended",
+        (true, true, false) => "A program that took passwords would have been paused (simulation)",
+        (true, true, true) => "A program that took passwords would have been ended (simulation)",
+        (true, false, false) => "A program that took passwords was paused",
+        (true, false, true) => "A program that took passwords was ended",
     };
-    let feature = self_feature("TW-RSP-005")?;
+    // Someone has to decide what comes next.
+    let severity = match pause.simulated {
+        true => Severity::Info,
+        false => Severity::High,
+    };
+    let feature = self_feature(match is_theft {
+        true => "TW-RSP-007",
+        false => "TW-RSP-005",
+    })?;
     Some(alert(
         host,
         time,

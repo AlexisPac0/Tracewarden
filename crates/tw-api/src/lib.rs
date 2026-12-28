@@ -473,11 +473,14 @@ pub struct SparedStatus {
     pub reason: String,
 }
 
-/// The programs that `tw-core` had paused, or would have (ADR 0030).
+/// The programs that `tw-core` had paused, or would have (ADR 0030, ADR 0050).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PausesStatus {
-    /// `simulate`: nothing is paused; `pause`; `off`. Empty from an older `tw-core`, which pauses nothing.
+    /// For ransomware: `simulate`: nothing is paused; `pause`, or `end` on Windows; `off`. Empty from an older `tw-core`, which pauses nothing.
     pub mode: String,
+    /// The same for the thieves of passwords. Empty from an older `tw-core`, which does not stop them.
+    #[serde(default)]
+    pub theft: String,
     /// Whether `tw-act` is there: without it, nothing can be paused.
     pub connected: bool,
     /// How many were paused, or would have been, since `tw-core` started.
@@ -497,7 +500,8 @@ pub struct PauseStatus {
     pub uid: u32,
     /// Its program, if it was still there.
     pub exe: Option<FilePath>,
-    /// `writer`: it turned files to noise; `parent`: it started what did.
+    /// `writer`: it turned files to noise; `parent`: it started what did; `sender`: it went to the Internet once a secret was read; `reader`: it read
+    /// the secret.
     pub role: String,
     /// The rule that fired.
     pub rule: String,
@@ -505,6 +509,12 @@ pub struct PauseStatus {
     pub paused: bool,
     /// What was done, or why it was not, in a few words.
     pub outcome: String,
+    /// How many of its connections were closed, or would have been.
+    #[serde(default)]
+    pub closed: u32,
+    /// Whether its program was shut out of the network, on Windows: it still is, until its owner lets it in.
+    #[serde(default)]
+    pub shut_out: bool,
 }
 
 /// What is plugged into USB now (ADR 0020).

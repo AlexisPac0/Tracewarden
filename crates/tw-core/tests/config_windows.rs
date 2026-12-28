@@ -60,6 +60,8 @@ fn a_path_has_a_letter() {
 #[test]
 fn a_program_can_be_ended_and_not_paused() {
     let mode = |mode: &str| read(&format!("[ransomware]\nmode = \"{mode}\"\n"));
+    let theft = read("[theft]\nmode = \"end\"\n").unwrap().theft;
+    assert_eq!(theft.mode, tw_core::pauses::PauseMode::End);
     assert_eq!(
         mode("end").unwrap().ransomware.mode,
         tw_core::pauses::PauseMode::End

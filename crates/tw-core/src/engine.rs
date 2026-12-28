@@ -7,7 +7,7 @@
 //!   names a sample of their keys.
 //! - A firing that names an address may have it banned ([`crate::bans`]), for now in words only: a
 //!   `ban` alert follows the one that says why.
-//! - A firing of TW-FIL-007 may have a process paused ([`crate::pauses`]): a `pause` alert follows once `tw-act` answered.
+//! - A firing of TW-FIL-007 or of TW-NET-024 may have a process paused ([`crate::pauses`]): a `pause` alert follows once `tw-act` answered.
 //! - Rules that follow others (ADR 0047) are told of every firing of those, whatever the limits say.
 //! - Refused rule files raise TW-SELF-009 at start; a rule that drops keys, and events the bus
 //!   dropped for the engine (checked every second, reported at most once an hour, and when the
@@ -432,7 +432,8 @@ impl Engine {
                     // Whatever the limits say: they are about how much is said.
                     let ban = self.bans.decide(&rule.info.feature, &firing.key, wall);
                     said.banned.extend(ban);
-                    self.pauses.fired(&rule.info.feature, &firing.key, wall);
+                    self.pauses
+                        .fired(&rule.info.feature, &firing.key, &firing.who, wall);
                     match self
                         .limits
                         .admit(position, firing.severity, &firing.key, now, wall)
@@ -454,8 +455,12 @@ impl Engine {
                         }
                     }
                 }
-                // It was told lately.
-                Signal::Again(_) => continue,
+                // It was told lately: there is nothing to say, and something to stop.
+                Signal::Again(again) => {
+                    self.pauses
+                        .fired_again(&rule.info.feature, &again.who, wall);
+                    continue;
+                }
                 Signal::StateFull(full) => alerts::state_full(
                     &self.host,
                     wall,
