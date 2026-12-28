@@ -22,6 +22,7 @@ fn started(path: &str, args: &[&str]) -> Record {
         args: args.iter().map(|arg| (*arg).to_owned()).collect(),
         args_total: 0,
         remote: None,
+        network: 0,
     }
 }
 
@@ -102,6 +103,29 @@ fn what_is_never_ordinary_is_told_each_time() {
             assert!(teller.event(record.clone(), Instant::now()).is_some());
         }
     }
+}
+
+#[test]
+fn a_firewall_that_is_turned_off_is_told_each_time() {
+    let mut teller = teller();
+    teller.network = Some(4_026_531_840);
+    let now = Instant::now();
+    let systemctl = "/usr/bin/systemctl";
+    let status = || started(systemctl, &["systemctl", "status", "firewalld"]);
+    let stop = |network: u32| Record {
+        network,
+        ..started(systemctl, &["systemctl", "stop", "firewalld"])
+    };
+    assert!(teller.event(status(), now).is_some());
+    assert!(teller.event(status(), now).is_none());
+    for _ in 0..2 {
+        let (_, target) = parts(teller.event(stop(4_026_531_840), now).unwrap());
+        assert!(!target.start.own_network);
+    }
+    // In a container, it is a program like any other.
+    let (_, target) = parts(teller.event(stop(4_026_532_290), now).unwrap());
+    assert!(target.start.own_network);
+    assert!(teller.event(stop(4_026_532_290), now).is_none());
 }
 
 #[test]

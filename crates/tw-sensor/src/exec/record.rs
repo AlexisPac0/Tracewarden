@@ -42,6 +42,8 @@ pub(super) struct Record {
     /// All their bytes, with the zero at the end of each.
     pub(super) args_total: u32,
     pub(super) remote: Option<(IpAddr, u16)>,
+    /// The number of the network that it sees; 0 if the kernel could not say.
+    pub(super) network: u32,
 }
 
 impl Record {
@@ -93,6 +95,7 @@ impl Record {
             args: self::names(args),
             args_total: u32_at(44)?,
             remote: ip.map(|ip| (ip, port)),
+            network: u32_at(68)?,
         })
     }
 }

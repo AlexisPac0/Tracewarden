@@ -5,7 +5,7 @@
 //!
 //! - **It is loaded once, at the start, with rights given up right after** (see [`crate::rights`]).
 //! - **What repeats is told once every 10 minutes**: a build starts the same compiler ten thousand times. What is never
-//!   ordinary (root gained, no file, a connection as its input) is told each time.
+//!   ordinary (root gained, no file, a connection as its input, a firewall turned off) is told each time.
 //! - **It decides nothing**: rules do, in `tw-core`.
 
 mod record;
@@ -352,6 +352,8 @@ struct Teller {
     /// When each different start was told, by its hash.
     told: HashMap<u64, Instant>,
     recent: Recent,
+    /// The number of the network of the machine, if it is known.
+    network: Option<u32>,
     /// Tells those that let someone else control this machine.
     control: Option<control::Teller>,
 }
@@ -365,6 +367,7 @@ impl Teller {
             unknown: FilePath::new(UNKNOWN).map_err(io::Error::other)?,
             told: HashMap::new(),
             recent: Recent::default(),
+            network: network_of_the_machine(),
             control: None,
         })
     }
@@ -413,6 +416,10 @@ impl Teller {
             script,
             fileless: record.fileless,
             gained_root: record.gained_root,
+            own_network: record.network != 0
+                && self
+                    .network
+                    .is_some_and(|network| network != record.network),
             remote: record.remote.map(|(ip, port)| Remote::new(ip, Some(port))),
         };
         let actor = Process {
@@ -421,7 +428,10 @@ impl Teller {
             uid: record.before_uid,
             exe: before.unwrap_or_else(|| self.unknown.clone()),
         };
-        let is_never_ordinary = start.gained_root || start.fileless || start.remote.is_some();
+        let is_never_ordinary = start.gained_root
+            || start.fileless
+            || start.remote.is_some()
+            || (!start.own_network && is_about_the_firewall(&record.args));
         if !self.is_new(&actor, &exe, &start, &record.args, now) && !is_never_ordinary {
             return None;
         }
@@ -476,6 +486,19 @@ impl Teller {
             }
         }
     }
+}
+
+/// Whether this command turns a firewall off, or opens it to everyone.
+fn is_about_the_firewall(args: &[String]) -> bool {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    tw_os::firewall::change(&args).is_some()
+}
+
+/// `net:[4026531840]`, as the first process sees it: ours is another one, which has nothing in it.
+fn network_of_the_machine() -> Option<u32> {
+    let link = std::fs::read_link("/proc/1/ns/net").ok()?;
+    let number = link.to_str()?.strip_prefix("net:[")?.strip_suffix(']')?;
+    number.parse().ok()
 }
 
 /// The arguments, and how much there was if the kernel could not give them all.

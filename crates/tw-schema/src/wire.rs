@@ -186,6 +186,7 @@ struct WireTarget {
     script: Option<FilePath>,
     fileless: Option<bool>,
     gained_root: Option<bool>,
+    own_network: Option<bool>,
     remote_ip: Option<IpAddr>,
     remote_port: Option<u16>,
     what: Option<Trace>,
@@ -265,6 +266,12 @@ impl TryFrom<WireEvent> for Event {
             return Err(ValidationError::InvalidValue {
                 field: "target.script",
                 reason: "in a file event, it is not part of tw.event/2",
+            });
+        }
+        if version != Version::V3 && target.own_network.is_some() {
+            return Err(ValidationError::InvalidValue {
+                field: "target.own_network",
+                reason: "it is not part of tw.event/2",
             });
         }
         if seals.len() > Seal::MOST {
@@ -374,7 +381,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 60] {
+    fn fields(&self) -> [(&'static str, bool); 61] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -440,6 +447,7 @@ impl WireTarget {
             ("target.script", self.script.is_some()),
             ("target.fileless", self.fileless.is_some()),
             ("target.gained_root", self.gained_root.is_some()),
+            ("target.own_network", self.own_network.is_some()),
             ("target.remote_ip", self.remote_ip.is_some()),
             ("target.remote_port", self.remote_port.is_some()),
             ("target.what", self.what.is_some()),
@@ -469,6 +477,7 @@ impl WireTarget {
             || self.script.is_some()
             || self.fileless.is_some()
             || self.gained_root.is_some()
+            || self.own_network.is_some()
             || self.remote_ip.is_some()
             || self.remote_port.is_some()
     }
@@ -502,6 +511,7 @@ impl WireTarget {
                         "target.script",
                         "target.fileless",
                         "target.gained_root",
+                        "target.own_network",
                         "target.remote_ip",
                         "target.remote_port",
                     ],
@@ -516,6 +526,7 @@ impl WireTarget {
                     script: self.script,
                     fileless: flag("target.fileless", self.fileless)?,
                     gained_root: flag("target.gained_root", self.gained_root)?,
+                    own_network: flag("target.own_network", self.own_network)?,
                     remote,
                 };
                 let exe = self.exe.ok_or_else(|| missing("target.exe"))?;
@@ -1049,6 +1060,8 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     gained_root: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    own_network: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     remote_ip: Option<IpAddr>,
     #[serde(skip_serializing_if = "Option::is_none")]
     remote_port: Option<u16>,
@@ -1096,6 +1109,7 @@ impl<'a> WireTargetRef<'a> {
                     script: process.start.script.as_ref(),
                     fileless: process.start.fileless.then_some(true),
                     gained_root: process.start.gained_root.then_some(true),
+                    own_network: process.start.own_network.then_some(true),
                     remote_ip: process.start.remote.map(|remote| remote.ip()),
                     remote_port: process.start.remote.and_then(|remote| remote.port()),
                     ..Self::default()

@@ -32,6 +32,7 @@ fn samples() -> Vec<(Category, Event)> {
                 script: Some(FilePath::new("/tmp/x.sh").unwrap()),
                 fileless: true,
                 gained_root: true,
+                own_network: true,
                 remote: Some(Remote::new("203.0.113.7".parse().unwrap(), Some(4444))),
             },
         }),

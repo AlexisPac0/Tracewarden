@@ -162,8 +162,17 @@ fn a_start_says_the_real_path_the_arguments_and_who_started_it() {
     assert_eq!(actor.ppid, Some(std::process::id()));
     assert_eq!((actor.uid, target.start.uid), (0, Some(0)));
     let start = &target.start;
-    assert!(!start.gained_root && !start.fileless);
+    assert!(!start.gained_root && !start.fileless && !start.own_network);
     assert_eq!((&start.script, &start.remote), (&None, &None));
+
+    // As in a container.
+    run(
+        Command::new("unshare").args(["--net", me().to_str().unwrap()]),
+        "alone",
+    );
+    let (_, target) =
+        bench.next(|target| has("alone")(target) && Path::new(target.exe.as_str()) == me());
+    assert!(target.start.own_network);
 
     let long = "x".repeat(3000);
     run(Command::new(me()).args([&long, &long]), "two");
