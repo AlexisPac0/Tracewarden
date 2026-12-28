@@ -61,6 +61,7 @@ fn status() -> Status {
             total: 1,
             latest: Vec::new(),
         },
+        network: tw_api::NetworkStatus::default(),
         bans: tw_api::BansStatus {
             mode: "simulate".to_owned(),
             active: 2,

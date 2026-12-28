@@ -47,6 +47,7 @@ fn status() -> Status {
         web: tw_api::WebStatus::default(),
         bans: tw_api::BansStatus::default(),
         pauses: tw_api::PausesStatus::default(),
+        network: tw_api::NetworkStatus::default(),
         devices: tw_api::DevicesStatus::default(),
         approvals: tw_api::ApprovalsStatus::default(),
         journal: JournalStatus {
@@ -120,10 +121,25 @@ fn a_history_request_has_the_documented_form_too() {
 }
 
 #[test]
+fn cutting_the_network_is_asked_and_never_giving_it_back() {
+    let mut bytes = Vec::new();
+    tw_api::write_request(&mut bytes, &Request::CutNetwork).unwrap();
+    assert_eq!(bytes, request_bytes(br#"{"request":"cut_network"}"#));
+    assert_eq!(
+        tw_api::read_request(&mut Cursor::new(bytes)).unwrap(),
+        Request::CutNetwork
+    );
+    let mut bytes = Vec::new();
+    tw_api::write_response(&mut bytes, &Response::Network("cut".to_owned())).unwrap();
+    assert_eq!(bytes[4..], *br#"{"network":"cut"}"#);
+}
+
+#[test]
 fn requests_are_decoded_strictly() {
     for json in [
         &br#"{"request":"status","extra":1}"#[..],
         br#"{"request":"stop"}"#,
+        br#"{"request":"give_network_back"}"#,
         br#"{"request":"Status"}"#,
         br#"{}"#,
         br#"[]"#,

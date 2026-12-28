@@ -47,6 +47,7 @@ fn status() -> Status {
         logins: tw_api::LoginsStatus::default(),
         web: tw_api::WebStatus::default(),
         pauses: tw_api::PausesStatus::default(),
+        network: tw_api::NetworkStatus::default(),
         bans: tw_api::BansStatus::default(),
         devices: tw_api::DevicesStatus::default(),
         approvals: tw_api::ApprovalsStatus::default(),
@@ -61,7 +62,7 @@ fn status() -> Status {
     }
 }
 
-fn answer(request: Request) -> Response {
+fn answer(request: Request, _: Option<u32>) -> Response {
     match request {
         Request::Status => Response::Status(Box::new(status())),
         _ => Response::Error("not here".to_owned()),

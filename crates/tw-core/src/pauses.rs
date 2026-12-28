@@ -334,7 +334,7 @@ impl Pauses {
             let mut shown = status(&asked, now, exe, answer.outcome.reason());
             shown.paused = answer.outcome == Outcome::Paused;
             shown.closed = answer.closed;
-            shown.shut_out = answer.shut_out && answer.outcome == Outcome::Ended;
+            shown.shut_out = answer.shut_out && answer.outcome != Outcome::WouldEnd;
             show(&mut self.latest, shown);
             let ended = matches!(answer.outcome, Outcome::Ended | Outcome::WouldEnd);
             let is_done = ended || matches!(answer.outcome, Outcome::Paused | Outcome::WouldPause);

@@ -44,7 +44,8 @@ use crate::engine::{self, EngineHandle, EngineSetup};
 use crate::history::HistoryKeeper;
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
-use crate::pauses::{PauseMode, Pauses};
+use crate::network;
+use crate::pauses::Pauses;
 use crate::rules;
 use crate::socket::check_directory;
 use crate::status::{self, ProfileView, Refused, StatusSource};
@@ -94,7 +95,7 @@ pub struct Daemon {
     /// `None` when it is off, or could not start.
     devices: Option<Devices>,
     engine: EngineHandle,
-    /// `None` when nothing is to be paused, or when its socket could not be set up.
+    /// `None` when its socket could not be set up.
     actor: Option<ActorSocket>,
     storage: StorageHandle,
     status: StatusSource,
@@ -148,18 +149,15 @@ impl Daemon {
             }
         };
         let ransomware = &config.ransomware;
-        let is_off = ransomware.mode == PauseMode::Off && config.theft.mode == PauseMode::Off;
-        let (actor, link) = match (!is_off)
-            .then(|| ActorSocket::start(&ransomware.socket, ransomware.allowed_uid))
-            .transpose()
-        {
-            Ok(Some((socket, link, answers))) => (Some(socket), Some((link, answers))),
-            Ok(None) => (None, None),
+        // Always there: the network can be cut whatever is done about programs.
+        let (actor, link) = match ActorSocket::start(&ransomware.socket, ransomware.allowed_uid) {
+            Ok((socket, link, answers)) => (Some(socket), Some((link, answers))),
             Err(error) => {
-                tracing::error!(%error, "no socket for tw-act: NOTHING WILL BE STOPPED");
+                tracing::error!(%error, "no socket for tw-act: NOTHING WILL BE STOPPED OR CUT");
                 (None, None)
             }
         };
+        let network = actor.as_ref().map(ActorSocket::network).unwrap_or_default();
         let refused = Refused::of(&rules, &config.rules.dir);
         let setup = EngineSetup {
             rules,
@@ -171,6 +169,7 @@ impl Daemon {
                 .map(|tampering| restarted(tampering, &config.journal.dir)),
             bans: Bans::open(&config.bans),
             pauses: Pauses::new(ransomware.mode, config.theft.mode, link),
+            network: network.clone(),
             allowed: config.allowed(),
             approvals: config.approvals.file.clone(),
         };
@@ -206,6 +205,7 @@ impl Daemon {
             alerts: storage.alerts(),
             bans: engine.bans(),
             pauses: engine.pauses(),
+            network: network.clone(),
             devices: devices_view,
             profile,
             approvals: engine.approvals(),
@@ -215,10 +215,14 @@ impl Daemon {
         let (api, disabled_marker) = match ApiServer::start_for_group(
             &config.api.socket,
             &config.api.group,
-            move |request| {
+            move |request, asker| {
                 match request {
                     Request::Status => Response::Status(Box::new(source.status())),
                     Request::History => Response::History(history_view.read()),
+                    Request::CutNetwork => {
+                        let after = network.cut(asker);
+                        Response::Network(network::state(Some(after)).to_owned())
+                    }
                     // One that `tw-api` knows and this daemon does not serve yet.
                     _ => Response::Error("unsupported request".to_owned()),
                 }
