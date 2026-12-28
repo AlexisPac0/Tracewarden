@@ -73,15 +73,19 @@ fn start() -> impl Strategy<Value = Start> {
         option::of(path()),
         any::<bool>(),
         any::<bool>(),
+        any::<bool>(),
         remote,
     )
-        .prop_map(|(uid, script, fileless, gained_root, remote)| Start {
-            uid,
-            script,
-            fileless,
-            gained_root,
-            remote: remote.map(|(ip, port)| Remote::new(ip, port)),
-        })
+        .prop_map(
+            |(uid, script, fileless, gained_root, own_network, remote)| Start {
+                uid,
+                script,
+                fileless,
+                gained_root,
+                own_network,
+                remote: remote.map(|(ip, port)| Remote::new(ip, port)),
+            },
+        )
 }
 
 fn target() -> impl Strategy<Value = Target> {

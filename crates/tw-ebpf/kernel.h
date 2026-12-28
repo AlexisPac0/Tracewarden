@@ -133,6 +133,18 @@ struct cred {
 	struct user_namespace *user_ns;
 };
 
+struct ns_common {
+	u32 inum;
+};
+
+struct net {
+	struct ns_common ns;
+};
+
+struct nsproxy {
+	struct net *net_ns;
+};
+
 struct task_struct {
 	int pid;
 	int tgid;
@@ -140,6 +152,7 @@ struct task_struct {
 	struct cred *real_cred;
 	struct mm_struct *mm;
 	struct files_struct *files;
+	struct nsproxy *nsproxy;
 	/* One more at each start of a program. A fork keeps it. */
 	u32 self_exec_id;
 };

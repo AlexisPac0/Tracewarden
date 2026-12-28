@@ -304,6 +304,8 @@ pub struct Start {
     pub fileless: bool,
     /// Whether it runs as root, though what started it was not root and had no right to become it.
     pub gained_root: bool,
+    /// Whether it has a network of its own, as what runs in a container does: what it does there changes nothing for the machine. Since `tw.event/3`.
+    pub own_network: bool,
     /// The other end of the network connection that is its input or its output.
     pub remote: Option<Remote>,
 }

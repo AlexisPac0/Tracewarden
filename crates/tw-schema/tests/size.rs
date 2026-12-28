@@ -47,6 +47,7 @@ fn worst_event() -> Event {
                     script: Some(FilePath::new(worst(FilePath::MAX_LEN)).unwrap()),
                     fileless: true,
                     gained_root: true,
+                    own_network: true,
                     remote: Some(Remote::new(
                         "2001:db8:1111:2222:3333:4444:5555:6666".parse().unwrap(),
                         Some(65535),

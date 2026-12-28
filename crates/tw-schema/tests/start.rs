@@ -39,7 +39,7 @@ fn everything_known_of_a_start_is_beside_the_program_and_comes_back() {
     let start = read(&event(&more)).unwrap();
     assert_eq!(start.uid, Some(0));
     assert_eq!(start.script.as_ref().unwrap().as_str(), "/tmp/x.sh");
-    assert!(start.fileless && start.gained_root);
+    assert!(start.fileless && start.gained_root && !start.own_network);
     assert_eq!(
         start.remote,
         Some(Remote::new("203.0.113.7".parse().unwrap(), Some(4444)))
@@ -48,6 +48,18 @@ fn everything_known_of_a_start_is_beside_the_program_and_comes_back() {
     let again = Event::from_json(event(&more).to_string().as_bytes()).unwrap();
     let again: Value = serde_json::from_str(&again.to_json().unwrap()).unwrap();
     assert_eq!(again["target"], event(&more)["target"]);
+}
+
+#[test]
+fn a_network_of_its_own_is_said_since_version_3() {
+    let mut event = event(&json!({ "own_network": true }));
+    let refused = read(&event).unwrap_err();
+    assert!(refused.contains("target.own_network"), "{refused}");
+    event["schema"] = json!("tw.event/3");
+    assert!(read(&event).unwrap().own_network);
+    let again = Event::from_json(event.to_string().as_bytes()).unwrap();
+    let again: Value = serde_json::from_str(&again.to_json().unwrap()).unwrap();
+    assert_eq!(again["target"], event["target"]);
 }
 
 #[test]
@@ -66,6 +78,7 @@ fn what_makes_no_sense_is_refused() {
     for (more, expected) in [
         (json!({ "fileless": false }), "target.fileless"),
         (json!({ "gained_root": false }), "target.gained_root"),
+        (json!({ "own_network": false }), "target.own_network"),
         (json!({ "remote_port": 1 }), "target.remote_ip"),
         (
             json!({ "remote_ip": "::ffff:203.0.113.7" }),

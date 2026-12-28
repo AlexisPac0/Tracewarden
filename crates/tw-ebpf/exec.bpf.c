@@ -53,7 +53,8 @@ struct record {
 	u16 remote_family;
 	/* In the order of the network. */
 	u16 remote_port;
-	u32 unused;
+	/* The number of the network that it sees. A container has its own. */
+	u32 network;
 	/* The names of the folders, the last first, each with a zero at its end. One more so that the last always fits. */
 	u8 path[PATH_BYTES + NAME_BYTES];
 	/* The file that was asked for, when an interpreter runs it. */
@@ -257,7 +258,7 @@ INLINE int on_exec(u64 *ctx)
 	record->args_total = 0;
 	record->remote_family = 0;
 	record->remote_port = 0;
-	record->unused = 0;
+	record->network = READ(READ(READ(task, nsproxy), net_ns), ns.inum);
 	__builtin_memset(record->remote, 0, sizeof(record->remote));
 
 	write_path(record, READ(program, file));
