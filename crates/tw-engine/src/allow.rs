@@ -123,9 +123,9 @@ impl Allowed {
                     self.capture.has(&actor.exe)
                 }
                 Some(Secret::Keyboard | Secret::Clipboard) => self.input.has(&actor.exe),
-                Some(Secret::PackageToken | Secret::GitToken | Secret::ServerKey) => {
-                    self.tokens.has(&actor.exe) || self.secrets.has(&actor.exe)
-                }
+                Some(
+                    Secret::PackageToken | Secret::GitToken | Secret::ServerKey | Secret::AiToken,
+                ) => self.tokens.has(&actor.exe) || self.secrets.has(&actor.exe),
                 Some(_) => self.secrets.has(&actor.exe),
             },
             // Nobody has a good reason to become root this way, or to give a shell to another machine.

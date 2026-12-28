@@ -1,9 +1,9 @@
-//! The event, as `tw.event/3` defines it, and its parts.
+//! The event, as `tw.event/4` defines it, and its parts.
 
 use std::fmt;
 
 use crate::approval::Seal;
-use crate::wire::{WireEvent, WireEventRef};
+use crate::wire::{Version, WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, ControlTarget, Device,
     EventId, Extension, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget, Remote,
@@ -86,7 +86,7 @@ impl Event {
 
     /// Decodes and validates an event.
     ///
-    /// Input must be UTF-8 JSON for schema `tw.event/1`, `tw.event/2` or `tw.event/3`, each with its own
+    /// Input must be UTF-8 JSON for schema `tw.event/1` to `tw.event/4`, each with its own
     /// rules. Unknown fields, duplicate keys, a
     /// category that does not match the target and any value outside the schema limits are
     /// refused. Callers must cap the input size before calling this: the decoder reads a whole
@@ -355,11 +355,17 @@ pub enum Secret {
     Screen,
     /// What was copied, for as long as it is there.
     Clipboard,
+    /// What opens the account of a coding assistant: Claude Code, Codex, Gemini, Cursor (ADR 0055). Since `tw.event/4`, as the next two.
+    AiToken,
+    /// What opens a wallet of cryptocurrency, in a program of its own or in an extension of the browser.
+    Wallet,
+    /// What keeps someone logged in to Discord, Telegram, Steam, Signal or Slack: with it, no password is asked for.
+    Session,
 }
 
 impl Secret {
     /// Every kind.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::Browser,
         Self::SshKey,
         Self::Keyring,
@@ -372,11 +378,18 @@ impl Secret {
         Self::Keyboard,
         Self::Screen,
         Self::Clipboard,
+        Self::AiToken,
+        Self::Wallet,
+        Self::Session,
     ];
 
-    /// Whether `tw.event/2` has it.
-    pub(crate) fn is_in_version_2(self) -> bool {
-        !matches!(self, Self::Keyboard | Self::Screen | Self::Clipboard)
+    /// The first version of the schema that has it, but for the first of all, which has none.
+    pub(crate) fn since(self) -> Version {
+        match self {
+            Self::AiToken | Self::Wallet | Self::Session => Version::V4,
+            Self::Keyboard | Self::Screen | Self::Clipboard => Version::V3,
+            _ => Version::V2,
+        }
     }
 
     /// Its name, as written in JSON.
@@ -395,6 +408,9 @@ impl Secret {
             Self::Keyboard => "keyboard",
             Self::Screen => "screen",
             Self::Clipboard => "clipboard",
+            Self::AiToken => "ai_token",
+            Self::Wallet => "wallet",
+            Self::Session => "session",
         }
     }
 }

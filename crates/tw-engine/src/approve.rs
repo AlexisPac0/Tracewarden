@@ -169,8 +169,15 @@ fn right_to(secret: Secret) -> Right {
     match secret {
         Secret::Camera | Secret::Microphone | Secret::Screen => Right::Capture,
         Secret::Keyboard | Secret::Clipboard => Right::Input,
-        Secret::PackageToken | Secret::GitToken | Secret::ServerKey => Right::Tokens,
-        Secret::Browser | Secret::SshKey | Secret::Keyring | Secret::GpgKey => Right::Secrets,
+        Secret::PackageToken | Secret::GitToken | Secret::ServerKey | Secret::AiToken => {
+            Right::Tokens
+        }
+        Secret::Browser
+        | Secret::SshKey
+        | Secret::Keyring
+        | Secret::GpgKey
+        | Secret::Wallet
+        | Secret::Session => Right::Secrets,
     }
 }
 

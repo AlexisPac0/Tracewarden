@@ -1,4 +1,4 @@
-//! `tw.event/2` and `tw.event/3`: log events, a parent pid that may be null, text that is not UTF-8, and `tw.event/1`
+//! `tw.event/2` and those after it: log events, a parent pid that may be null, text that is not UTF-8, and `tw.event/1`
 //! events that stay readable.
 
 // Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
@@ -84,10 +84,10 @@ fn assert_refused(value: &Value, expected: &str) {
 // ------------------------------------------------------------ versions
 
 #[test]
-fn this_build_writes_tw_event_3() {
-    assert_eq!(SCHEMA_VERSION, "tw.event/3");
+fn this_build_writes_tw_event_4() {
+    assert_eq!(SCHEMA_VERSION, "tw.event/4");
     let json = log_of("{}").to_json().unwrap();
-    assert!(json.starts_with(r#"{"schema":"tw.event/3","#), "{json}");
+    assert!(json.starts_with(r#"{"schema":"tw.event/4","#), "{json}");
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn a_tw_event_1_event_is_still_read_and_written_as_the_latest() {
     assert_eq!(event.category(), Category::Process);
 
     let mut expected: Value = serde_json::from_str(V1_EVENT).unwrap();
-    expected["schema"] = json!("tw.event/3");
+    expected["schema"] = json!("tw.event/4");
     assert_eq!(json_of(&event), expected);
 }
 
@@ -116,30 +116,36 @@ fn tw_event_1_keeps_its_own_rules() {
 }
 
 #[test]
-fn tw_event_2_keeps_its_own_rules() {
+fn each_version_keeps_the_secrets_it_had() {
     // A parent that is not known is one of its rules, and so are the secrets it had.
     let mut v2 = json_of(&log_of("{}"));
     v2["schema"] = json!("tw.event/2");
     assert!(Event::from_json(v2.to_string().as_bytes()).is_ok());
-    for (secret, since_3) in [
-        ("microphone", false),
-        ("keyboard", true),
-        ("screen", true),
-        ("clipboard", true),
+    for (secret, since) in [
+        ("browser", 2),
+        ("microphone", 2),
+        ("keyboard", 3),
+        ("screen", 3),
+        ("clipboard", 3),
+        ("ai_token", 4),
+        ("wallet", 4),
+        ("session", 4),
     ] {
         let mut event = json!({
-            "schema": "tw.event/3", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-27T15:51:02Z", "host": "pc",
+            "schema": "tw.event/4", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-27T15:51:02Z", "host": "pc",
             "source": "test", "category": "file", "action": "open",
             "actor": {"pid": 42, "ppid": null, "uid": 1000, "exe": "/usr/bin/x"},
             "target": {"path": "/dev/input/event1", "secret": secret}, "container": null, "caused_by": null
         });
         let read = Event::from_json(event.to_string().as_bytes()).unwrap();
         assert_eq!(json_of(&read), event);
-        event["schema"] = json!("tw.event/2");
-        if since_3 {
-            assert_refused(&event, "not part of tw.event/2");
-        } else {
-            assert!(Event::from_json(event.to_string().as_bytes()).is_ok());
+        for version in 2..4 {
+            event["schema"] = json!(format!("tw.event/{version}"));
+            if version < since {
+                assert_refused(&event, "came with a later version");
+            } else {
+                assert!(Event::from_json(event.to_string().as_bytes()).is_ok());
+            }
         }
     }
 }
@@ -148,7 +154,7 @@ fn tw_event_2_keeps_its_own_rules() {
 fn a_script_and_seals_came_with_tw_event_3() {
     let seal = json!({"path": "/home/a/keys.py", "sha256": "07".repeat(32)});
     let whole = json!({
-        "schema": "tw.event/3", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-28T08:00:00Z", "host": "pc",
+        "schema": "tw.event/4", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-28T08:00:00Z", "host": "pc",
         "source": "test", "category": "file", "action": "open",
         "actor": {"pid": 42, "ppid": 1, "uid": 1000, "exe": "/usr/bin/python3.14"},
         "target": {"path": "/dev/snd/pcmC0D0c", "secret": "microphone", "script": "/home/a/keys.py"},
@@ -174,10 +180,10 @@ fn a_script_and_seals_came_with_tw_event_3() {
 #[test]
 fn an_unknown_version_names_the_known_ones() {
     let mut value = json_of(&log_of("{}"));
-    value["schema"] = json!("tw.event/4");
+    value["schema"] = json!("tw.event/5");
     assert_refused(
         &value,
-        r#"unsupported event schema "tw.event/4", this build reads "tw.event/1", "tw.event/2" and "tw.event/3""#,
+        r#"unsupported event schema "tw.event/5", this build reads "tw.event/1" to "tw.event/4""#,
     );
 }
 
