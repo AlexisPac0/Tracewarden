@@ -70,6 +70,10 @@ impl Fake {
             "/home/al/.ssh/authorized_keys",
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJabcdefgh al@phone\n",
         );
+        fake.write(
+            "/home/al/.config/google-chrome/Default/Preferences",
+            r#"{"extensions":{"settings":{"aaaa":{"location":1,"from_webstore":true},"bbbb":{"location":5}}}}"#,
+        );
         fake
     }
 
@@ -237,6 +241,16 @@ fn each_thing_that_an_intruder_leaves_is_a_sign() {
             "second_root",
         ),
         ("/etc/shadow", "mail:$y$j9T$x:1::::::\n", "service_password"),
+        (
+            "/home/al/.config/google-chrome/Default/Preferences",
+            r#"{"extensions":{"settings":{"aaaa":{"location":4,"path":"/home/al/.cache/x"}}}}"#,
+            "extension_from_a_folder",
+        ),
+        (
+            "/home/al/.mozilla/firefox/x.default/extensions.json",
+            r#"{"addons":[{"id":"a@x","type":"extension","location":"app-profile","foreignInstall":true}]}"#,
+            "extension_placed",
+        ),
         (
             "/var/mail/.ssh/authorized_keys",
             "ssh-ed25519 AAAA a\n",

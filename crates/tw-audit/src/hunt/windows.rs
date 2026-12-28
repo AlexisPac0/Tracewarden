@@ -18,7 +18,9 @@ mod this;
 
 use std::sync::atomic::AtomicU64;
 
-use super::{Hunted, Key, Kind, Maker, Notes, Start, key_shown, shortened};
+use tw_os::extensions::OF_WINDOWS;
+
+use super::{Hunted, Key, Kind, Maker, Notes, Start, extensions, key_shown, shortened};
 #[cfg(windows)]
 pub use this::hunt;
 
@@ -213,9 +215,29 @@ fn hunt_with(look: &dyn Look, done: &AtomicU64) -> Hunted {
     registry::look(&place, &mut begins, &mut notes);
     startup::look(&place, &mut begins, &mut notes);
     doors::look(&place, &said, &mut notes);
+    browsers(&place, &mut notes);
     running::look(&place, &said, &mut notes);
     judge::all(&place, begins, done, &mut notes);
     notes.finish()
+}
+
+/// The extensions of the browsers of each person.
+fn browsers(place: &Place<'_>, notes: &mut Notes) {
+    for person in &place.people {
+        for browser in OF_WINDOWS {
+            let profiles = format!(r"{}\{}", person.home, browser.profiles);
+            for profile in place.list(&profiles, notes) {
+                for file in browser.family.files().iter().filter(|_| profile.is_folder) {
+                    let path = format!(r"{profiles}\{}\{file}", profile.name);
+                    // Empty too when there is none.
+                    let text = place.bytes(&path, notes).unwrap_or_default();
+                    if !text.is_empty() {
+                        extensions::look(&path, &text, notes);
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

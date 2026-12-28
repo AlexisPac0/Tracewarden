@@ -377,6 +377,29 @@ fn what_an_intruder_puts_in_the_registry_is_a_sign() {
 }
 
 #[test]
+fn an_extension_that_comes_from_no_store_is_a_sign() {
+    let file = r"C:\Users\al\AppData\Local\Google\Chrome\User Data\Default\Secure Preferences";
+    let with = |one: &str| {
+        let mut fake = Fake::honest();
+        fake.write(
+            file,
+            &format!(r#"{{"extensions":{{"settings":{{"aaaa":{one}}}}}}}"#),
+        );
+        fake
+    };
+    let store = with(r#"{"location":1,"from_webstore":true,"manifest":{"name":"X"}}"#);
+    assert_eq!(store.hunt().signs, []);
+    let folder = with(r#"{"location":4,"path":"C:\\x"}"#);
+    assert_eq!(
+        only(&folder, "extension_from_a_folder"),
+        r"Chrome: (aaaa), in C:\x"
+    );
+    let forced = with(r#"{"location":7,"manifest":{"name":"X"}}"#);
+    let found = only(&forced, "extension_placed");
+    assert!(found.starts_with("Chrome: X (aaaa), in C:"), "{found}");
+}
+
+#[test]
 fn what_nobody_signed_is_a_sign_where_only_windows_should_be() {
     let mut fake = Fake::honest();
     let odd = r"C:\Windows\System32\a.dll";

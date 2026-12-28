@@ -6,6 +6,7 @@
 //! As the audit, **it only reads**: it runs no program of a machine that may be compromised, opens no connection and changes nothing. What
 //! is on the disk is looked for under a root, which can be the disk of another machine. What runs is looked for on this one only.
 
+mod extensions;
 #[cfg(unix)]
 mod linux;
 #[cfg(any(windows, test))]
