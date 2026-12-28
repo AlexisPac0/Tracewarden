@@ -1,7 +1,7 @@
 //! Ending a process on Windows (ADR 0035). Windows has no way to pause one that we can call.
 //!
 //! One `powershell.exe` for each request holds the process, says what it is, and waits. We decide here, and it ends the process that it holds, or lets it
-//! go.
+//! go. The program of a thief is then shut out of the network, by the same script (ADR 0050).
 
 #[path = "windows/verdict.rs"]
 mod verdict;
@@ -14,7 +14,7 @@ use std::thread;
 use std::time::Duration;
 
 use tw_os::net::UnixStream;
-use tw_os::{access, accounts, tools};
+use tw_os::{access, accounts, network, tools};
 use tw_schema::FilePath;
 use tw_schema::act::{Ask, Outcome, Seen};
 
@@ -87,26 +87,35 @@ impl Held {
 
     /// What a simulation says.
     #[expect(clippy::unused_self, reason = "Linux looks at its connections")]
-    pub(crate) fn would(&self, _: bool) -> Stopped {
-        Stopped::only(Outcome::WouldEnd)
-    }
-
-    pub(crate) fn stop(self, _: bool) -> Stopped {
-        Stopped::only(self.end())
-    }
-
-    fn end(mut self) -> Outcome {
-        if let Err(error) = self.script.input.write_all(b"end\n") {
-            tracing::error!(%error, "PowerShell does not listen");
-            return Outcome::Failed;
+    pub(crate) fn would(&self, is_theft: bool) -> Stopped {
+        Stopped {
+            shut_out: is_theft,
+            ..Stopped::only(Outcome::WouldEnd)
         }
-        match self.script.line().as_deref() {
+    }
+
+    /// Ends it, then shuts its program out of the network if `is_theft`, even if it was over before.
+    pub(crate) fn stop(mut self, is_theft: bool) -> Stopped {
+        let order: &[u8] = if is_theft { b"end out\n" } else { b"end\n" };
+        if let Err(error) = self.script.input.write_all(order) {
+            tracing::error!(%error, "PowerShell does not listen");
+            return Stopped::only(Outcome::Failed);
+        }
+        let outcome = match self.script.line().as_deref() {
             Some("ended") => Outcome::Ended,
             Some("gone") => Outcome::Gone,
             _ => {
                 tracing::error!("cannot end this process");
                 Outcome::Failed
             }
+        };
+        let shut_out = is_theft && self.script.line().as_deref() == Some("out");
+        if is_theft && !shut_out {
+            tracing::error!("cannot shut this program out of the network");
+        }
+        Stopped {
+            shut_out,
+            ..Stopped::only(outcome)
         }
     }
 }
@@ -133,7 +142,8 @@ struct Script {
 
 impl Script {
     fn start(pid: u32) -> io::Result<Self> {
-        let mut child = tools::powershell(&SCRIPT.replace("NUMBER", &pid.to_string()))
+        let script = SCRIPT.replace("NUMBER", &pid.to_string());
+        let mut child = tools::powershell(&script.replace("FIREWALL", network::FUNCTIONS))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -191,6 +201,7 @@ mod tests {
     #[test]
     fn the_script_can_be_given_as_an_argument() {
         assert!(!SCRIPT.contains('"') && SCRIPT.is_ascii());
+        assert_eq!(SCRIPT.matches("FIREWALL").count(), 1);
     }
 
     #[test]

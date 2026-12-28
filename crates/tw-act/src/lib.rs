@@ -4,6 +4,8 @@
 //! nobody: it connects to the socket of `tw-core`, once it knows who holds it ([`link`]). For each request, [`Actor`] holds the process, looks at it,
 //! decides, and acts or says that it would have. The connections of a thief of passwords are closed too (ADR 0050).
 //!
+//! It also cuts the network of this machine, when `tw-core` asks (ADR 0051). It does not give it back.
+//!
 //! It must stay small enough to be read line by line.
 
 pub mod link;
@@ -13,8 +15,10 @@ pub mod link;
 mod system;
 
 use std::collections::VecDeque;
+use std::io::ErrorKind;
 use std::time::{Duration, Instant};
 
+use tw_os::network;
 use tw_schema::act::{Answer, AnswerNetwork, Ask, Network, Outcome, Reply, Request};
 
 use system::{Found, System};
@@ -70,7 +74,7 @@ impl Actor {
             Request::Stop(ask) => Reply::Stop(self.answer(ask)),
             Request::Network(ask) => Reply::Network(AnswerNetwork {
                 id: ask.id,
-                network: Network::Failed,
+                network: network(ask.cut),
             }),
         }
     }
@@ -130,5 +134,30 @@ impl Actor {
             self.stopped.pop_front();
         }
         self.stopped.len() < MOST
+    }
+}
+
+/// Cuts the network of this machine if asked to, then says how it is (ADR 0051). Nothing here gives it back.
+fn network(cut: bool) -> Network {
+    let done = if cut {
+        tracing::warn!("asked to cut the network");
+        network::cut()
+    } else {
+        Ok(())
+    };
+    match done.and_then(|()| network::is_cut()) {
+        Ok(true) => Network::Cut,
+        Ok(false) => Network::Open,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            // Looked at each time that we connect: only worth a line when someone wanted it.
+            if cut {
+                tracing::error!(%error, "cannot cut the network");
+            }
+            Network::NoFirewall
+        }
+        Err(error) => {
+            tracing::error!(%error, cut, "cannot cut the network, or see how it is");
+            Network::Failed
+        }
     }
 }

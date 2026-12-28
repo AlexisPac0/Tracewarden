@@ -15,7 +15,7 @@ use tw_os::service::{self, Way};
 const USAGE: &str = "\
 Usage: tw-act [SOCKET]
 
-Stops a process when tw-core asks, after checks of its own (ADR 0030, ADR 0035).
+Stops a process or cuts the network when tw-core asks, after checks of its own (ADR 0030, ADR 0035, ADR 0050, ADR 0051).
 
   SOCKET           socket of tw-core, an absolute path (default: where it is installed)
   -h, --help       show this help
@@ -48,6 +48,10 @@ fn main() -> ExitCode {
             return false;
         }
         tracing::info!(version = tw_os::VERSION, "tw-act started");
+        #[cfg(windows)]
+        if let Err(error) = tw_os::network::forget_old_cut() {
+            tracing::error!(%error, "cannot see whether the network was cut before this machine started");
+        }
         thread::spawn(move || link::run(&socket, &mut Actor::default()));
         // Nothing is left half done when it ends: a request is one act.
         while !stop.asked() {
