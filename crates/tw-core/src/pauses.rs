@@ -1,10 +1,12 @@
-//! Pausing ransomware (TW-RSP-005, ADR 0030) and thieves of passwords (TW-RSP-007, ADR 0050): which processes `tw-core` asks `tw-act` to
-//! pause, or to say that it would.
+//! Pausing ransomware (TW-RSP-005, ADR 0030), thieves of passwords (TW-RSP-007, ADR 0050) and tools that let someone else control this machine
+//! (TW-RSP-009, ADR 0052): which processes `tw-core` asks `tw-act` to pause, or to say that it would.
 //!
 //! The engine thread owns a [`Pauses`]. It shows it every file turned to noise, and every firing. Once TW-FIL-007 fired for a user, and
 //! for ten minutes after the last such file, each process of that user is asked for that turned two files to noise, and so is
-//! the parent of two processes that did. For a theft, the firing names the processes (`theft`). `tw-act` checks, and answers.
+//! the parent of two processes that did. For a theft, the firing names the processes (`theft`). A tool is stopped as soon as it is seen (`control`). `tw-act`
+//! checks, and answers.
 
+pub(crate) mod control;
 mod theft;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -18,9 +20,11 @@ use tw_api::{PauseStatus, PausesStatus};
 use tw_engine::{Did, KeyValue};
 use tw_schema::act::{Answer, Ask, Outcome, Request, Role};
 use tw_schema::alert::{FeatureId, Pause};
-use tw_schema::{Body, Event, FilePath, Target, Timestamp};
+use tw_schema::{Body, Event, FilePath, Target, Timestamp, ToolName};
 
 use crate::actor::ActorLink;
+pub use control::ControlSection;
+use control::Controllers;
 use theft::Thieves;
 
 /// The only rule that has a ransomware paused.
@@ -49,7 +53,7 @@ const MAX_SHOWN: usize = 32;
 /// What is shown when nobody could be asked.
 const NOT_THERE: &str = "tw-act is not there";
 
-/// `mode` in `[ransomware]` and `[theft]`.
+/// `mode` in `[ransomware]`, `[theft]` and `[control]`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
@@ -66,6 +70,13 @@ pub enum PauseMode {
 }
 
 impl PauseMode {
+    /// The one that stops a program on this system.
+    pub(crate) const REAL: Self = if cfg!(windows) {
+        Self::End
+    } else {
+        Self::Pause
+    };
+
     /// Refuses what this system cannot do.
     pub(crate) fn check(self) -> Result<(), &'static str> {
         match self {
@@ -156,6 +167,10 @@ struct Waiting {
     role: Role,
     /// The rule that fired.
     rule: FeatureId,
+    /// The tool that it is, if it lets someone control this machine.
+    tool: Option<ToolName>,
+    /// How that tool started, to ask for it again.
+    start: Option<Event>,
 }
 
 /// Whom `tw-core` has paused, or would have.
@@ -164,6 +179,7 @@ pub struct Pauses {
     /// For ransomware.
     mode: PauseMode,
     thieves: Thieves,
+    controllers: Controllers,
     /// The way to `tw-act` and its answers; `None` when the socket could not be set up.
     actor: Option<(ActorLink, Receiver<Answer>)>,
     users: HashMap<u32, Trail>,
@@ -175,16 +191,18 @@ pub struct Pauses {
 }
 
 impl Pauses {
-    /// As `ransomware` and `theft` say, through `actor`.
+    /// As `ransomware`, `theft` and `control` say, through `actor`.
     #[must_use]
     pub fn new(
         ransomware: PauseMode,
         theft: PauseMode,
+        control: PauseMode,
         actor: Option<(ActorLink, Receiver<Answer>)>,
     ) -> Self {
         Self {
             mode: ransomware,
             thieves: Thieves::new(theft),
+            controllers: Controllers::new(control),
             actor,
             users: HashMap::new(),
             waiting: HashMap::new(),
@@ -194,8 +212,9 @@ impl Pauses {
         }
     }
 
-    /// Takes a file turned to noise into account.
+    /// Takes into account a file turned to noise, or a tool that starts.
     pub fn observe(&mut self, event: &Event, now: Timestamp) {
+        self.stop_controller(event, now);
         let Body::Act {
             actor,
             target: Target::File(file),
@@ -282,6 +301,8 @@ impl Pauses {
                 uid: user,
                 role,
                 rule: rule.clone(),
+                tool: None,
+                start: None,
             };
             let shown = status(&waiting, now, None, NOT_THERE);
             let left = self.send(waiting, seen, self.mode.simulates());
@@ -327,21 +348,27 @@ impl Pauses {
         let mut paused = Vec::new();
         for answer in answers.try_iter() {
             // One that was not asked is not told.
-            let Some(asked) = self.waiting.remove(&answer.id) else {
+            let Some(mut asked) = self.waiting.remove(&answer.id) else {
                 continue;
             };
             let exe = answer.process.as_ref().map(|process| &process.exe);
             let mut shown = status(&asked, now, exe, answer.outcome.reason());
             shown.paused = answer.outcome == Outcome::Paused;
             shown.closed = answer.closed;
-            shown.shut_out = answer.shut_out && answer.outcome != Outcome::WouldEnd;
+            shown.shut_out = answer.shut_out && !answer.outcome.is_simulated();
             show(&mut self.latest, shown);
-            let ended = matches!(answer.outcome, Outcome::Ended | Outcome::WouldEnd);
-            let is_done = ended || matches!(answer.outcome, Outcome::Paused | Outcome::WouldPause);
-            if let (true, Some(process)) = (is_done, answer.process) {
+            if let (Outcome::TooMany, Some(start)) = (answer.outcome, asked.start.take()) {
+                self.controllers.put_off(start, now);
+            }
+            if let (true, Some(process)) = (answer.outcome.is_done(), answer.process) {
                 self.total += 1;
                 if asked.role.is_theft() {
                     self.thieves.stopped(asked.pid);
+                }
+                // A tool has several processes: one alert says it all.
+                let tool = asked.tool.as_ref();
+                if tool.is_some_and(|tool| !self.controllers.is_news(tool, now)) {
+                    continue;
                 }
                 paused.push(Pause {
                     pid: asked.pid,
@@ -349,11 +376,11 @@ impl Pauses {
                     exe: process.exe,
                     role: asked.role,
                     by: asked.rule,
-                    simulated: matches!(answer.outcome, Outcome::WouldPause | Outcome::WouldEnd),
-                    ended,
+                    simulated: answer.outcome.is_simulated(),
+                    ended: matches!(answer.outcome, Outcome::Ended | Outcome::WouldEnd),
                     closed: answer.closed,
                     shut_out: answer.shut_out,
-                    tool: None,
+                    tool: asked.tool,
                 });
             }
         }
@@ -365,6 +392,7 @@ impl Pauses {
         PausesStatus {
             mode: self.mode.as_str().to_owned(),
             theft: self.thieves.mode().as_str().to_owned(),
+            control: self.controllers.mode.as_str().to_owned(),
             connected: self
                 .actor
                 .as_ref()
@@ -420,6 +448,7 @@ fn status(asked: &Waiting, now: Timestamp, exe: Option<&FilePath>, outcome: &str
         closed: 0,
         shut_out: false,
         outcome: outcome.to_owned(),
+        tool: asked.tool.as_ref().map(ToString::to_string),
     }
 }
 

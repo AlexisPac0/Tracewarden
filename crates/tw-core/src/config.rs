@@ -51,6 +51,10 @@
 //! [theft]
 //! mode = "simulate"          # the same
 //!
+//! [control]
+//! mode = "pause"             # "end" on Windows; or "simulate", or "off"
+//! allow = ["AnyDesk"]
+//!
 //! [capture]
 //! allow = ["/home/alice/apps/obs"]
 //!
@@ -74,7 +78,7 @@ use tw_os::places;
 
 use crate::bans::BansConfig;
 use crate::devices::DevicesConfig;
-use crate::pauses::{RansomwareSection, TheftSection};
+use crate::pauses::{ControlSection, RansomwareSection, TheftSection, control};
 
 /// Default path of the configuration file.
 pub const DEFAULT_CONFIG_PATH: &str = places::CONFIG;
@@ -124,6 +128,8 @@ pub struct CoreConfig {
     pub ransomware: RansomwareSection,
     /// What to do when a program takes passwords away (ADR 0050).
     pub theft: TheftSection,
+    /// What to do when a tool that lets someone elsewhere control this machine starts.
+    pub control: ControlSection,
     /// What is plugged into this machine (ADR 0020).
     pub devices: DevicesConfig,
     /// Who may open passwords and private keys (ADR 0022).
@@ -249,7 +255,7 @@ impl CoreConfig {
             self.capture.clone(),
             self.input.clone(),
             self.programs.clone(),
-            Vec::new(),
+            self.control.allow.clone(),
         )
     }
 
@@ -319,6 +325,7 @@ impl CoreConfig {
             bans,
             ransomware,
             theft: TheftSection::default(),
+            control: ControlSection::default(),
             devices,
             secrets: AllowSection::default(),
             tokens: AllowSection::default(),
@@ -355,6 +362,8 @@ impl CoreConfig {
         }
         self.ransomware.mode.check()?;
         self.theft.mode.check()?;
+        self.control.mode.check()?;
+        control::check(&self.control.allow)?;
         let socket = &self.ransomware.socket;
         if !socket.is_absolute() || socket.file_name().is_none() {
             return Err("ransomware.socket must be an absolute path to a file");

@@ -391,6 +391,7 @@ fn a_script_is_named_and_not_only_what_runs_it() {
         right: "input".to_owned(),
         program: path(python),
         script: Some(path("/home/alice/keys.py")),
+        tool: None,
         refused: None,
         changed: false,
     });

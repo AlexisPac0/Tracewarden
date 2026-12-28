@@ -265,6 +265,7 @@ fn run(
             shown_approvals.show(approvals);
         }
         if now >= next_check {
+            engine.stop_those_left(now, clock.wall());
             let missed = engine.drops.check(events.dropped(), now);
             engine.report_missed(missed, clock.wall());
             let held = engine.limits.due(now);
@@ -506,6 +507,16 @@ impl Engine {
         if let Some(missed) = missed {
             let alert = alerts::events_dropped(&self.host, wall, missed);
             self.raise(alert);
+        }
+    }
+
+    /// Has the tools stopped that `tw-act` could not be asked for before, unless their owner allowed them since.
+    fn stop_those_left(&mut self, now: Instant, wall: Timestamp) {
+        for start in self.pauses.left(wall) {
+            self.approved.look(now);
+            if self.approved.judge(&start) != Judged::Normal {
+                self.pauses.observe(&start, wall);
+            }
         }
     }
 

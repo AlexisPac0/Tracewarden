@@ -168,7 +168,12 @@ impl Daemon {
                 .as_ref()
                 .map(|tampering| restarted(tampering, &config.journal.dir)),
             bans: Bans::open(&config.bans),
-            pauses: Pauses::new(ransomware.mode, config.theft.mode, link),
+            pauses: Pauses::new(
+                ransomware.mode,
+                config.theft.mode,
+                config.control.mode,
+                link,
+            ),
             network: network.clone(),
             allowed: config.allowed(),
             approvals: config.approvals.file.clone(),

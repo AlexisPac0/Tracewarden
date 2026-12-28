@@ -71,7 +71,7 @@ fn each_alert_is_one_escaped_warn_line() {
         host: Hostname::new("tw-host").unwrap(),
         tampered: None,
         bans: Bans::without_memory(&BansConfig::default()),
-        pauses: Pauses::new(PauseMode::Off, PauseMode::Off, None),
+        pauses: Pauses::new(PauseMode::Off, PauseMode::Off, PauseMode::Off, None),
         network: NetworkWatch::default(),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),

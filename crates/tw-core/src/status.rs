@@ -372,9 +372,17 @@ pub(crate) fn alert_status(seq: u64, alert: &Alert) -> AlertStatus {
         }
         Body::Pause(pause) => {
             // Which program it was, as in the alert that had it stopped.
-            if let Ok(exe) = RawText::new(pause.exe.as_str()) {
-                status.key = vec![shown("actor.exe", &Value::Text(exe), false)];
-            }
+            let tool = pause
+                .tool
+                .as_ref()
+                .map(|tool| ("target.tool", tool.as_str()));
+            let named = [tool, Some(("actor.exe", pause.exe.as_str()))];
+            let named = named.into_iter().flatten();
+            status.key = named
+                .filter_map(|(field, text)| {
+                    Some(shown(field, &Value::Text(RawText::new(text).ok()?), false))
+                })
+                .collect();
             status.note = alerts::cut(&alerts::summary(alert), MAX_NOTE_BYTES);
         }
         // The title says it all.

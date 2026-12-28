@@ -57,6 +57,7 @@ fn status() -> Status {
         pauses: tw_api::PausesStatus {
             mode: "simulate".to_owned(),
             theft: "simulate".to_owned(),
+            control: "pause".to_owned(),
             connected: true,
             total: 1,
             latest: Vec::new(),

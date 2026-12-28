@@ -94,6 +94,7 @@ pub(super) fn asked(event: &Event, verdict: Verdict, follows: bool) -> Option<As
         right: asked.right.as_str().to_owned(),
         program: asked.program,
         script: asked.script,
+        tool: asked.tool.map(|tool| tool.to_string()),
         refused: refused.map(str::to_owned),
         changed: verdict == Verdict::Changed,
     })
