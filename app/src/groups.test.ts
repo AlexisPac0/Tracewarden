@@ -116,7 +116,8 @@ describe("each rule", () => {
       port: ["network"],
       connection: ["network"],
       process: ["programs"],
-      system: ["programs"],
+      // Those about the firewall are with the network.
+      system: ["programs", "network"],
       web_request: ["network"],
       device: ["devices"],
       file: ["programs", "devices", "files"],
