@@ -1,4 +1,4 @@
-//! JSON form of `tw.event/3`, and decoding of `tw.event/1` and `tw.event/2`.
+//! JSON form of `tw.event/4`, and decoding of the versions before it.
 //!
 //! The public types are shaped for Rust: the category follows from the body, truncation is a
 //! single `Option`. The JSON form is flatter. This module converts between the two, and is the
@@ -14,7 +14,7 @@
 //! `device`, `port`, `connection` and `system` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
 //! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048),
 //! `target.script` in a `file` event, `seals` (ADR 0049), and the `control` (ADR 0052) and `extension` (ADR 0053)
-//! categories.
+//! categories. Version 4 is version 3 plus three more values of `target.secret`: `ai_token`, `wallet` and `session` (ADR 0055).
 //! Journals written by older builds stay readable.
 
 use std::fmt;
@@ -35,11 +35,12 @@ use crate::{
 };
 
 /// A schema version this build reads.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Version {
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Version {
     V1,
     V2,
     V3,
+    V4,
 }
 
 impl Version {
@@ -48,6 +49,7 @@ impl Version {
             Self::V1 => "tw.event/1",
             Self::V2 => "tw.event/2",
             Self::V3 => "tw.event/3",
+            Self::V4 => "tw.event/4",
         }
     }
 }
@@ -72,17 +74,17 @@ impl<'de> Deserialize<'de> for DeclaredSchema {
             type Value = DeclaredSchema;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(r#"the schema identifier "tw.event/1", "tw.event/2" or "tw.event/3""#)
+                f.write_str("a schema identifier from \"tw.event/1\" to \"tw.event/4\"")
             }
 
             fn visit_str<E: de::Error>(self, value: &str) -> Result<DeclaredSchema, E> {
-                [Version::V1, Version::V2, Version::V3]
+                [Version::V1, Version::V2, Version::V3, Version::V4]
                     .into_iter()
                     .find(|version| version.as_str() == value)
                     .map(DeclaredSchema)
                     .ok_or_else(|| {
                         E::custom(format_args!(
-                            r#"unsupported event schema {}, this build reads "tw.event/1", "tw.event/2" and "tw.event/3""#,
+                            r#"unsupported event schema {}, this build reads "tw.event/1" to "tw.event/4""#,
                             preview(value)
                         ))
                     })
@@ -256,19 +258,19 @@ impl TryFrom<WireEvent> for Event {
             caused_by,
             seals,
         } = wire;
-        if version != Version::V3 && !seals.is_empty() {
+        if version < Version::V3 && !seals.is_empty() {
             return Err(ValidationError::InvalidValue {
                 field: "seals",
                 reason: "they are not part of tw.event/2",
             });
         }
-        if version != Version::V3 && category == Category::File && target.script.is_some() {
+        if version < Version::V3 && category == Category::File && target.script.is_some() {
             return Err(ValidationError::InvalidValue {
                 field: "target.script",
                 reason: "in a file event, it is not part of tw.event/2",
             });
         }
-        if version != Version::V3 && target.own_network.is_some() {
+        if version < Version::V3 && target.own_network.is_some() {
             return Err(ValidationError::InvalidValue {
                 field: "target.own_network",
                 reason: "it is not part of tw.event/2",
@@ -310,14 +312,10 @@ impl TryFrom<WireEvent> for Event {
                 reason: "it is not part of tw.event/1",
             });
         }
-        if version == Version::V2
-            && target
-                .secret
-                .is_some_and(|secret| !secret.is_in_version_2())
-        {
+        if target.secret.is_some_and(|secret| version < secret.since()) {
             return Err(ValidationError::InvalidValue {
                 field: "target.secret",
-                reason: "this one is not part of tw.event/2",
+                reason: "this one came with a later version of the schema",
             });
         }
         let body = match (category, actor) {

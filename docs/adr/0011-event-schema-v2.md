@@ -37,7 +37,8 @@ Version 2 stays open during P1: P1 tasks may still add to it without a new versi
 [ADR 0022](0022-who-reads-secrets.md) says what secret a `file` holds. It is frozen
 at the first release; any change after that is `tw.event/3`. Since 0.2.0, `tw.event/3` is the same with
 three more secrets: `keyboard`, `screen` and `clipboard` ([ADR 0048](0048-who-watches-you.md)), the script that opened a file (`target.script`), and the SHA-256 of
-the files that the owner approved (`seals`, [ADR 0049](0049-saying-that-something-is-normal.md)).
+the files that the owner approved (`seals`, [ADR 0049](0049-saying-that-something-is-normal.md)). Since 0.3.0, `tw.event/4` is the same with
+three more: `ai_token`, `wallet` and `session` ([ADR 0055](0055-what-thieves-take-today.md)).
 
 ### The actor is absent only for log events, by type
 

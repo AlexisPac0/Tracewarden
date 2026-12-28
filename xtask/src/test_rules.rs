@@ -3,7 +3,7 @@
 //!
 //! Each rule `rules/<domain>/<ID>.toml` has a folder `rules/<domain>/<ID>.tests` with at least
 //! one `positive-*.jsonl` file, on which the rule must fire at least once, and one
-//! `negative-*.jsonl` file, on which it must never fire. Test files hold one event, of `tw.event/2` or `tw.event/3`,
+//! `negative-*.jsonl` file, on which it must never fire. Test files hold one event, of `tw.event/2` to `tw.event/4`,
 //! per line, decoded strictly, fed in order to a fresh rule state per file, so a file can hold a
 //! burst for a count rule. Every problem is reported, each on its own line.
 
@@ -214,10 +214,10 @@ fn check_file(
     }
 }
 
-/// Only the version of an event, read before the event itself.
-/// The versions of the events of a test file. The second is the first with more in it, so what was written before still holds.
-const TEST_SCHEMAS: [&str; 2] = ["tw.event/2", SCHEMA_VERSION];
+/// The versions of the events of a test file. Each is the one before with more in it, so what was written before still holds.
+const TEST_SCHEMAS: [&str; 3] = ["tw.event/2", "tw.event/3", SCHEMA_VERSION];
 
+/// Only the version of an event, read before the event itself.
 #[derive(Deserialize)]
 struct Version {
     schema: String,
@@ -260,9 +260,9 @@ fn read_events(path: &Path) -> Result<Vec<Event>, String> {
         let version: Version = serde_json::from_slice(line).map_err(|e| not_event(&e))?;
         if !TEST_SCHEMAS.contains(&version.schema.as_str()) {
             return Err(format!(
-                "{at}: the event is {:?}, test events are {}",
+                "{at}: the event is {:?}, test events are one of {}",
                 version.schema,
-                TEST_SCHEMAS.join(" or ")
+                TEST_SCHEMAS.join(", ")
             ));
         }
         events.push(Event::from_json(line).map_err(|e| not_event(&e))?);
