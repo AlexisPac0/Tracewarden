@@ -33,9 +33,9 @@ pub use meta::{LearnTopic, RuleId, Severity, Technique};
 pub use rule::{MAX_CONDITIONS, MAX_LIST_ITEMS, MAX_RULE_FILE_BYTES, RULE_FORMATS, Rule};
 pub use sequence::{MAX_RAISES, Sequence};
 pub use state::{
-    Collected, CollectedValue, Counters, Firing, KeyValue, MAX_AGE, MAX_AHEAD, MAX_COLLECTED,
-    MAX_COLLECTED_BYTES, MAX_FIRING_EVENTS, MAX_KEYS, REPEAT_EVERY, REPORT_EVERY, RuleState,
-    Signal, StateFull,
+    Again, Collected, CollectedValue, Counters, Did, Firing, KeyValue, MAX_AGE, MAX_AHEAD,
+    MAX_COLLECTED, MAX_COLLECTED_BYTES, MAX_FIRING_EVENTS, MAX_KEYS, REPEAT_EVERY, REPORT_EVERY,
+    RuleState, Signal, StateFull,
 };
 pub use together::Together;
 pub use tree::{

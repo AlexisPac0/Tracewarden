@@ -86,7 +86,7 @@ fn firings(signals: Vec<Signal>) -> Vec<Firing> {
         .into_iter()
         .filter_map(|signal| match signal {
             Signal::Fired(firing) => Some(firing),
-            Signal::StateFull(_) => None,
+            Signal::StateFull(_) | Signal::Again(_) => None,
         })
         .collect()
 }
@@ -96,7 +96,7 @@ fn reports(signals: &[Signal]) -> Vec<&StateFull> {
         .iter()
         .filter_map(|signal| match signal {
             Signal::StateFull(report) => Some(report),
-            Signal::Fired(_) => None,
+            Signal::Fired(_) | Signal::Again(_) => None,
         })
         .collect()
 }
@@ -465,6 +465,7 @@ fn flooding_keys_cannot_hide_a_slow_brute_force() {
             match signal {
                 Signal::Fired(_) => fired += 1,
                 Signal::StateFull(_) => reported += 1,
+                Signal::Again(_) => {}
             }
         }
         for n in 0..16 {

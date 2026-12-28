@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use tw_engine::{
-    CollectedValue, Firing, KeyValue, Rule, RuleError, RuleState, Severity, Signal, TreeKind,
+    CollectedValue, Did, Firing, KeyValue, Rule, RuleError, RuleState, Severity, Signal, TreeKind,
     load_tree,
 };
 use tw_schema::{
@@ -103,7 +103,7 @@ fn goes(time: i128) -> Event {
 
 fn fired(signals: Vec<Signal>) -> Option<Firing> {
     match signals.as_slice() {
-        [] => None,
+        [] | [Signal::Again(_)] => None,
         [Signal::Fired(firing)] => Some(firing.clone()),
         other => panic!("not one firing: {other:?}"),
     }
@@ -189,6 +189,50 @@ fn what_it_starts_counts_as_itself() {
     let child = goes_from(50, Some(42), "/usr/bin/curl", SECOND);
     let firing = own(&mut state, &child).unwrap();
     assert_eq!(firing.key[0], ("actor.exe", bytes("/usr/bin/curl")));
+}
+
+/// The number of each process, and when it was seen.
+fn who(who: &[Did]) -> Vec<(u32, Timestamp)> {
+    who.iter().map(|did| (did.process.pid, did.time)).collect()
+}
+
+#[test]
+fn it_says_who_did_it_the_one_that_goes_out_first() {
+    let mut state = rule();
+    cause(&mut state, &read(0));
+    let firing = own(&mut state, &goes(SECOND)).unwrap();
+    assert_eq!(who(&firing.who), [(42, at(SECOND))], "it did both");
+    let mut state = rule();
+    cause(&mut state, &read(0));
+    cause(
+        &mut state,
+        &read_by(42, THIEF, "/home/al/other", SECOND / 2),
+    );
+    let child = goes_from(50, Some(42), "/usr/bin/curl", SECOND);
+    let firing = own(&mut state, &child).unwrap();
+    assert_eq!(who(&firing.who), [(50, at(SECOND)), (42, at(0))]);
+    // Whichever comes first.
+    let mut state = rule();
+    own(&mut state, &child);
+    let firing = fired(state.observe_cause(&read(2 * SECOND), at(2 * SECOND))).unwrap();
+    assert_eq!(who(&firing.who), [(50, at(SECOND)), (42, at(2 * SECOND))]);
+}
+
+#[test]
+fn what_is_not_told_again_is_known_all_the_same() {
+    let mut state = rule();
+    let mut run = |pid: u32, time: i128| {
+        cause(&mut state, &read_by(pid, THIEF, COOKIES, time));
+        let goes = goes_from(pid, Some(1), THIEF, time + SECOND);
+        state.observe(&goes, goes.time)
+    };
+    assert!(matches!(run(42, 0).as_slice(), [Signal::Fired(_)]));
+    let second = run(43, MINUTE);
+    let [Signal::Again(again)] = second.as_slice() else {
+        panic!("{second:?}");
+    };
+    assert_eq!(again.rule.as_str(), "TW-NET-901");
+    assert_eq!(who(&again.who), [(43, at(MINUTE + SECOND))]);
 }
 
 #[test]
@@ -283,7 +327,7 @@ fn what_waits_is_bounded_and_what_is_dropped_is_said() {
         for signal in state.observe_cause(&read_by(pid, THIEF, COOKIES, 0), at(0)) {
             match signal {
                 Signal::StateFull(_) => said += 1,
-                Signal::Fired(firing) => panic!("{firing:?}"),
+                other => panic!("{other:?}"),
             }
         }
     }

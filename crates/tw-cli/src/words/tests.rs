@@ -87,7 +87,7 @@ fn of_each_rule() -> Vec<AlertStatus> {
                 .flat_map(|event| state.observe(&event, event.time))
                 .find_map(|signal| match signal {
                     Signal::Fired(firing) => Some(firing),
-                    Signal::StateFull(_) => None,
+                    Signal::StateFull(_) | Signal::Again(_) => None,
                 });
             let firing = firing.unwrap_or_else(|| panic!("{} fires", file.display()));
             alerts.push(fired(&firing));
