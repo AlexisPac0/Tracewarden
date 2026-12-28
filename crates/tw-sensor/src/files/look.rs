@@ -234,7 +234,7 @@ mod tests {
     fn a_file_that_is_being_replaced_is_the_old_one_or_the_new_one() {
         let dir = tempfile::tempdir().unwrap();
         let (new, path) = (dir.path().join("new"), dir.path().join("x"));
-        std::fs::write(&path, "0").unwrap();
+        std::fs::write(&path, "the first").unwrap();
         let place = Place::system(dir.path()).unwrap();
         let is_over = AtomicBool::new(false);
         std::thread::scope(|scope| {
