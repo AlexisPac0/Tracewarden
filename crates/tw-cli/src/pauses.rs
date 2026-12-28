@@ -136,6 +136,7 @@ pub fn shut_out(what: &str) -> Result<FilePath, String> {
         .map_err(|error| format!("cannot see who was shut out: {error}"))?;
     programs
         .into_iter()
+        .map(|(program, _)| program)
         .find(|program| program.as_str().eq_ignore_ascii_case(what))
         .ok_or_else(|| {
             format!(

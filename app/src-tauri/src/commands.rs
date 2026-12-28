@@ -146,7 +146,10 @@ pub fn let_in(program: String) -> Result<(), Failure> {
 /// The programs that are kept out of the network. On Linux, only their connections are closed.
 fn kept_out() -> Vec<FilePath> {
     #[cfg(windows)]
-    return tw_os::network::shut_out_programs().unwrap_or_default();
+    {
+        let programs = tw_os::network::shut_out_programs().unwrap_or_default();
+        programs.into_iter().map(|(program, _)| program).collect()
+    }
     #[cfg(unix)]
     Vec::new()
 }

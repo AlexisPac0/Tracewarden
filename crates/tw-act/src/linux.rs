@@ -1,4 +1,5 @@
-//! Pausing a process on Linux: a `pidfd` holds it, and `SIGSTOP` pauses it. The connections of a thief are closed too ([`sockets`]).
+//! Pausing a process on Linux: a `pidfd` holds it, and `SIGSTOP` pauses it. The connections of a thief, and of a tool that controls this machine, are
+//! closed too ([`sockets`]).
 
 #[path = "linux/look.rs"]
 mod look;
@@ -19,7 +20,7 @@ use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 use tw_os::net::UnixStream;
 use tw_program::Programs;
-use tw_schema::act::{Ask, Outcome, Seen};
+use tw_schema::act::{Ask, Outcome, Role, Seen};
 
 use crate::Stopped;
 use look::Facts;
@@ -86,8 +87,8 @@ impl Held {
     }
 
     /// What a simulation says.
-    pub(crate) fn would(&self, is_theft: bool) -> Stopped {
-        let connections = is_theft.then(|| sockets::of(self.pid));
+    pub(crate) fn would(&self, role: Role) -> Stopped {
+        let connections = role.is_cut_off().then(|| sockets::of(self.pid));
         Stopped {
             outcome: Outcome::WouldPause,
             closed: connections.map_or(0, |found| u32::try_from(found.len()).unwrap_or(0)),
@@ -95,8 +96,8 @@ impl Held {
         }
     }
 
-    /// Pauses it, then closes its connections if `is_theft`: paused first, it opens no other one meanwhile.
-    pub(crate) fn stop(self, is_theft: bool) -> Stopped {
+    /// Pauses it, then closes its connections if it has to be cut off: paused first, it opens no other one meanwhile.
+    pub(crate) fn stop(self, role: Role) -> Stopped {
         let outcome = match pidfd_send_signal(&self.file, Signal::STOP) {
             Ok(()) => Outcome::Paused,
             Err(Errno::SRCH) => Outcome::Gone,
@@ -106,7 +107,7 @@ impl Held {
             }
         };
         let closed = match outcome {
-            Outcome::Paused if is_theft => sockets::close(&sockets::of(self.pid)),
+            Outcome::Paused if role.is_cut_off() => sockets::close(&sockets::of(self.pid)),
             _ => 0,
         };
         Stopped {

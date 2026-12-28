@@ -5,7 +5,7 @@
 
 use std::io;
 
-use tw_schema::FilePath;
+use tw_schema::{FilePath, ToolName};
 
 use super::NO_FIREWALL;
 use crate::registry::Hive;
@@ -21,11 +21,15 @@ const CUT: &str = "Tracewarden cut the network";
 /// The name of those that shut one program out, before its path. The script has it too.
 const OUT: &str = "Tracewarden shut out ";
 
+/// What follows the name of a tool in the description of its rules. The script has it too.
+const CONTROLS: &str = " lets someone control this machine";
+
 /// What the script answers when no rule would do anything.
 const IS_OFF: i32 = 3;
 
 /// The functions of the scripts below. `Block` adds a rule for each way, about one program or about all. For the script of `tw-act` that holds a process,
-/// `ShutOut` followed by the path of a program keeps it out of the network, and says whether it could.
+/// `ShutOut` followed by the path of a program keeps it out of the network, and says whether it could. The name of a tool that lets someone control this machine
+/// comes after, if it is one (ADR 0052): it is written in the rule.
 pub const FUNCTIONS: &str = "\
 $ErrorActionPreference = 'Stop'
 $policy = [Activator]::CreateInstance([type]::GetTypeFromProgID('HNetCfg.FwPolicy2'))
@@ -50,9 +54,11 @@ function Block($name, $what, $program) {
         $policy.Rules.Add($rule)
     }
 }
-function ShutOut($program) {
+function ShutOut($program, $tool) {
     if (IsOff) { return $false }
-    Block ('Tracewarden shut out ' + $program) 'It read passwords. To let it in: tracewarden resume, as an administrator.' $program
+    $why = 'It read passwords. To let it in: tracewarden resume, as an administrator.'
+    if ($tool) { $why = $tool + ' lets someone control this machine. If it is yours: tracewarden approve, as an administrator.' }
+    Block ('Tracewarden shut out ' + $program) $why $program
     return $true
 }
 ";
@@ -121,19 +127,23 @@ pub fn let_in(program: &FilePath) -> io::Result<()> {
     tools::run(tools::powershell(&script).env("TW_PROGRAM", program.as_str())).map(|_| ())
 }
 
-/// The programs that are shut out of the network, each once.
+/// The programs that are shut out of the network, each once, with the tool that it is if it lets someone control this machine.
 ///
 /// # Errors
 ///
 /// Fails without the right to look.
-pub fn shut_out_programs() -> io::Result<Vec<FilePath>> {
-    let mut programs: Vec<FilePath> = Vec::new();
-    for (name, _) in rules()? {
+pub fn shut_out_programs() -> io::Result<Vec<(FilePath, Option<ToolName>)>> {
+    let mut programs: Vec<(FilePath, Option<ToolName>)> = Vec::new();
+    for (name, why) in rules()? {
         let program = name
             .strip_prefix(OUT)
             .and_then(|path| FilePath::new(path).ok());
-        if let Some(program) = program.filter(|program| !programs.contains(program)) {
-            programs.push(program);
+        if let Some(program) = program.filter(|new| programs.iter().all(|(known, _)| known != new))
+        {
+            let tool = why
+                .split_once(CONTROLS)
+                .and_then(|(tool, _)| ToolName::new(tool).ok());
+            programs.push((program, tool));
         }
     }
     Ok(programs)
@@ -153,7 +163,7 @@ fn failed(said: &[u8]) -> io::Error {
     )
 }
 
-/// The name and the direction of the rules that are on and block.
+/// The name and the description of the rules that are on and block.
 fn rules() -> io::Result<Vec<(String, String)>> {
     let values = Hive::Machine.values(RULES)?.unwrap_or_default();
     let lines = values.iter().filter_map(|(_, texts)| texts.first());
@@ -166,7 +176,12 @@ fn read(line: &str) -> Option<(String, String)> {
             .find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
     };
     let is_on = of("Action") == Some("Block") && of("Active") == Some("TRUE");
-    is_on.then_some((of("Name")?.to_owned(), of("Dir")?.to_owned()))
+    is_on.then(|| {
+        (
+            of("Name").unwrap_or_default().to_owned(),
+            of("Desc").unwrap_or_default().to_owned(),
+        )
+    })
 }
 
 #[cfg(test)]
@@ -179,14 +194,18 @@ mod tests {
             assert!(!script.contains('"') && script.is_ascii());
         }
         assert!(FUNCTIONS.contains(&format!("'{OUT}'")), "the same name");
+        assert!(
+            FUNCTIONS.contains(&format!("$tool + '{CONTROLS}.")),
+            "the same words"
+        );
     }
 
     #[test]
     fn a_rule_is_read() {
         let line = r"v2.33|Action=Block|Active=TRUE|Dir=Out|App=C:\x y.exe|Name=Tracewarden shut out C:\x y.exe|Desc=It=1|EmbedCtxt=Tracewarden|";
-        let (name, way) = read(line).unwrap();
+        let (name, why) = read(line).unwrap();
         assert_eq!(name, r"Tracewarden shut out C:\x y.exe");
-        assert_eq!(way, "Out");
+        assert_eq!(why, "It=1");
         for other in [
             line.replace("Block", "Allow"),
             line.replace("TRUE", "FALSE"),

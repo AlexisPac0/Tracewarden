@@ -1,7 +1,8 @@
 //! Ending a process on Windows (ADR 0035). Windows has no way to pause one that we can call.
 //!
 //! One `powershell.exe` for each request holds the process, says what it is, and waits. We decide here, and it ends the process that it holds, or lets it
-//! go. The program of a thief is then shut out of the network, by the same script (ADR 0050).
+//! go. The program of a thief is then shut out of the network, by the same script (ADR 0050), and so is a tool that lets someone elsewhere control this machine
+//! (ADR 0052): one that is a service is shut out only, since Windows would start it again.
 
 #[path = "windows/verdict.rs"]
 mod verdict;
@@ -14,9 +15,9 @@ use std::thread;
 use std::time::Duration;
 
 use tw_os::net::UnixStream;
-use tw_os::{access, accounts, network, tools};
+use tw_os::{access, accounts, control, network, tools};
 use tw_schema::FilePath;
-use tw_schema::act::{Ask, Outcome, Seen};
+use tw_schema::act::{Ask, Outcome, Role, Seen};
 
 use crate::Stopped;
 use verdict::Facts;
@@ -66,7 +67,7 @@ impl System {
         };
         match script.line().as_deref() {
             Some("gone") => Found::Gone,
-            Some(line) => match facts(line) {
+            Some(line) => match facts(line, &script.line().unwrap_or_default()) {
                 Some(facts) => Found::Held(Held { script, facts }),
                 None => Found::Refused,
             },
@@ -86,33 +87,60 @@ impl Held {
     }
 
     /// What a simulation says.
-    #[expect(clippy::unused_self, reason = "Linux looks at its connections")]
-    pub(crate) fn would(&self, is_theft: bool) -> Stopped {
+    pub(crate) fn would(&self, role: Role) -> Stopped {
+        let outcome = if self.is_left(role) {
+            Outcome::WouldShutOut
+        } else {
+            Outcome::WouldEnd
+        };
         Stopped {
-            shut_out: is_theft,
-            ..Stopped::only(Outcome::WouldEnd)
+            shut_out: role.is_cut_off(),
+            ..Stopped::only(outcome)
         }
     }
 
-    /// Ends it, then shuts its program out of the network if `is_theft`, even if it was over before.
-    pub(crate) fn stop(mut self, is_theft: bool) -> Stopped {
-        let order: &[u8] = if is_theft { b"end out\n" } else { b"end\n" };
-        if let Err(error) = self.script.input.write_all(order) {
+    /// Whether it goes on, without the network.
+    fn is_left(&self, role: Role) -> bool {
+        role == Role::Controller && self.facts.is_service()
+    }
+
+    /// Ends it, then shuts its program out of the network if it has to be cut off, even if it was over before.
+    pub(crate) fn stop(mut self, role: Role) -> Stopped {
+        let is_left = self.is_left(role);
+        let end = if is_left { "" } else { "end" };
+        let out = if role.is_cut_off() { " out" } else { "" };
+        // Whoever looks at the rules of the firewall sees why there is one.
+        let tool = self
+            .facts
+            .tool
+            .as_ref()
+            .filter(|_| role == Role::Controller);
+        let tool = tool.map_or("", |tool| tool.as_str());
+        if let Err(error) = writeln!(self.script.input, "{end}{out} {tool}") {
             tracing::error!(%error, "PowerShell does not listen");
             return Stopped::only(Outcome::Failed);
         }
-        let outcome = match self.script.line().as_deref() {
+        let ended = (!is_left).then(|| match self.script.line().as_deref() {
             Some("ended") => Outcome::Ended,
             Some("gone") => Outcome::Gone,
-            _ => {
-                tracing::error!("cannot end this process");
+            said => {
+                tracing::error!(said, "cannot end this process");
                 Outcome::Failed
             }
-        };
-        let shut_out = is_theft && self.script.line().as_deref() == Some("out");
-        if is_theft && !shut_out {
-            tracing::error!("cannot shut this program out of the network");
-        }
+        });
+        let shut_out = role.is_cut_off()
+            && match self.script.line().as_deref() {
+                Some("out") => true,
+                said => {
+                    tracing::error!(said, "cannot shut this program out of the network");
+                    false
+                }
+            };
+        let outcome = ended.unwrap_or(if shut_out {
+            Outcome::ShutOut
+        } else {
+            Outcome::Failed
+        });
         Stopped {
             shut_out,
             ..Stopped::only(outcome)
@@ -120,15 +148,21 @@ impl Held {
     }
 }
 
-/// `1 1797000000000000000 S-1-5-21-…-1001 C:\x.exe`
-fn facts(line: &str) -> Option<Facts> {
+/// `1 1797000000000000000 S-1-5-21-…-1001 C:\x.exe`, then what is written in the program: its first name and its product, `x.exe|X`.
+fn facts(line: &str, written: &str) -> Option<Facts> {
     let mut parts = line.splitn(4, ' ');
+    let session = parts.next()?.parse().ok()?;
+    let started = parts.next()?.parse().ok()?;
+    let uid = accounts::number(parts.next()?)?;
+    let exe = parts.next()?;
+    let written: Vec<&str> = written.split('|').collect();
     Some(Facts {
-        session: parts.next()?.parse().ok()?,
-        started: parts.next()?.parse().ok()?,
+        session,
+        started,
+        tool: control::tool_of(exe, &written),
         process: Seen {
-            uid: accounts::number(parts.next()?)?,
-            exe: FilePath::new(parts.next()?).ok()?,
+            uid,
+            exe: FilePath::new(exe).ok()?,
         },
     })
 }
@@ -207,11 +241,15 @@ mod tests {
     #[test]
     fn a_line_of_the_script_is_read() {
         let sid = "S-1-5-21-1326781838-1725453237-3268527573-1001";
-        let found = facts(&format!(r"1 1797000000000000000 {sid} C:\My files\x.exe")).unwrap();
+        let line = format!(r"1 1797000000000000000 {sid} C:\My files\x.exe");
+        let found = facts(&line, "|").unwrap();
         assert_eq!((found.session, found.process.uid), (1, 1001));
         assert_eq!(found.process.exe.as_str(), r"C:\My files\x.exe");
+        assert_eq!(found.tool, None);
+        let tool = facts(&line, "|AnyDesk").unwrap().tool.unwrap();
+        assert_eq!(tool.as_str(), "AnyDesk");
         for bad in ["", "refused", "1 2 3 4", "1 x S-1-5-18 C:\\x"] {
-            assert!(facts(bad).is_none(), "{bad}");
+            assert!(facts(bad, "").is_none(), "{bad}");
         }
     }
 }

@@ -1,4 +1,4 @@
-//! Who is never paused, whatever `tw-core` asks (ADR 0030).
+//! Who is never paused, whatever `tw-core` asks (ADR 0030, ADR 0052).
 
 use std::path::Path;
 
@@ -55,6 +55,10 @@ pub(crate) fn spares(facts: &Facts, ask: &Ask, sessions: &str) -> Option<Outcome
     if is_one_of(VITAL) || facts.group.ends_with("/init.scope") {
         return Some(Outcome::Vital);
     }
+    // Those that are installed run as a service, which is what lets someone in. We know them by ourselves: nothing else in the system can be named here.
+    if ask.role == Role::Controller && facts.tool.is_some() {
+        return None;
+    }
     if !facts.group.starts_with(sessions) {
         return Some(Outcome::System);
     }
@@ -96,6 +100,7 @@ mod tests {
             started: NOW - 1_000_000_000,
             group: group.to_owned(),
             draws: false,
+            tool: tw_os::control::tool_of(exe, &[]),
         }
     }
 
@@ -160,6 +165,19 @@ mod tests {
         let mut unknown = facts("/usr/bin/niri", APP);
         unknown.draws = true;
         check(&unknown, None, desktop);
+    }
+
+    #[test]
+    fn a_tool_that_controls_the_machine_may_be_paused_as_a_service_and_nothing_else() {
+        let service = "/system.slice/anydesk.service";
+        let asked = |facts: &Facts, role| spares(facts, &ask(role), "/user.slice/");
+        let tool = facts("/usr/bin/anydesk", service);
+        assert_eq!(asked(&tool, Role::Controller), None);
+        assert_eq!(asked(&tool, Role::Sender), Some(Outcome::System));
+        let other = facts("/usr/sbin/nginx", service);
+        assert_eq!(asked(&other, Role::Controller), Some(Outcome::System));
+        let vital = facts("/usr/lib/systemd/anydesk", service);
+        assert_eq!(asked(&vital, Role::Controller), Some(Outcome::Vital));
     }
 
     #[test]

@@ -2,7 +2,8 @@
 //!
 //! It pauses a process, or ends it on Windows, which cannot pause, when `tw-core` asks and if its own checks agree. It listens to
 //! nobody: it connects to the socket of `tw-core`, once it knows who holds it ([`link`]). For each request, [`Actor`] holds the process, looks at it,
-//! decides, and acts or says that it would have. The connections of a thief of passwords are closed too (ADR 0050).
+//! decides, and acts or says that it would have. The connections of a thief of passwords are closed too (ADR 0050), and those of a tool that lets someone
+//! elsewhere control this machine (ADR 0052).
 //!
 //! It also cuts the network of this machine, when `tw-core` asks (ADR 0051). It does not give it back.
 //!
@@ -99,17 +100,13 @@ impl Actor {
             Found::Refused => return none(Outcome::Failed),
         };
         let process = held.process().clone();
-        let is_theft = ask.role.is_theft();
         let done = match self.system.spares(&held, ask) {
             Some(why) => Stopped::only(why),
             None if !self.has_room() => Stopped::only(Outcome::TooMany),
-            None if ask.simulate => held.would(is_theft),
-            None => held.stop(is_theft),
+            None if ask.simulate => held.would(ask.role),
+            None => held.stop(ask.role),
         };
-        if matches!(
-            done.outcome,
-            Outcome::Paused | Outcome::WouldPause | Outcome::Ended | Outcome::WouldEnd
-        ) {
+        if done.outcome.is_done() {
             self.stopped.push_back(Instant::now());
         }
         tracing::warn!(

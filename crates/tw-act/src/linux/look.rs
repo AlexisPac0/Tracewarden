@@ -4,9 +4,10 @@
 use std::fs;
 use std::path::Path;
 
+use tw_os::control;
 use tw_program::{Programs, Running, homes_of, machine};
 use tw_schema::act::Seen;
-use tw_schema::{FilePath, Timestamp};
+use tw_schema::{FilePath, Timestamp, ToolName};
 
 /// How many times a second the kernel counts, for programs: the same on every machine we support.
 const TICKS: i128 = 100;
@@ -26,6 +27,8 @@ pub(crate) struct Facts {
     pub(crate) group: String,
     /// Whether it holds the screen.
     pub(crate) draws: bool,
+    /// The tool that it is, if it lets someone elsewhere control this machine.
+    pub(crate) tool: Option<ToolName>,
 }
 
 /// Looks at the process `pid`; `None` if it is gone.
@@ -34,7 +37,12 @@ pub(crate) fn look(pid: u32, programs: &mut Programs) -> Option<Facts> {
     let exe = programs.path(&running, machine(), &homes_of(Path::new("/")));
     let read = |name: &str| fs::read_to_string(format!("/proc/{pid}/{name}")).ok();
     let age = age(&read("stat")?, &fs::read_to_string("/proc/uptime").ok()?)?;
+    let tool = control::tool_of(&exe, &[]);
+    // An AppImage runs from a disk that only its owner can look at. The path is the one that they know.
+    let shown = exe.strip_prefix(&format!("/proc/{pid}/root"));
+    let exe = tool.as_ref().and(shown).unwrap_or(&exe).to_owned();
     Some(Facts {
+        tool,
         process: Seen {
             uid: running.user,
             exe: FilePath::new(exe).ok()?,
