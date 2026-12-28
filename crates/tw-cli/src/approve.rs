@@ -122,6 +122,7 @@ fn may(right: Right) -> String {
         Right::Capture => "use the webcam and the microphone, and record the screen",
         Right::Input => "listen to the keyboard, and read all that you copy",
         Right::Programs => "start from where it is, and go to the Internet from there",
+        Right::Control => "let someone elsewhere see and use this machine",
     }
     .to_owned()
 }
@@ -172,6 +173,7 @@ pub fn of_status(asked: &AskedStatus) -> Result<Asked, String> {
         right,
         program: asked.program.clone(),
         script: asked.script.clone(),
+        tool: None,
     };
     check(&asked)?;
     Ok(asked)
@@ -287,6 +289,7 @@ fn seal_all(asked: &Asked) -> Result<Approval, String> {
         right: asked.right,
         program: sealed(&asked.program)?,
         script: asked.script.as_ref().map(sealed).transpose()?,
+        tool: None,
         at: Timestamp::now(),
     })
 }
@@ -429,6 +432,7 @@ mod tests {
             right: Right::Capture,
             program: path(program.to_str().unwrap()),
             script: None,
+            tool: None,
         };
         let said = describe(&asked).unwrap();
         assert!(said.contains("record the screen") && said.contains("ends when the file changes"));
@@ -475,6 +479,7 @@ mod tests {
             right: Right::Input,
             program: program.clone(),
             script: Some(script.clone()),
+            tool: None,
         };
         let said = |language| ask_in(&Words::new(language, "").unwrap(), &asked).unwrap();
         let french = said(Language::French);
@@ -505,6 +510,7 @@ mod tests {
             right: Right::Secrets,
             program: path(system),
             script: None,
+            tool: None,
         };
         assert!(describe(&asked).unwrap().contains("its updates too"));
     }

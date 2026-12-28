@@ -527,6 +527,7 @@ fn approve_or_list(command: &Command) -> Result<Option<String>, String> {
             right: *right,
             program: program.clone(),
             script: script.clone(),
+            tool: None,
         },
         _ => {
             let approvals = approve::read(file);

@@ -172,6 +172,7 @@ mod tests {
                 sha256: None,
             },
             script: None,
+            tool: None,
             at: Timestamp::now(),
         }])
     }

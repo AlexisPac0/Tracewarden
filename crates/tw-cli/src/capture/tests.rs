@@ -335,6 +335,7 @@ fn what_the_owner_said_is_normal_is_expected_until_it_changes() {
         right: tw_schema::approval::Right::Capture,
         program: tw_schema::FilePath::new(python).unwrap(),
         script: Some(tw_schema::FilePath::new(script).unwrap()),
+        tool: None,
     };
     crate::approve::give(&list, &asked).unwrap();
     assert!(expects(Some(script)));

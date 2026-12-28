@@ -3,7 +3,7 @@
 use tw_os::script::{is_interpreter, is_same_interpreter};
 use tw_schema::approval::{Approval, Approvals, Approved, Right, Seal};
 use tw_schema::escape::is_printable;
-use tw_schema::{Body, Event, FilePath, Secret, Target};
+use tw_schema::{Body, Event, FilePath, Secret, Target, ToolName};
 
 /// Longest path that can be approved, in bytes.
 const LONGEST: usize = 256;
@@ -38,6 +38,9 @@ pub struct Asked {
     pub program: FilePath,
     /// The script that it runs, if it is an interpreter.
     pub script: Option<FilePath>,
+    /// The tool that it is, if it lets someone elsewhere control this machine. It is approved by its name: one that is downloaded is copied elsewhere when it
+    /// starts, and one that is installed has several programs.
+    pub tool: Option<ToolName>,
 }
 
 /// Why something cannot be approved from an alert. The configuration still can, for whoever writes it by hand.
@@ -78,6 +81,7 @@ impl Asked {
                 right,
                 program: program.clone(),
                 script: script.cloned(),
+                tool: None,
             })
         };
         match target {
@@ -105,6 +109,12 @@ impl Asked {
                 let script = Some(&connection.program).filter(|program| **program != actor.exe);
                 asks(Right::Programs, &actor.exe, script)
             }
+            Target::Control(control) => Some(Self {
+                right: Right::Control,
+                program: actor.exe.clone(),
+                script: None,
+                tool: Some(control.tool.clone()),
+            }),
             _ => None,
         }
     }
@@ -120,6 +130,10 @@ impl Asked {
     #[must_use]
     pub fn refusal(&self) -> Option<Refusal> {
         let exe = self.program.as_str();
+        // Its name says it all.
+        if self.tool.is_some() {
+            return None;
+        }
         if !has_a_place(exe) || !self.can_be_shown() {
             return Some(Refusal::Place);
         }
@@ -211,6 +225,9 @@ fn is_about(approval: &Approval, asked: &Asked) -> bool {
     let has_the_right = approval.right == asked.right
         // Who may read passwords may read tokens.
         || (approval.right, asked.right) == (Right::Secrets, Right::Tokens);
+    if approval.tool.is_some() || asked.tool.is_some() {
+        return has_the_right && approval.tool == asked.tool;
+    }
     has_the_right
         && match (&approval.script, &asked.script) {
             (Some(approved), Some(script)) => {
@@ -228,6 +245,9 @@ fn is_about(approval: &Approval, asked: &Asked) -> bool {
 
 /// Whether the files are those that were approved.
 fn is_sealed(approval: &Approval, asked: &Asked, seals: &[Seal]) -> bool {
+    if approval.tool.is_some() {
+        return true;
+    }
     let holds = |approved: &Approved, file: &FilePath| {
         approved.sha256.is_none_or(|sha256| {
             seals
@@ -249,7 +269,7 @@ fn is_same(one: &FilePath, other: &FilePath) -> bool {
 #[cfg(test)]
 mod tests {
     use tw_schema::alert::Sha256;
-    use tw_schema::{EventId, Timestamp};
+    use tw_schema::{ControlTarget, EventId, Process, Timestamp};
 
     use super::*;
 
@@ -293,6 +313,7 @@ mod tests {
 
     fn approvals(right: Right, program: Approved, script: Option<Approved>) -> Approvals {
         Approvals(vec![Approval {
+            tool: None,
             id: EventId::generate(),
             right,
             program,
@@ -418,6 +439,7 @@ mod tests {
     fn what_would_open_the_door_to_anyone_cannot_be_approved() {
         let refusal = |right, program: &str, script: Option<&str>| {
             let asked = Asked {
+                tool: None,
                 right,
                 program: FilePath::new(program).unwrap(),
                 script: script.map(|path| FilePath::new(path).unwrap()),
@@ -484,5 +506,53 @@ mod tests {
                 "{program} {script:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_tool_is_allowed_by_its_name_and_for_nothing_else() {
+        let runs = |tool: &str, exe: &str| Event {
+            body: Body::Act {
+                actor: Process {
+                    pid: 42,
+                    ppid: Some(1),
+                    uid: 1000,
+                    exe: FilePath::new(exe).unwrap(),
+                },
+                target: Target::Control(ControlTarget {
+                    tool: ToolName::new(tool).unwrap(),
+                    is_new: true,
+                    is_found: false,
+                }),
+            },
+            ..file(PYTHON, "", "")
+        };
+        let event = runs("AnyDesk", r"C:\Users\al\Downloads\AnyDesk.exe");
+        let asked = Asked::by(&event).unwrap();
+        assert_eq!((asked.right, asked.refusal()), (Right::Control, None));
+        let yes = |tool: Option<ToolName>, right| {
+            Approvals(vec![Approval {
+                id: EventId::generate(),
+                right,
+                program: Approved {
+                    path: asked.program.clone(),
+                    sha256: None,
+                },
+                script: None,
+                tool,
+                at: Timestamp::now(),
+            }])
+        };
+        let list = yes(asked.tool.clone(), Right::Control);
+        assert_eq!(judge(&list, &event), Verdict::Normal);
+        // It copied itself elsewhere.
+        let copy = runs("AnyDesk", r"C:\ProgramData\AnyDesk\AnyDesk.exe");
+        assert_eq!(judge(&list, &copy), Verdict::Normal);
+        let other = runs("TeamViewer", asked.program.as_str());
+        assert_eq!(judge(&list, &other), Verdict::Unknown);
+        // The path of a program is not the name of a tool.
+        let path_only = yes(None, Right::Control);
+        assert_eq!(judge(&path_only, &event), Verdict::Unknown);
+        let programs = yes(None, Right::Programs);
+        assert_eq!(judge(&programs, &event), Verdict::Unknown);
     }
 }

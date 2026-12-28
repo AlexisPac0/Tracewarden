@@ -750,7 +750,8 @@
       "encryption": "chiffrer tes fichiers",
       "capture": "utiliser la webcam et le micro, et enregistrer l’écran",
       "input": "écouter le clavier, et lire tout ce que tu copies",
-      "programs": "démarrer là où il est, et aller sur Internet"
+      "programs": "démarrer là où il est, et aller sur Internet",
+      "control": "permettre à quelqu’un d’autre de voir ce PC et de s’en servir"
     },
     "run_by": "{script}, lancé par {program}",
     "then": "Il pourra {right}, sans aucune alerte.",

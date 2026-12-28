@@ -98,6 +98,7 @@ fn has_actor(category: Category) -> bool {
             | Category::Authentication
             | Category::Port
             | Category::Connection
+            | Category::Control
     )
 }
 

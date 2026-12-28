@@ -42,6 +42,12 @@ const VERB_CHARSET: Charset = Charset {
     allows: |b| b.is_ascii_uppercase() || matches!(b, b'-' | b'_'),
 };
 
+/// ASCII letters, digits, spaces and a few signs.
+const TOOL_CHARSET: Charset = Charset {
+    description: "ASCII letters, digits, spaces, '.', '_', '-', '(' and ')'",
+    allows: |b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'.' | b'_' | b'-' | b'(' | b')'),
+};
+
 /// Checks one value against the rules of its type.
 fn check(
     field: &'static str,
@@ -193,6 +199,19 @@ bounded_text! {
     /// authentication method (`keyboard-interactive/pam`): at most 64 bytes of lowercase ASCII
     /// letters, digits, `.`, `_`, `-` and `/`.
     Keyword { field: "keyword", max: 64, allow_empty: false, charset: Some(&KEYWORD_CHARSET) }
+}
+
+bounded_text! {
+    /// The name of a tool that lets someone control this machine from afar, such as `Quick Assist`: at most 64 bytes of ASCII letters, digits, spaces,
+    /// `.`, `_`, `-`, `(` and `)`. We choose it.
+    ToolName { field: "tool", max: 64, allow_empty: false, charset: Some(&TOOL_CHARSET) }
+}
+
+// Nothing in it needs to be escaped.
+impl std::fmt::Display for ToolName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 bounded_text! {

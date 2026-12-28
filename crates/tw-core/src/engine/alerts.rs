@@ -304,10 +304,14 @@ pub(crate) fn ban(host: &Hostname, time: Timestamp, ban: Ban) -> Option<Alert> {
     ))
 }
 
-/// TW-RSP-005, or TW-RSP-007 for a theft: a process was paused or ended, or would have been.
+/// TW-RSP-005, TW-RSP-007 for a theft, or TW-RSP-009 for a tool that controls the machine: a process was paused or ended, or would have been.
 pub(crate) fn pause(host: &Hostname, time: Timestamp, pause: Pause) -> Option<Alert> {
-    let is_theft = pause.role.is_theft();
-    let title = match (is_theft, pause.simulated, pause.ended) {
+    let is_controller = pause.role == Role::Controller;
+    let title = match (pause.role.is_theft(), pause.simulated, pause.ended) {
+        _ if is_controller && pause.simulated => {
+            "A tool to control this machine would have been stopped (simulation)"
+        }
+        _ if is_controller => "A tool to control this machine was stopped",
         (false, true, false) => "A program would have been paused (simulation)",
         (false, true, true) => "A program would have been ended (simulation)",
         (false, false, false) => "A program was paused",
@@ -317,23 +321,16 @@ pub(crate) fn pause(host: &Hostname, time: Timestamp, pause: Pause) -> Option<Al
         (true, false, false) => "A program that took passwords was paused",
         (true, false, true) => "A program that took passwords was ended",
     };
-    // Someone has to decide what comes next.
     let severity = match pause.simulated {
         true => Severity::Info,
+        // The alert that says why says all: a second one would only cover it.
+        false if is_controller => Severity::Low,
+        // Someone has to decide what comes next.
         false => Severity::High,
     };
-    let feature = self_feature(match is_theft {
-        true => "TW-RSP-007",
-        false => "TW-RSP-005",
-    })?;
-    Some(alert(
-        host,
-        time,
-        feature,
-        severity,
-        title,
-        Body::Pause(pause),
-    ))
+    let body = Body::Pause(pause);
+    let feature = self_feature(body.self_feature()?)?;
+    Some(alert(host, time, feature, severity, title, body))
 }
 
 /// TW-RSP-008: the network was cut, or is back.
@@ -435,6 +432,7 @@ pub(crate) fn summary(alert: &Alert) -> String {
                 Role::Parent => "which started what wrote the files,",
                 Role::Sender => "which went out after a secret was read,",
                 Role::Reader => "which read the secret,",
+                Role::Controller => "which lets someone control this machine,",
             },
             body.by
         ),

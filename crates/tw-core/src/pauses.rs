@@ -353,6 +353,7 @@ impl Pauses {
                     ended,
                     closed: answer.closed,
                     shut_out: answer.shut_out,
+                    tool: None,
                 });
             }
         }

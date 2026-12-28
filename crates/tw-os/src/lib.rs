@@ -22,6 +22,7 @@
 pub mod accounts;
 pub mod approvals;
 pub mod command;
+pub mod control;
 pub mod held;
 pub mod net;
 pub mod network;

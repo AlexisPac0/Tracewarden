@@ -13,7 +13,7 @@
 //! Version 2 is version 1 plus the `authentication`, `log`, `file_change`, `web_request`,
 //! `device`, `port`, `connection` and `system` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
 //! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048),
-//! `target.script` in a `file` event, and `seals` (ADR 0049).
+//! `target.script` in a `file` event, `seals` (ADR 0049), and the `control` category (ADR 0052).
 //! Journals written by older builds stay readable.
 
 use std::fmt;
@@ -26,10 +26,10 @@ use crate::approval::Seal;
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Start, Target};
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CommandLine,
-    ConnectionTarget, CutText, Device, DeviceId, DeviceKinds, Event, EventId, FileChange, FilePath,
-    FileState, Hostname, Keyword, LogRecord, Outcome, PortTarget, Privilege, Protocol, RawText,
-    Remote, SCHEMA_VERSION, Sign, Source, SystemChange, SystemName, Timestamp, Trace, UserName,
-    ValidationError, Verb, WebRequest,
+    ConnectionTarget, ControlTarget, CutText, Device, DeviceId, DeviceKinds, Event, EventId,
+    FileChange, FilePath, FileState, Hostname, Keyword, LogRecord, Outcome, PortTarget, Privilege,
+    Protocol, RawText, Remote, SCHEMA_VERSION, Sign, Source, SystemChange, SystemName, Timestamp,
+    ToolName, Trace, UserName, ValidationError, Verb, WebRequest,
 };
 
 /// A schema version this build reads.
@@ -192,6 +192,8 @@ struct WireTarget {
     command: Option<RawText>,
     command_original_bytes: Option<u64>,
     suspicious: Option<bool>,
+    tool: Option<ToolName>,
+    found: Option<bool>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -266,6 +268,12 @@ impl TryFrom<WireEvent> for Event {
             });
         }
         if version == Version::V1 && !matches!(category, Category::Process | Category::File) {
+            return Err(ValidationError::CategoryNotInVersion {
+                category,
+                schema: version.as_str(),
+            });
+        }
+        if version == Version::V2 && category == Category::Control {
             return Err(ValidationError::CategoryNotInVersion {
                 category,
                 schema: version.as_str(),
@@ -359,7 +367,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 54] {
+    fn fields(&self) -> [(&'static str, bool); 56] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -439,6 +447,8 @@ impl WireTarget {
                 self.command_original_bytes.is_some(),
             ),
             ("target.suspicious", self.suspicious.is_some()),
+            ("target.tool", self.tool.is_some()),
+            ("target.found", self.found.is_some()),
         ]
     }
 
@@ -602,6 +612,14 @@ impl WireTarget {
                         .remote_port
                         .ok_or_else(|| missing("target.remote_port"))?,
                     is_new: flag("target.new", self.new)?,
+                }))
+            }
+            Category::Control => {
+                self.allow_only(category, &["target.tool", "target.new", "target.found"])?;
+                Ok(Target::Control(ControlTarget {
+                    tool: self.tool.ok_or_else(|| missing("target.tool"))?,
+                    is_new: flag("target.new", self.new)?,
+                    is_found: flag("target.found", self.found)?,
                 }))
             }
             // Without an actor, these have a function of their own: with one, they come here.
@@ -1001,6 +1019,10 @@ struct WireTargetRef<'a> {
     command_original_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     suspicious: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool: Option<&'a ToolName>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    found: Option<bool>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -1068,6 +1090,15 @@ impl<'a> WireTargetRef<'a> {
                 remote_ip: Some(connection.ip),
                 remote_port: Some(connection.port),
                 new: connection.is_new.then_some(true),
+                ..Self::default()
+            },
+            Body::Act {
+                target: Target::Control(control),
+                ..
+            } => Self {
+                tool: Some(&control.tool),
+                new: control.is_new.then_some(true),
+                found: control.is_found.then_some(true),
                 ..Self::default()
             },
             Body::Log(log) => Self {

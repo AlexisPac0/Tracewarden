@@ -17,7 +17,7 @@ use tw_schema::alert::{
     MAX_REASON_BYTES, MAX_REFUSED, MAX_TITLE_BYTES, NetworkChange, Pause, Refused, RuleRef,
     RulesRefused, SELF_FEATURES, Severity, Sha256, StateFull, Suppressed, Suppression, Value,
 };
-use tw_schema::{EventId, FilePath, Hostname, RawText, Timestamp};
+use tw_schema::{EventId, FilePath, Hostname, RawText, Timestamp, ToolName};
 
 const HASH: &str = "9f2c4e6a8b0d1f3e5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a2c4e6b8d0f";
 
@@ -209,6 +209,7 @@ fn every_body() -> Vec<Alert> {
         ban(Value::Ipv6Network("2001:db8:0:1::".parse().unwrap())),
         pause("TW-FIL-007"),
         theft(),
+        remote_control(),
         network(),
     ]
 }
@@ -224,6 +225,7 @@ fn pause(by: &str) -> Alert {
         ended: false,
         closed: 0,
         shut_out: false,
+        tool: None,
     };
     alert("TW-RSP-005", false, Body::Pause(pause))
 }
@@ -239,8 +241,25 @@ fn theft() -> Alert {
         ended: false,
         closed: 2,
         shut_out: false,
+        tool: None,
     };
     alert("TW-RSP-007", false, Body::Pause(pause))
+}
+
+fn remote_control() -> Alert {
+    let pause = Pause {
+        pid: 4242,
+        uid: 0,
+        exe: FilePath::new(r"C:\Program Files\AnyDesk\AnyDesk.exe").unwrap(),
+        role: Role::Controller,
+        by: FeatureId::new("TW-NET-026").unwrap(),
+        simulated: false,
+        ended: false,
+        closed: 0,
+        shut_out: true,
+        tool: Some(ToolName::new("AnyDesk").unwrap()),
+    };
+    alert("TW-RSP-009", false, Body::Pause(pause))
 }
 
 fn network() -> Alert {
@@ -259,6 +278,10 @@ fn what_is_new_is_only_in_the_new_format() {
         theft["pause"],
         json!({"pid": 4242, "uid": 1000, "exe": "/tmp/x", "role": "sender", "by": "TW-NET-024", "simulated": false, "closed": 2})
     );
+    let control = json_of(&remote_control());
+    assert_eq!(control["schema"], "tw.alert/2");
+    assert_eq!(control["pause"]["tool"], "AnyDesk");
+    assert_eq!(control["pause"]["role"], "controller");
     let network = json_of(&network());
     assert_eq!(network["schema"], "tw.alert/2");
     assert_eq!(network["network"], json!({"cut": true, "uid": 1000}));

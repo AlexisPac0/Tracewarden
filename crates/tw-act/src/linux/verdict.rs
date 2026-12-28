@@ -62,7 +62,7 @@ pub(crate) fn spares(facts: &Facts, ask: &Ask, sessions: &str) -> Option<Outcome
     match ask.role {
         // It wrote the noise itself. Were the desktop an excuse, opening the screen would be a way out.
         Role::Writer | Role::Sender => None,
-        Role::Parent | Role::Reader => is_desktop.then_some(Outcome::Desktop),
+        Role::Parent | Role::Reader | Role::Controller => is_desktop.then_some(Outcome::Desktop),
     }
 }
 
