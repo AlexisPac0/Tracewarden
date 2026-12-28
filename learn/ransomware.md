@@ -68,7 +68,7 @@ yours, in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`:
 mode = "pause"
 ```
 
-A paused program keeps all it has in memory, the key too. Nothing is lost if it was a mistake: `kill -CONT PID` makes it go on, `kill -KILL PID` ends it.
+A paused program keeps all it has in memory, the key too. Nothing is lost if it was a mistake: `tracewarden resume PID` makes it go on, `kill -KILL PID` ends it.
 
 **On Windows**, a program cannot be paused: it is ended, and **what it had not saved is lost**. So give the two weeks of simulation their time. Then, in
 `C:\ProgramData\Tracewarden\config.toml`, as an administrator:
@@ -112,7 +112,7 @@ On your own machine, with files made for this:
    ```
 
    TW-FIL-007 at once. Nothing was encrypted: noise is all it takes.
-3. `tracewarden pauses`: it would have paused your own shell, which started `head` five times. With `mode = "pause"`, this terminal freezes: from another, `kill -CONT` and the
+3. `tracewarden pauses`: it would have paused your own shell, which started `head` five times. With `mode = "pause"`, this terminal freezes: from another, `tracewarden resume` and the
    number shown.
 4. `cd && rm -r ~/tw-test`.
 

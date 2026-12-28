@@ -477,6 +477,21 @@
       "what": "Ce programme chiffrait des fichiers. Sous Linux, il est mis en pause : il ne fait plus de mal et ne perd rien. Sous Windows, il est fermé, et ce qu’il n’avait pas enregistré est perdu. En simulation, il a seulement été nommé.",
       "you": "Si oui, laisse-le continuer : « tracewarden pauses », dans un terminal, donne la commande ; sous Windows, relance-le. Sinon, sous Linux, il donne celle pour y mettre fin."
     },
+    "TW-RSP-007": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Si tu le connais : tracewarden pauses. Sinon, coupe Internet dans Tracewarden, puis change tes mots de passe.",
+      "what": "Ce programme a lu tes mots de passe, puis est allé sur Internet. Sous Linux, il est mis en pause et ses connexions sont fermées. Sous Windows, il est fermé dès qu’il lit, et interdit d’Internet. En simulation, il a seulement été nommé.",
+      "you": "Si oui, laisse-le continuer, sous Ce qui a été arrêté dans Mon PC en ce moment. Sinon, ferme-le, et cherche comment il est arrivé."
+    },
+    "TW-RSP-008": {
+      "facts": [],
+      "otherwise": "Rien ne sort de ce PC, et rien n’y entre.",
+      "tip": "Pour le remettre : ouvre Tracewarden, ou redémarre ce PC.",
+      "what": "Internet a été coupé sur ce PC avec Tracewarden, ou remis. Tant qu’il est coupé, rien ne sort de ce PC et rien n’y entre, réseau local compris.",
+      "you": "Si c’est toi, remets-le une fois que tu as regardé les alertes : le mot de passe d’un administrateur est demandé, ou un redémarrage suffit. Si ce n’est personne d’ici, regarde les alertes d’avant."
+    },
     "TW-SELF-006": {
       "title": "Le journal a été modifié : la suite a été mise de côté et recommencée",
       "facts": [],
@@ -716,6 +731,12 @@
     "A program would have been paused (simulation)": "Un programme aurait été mis en pause (simulation)",
     "A program was ended": "Un programme a été fermé",
     "A program would have been ended (simulation)": "Un programme aurait été fermé (simulation)",
+    "A program that took passwords was paused": "Un programme qui prenait des mots de passe a été mis en pause",
+    "A program that took passwords would have been paused (simulation)": "Un programme qui prenait des mots de passe aurait été mis en pause (simulation)",
+    "A program that took passwords was ended": "Un programme qui prenait des mots de passe a été fermé",
+    "A program that took passwords would have been ended (simulation)": "Un programme qui prenait des mots de passe aurait été fermé (simulation)",
+    "The network was cut": "Internet a été coupé",
+    "The network is back": "Internet est revenu",
     "An address was banned": "Une adresse a été bannie",
     "An address would have been banned (simulation)": "Une adresse aurait été bannie (simulation)",
     "A rule dropped tracked keys: detections may have been missed": "Une règle a oublié des choses : des attaques ont pu passer inaperçues",
@@ -735,6 +756,10 @@
     "then": "Il pourra {right}, sans aucune alerte.",
     "until": "Ce fichier seulement : s’il change, l’alerte revient.",
     "updates": "Ses mises à jour aussi : seul un administrateur peut le changer."
+  },
+  "network": {
+    "give_back": "Remettre le réseau sur ce PC ?\n\nUn programme que tu ne connais pas pourrait à nouveau envoyer ce qu’il a pris. Regarde d’abord les alertes.",
+    "let_in": "{program}\n\nIl a lu les mots de passe de ton navigateur, et a été fermé. Il pourra à nouveau aller sur Internet.\n\nC’est à toi ?"
   },
   "notice": {
     "actions": {

@@ -5,12 +5,28 @@ use std::process::ExitCode;
 
 use tw_cli::{hunt, verify};
 use tw_engine::approve::Asked;
+use tw_schema::FilePath;
 
 use crate::print;
 
+const NO_WINDOW: &str = "--window is for Windows";
+
 /// The desktop asks for the password: no window of ours is needed.
 pub(crate) fn confirms_in_a_window(_: &Asked) -> Result<bool, String> {
-    Err("--window is for Windows".to_owned())
+    Err(NO_WINDOW.to_owned())
+}
+
+pub(crate) fn asks_to_give_back() -> Result<bool, String> {
+    Err(NO_WINDOW.to_owned())
+}
+
+pub(crate) fn asks_to_let_in(_: &str) -> Result<bool, String> {
+    Err(NO_WINDOW.to_owned())
+}
+
+/// The programs kept out of the network: here, only their connections are closed.
+pub(crate) fn shut_out() -> Vec<FilePath> {
+    Vec::new()
 }
 
 pub(crate) fn tell_in_a_window(_: &str) {}

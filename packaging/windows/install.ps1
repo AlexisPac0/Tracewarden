@@ -185,6 +185,8 @@ if ($Remove) {
         if (Test-Service $service) { Run sc delete $service | Out-Null }
     }
     Remove-Watches
+    # The network that was cut, and the programs that were shut out: nobody is left offline by a program that is gone.
+    Get-NetFirewallRule -Group Tracewarden -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     if (Test-Path $FirewallBefore) { Reset-FirewallLog }
     if (Test-Path $Before) {
         $values = Get-AuditBefore

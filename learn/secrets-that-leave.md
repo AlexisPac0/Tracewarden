@@ -1,6 +1,6 @@
 # Secrets that leave
 
-For the alerts TW-NET-024 and TW-NET-025.
+For the alerts TW-NET-024, TW-NET-025 and TW-RSP-007.
 
 ## What happened
 
@@ -32,9 +32,12 @@ allow = ["/home/alice/.local/bin/flyctl"]
 
 On Windows, it is `C:\ProgramData\Tracewarden\config.toml`, and a path goes between simple quotes. **Never put `python`, `node`, `bash` or `powershell` there**: a thief uses them too.
 
+If TW-RSP-007 says that the program was paused, or ended on Windows, `tracewarden pauses` shows it, with how many of its connections were closed. If it is yours, `tracewarden resume` followed by what this list shows lets it go on. If not, some of it may still have
+left before: do what follows.
+
 **If you do not know, act now, from another device:**
 
-1. Take this machine off the network, and leave it off.
+1. Cut the network of this machine, with the button of the application or with `tracewarden internet off`, and leave it off: `tracewarden learn network-cut`.
 2. In each account that matters, mail first: **sign out everywhere**, then change the password. A stolen cookie works until the session is closed.
 3. For TW-NET-025, make new keys and remove the old ones where they were used: GitHub, npm, the cloud, `authorized_keys` on your servers.
 4. The bank: call it if its password was in the browser.
@@ -58,8 +61,30 @@ The address says little: it is often the one of an honest site. The program says
 - Sign out of what matters when you are done: a cookie that no longer works is worth nothing.
 - Try what you do not trust in a virtual machine, without your home in it.
 
+**Have the program stopped.** At first, Tracewarden only says what it would have stopped: `tracewarden pauses`. Leave it like this for two weeks. If it named nothing of yours, in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`:
+
+```toml
+[theft]
+mode = "pause"
+```
+
+On Linux, the program that read passwords is paused when it asks for a connection, and what it had open is closed. A server on the Internet takes longer to answer than Tracewarden: in our tests, a program that connects once it has read sent nothing at all. One that
+was connected before it read sent 13 KB. To a machine of your own network, a part can leave. It loses nothing if it was a mistake.
+
+**On Windows**, a program cannot be paused, and who goes out is known too late. So a program that reads the passwords of a browser, and is not one, is ended within a second or two, **with what it had not saved**. It is then kept out of the network, even if it is started
+again. A backup of your whole home does this: let it read first, in `[secrets] allow`. Then, in `C:\ProgramData\Tracewarden\config.toml`, as an administrator:
+
+```toml
+[theft]
+mode = "end"
+```
+
+```powershell
+Restart-Service TracewardenCore
+```
+
 **What Tracewarden does:** it remembers for an hour which process opened a secret and which one went to the Internet, whichever came first, and what this process started. Programs that have a
-reason to read are left out: the browser for its own passwords, `git` for its token. Nothing is blocked. On Windows, the firewall says who goes out up to half a minute later, and so does the alert.
+reason to read are left out: the browser for its own passwords, `git` for its token. TW-NET-025 stops nothing: too many honest tools do that. On Windows, the firewall says who goes out up to half a minute later, and so does the alert.
 
 **What it does not see:** a program that asks another one, already open, to send for it; what goes out otherwise than by TCP, or to your own network; and a browser that is itself turned against you by an extension.
 Reading the file is an alert in each of these cases but the last.
@@ -84,3 +109,4 @@ On your own machine, with a key made for this and used for nothing. Nothing of i
 - `tracewarden learn stolen-secrets` and `tracewarden learn developer-tokens`: each kind of secret, and what it opens
 - `tracewarden learn outgoing-connections`: the other alerts about programs that go out
 - `docs/adr/0047-secrets-that-leave.md`: how the two are put together, and what it costs
+- `docs/adr/0050-stopping-a-thief-of-passwords.md`: who is stopped, who never is, and what was measured

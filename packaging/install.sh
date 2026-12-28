@@ -30,6 +30,8 @@ fail() {
 
 if [ "${1:-}" = --remove ]; then
     [ -n "$dest" ] || systemctl disable --now tw-act.service tw-sensor.service tw-core.service || true
+    # Nobody is left offline by a program that is gone.
+    [ -n "$dest" ] || nft delete table inet tracewarden_cut 2>/dev/null || true
     rm -f "$libexec/tw-core" "$libexec/tw-sensor" "$libexec/tw-act" "$dest/usr/bin/tracewarden" \
         "$units/tw-core.service" "$units/tw-sensor.service" "$units/tw-act.service" \
         "$user_units/tracewarden-notify.service" "$sysusers/tracewarden.conf" \

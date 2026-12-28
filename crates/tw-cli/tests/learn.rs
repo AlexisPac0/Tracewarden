@@ -68,6 +68,12 @@ fn every_rule_and_what_tw_core_bans_lead_to_a_sheet_and_nothing_else_does() {
     // What `tracewarden pauses` shows.
     features.insert("TW-RSP-005");
     assert_eq!(learn::find("TW-RSP-005").unwrap().topic, "ransomware");
+    // A thief that is stopped, and the network that is cut.
+    features.insert("TW-RSP-007");
+    let thieves = learn::find("TW-RSP-007").unwrap();
+    assert_eq!(thieves.topic, "secrets-that-leave");
+    features.insert("TW-RSP-008");
+    assert_eq!(learn::find("TW-RSP-008").unwrap().topic, "network-cut");
     // What `tracewarden verify` finds.
     features.insert("TW-FIL-002");
     // What only `tracewarden hunt` finds.

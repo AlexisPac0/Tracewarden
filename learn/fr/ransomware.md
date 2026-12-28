@@ -68,7 +68,7 @@ soit à toi, dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart t
 mode = "pause"
 ```
 
-Un programme en pause garde tout ce qu'il a en mémoire, la clé aussi. Rien n'est perdu si c'était une erreur : `kill -CONT PID` le fait continuer, `kill -KILL PID` y met fin.
+Un programme en pause garde tout ce qu'il a en mémoire, la clé aussi. Rien n'est perdu si c'était une erreur : `tracewarden resume PID` le fait continuer, `kill -KILL PID` y met fin.
 
 **Sur Windows**, un programme ne peut pas être mis en pause : il est fermé, et **ce qu'il n'avait pas enregistré est perdu**. Laisse donc passer les deux semaines de simulation. Ensuite, dans
 `C:\ProgramData\Tracewarden\config.toml`, en administrateur :
@@ -112,7 +112,7 @@ Sur ta propre machine, avec des fichiers faits pour ça :
    ```
 
    TW-FIL-007 tout de suite. Rien n'a été chiffré : du bruit suffit.
-3. `tracewarden pauses` : il aurait mis en pause ton propre shell, qui a lancé `head` cinq fois. Avec `mode = "pause"`, ce terminal se fige : depuis un autre, `kill -CONT` et le
+3. `tracewarden pauses` : il aurait mis en pause ton propre shell, qui a lancé `head` cinq fois. Avec `mode = "pause"`, ce terminal se fige : depuis un autre, `tracewarden resume` et le
    numéro affiché.
 4. `cd && rm -r ~/tw-test`.
 

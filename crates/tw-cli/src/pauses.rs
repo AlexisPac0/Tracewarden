@@ -9,6 +9,7 @@ use std::fs;
 
 use tw_api::{PauseStatus, PausesStatus};
 use tw_os::places::CONFIG;
+use tw_schema::FilePath;
 
 use crate::status::{escape, to_json};
 
@@ -27,13 +28,121 @@ pub fn render_json(pauses: &PausesStatus) -> String {
     to_json(pauses)
 }
 
-/// The pauses for a person to read, ending with a newline. `is_paused` says whether a process is paused now.
+/// The pauses for a person to read, ending with a newline. `is_paused` says whether a process is paused now, and `shut_out` has the programs that are kept
+/// out of the network: on Windows.
 #[must_use]
-pub fn render_text(pauses: &PausesStatus, is_paused: impl Fn(u32) -> bool) -> String {
+pub fn render_text(
+    pauses: &PausesStatus,
+    is_paused: impl Fn(u32) -> bool,
+    shut_out: &[FilePath],
+) -> String {
     let mut out = String::new();
     // Writing to a `String` cannot fail.
     let _ = write_text(&mut out, pauses, &is_paused);
+    let _ = write_shut_out(&mut out, shut_out);
     out
+}
+
+fn write_shut_out(out: &mut String, programs: &[FilePath]) -> fmt::Result {
+    if programs.is_empty() {
+        return Ok(());
+    }
+    writeln!(
+        out,
+        "\nKept out of the network, until an administrator lets them in with `tracewarden resume PROGRAM`:"
+    )?;
+    for program in programs {
+        writeln!(out, "    {}", escape(program.as_str()))?;
+    }
+    Ok(())
+}
+
+/// Lets what was stopped go on: `what` is the number of a process that is paused. Gives what to print.
+///
+/// # Errors
+///
+/// Fails if it is not paused, or if it belongs to someone else.
+#[cfg(unix)]
+pub fn resume(what: &str) -> Result<String, String> {
+    signal(what, nix::sys::signal::Signal::SIGCONT)?;
+    Ok(format!("The process {what} goes on.\n"))
+}
+
+/// Ends what was stopped, as [`resume`] lets it go on.
+///
+/// # Errors
+///
+/// As [`resume`].
+#[cfg(unix)]
+pub fn end(what: &str) -> Result<String, String> {
+    signal(what, nix::sys::signal::Signal::SIGKILL)?;
+    Ok(format!("The process {what} is ended.\n"))
+}
+
+#[cfg(unix)]
+fn signal(what: &str, signal: nix::sys::signal::Signal) -> Result<(), String> {
+    use nix::errno::Errno;
+    use nix::unistd::Pid;
+
+    let not_one = || {
+        format!(
+            "{} is not the number of a process that is paused: see `tracewarden pauses`",
+            escape(what)
+        )
+    };
+    let pid = what
+        .parse::<u32>()
+        .ok()
+        .filter(|pid| *pid > 1 && is_paused(*pid));
+    let pid = pid
+        .and_then(|pid| i32::try_from(pid).ok())
+        .ok_or_else(not_one)?;
+    nix::sys::signal::kill(Pid::from_raw(pid), signal).map_err(|error| match error {
+        Errno::EPERM => {
+            format!("the process {pid} belongs to someone else: run this with sudo")
+        }
+        _ => format!("cannot send a signal to the process {pid}: {error}"),
+    })
+}
+
+/// Lets a program that was shut out of the network go there again: `what` is its path. Gives what to print.
+///
+/// # Errors
+///
+/// Fails if it was not shut out, without the rights of an administrator, or if the system refuses.
+#[cfg(windows)]
+pub fn resume(what: &str) -> Result<String, String> {
+    use tw_os::network;
+
+    let program = shut_out(what)?;
+    if !tw_os::is_admin() {
+        return Err("only an administrator lets a program in again: run this as one".to_owned());
+    }
+    network::let_in(&program).map_err(|error| format!("cannot let it in: {error}"))?;
+    Ok(format!(
+        "{} may go to the network again.\n",
+        escape(program.as_str())
+    ))
+}
+
+/// The program that was shut out and that has this path.
+///
+/// # Errors
+///
+/// Fails if there is none.
+#[cfg(windows)]
+pub fn shut_out(what: &str) -> Result<FilePath, String> {
+    let programs = tw_os::network::shut_out_programs()
+        .map_err(|error| format!("cannot see who was shut out: {error}"))?;
+    programs
+        .into_iter()
+        .find(|program| program.as_str().eq_ignore_ascii_case(what))
+        .ok_or_else(|| {
+            format!(
+                "{} was not shut out of the network: see `tracewarden pauses`",
+                escape(what)
+            )
+        })
 }
 
 /// Whether the process `pid` is paused, as the kernel says it: `T` in its state.
@@ -158,7 +267,10 @@ fn write_pause(
     }
     let pid = pause.pid;
     if is_paused(pid) {
-        writeln!(out, "    STILL PAUSED. If it was you: kill -CONT {pid}")?;
+        writeln!(
+            out,
+            "    STILL PAUSED. If it was you: tracewarden resume {pid}"
+        )?;
         writeln!(out, "    If it was not:           kill -KILL {pid}")
     } else {
         writeln!(out, "    not paused any more")
