@@ -9,6 +9,6 @@ Ce que cette installation change :
 - Le pare-feu de Windows écrit quel programme va à quelle adresse, dans un fichier d'un mégaoctet au plus, où les plus récentes remplacent les plus anciennes. Seuls les administrateurs le lisent.
 - Une notification affiche chaque alerte.
 
-Au début, il ne bloque rien : il prévient. Il ne remplace ni un antivirus ni une sauvegarde.
+Au début, il ne bloque qu'une chose : un outil qui permet à quelqu'un d'autre de contrôler ce PC, comme AnyDesk, jusqu'à ce qu'il soit autorisé. S'il est déjà là, il reste. Pour le reste, il prévient. Il ne remplace ni un antivirus ni une sauvegarde.
 
 Le supprimer, dans les paramètres de Windows, remet le journal d'événements et le pare-feu comme avant. La configuration et le journal de Tracewarden restent dans C:\ProgramData\Tracewarden.

@@ -15,14 +15,17 @@ something that you wrote or script against does.
   the file changes. The password of an administrator is asked each time; on Windows, account control asks (TW-RSP-006).
 - **Thieves of passwords, stopped on the way.** A program that read the passwords of your browser and goes to the Internet can be paused on Linux, with its connections closed, or ended on Windows and kept out of the network (TW-RSP-007). Tracewarden only
   says what it would have done until you write `mode = "pause"` (`"end"` on Windows) under `[theft]`. `tracewarden resume`, or a button of the application, undoes a mistake.
+- **Someone else uses your PC.** AnyDesk, TeamViewer, RustDesk and more than 50 others are stopped as soon as they start, whatever their file is called on Windows: this is what false technical supports have people install (TW-NET-026, TW-RSP-009). They
+  work again once you say that it is you, with the password of an administrator: a button of the application, or `tracewarden approve --tool AnyDesk`. **This is the one thing that Tracewarden stops without having been asked to**; `mode = "simulate"` under
+  `[control]` has it only tell. A tool that was there before this version is told once, and never stopped (TW-NET-027).
 - **Cut the network.** A button of the application, or `tracewarden internet off`: nothing leaves this machine and nothing comes in, local network included. Cutting asks for no password; giving it back asks for that of an administrator, or a restart
   (TW-RSP-008).
-- For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before. Events are now `tw.event/3`, which adds the keyboard, the screen and the clipboard to `target.secret`, the script that opens a file, and `seals`.
+- For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before. Events are now `tw.event/3`, which adds the keyboard, the screen and the clipboard to `target.secret`, the script that opens a file, `seals`, and the category `control`.
 - [What Tracewarden sees, and what it does not](docs/COVERAGE.md), compared with the public list of what attackers do.
 
 ### Changed
 
-- `tracewarden pauses`, and `pauses` in `status --json`, also have the thieves of passwords. Alerts about them, and about the network, are in `tw.alert/2`; the others stay in `tw.alert/1`.
+- `tracewarden pauses`, and `pauses` in `status --json`, also have the thieves of passwords and the tools that control the machine. Alerts about them, and about the network, are in `tw.alert/2`; the others stay in `tw.alert/1`.
 - `tw-act` has two more rights on Linux: to close connections and cut the network, and to see which files a program has open.
 - Rules and sheets name the techniques of MITRE ATT&CK 20.2, which gave new numbers to two of them: turning off a protection is now T1685 (was T1562.001), and emptying the logs of Windows T1685.005 (was T1070.001).
 

@@ -9,6 +9,6 @@ What this installation changes:
 - The firewall of Windows writes which program goes to which address, in a file of one megabyte at most, where the latest replace the oldest. Only administrators read it.
 - A notification shows each alert.
 
-It blocks nothing at first: it tells. It does not replace an antivirus or a backup.
+It blocks one thing at first: a tool that lets someone else control this PC, such as AnyDesk, until you allow it. If it is there already, it stays. For the rest, it tells. It does not replace an antivirus or a backup.
 
 Removing it, in the settings of Windows, puts the event log and the firewall back as they were. The configuration and the journal stay in C:\ProgramData\Tracewarden.

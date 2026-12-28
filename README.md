@@ -15,7 +15,7 @@ everything stays on the machine.
 
 **[Download the latest version](https://github.com/AlexisPac0/Tracewarden/releases/latest)**: a package for Fedora, an installer for Windows 10 and 11. Elsewhere, from the sources. [docs/INSTALL.md](docs/INSTALL.md) has the details.
 
-> **Status: alpha.** It watches and warns, and blocks nothing unless you ask for it. It has not run for weeks on many PCs yet: expect a false alarm now and then. It replaces neither an antivirus nor a backup.
+> **Status: alpha.** It watches and warns. The one thing that it stops without being asked is a tool that lets someone else control your PC, until you say that it is yours. It has not run for weeks on many PCs yet: expect a false alarm now and then. It replaces neither an antivirus nor a backup.
 
 ## What it sees today
 
@@ -25,6 +25,7 @@ everything stays on the machine.
 | Programs that read your passwords, cookies, SSH keys and tokens | ✓ | ✓ |
 | A program that takes your passwords away | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | Files being encrypted by a ransomware | ✓, and pauses it if you ask | ✓, and ends it if you ask |
+| A tool that lets someone control your PC, as false technical supports have you install | ✓, and pauses it until you allow it | ✓, and closes it until you allow it |
 | Suspicious programs: a shell given to someone else, a hidden command | ✓ | ✓ |
 | A program that becomes root without the right to | ✓ | |
 | What starts by itself, new accounts, changed settings | ✓ | ✓ |
@@ -45,14 +46,14 @@ And when you ask:
 | `tracewarden verify` | Did someone replace a program? Linux only |
 | `tracewarden ports`, `devices`, `capture` | What is open, plugged in, filming, now? |
 | `tracewarden internet off` | Cut the network, now. Also a button of the application |
-| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 28 sheets, in English and in French |
+| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 29 sheets, in English and in French |
 
 ## Why Tracewarden
 
 - **It explains.** An alert says what happened, whether it may have been you, and what to do. It is made to be read by someone whose job it is not.
 - **What is yours, you say once.** A script of yours raises an alert: one click, the password of an administrator, and it does not any more. Only this script, for this one thing, until its file changes.
 - **Local first.** It works offline, and connects to nothing. No account, no telemetry, ever.
-- **It warns first, and acts when you decide.** What it would have done is shown before it does anything.
+- **It warns first, and acts when you decide.** What it would have done is shown before it does anything. One exception: whoever has you install AnyDesk on the phone leaves you no time to decide, so Tracewarden stops it first and asks after.
 - **It trusts itself little.** Two small processes have privileges. What reads the text that an attacker may have written has none.
 - **It is tested by attacking it.** The CI does what an intruder would on Fedora and on Windows, and looks for the alerts.
 
