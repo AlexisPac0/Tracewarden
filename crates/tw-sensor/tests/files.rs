@@ -308,10 +308,18 @@ fn a_link_in_a_home_is_not_followed_and_is_told() {
     std::thread::sleep(3 * INTERVAL);
     assert_eq!(client.stats().enqueued, 2);
 
-    // Back in its place, it is compared with what it was.
+    // Back in its place, it is compared with what it was. A look that was already past the folder tells the file first.
     exchange(&old, &ssh);
-    expect(&mut conn, "modify", "/home/alice/.ssh");
-    expect(&mut conn, "modify", "/home/alice/.ssh/authorized_keys");
+    let mut told = [next(&mut conn), next(&mut conn)].map(|(action, on, _)| (action, on));
+    told.sort();
+    let modified = |on: &str| ("modify".to_owned(), on.to_owned());
+    assert_eq!(
+        told,
+        [
+            modified("/home/alice/.ssh"),
+            modified("/home/alice/.ssh/authorized_keys")
+        ]
+    );
 
     // The file itself a link to one only root can read: its path is hashed, not its content.
     let keys = bench.path("/home/alice/.ssh/authorized_keys");
