@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDJ000000000000000000012","time":"2026-12-28T08:00:00Z","host":"pc","source":"tw-core.extensions","category":"extension","action":"add","target":{"browser":"Chrome","id":"olofoaclkhdiikdimohadghdlmlimoho","origin":"folder","sees_all":true,"path":"/home/alice/.cache/x"},"container":null,"caused_by":null}

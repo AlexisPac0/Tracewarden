@@ -1,0 +1,13 @@
+# From a file, by a rule for the browsers of this machine, or by another program (ADR 0053). A company does it, and so do programs that change searches.
+format = "tw.rule/1"
+id = "TW-EXE-020"
+title = "An extension was put in a browser without its store"
+severity = "medium"
+attack = ["T1176.001"]                 # Software Extensions: Browser Extensions
+learn = "browser-extensions"
+category = "extension"
+about = ["target.browser", "target.name", "target.id", "target.origin"]
+
+[[match]]
+field = "target.origin"
+in = ["file", "policy", "program"]

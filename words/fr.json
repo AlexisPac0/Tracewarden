@@ -85,6 +85,37 @@
       "what": "Ce programme donne les droits de root à celui qui le lance. Aucun paquet n’en met un à cet endroit.",
       "you": "Seulement si tu suis un cours de sécurité, ou si tu l’as fait toi-même avec sudo."
     },
+    "TW-EXE-019": {
+      "title": "Une extension tourne depuis un dossier dans ton navigateur",
+      "facts": [
+        "{text:target.browser}",
+        "{text:target.name}",
+        "{path:target.path}"
+      ],
+      "tip": "Si tu n’écris pas d’extensions, un programme l’a mise là. Supprime-la du navigateur, puis regarde l’alerte.",
+      "what": "Dans ce mode, fait pour ceux qui écrivent des extensions, une extension tourne depuis n’importe quel dossier et aucun magasin ne l’a regardée. Un programme qui modifie les fichiers du navigateur en ajoute une comme ça, et le navigateur ne demande rien. Elle peut ensuite lire et changer toutes les pages, celle de ta banque comprise.",
+      "you": "Seulement si tu l’as chargée toi-même, en mode développeur."
+    },
+    "TW-EXE-020": {
+      "title": "Une extension a été mise dans ton navigateur sans passer par son magasin",
+      "facts": [
+        "{text:target.browser}",
+        "{text:target.name}"
+      ],
+      "tip": "Normal sur le PC d’une entreprise ou d’une école, ou avec un nouvel antivirus. Sinon, cherche qui l’a mise là.",
+      "what": "Elle n’a pas été ajoutée depuis le magasin : un fichier a été ouvert, une règle pour les navigateurs de ce PC l’ajoute, ou un autre programme l’a fait. Les entreprises le font, et les programmes qui changent tes recherches aussi. Le navigateur ne te laisse pas supprimer celle qu’une règle met là.",
+      "you": "Oui, si tu viens d’installer un antivirus ou un gestionnaire de mots de passe, ou si ton entreprise ou ton école s’occupe de ce PC."
+    },
+    "TW-EXE-021": {
+      "title": "Une extension du magasin a été ajoutée à ton navigateur",
+      "facts": [
+        "{text:target.browser}",
+        "{text:target.name}"
+      ],
+      "tip": "Normal si tu viens de l’ajouter.",
+      "what": "Elle vient du magasin du navigateur. Une extension qui voit toutes les pages voit tes mots de passe : ne garde que celles dont tu te sers.",
+      "you": "Très probablement, si tu viens de cliquer dessus, ou de te connecter à ton navigateur sur ce PC."
+    },
     "TW-FIL-001": {
       "title": "Un réglage du système a changé",
       "facts": [

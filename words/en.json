@@ -76,6 +76,34 @@
       "what": "This program gives the rights of root to whoever starts it. No package puts one in this place.",
       "you": "Only if you follow a course on security, or set it yourself with sudo."
     },
+    "TW-EXE-019": {
+      "facts": [
+        "{text:target.browser}",
+        "{text:target.name}",
+        "{path:target.path}"
+      ],
+      "tip": "If you do not write extensions, a program put it there. Remove it in the browser, then look at the alert.",
+      "what": "In this mode, made for those who write extensions, one runs from any folder and no store has looked at it. A program that edits the files of the browser adds one this way, and the browser asks nothing. It can then read and change every page, the one of your bank included.",
+      "you": "Only if you loaded it yourself, in developer mode."
+    },
+    "TW-EXE-020": {
+      "facts": [
+        "{text:target.browser}",
+        "{text:target.name}"
+      ],
+      "tip": "Normal on a PC of a company or a school, or after installing an antivirus. Otherwise, find who put it there.",
+      "what": "It was not added from the store: a file was opened, a rule for the browsers of this PC adds it, or another program did. Companies do it, and so do programs that change your searches. The browser does not let you remove one that a rule puts there.",
+      "you": "Yes, if you just installed an antivirus or a password manager, or if your company or your school looks after this PC."
+    },
+    "TW-EXE-021": {
+      "facts": [
+        "{text:target.browser}",
+        "{text:target.name}"
+      ],
+      "tip": "Normal if you just added it.",
+      "what": "It comes from the store of the browser. One that sees every page sees your passwords: keep only those that you use.",
+      "you": "Very likely, if you just clicked on it, or signed in to your browser on this PC."
+    },
     "TW-FIL-001": {
       "facts": [
         "{path:target.path} {action}"

@@ -1,0 +1,14 @@
+# In developer mode, an extension runs from any folder, and comes from no store. A program that edits the files of the browser adds one this way, without the
+# browser asking anything (ADR 0053). Once for each: it is known from then on.
+format = "tw.rule/1"
+id = "TW-EXE-019"
+title = "A browser now runs an extension from a folder"
+severity = "high"
+attack = ["T1176.001"]                 # Software Extensions: Browser Extensions
+learn = "browser-extensions"
+category = "extension"
+about = ["target.browser", "target.name", "target.id", "target.path"]
+
+[[match]]
+field = "target.origin"
+equals = "folder"

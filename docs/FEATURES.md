@@ -77,6 +77,9 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-011 | Program without a file | P2 | It was only ever in memory: nothing to find, to send or to remove |
 | TW-EXE-013 | Miner of cryptocurrency | P2 | By its command, in what runs and in what starts by itself. `tracewarden hunt` |
 | TW-EXE-018 | Way to become root | P1 | The same in a home or a folder anyone can write, or on a shell or a tool that gives one |
+| TW-EXE-019 | Extension of the browser from a folder | P2 | In developer mode, no store has looked at it: how thieves add one without the browser asking (ADR 0053) |
+| TW-EXE-020 | Extension put in a browser without its store | P2 | From a file, by a rule, which its user cannot remove, or by another program (ADR 0053) |
+| TW-EXE-021 | Extension from the store added to a browser | P2 | Low: one that sees every page is worth knowing, and honest ones get sold (ADR 0053) |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022, ADR 0034 on Windows) |

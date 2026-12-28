@@ -5,11 +5,12 @@
 
 use serde_json::Value as Json;
 use tw_schema::{
-    Action, Argv, AuthenticationTarget, Body, Category, Change, CommandLine, Container,
-    ContainerId, ControlTarget, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind,
-    FileMode, FilePath, FileState, FileTarget, Hostname, Keyword, Outcome, PortTarget, Privilege,
-    Process, ProcessTarget, Protocol, RawText, Remote, RequestUri, Secret, Sign, Source, Start,
-    SystemChange, SystemName, Target, Timestamp, ToolName, Trace, UserName, WebRequest,
+    Action, Argv, AuthenticationTarget, Body, BrowserName, Category, Change, CommandLine,
+    Container, ContainerId, ControlTarget, Device, DeviceId, DeviceKind, Event, EventId, Extension,
+    ExtensionId, FileChange, FileKind, FileMode, FilePath, FileState, FileTarget, Hostname,
+    Keyword, Origin, Outcome, PortTarget, Privilege, Process, ProcessTarget, Protocol, RawText,
+    Remote, RequestUri, Secret, Sign, Source, Start, SystemChange, SystemName, Target, Timestamp,
+    ToolName, Trace, UserName, WebRequest,
 };
 
 use super::{Field, Value};
@@ -107,7 +108,15 @@ fn samples() -> Vec<(Category, Event)> {
         user: Some(UserName::truncating("al")),
         is_suspicious: true,
     });
-    acts.chain([change, request, device, system])
+    let extension = Body::Extension(Extension {
+        browser: BrowserName::new("Chrome").unwrap(),
+        id: ExtensionId::new("aaaa").unwrap(),
+        name: said("X"),
+        origin: Origin::Folder,
+        sees_all: true,
+        path: FilePath::new("/tmp/x").unwrap(),
+    });
+    acts.chain([change, request, device, system, extension])
         .map(|body| {
             let event = Event {
                 id: EventId::generate(),
@@ -188,6 +197,7 @@ fn the_attacker_chooses_what_is_said_and_never_what_is_seen() {
             Field::TargetRemotePort,
             Field::TargetName,
             Field::TargetCommand,
+            Field::TargetId,
         ]
     );
 }

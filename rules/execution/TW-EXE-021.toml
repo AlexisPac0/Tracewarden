@@ -1,0 +1,13 @@
+# Someone clicked on something for it. Told because one that sees every page is worth knowing, and because honest ones get sold (ADR 0053).
+format = "tw.rule/1"
+id = "TW-EXE-021"
+title = "An extension from the store was added to a browser"
+severity = "low"
+attack = ["T1176.001"]                 # Software Extensions: Browser Extensions
+learn = "browser-extensions"
+category = "extension"
+about = ["target.browser", "target.name", "target.id"]
+
+[[match]]
+field = "target.origin"
+equals = "store"

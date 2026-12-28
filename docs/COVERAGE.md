@@ -10,9 +10,8 @@ What `tracewarden audit` and `tracewarden hunt` find is not counted: they look w
 
 The most useful for a PC, among what is not seen today:
 
-1. **Extensions of the browser** ([T1176](https://attack.mitre.org/techniques/T1176/)) that appear without the browser having asked.
-2. **The firewall that is turned off** ([T1686](https://attack.mitre.org/techniques/T1686/)).
-3. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
+1. **The firewall that is turned off** ([T1686](https://attack.mitre.org/techniques/T1686/)).
+2. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
 
 ## Left out on purpose
 
@@ -24,13 +23,13 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-67 rules, for 46 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+70 rules, for 47 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
 | Coming in | 4 | 11 |
 | Running a program | 6 | 16 |
-| Staying after a restart | 9 | 20 |
+| Staying after a restart | 10 | 20 |
 | Getting more rights | 9 | 13 |
 | Hiding | 7 | 28 |
 | Turning protections off | 2 | 12 |
@@ -74,13 +73,14 @@ No rule: [Windows Management Instrumentation](https://attack.mitre.org/technique
 | [Valid Accounts](https://attack.mitre.org/techniques/T1078/) | TW-IDN-002, TW-IDN-013, TW-WIN-015 |
 | [Account Manipulation](https://attack.mitre.org/techniques/T1098/) | TW-IDN-003, TW-IDN-004, TW-IDN-014, TW-WIN-002 |
 | [Create Account](https://attack.mitre.org/techniques/T1136/) | TW-IDN-003, TW-WIN-002 |
+| [Software Extensions](https://attack.mitre.org/techniques/T1176/) | TW-EXE-019, TW-EXE-020, TW-EXE-021 |
 | [Server Software Component](https://attack.mitre.org/techniques/T1505/) | TW-SVC-010 |
 | [Create or Modify System Process](https://attack.mitre.org/techniques/T1543/) | TW-EXE-009, TW-WIN-003 |
 | [Event Triggered Execution](https://attack.mitre.org/techniques/T1546/) | TW-EXE-009 |
 | [Boot or Logon Autostart Execution](https://attack.mitre.org/techniques/T1547/) | TW-EXE-009, TW-WIN-003 |
 | [Modify Authentication Process](https://attack.mitre.org/techniques/T1556/) | TW-IDN-009 |
 
-No rule: [Boot or Logon Initialization Scripts](https://attack.mitre.org/techniques/T1037/), [Modify Registry](https://attack.mitre.org/techniques/T1112/), [External Remote Services](https://attack.mitre.org/techniques/T1133/), [Office Application Startup](https://attack.mitre.org/techniques/T1137/), [Software Extensions](https://attack.mitre.org/techniques/T1176/), [BITS Jobs](https://attack.mitre.org/techniques/T1197/), [Traffic Signaling](https://attack.mitre.org/techniques/T1205/), [Pre-OS Boot](https://attack.mitre.org/techniques/T1542/), [Compromise Host Software Binary](https://attack.mitre.org/techniques/T1554/), [Power Settings](https://attack.mitre.org/techniques/T1653/), [Exclusive Control](https://attack.mitre.org/techniques/T1668/).
+No rule: [Boot or Logon Initialization Scripts](https://attack.mitre.org/techniques/T1037/), [Modify Registry](https://attack.mitre.org/techniques/T1112/), [External Remote Services](https://attack.mitre.org/techniques/T1133/), [Office Application Startup](https://attack.mitre.org/techniques/T1137/), [BITS Jobs](https://attack.mitre.org/techniques/T1197/), [Traffic Signaling](https://attack.mitre.org/techniques/T1205/), [Pre-OS Boot](https://attack.mitre.org/techniques/T1542/), [Compromise Host Software Binary](https://attack.mitre.org/techniques/T1554/), [Power Settings](https://attack.mitre.org/techniques/T1653/), [Exclusive Control](https://attack.mitre.org/techniques/T1668/).
 
 ### Getting more rights
 

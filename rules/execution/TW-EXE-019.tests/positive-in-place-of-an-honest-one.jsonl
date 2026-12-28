@@ -1,0 +1,1 @@
+{"schema":"tw.event/3","id":"01KDJ000000000000000000003","time":"2026-12-28T08:00:00Z","host":"pc","source":"tw-core.extensions","category":"extension","action":"move","target":{"browser":"Chrome","id":"ddkjiahejlhfcafbddmgiahcphecmpfh","name":"uBlock Origin Lite","origin":"folder","sees_all":true,"path":"/tmp/x"},"container":null,"caused_by":null}

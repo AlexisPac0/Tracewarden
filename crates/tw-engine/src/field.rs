@@ -10,9 +10,10 @@ use std::fmt;
 use std::net::IpAddr;
 
 use tw_schema::{
-    Action, Body, Category, CommandLine, ContainerId, CutText, Device, DeviceId, DeviceKind, Event,
-    FileKind, FilePath, Hostname, Keyword, Outcome, Privilege, RawText, RequestUri, Secret, Sign,
-    Source, SystemName, Target, Trace, UserName, WebRequest,
+    Action, Body, BrowserName, Category, CommandLine, ContainerId, CutText, Device, DeviceId,
+    DeviceKind, Event, ExtensionId, FileKind, FilePath, Hostname, Keyword, Origin, Outcome,
+    Privilege, RawText, RequestUri, Secret, Sign, Source, SystemName, Target, Trace, UserName,
+    WebRequest,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -69,6 +70,10 @@ pub(crate) enum Field {
     TargetSuspicious,
     TargetTool,
     TargetFound,
+    TargetBrowser,
+    TargetId,
+    TargetOrigin,
+    TargetSeesAll,
 }
 
 /// The value of a field in one event, borrowed from it.
@@ -113,7 +118,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 53] = [
+    pub(crate) const ALL: [Self; 57] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -167,6 +172,10 @@ impl Field {
         Self::TargetSuspicious,
         Self::TargetTool,
         Self::TargetFound,
+        Self::TargetBrowser,
+        Self::TargetId,
+        Self::TargetOrigin,
+        Self::TargetSeesAll,
     ];
 
     /// The field's path in the event's JSON.
@@ -218,6 +227,10 @@ impl Field {
             Self::TargetSuspicious => "target.suspicious",
             Self::TargetTool => "target.tool",
             Self::TargetFound => "target.found",
+            Self::TargetBrowser => "target.browser",
+            Self::TargetId => "target.id",
+            Self::TargetOrigin => "target.origin",
+            Self::TargetSeesAll => "target.sees_all",
             Self::TargetIs(kind) => match kind {
                 DeviceKind::Keyboard => "target.is.keyboard",
                 DeviceKind::Pointer => "target.is.pointer",
@@ -236,12 +249,16 @@ impl Field {
     }
 
     /// Whether events of `category` have this field. A rule never reads `log` events; of the
-    /// others, a `file_change`, a `web_request` and a `device` have no actor.
+    /// others, a `file_change`, a `web_request`, a `device`, an `extension` and a `system` have no actor.
     pub(crate) fn exists_in(self, category: Category) -> bool {
         match self {
             Self::TargetExe => matches!(category, Category::Process | Category::System),
-            Self::TargetWhat | Self::TargetName | Self::TargetCommand | Self::TargetSuspicious => {
+            Self::TargetWhat | Self::TargetCommand | Self::TargetSuspicious => {
                 category == Category::System
+            }
+            Self::TargetName => matches!(category, Category::System | Category::Extension),
+            Self::TargetBrowser | Self::TargetId | Self::TargetOrigin | Self::TargetSeesAll => {
+                category == Category::Extension
             }
             Self::TargetScript => matches!(category, Category::Process | Category::File),
             Self::TargetUid | Self::TargetFileless | Self::TargetGainedRoot => {
@@ -252,7 +269,10 @@ impl Field {
             }
             Self::TargetProgram | Self::TargetRemotePort => category == Category::Connection,
             Self::TargetSecret | Self::TargetScrambled => category == Category::File,
-            Self::TargetPath => matches!(category, Category::File | Category::FileChange),
+            Self::TargetPath => matches!(
+                category,
+                Category::File | Category::FileChange | Category::Extension
+            ),
             Self::TargetAfterKind | Self::TargetPrivilege => category == Category::FileChange,
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => !matches!(
                 category,
@@ -260,6 +280,7 @@ impl Field {
                     | Category::FileChange
                     | Category::WebRequest
                     | Category::Device
+                    | Category::Extension
                     | Category::System
             ),
             Self::TargetSourceIp => {
@@ -321,6 +342,7 @@ impl Field {
                 | Self::TargetCommand
                 | Self::TargetSuspicious
                 | Self::TargetFound
+                | Self::TargetSeesAll
         )
     }
 
@@ -402,7 +424,21 @@ impl Field {
             | Self::TargetFileless
             | Self::TargetGainedRoot
             | Self::TargetSuspicious
-            | Self::TargetFound => Kind::Flag,
+            | Self::TargetFound
+            | Self::TargetSeesAll => Kind::Flag,
+            Self::TargetBrowser => {
+                Kind::Text(|v| BrowserName::new(v).map(drop).map_err(|e| e.to_string()))
+            }
+            Self::TargetId => {
+                Kind::Text(|v| ExtensionId::new(v).map(drop).map_err(|e| e.to_string()))
+            }
+            Self::TargetOrigin => Kind::Text(|v| {
+                let mut names = Origin::ALL.into_iter().map(Origin::as_str);
+                names.any(|name| name == v).then_some(()).ok_or_else(|| {
+                    let names = Origin::ALL.map(Origin::as_str).join(", ");
+                    format!("an extension comes from one of {names}")
+                })
+            }),
             Self::TargetTool => Kind::Text(|v| {
                 let mut names = tw_os::control::names();
                 let is_one = names.any(|name| name == v);
@@ -457,6 +493,7 @@ impl Field {
                 | Self::TargetSerial
                 | Self::TargetName
                 | Self::TargetCommand
+                | Self::TargetId
         )
     }
 
@@ -496,6 +533,10 @@ impl Field {
         };
         let device = match &event.body {
             Body::Device(device) => Some(device),
+            _ => None,
+        };
+        let extension = match &event.body {
+            Body::Extension(extension) => Some(extension),
             _ => None,
         };
         let system = match &event.body {
@@ -546,6 +587,7 @@ impl Field {
                     ..
                 } => Some(text(target.path.as_ref())),
                 Body::FileChange(file) => Some(text(file.path.as_ref())),
+                Body::Extension(extension) => Some(text(extension.path.as_ref())),
                 _ => None,
             },
             Self::TargetSecret => match event.target() {
@@ -633,7 +675,15 @@ impl Field {
                 .map(Value::Ip),
             Self::TargetRemotePort => connection.map(|c| Value::Integer(c.port.into())),
             Self::TargetWhat => system.map(|s| text(s.what.as_str())),
-            Self::TargetName => said(system.and_then(|s| s.name.as_ref()).map(CutText::text)),
+            Self::TargetName => said(
+                extension
+                    .and_then(|e| e.name.as_ref())
+                    .or_else(|| system.and_then(|s| s.name.as_ref()).map(CutText::text)),
+            ),
+            Self::TargetBrowser => extension.map(|e| text(e.browser.as_str())),
+            Self::TargetId => extension.map(|e| text(e.id.as_str())),
+            Self::TargetOrigin => extension.map(|e| text(e.origin.as_str())),
+            Self::TargetSeesAll => extension.filter(|e| e.sees_all).map(|_| Value::True),
             Self::TargetCommand => said(system.and_then(|s| s.command.as_ref()).map(CutText::text)),
             Self::TargetSuspicious => system.filter(|s| s.is_suspicious).map(|_| Value::True),
             Self::TargetTool => control.map(|c| text(c.tool.as_str())),
