@@ -16,7 +16,7 @@ use tw_schema::{Category, Event, EventId, FilePath, Process, Timestamp};
 use crate::count::parse_within;
 use crate::error::Refusal;
 use crate::meta::RuleId;
-use crate::state::{Collected, CollectedValue, KeyValue, MAX_AGE, MAX_COLLECTED, nanos};
+use crate::state::{Collected, CollectedValue, Did, KeyValue, MAX_AGE, MAX_COLLECTED, nanos};
 
 /// Most rules that one names.
 pub const MAX_AFTER: usize = 16;
@@ -173,6 +173,10 @@ pub(crate) struct Both {
     pub(crate) cause: Seen,
     /// What it read.
     pub(crate) read: Collected,
+    /// The process of `own`, then those of the others that are not the same.
+    pub(crate) who: Vec<Did>,
+    /// Whether it was told lately: nothing more is to be said.
+    pub(crate) is_again: bool,
 }
 
 impl Memory {
@@ -235,28 +239,54 @@ impl Memory {
         let Some(cause) = causes.first().map(|cause| (*cause).clone()) else {
             return (dropped, None);
         };
-        let who = &cause.actor;
+        let reader = &cause.actor;
         let read = paths(&causes);
-        if self.told.iter().any(|told| told.says(who, &own.key, &read)) {
-            return (dropped, None);
+        let who = processes(&own, &causes);
+        let is_again = self
+            .told
+            .iter()
+            .any(|told| told.says(reader, &own.key, &read));
+        if !is_again {
+            if self.told.len() >= MAX_CAUSES {
+                self.told.pop_front();
+            }
+            self.told.push_back(Told {
+                pid: reader.pid,
+                exe: reader.exe.clone(),
+                key: own.key.clone(),
+                read: read.values.clone(),
+                at: now,
+            });
         }
-        if self.told.len() >= MAX_CAUSES {
-            self.told.pop_front();
-        }
-        self.told.push_back(Told {
-            pid: who.pid,
-            exe: who.exe.clone(),
-            key: own.key.clone(),
-            read: read.values.clone(),
-            at: now,
-        });
-        (dropped, Some(Both { own, cause, read }))
+        let both = Both {
+            own,
+            cause,
+            read,
+            who,
+            is_again,
+        };
+        (dropped, Some(both))
     }
 
     /// Takes back the last one told: its alert was not raised.
     pub(crate) fn take_back(&mut self) {
         self.told.pop_back();
     }
+}
+
+/// The process of `own`, then each other one of `causes`, with the first time that it was seen.
+fn processes(own: &Seen, causes: &[&Seen]) -> Vec<Did> {
+    let mut who: Vec<Did> = Vec::new();
+    for seen in std::iter::once(&own).chain(causes) {
+        // A process that turned into another program is still the same.
+        if who.iter().all(|did| did.process.pid != seen.actor.pid) {
+            who.push(Did {
+                process: seen.actor.clone(),
+                time: seen.time,
+            });
+        }
+    }
+    who
 }
 
 /// Each file of `causes` once.

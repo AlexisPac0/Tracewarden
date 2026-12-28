@@ -454,6 +454,8 @@ impl Engine {
                         }
                     }
                 }
+                // It was told lately.
+                Signal::Again(_) => continue,
                 Signal::StateFull(full) => alerts::state_full(
                     &self.host,
                     wall,

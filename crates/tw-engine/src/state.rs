@@ -17,7 +17,7 @@ use std::net::{IpAddr, Ipv6Addr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use tw_schema::{Event, EventId, Timestamp};
+use tw_schema::{Event, EventId, Process, Timestamp};
 
 use crate::after::{Both, Memory, Seen};
 use crate::count::Count;
@@ -85,6 +85,15 @@ pub struct Collected {
     pub others: u32,
 }
 
+/// A process that did something, and when it was first seen at it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Did {
+    /// The process.
+    pub process: Process,
+    /// The time of its event.
+    pub time: Timestamp,
+}
+
 /// A rule fired: the data an alert is made of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Firing {
@@ -111,6 +120,19 @@ pub struct Firing {
     pub collected: Vec<Collected>,
     /// The event that made the rule fire.
     pub trigger: EventId,
+    /// Who did it, if the events say so: the process of the last event. For a rule that follows others, the one of its own event, then those of the
+    /// others.
+    pub who: Vec<Did>,
+}
+
+/// A rule that follows others fired on something that was told lately. There is no new alert, but whoever acts on a firing acts on this one too: a thief can be
+/// started twice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Again {
+    /// The rule.
+    pub rule: RuleId,
+    /// Who did it, as in [`Firing::who`].
+    pub who: Vec<Did>,
 }
 
 /// A rule dropped keys to stay within [`MAX_KEYS`]: detections may have been missed. `tw-core`
@@ -130,6 +152,8 @@ pub struct StateFull {
 pub enum Signal {
     /// The rule fired.
     Fired(Firing),
+    /// It would have, and it was told lately.
+    Again(Again),
     /// The rule dropped keys; at most once per [`REPORT_EVERY`].
     StateFull(StateFull),
 }
@@ -323,6 +347,7 @@ impl RuleState {
                 events: vec![event.id],
                 collected: Vec::new(),
                 trigger: event.id,
+                who: who(event),
             })];
         };
         let sequence = self.sequence.as_ref().map(Arc::clone);
@@ -499,7 +524,21 @@ impl RuleState {
         for _ in 0..dropped {
             self.report_dropped(now, &mut signals);
         }
-        if let Some(Both { own, cause, read }) = both {
+        if let Some(Both {
+            own,
+            cause,
+            read,
+            who,
+            is_again,
+        }) = both
+        {
+            if is_again {
+                signals.push(Signal::Again(Again {
+                    rule: self.rule.id().clone(),
+                    who,
+                }));
+                return signals;
+            }
             self.fired_after = true;
             let mut both = [(cause.time, cause.id), (own.time, own.id)];
             both.sort();
@@ -514,6 +553,7 @@ impl RuleState {
                 events: both.iter().map(|(_, id)| *id).collect(),
                 collected: vec![read],
                 trigger: event.id,
+                who,
             }));
         }
         signals
@@ -698,7 +738,17 @@ fn firing(rule: &Rule, window: &Count, key: &Key, state: &KeyState, event: &Even
             })
             .collect(),
         trigger: event.id,
+        who: who(event),
     }
+}
+
+/// Who did it, if the event says so.
+fn who(event: &Event) -> Vec<Did> {
+    let did = |process: &Process| Did {
+        process: process.clone(),
+        time: event.time,
+    };
+    event.actor().map(did).into_iter().collect()
 }
 
 /// What an alert of `rule` on a single event is about.

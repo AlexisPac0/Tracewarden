@@ -94,7 +94,7 @@ fn firings(signals: Vec<Signal>) -> Vec<Firing> {
         .into_iter()
         .filter_map(|signal| match signal {
             Signal::Fired(firing) => Some(firing),
-            Signal::StateFull(_) => None,
+            Signal::StateFull(_) | Signal::Again(_) => None,
         })
         .collect()
 }
