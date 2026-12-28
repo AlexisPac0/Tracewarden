@@ -43,6 +43,10 @@ const DEFENDER: (&str, &str) = (
     "Microsoft-Windows-Windows Defender/Operational",
     "Microsoft-Windows-Windows Defender",
 );
+const FIREWALL: (&str, &str) = (
+    "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
+    "Microsoft-Windows-Windows Firewall With Advanced Security",
+);
 
 /// How long after its command an exclusion is still the same one.
 const SAME_EXCLUSION: Duration = Duration::from_secs(60);
@@ -314,6 +318,9 @@ fn bodies(record: &Record) -> Built {
         (DEFENDER, 5001 | 5010 | 5012) => Ok(vec![system(simple(Trace::AntivirusOff))]),
         (DEFENDER, 5007) => Ok(excluded(record)),
         (DEFENDER, 1116) => malware(record),
+        // Windows 11 has numbers of its own.
+        (FIREWALL, 2003 | 2082) => setting_of_the_firewall(record),
+        (FIREWALL, 2004 | 2005 | 2097 | 2099) => way_in(record),
         _ => Ok(Vec::new()),
     }
 }
@@ -449,6 +456,56 @@ fn file(record: &Record) -> Built {
         })]);
     }
     Ok(Vec::new())
+}
+
+/// A setting of the firewall that changed.
+fn setting_of_the_firewall(record: &Record) -> Built {
+    /// A number, as bytes.
+    const NONE: &str = "00000000";
+    let what = match (record.get("SettingType"), record.get("SettingValue")) {
+        // Whether it is on.
+        (Some("1"), Some(NONE)) => Trace::FirewallOff,
+        // What it does with those that no rule is about: it lets them in.
+        (Some("17"), Some(NONE)) => Trace::FirewallWeakened,
+        _ => return Ok(Vec::new()),
+    };
+    Ok(vec![system(SystemChange {
+        exe: path(record.get("ModifyingApplication"))?,
+        ..simple(what)
+    })])
+}
+
+/// The ports by which someone else commands a Windows machine: its shared folders, its remote desktop, and PowerShell from afar.
+const COMMANDS: [&str; 5] = ["135", "445", "3389", "5985", "5986"];
+
+/// A rule of the firewall that was added or changed: told if it lets anyone in, for any program, on every port or on one that commands the machine.
+fn way_in(record: &Record) -> Built {
+    let is = |name: &str, values: &[&str]| {
+        let value = record.get(name).unwrap_or_default();
+        values.contains(&value)
+    };
+    let ports = record.get("LocalPorts").unwrap_or_default();
+    let is_for_all = is("Direction", &["1"])
+        && is("Action", &["3"])
+        && is("Active", &["1"])
+        && is("ApplicationPath", &[""])
+        && is("ServiceName", &[""])
+        // Any protocol, TCP or UDP.
+        && is("Protocol", &["256", "6", "17"])
+        && ports.split(',').any(|port| matches!(port, "" | "*") || COMMANDS.contains(&port))
+        && is("RemoteAddresses", &["*"]);
+    let by = record.get("ModifyingApplication");
+    // Windows makes one for each application of its store, and only says in the registry that it is for that one.
+    let is_of_store = !is("EmbeddedContext", &[""])
+        && by.is_some_and(|by| by.eq_ignore_ascii_case(r"C:\Windows\System32\svchost.exe"));
+    if !is_for_all || is_of_store {
+        return Ok(Vec::new());
+    }
+    Ok(vec![system(SystemChange {
+        name: record.get("RuleName").map(SystemName::truncating),
+        exe: path(by)?,
+        ..simple(Trace::FirewallWeakened)
+    })])
 }
 
 /// The right to remove a file, which a new name takes too.

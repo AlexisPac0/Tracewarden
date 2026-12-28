@@ -409,6 +409,89 @@ fn what_the_antivirus_says_is_told() {
     );
 }
 
+fn of_the_firewall(number: u32, changes: &[(&str, &str)]) -> Vec<Event> {
+    let mut fields = match number {
+        2082 => vec![
+            ("Profiles", "4"),
+            ("SettingType", "1"),
+            ("SettingValueSize", "4"),
+            ("SettingValue", "00000000"),
+            ("SettingValueString", "No"),
+        ],
+        _ => vec![
+            ("RuleName", "tw-lab"),
+            ("ApplicationPath", ""),
+            ("ServiceName", ""),
+            ("Direction", "1"),
+            ("Protocol", "256"),
+            ("LocalPorts", ""),
+            ("Action", "3"),
+            ("RemoteAddresses", "*"),
+            ("EmbeddedContext", ""),
+            ("Active", "1"),
+        ],
+    };
+    fields.push(("ModifyingApplication", r"C:\Windows\System32\netsh.exe"));
+    for (name, value) in changes {
+        fields.retain(|(known, _)| known != name);
+        fields.push((name, value));
+    }
+    parse(&record(FIREWALL, number, &data(&fields)))
+}
+
+#[test]
+fn a_firewall_that_is_turned_off_or_opened_is_told() {
+    let off = of_the_firewall(2082, &[]);
+    let found = change(&off);
+    assert_eq!(found.what, Trace::FirewallOff);
+    let by = found.exe.as_ref().unwrap();
+    assert_eq!(by.as_str(), r"C:\Windows\System32\netsh.exe");
+    let open = of_the_firewall(2082, &[("SettingType", "17")]);
+    assert_eq!(change(&open).what, Trace::FirewallWeakened);
+    // Turned on, closed again, and a setting that says something else.
+    let on = ("SettingValue", "01000000");
+    for changes in [[on, ("SettingType", "1")], [on, ("SettingType", "17")]] {
+        assert!(of_the_firewall(2082, &changes).is_empty());
+    }
+    assert!(of_the_firewall(2082, &[("SettingType", "16")]).is_empty());
+}
+
+#[test]
+fn a_rule_of_the_firewall_is_told_if_it_lets_anyone_in_everywhere() {
+    let found = of_the_firewall(2097, &[]);
+    let found = change(&found);
+    assert_eq!(found.what, Trace::FirewallWeakened);
+    assert_eq!(named(&found.name), "tw-lab");
+    let tcp = [("Protocol", "6"), ("LocalPorts", "*")];
+    assert_eq!(of_the_firewall(2099, &tcp).len(), 1);
+    // The remote desktop, as the ransomware Medusa opens it.
+    let desktop = [("Protocol", "6"), ("LocalPorts", "80,3389")];
+    assert_eq!(of_the_firewall(2097, &desktop).len(), 1);
+    // A group that its maker gave it hides nothing.
+    assert_eq!(
+        of_the_firewall(2097, &[("EmbeddedContext", "Game Bar")]).len(),
+        1
+    );
+    for changes in [
+        [("ApplicationPath", r"C:\Games\x.exe")],
+        [("ServiceName", "Spooler")],
+        [("Direction", "2")],
+        [("Action", "2")],
+        [("Active", "0")],
+        [("Protocol", "1")],
+        [("LocalPorts", "53")],
+        [("RemoteAddresses", "LocalSubnet")],
+    ] {
+        assert!(of_the_firewall(2097, &changes).is_empty(), "{changes:?}");
+    }
+    // Those of the store.
+    let store = [
+        ("EmbeddedContext", "Game Bar"),
+        ("ModifyingApplication", r"C:\Windows\System32\svchost.exe"),
+    ];
+    assert!(of_the_firewall(2097, &store).is_empty());
+}
+
 #[test]
 fn only_what_the_sensor_forwards_is_read_and_everything_is_counted() {
     let parser = Parser::default();
