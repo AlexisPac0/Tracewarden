@@ -48,6 +48,12 @@ const TOOL_CHARSET: Charset = Charset {
     allows: |b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'.' | b'_' | b'-' | b'(' | b')'),
 };
 
+/// What the stores of Chrome and of Firefox give: 32 letters, an address, or a number between braces.
+const EXTENSION_CHARSET: Charset = Charset {
+    description: "ASCII letters, digits, '.', '_', '-', '@', '{' and '}'",
+    allows: |b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'@' | b'{' | b'}'),
+};
+
 /// Checks one value against the rules of its type.
 fn check(
     field: &'static str,
@@ -207,7 +213,24 @@ bounded_text! {
     ToolName { field: "tool", max: 64, allow_empty: false, charset: Some(&TOOL_CHARSET) }
 }
 
-// Nothing in it needs to be escaped.
+bounded_text! {
+    /// The name of a browser, such as `Chrome`: at most 32 bytes, of the same characters as [`ToolName`]. We choose it.
+    BrowserName { field: "target.browser", max: 32, allow_empty: false, charset: Some(&TOOL_CHARSET) }
+}
+
+bounded_text! {
+    /// What a browser knows an extension by, such as `ddkjiahejlhfcafbddmgiahcphecmpfh` or `uBlock0@raymondhill.net`: at most 128 bytes of ASCII letters, digits,
+    /// and `.`, `_`, `-`, `@`, `{` and `}`.
+    ExtensionId { field: "target.id", max: 128, allow_empty: false, charset: Some(&EXTENSION_CHARSET) }
+}
+
+// Nothing in these needs to be escaped.
+impl std::fmt::Display for BrowserName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 impl std::fmt::Display for ToolName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())

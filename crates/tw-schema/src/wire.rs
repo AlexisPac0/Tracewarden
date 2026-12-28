@@ -13,7 +13,8 @@
 //! Version 2 is version 1 plus the `authentication`, `log`, `file_change`, `web_request`,
 //! `device`, `port`, `connection` and `system` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
 //! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048),
-//! `target.script` in a `file` event, `seals` (ADR 0049), and the `control` category (ADR 0052).
+//! `target.script` in a `file` event, `seals` (ADR 0049), and the `control` (ADR 0052) and `extension` (ADR 0053)
+//! categories.
 //! Journals written by older builds stay readable.
 
 use std::fmt;
@@ -25,11 +26,12 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::approval::Seal;
 use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Start, Target};
 use crate::{
-    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Category, Change, CommandLine,
-    ConnectionTarget, ControlTarget, CutText, Device, DeviceId, DeviceKinds, Event, EventId,
-    FileChange, FilePath, FileState, Hostname, Keyword, LogRecord, Outcome, PortTarget, Privilege,
-    Protocol, RawText, Remote, SCHEMA_VERSION, Sign, Source, SystemChange, SystemName, Timestamp,
-    ToolName, Trace, UserName, ValidationError, Verb, WebRequest,
+    Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, BrowserName, Category, Change,
+    CommandLine, ConnectionTarget, ControlTarget, CutText, Device, DeviceId, DeviceKinds, Event,
+    EventId, Extension, ExtensionId, FileChange, FilePath, FileState, Hostname, Keyword, LogRecord,
+    Origin, Outcome, PortTarget, Privilege, Protocol, RawText, Remote, SCHEMA_VERSION, Sign,
+    Source, SystemChange, SystemName, Timestamp, ToolName, Trace, UserName, ValidationError, Verb,
+    WebRequest,
 };
 
 /// A schema version this build reads.
@@ -194,6 +196,10 @@ struct WireTarget {
     suspicious: Option<bool>,
     tool: Option<ToolName>,
     found: Option<bool>,
+    browser: Option<BrowserName>,
+    id: Option<ExtensionId>,
+    origin: Option<Origin>,
+    sees_all: Option<bool>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -273,7 +279,7 @@ impl TryFrom<WireEvent> for Event {
                 schema: version.as_str(),
             });
         }
-        if version == Version::V2 && category == Category::Control {
+        if version == Version::V2 && matches!(category, Category::Control | Category::Extension) {
             return Err(ValidationError::CategoryNotInVersion {
                 category,
                 schema: version.as_str(),
@@ -312,6 +318,7 @@ impl TryFrom<WireEvent> for Event {
             (Category::FileChange, None) => Body::FileChange(target.into_file_change()?),
             (Category::WebRequest, None) => Body::WebRequest(target.into_web_request()?),
             (Category::Device, None) => Body::Device(target.into_device()?),
+            (Category::Extension, None) => Body::Extension(target.into_extension()?),
             (Category::System, None) => Body::System(target.into_system()?),
             (_, None) => {
                 return Err(ValidationError::MissingField {
@@ -367,7 +374,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 56] {
+    fn fields(&self) -> [(&'static str, bool); 60] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -449,6 +456,10 @@ impl WireTarget {
             ("target.suspicious", self.suspicious.is_some()),
             ("target.tool", self.tool.is_some()),
             ("target.found", self.found.is_some()),
+            ("target.browser", self.browser.is_some()),
+            ("target.id", self.id.is_some()),
+            ("target.origin", self.origin.is_some()),
+            ("target.sees_all", self.sees_all.is_some()),
         ]
     }
 
@@ -627,6 +638,7 @@ impl WireTarget {
             | Category::FileChange
             | Category::WebRequest
             | Category::Device
+            | Category::Extension
             | Category::System => Err(ValidationError::UnexpectedField {
                 category,
                 field: "actor",
@@ -745,6 +757,39 @@ impl WireTarget {
             serial: self.serial,
             kinds: self.is.ok_or_else(|| missing("target.is"))?,
             is_new: flag("target.new", self.new)?,
+        })
+    }
+
+    /// Builds an extension, refusing every other field.
+    fn into_extension(self) -> Result<Extension, ValidationError> {
+        let category = Category::Extension;
+        self.allow_only(
+            category,
+            &[
+                "target.browser",
+                "target.id",
+                "target.name",
+                "target.origin",
+                "target.sees_all",
+                "target.path",
+            ],
+        )?;
+        let missing = |field| ValidationError::MissingField { category, field };
+        let len = self.name.as_ref().map_or(0, RawText::len);
+        if len > Extension::MAX_NAME {
+            return Err(ValidationError::TooLong {
+                field: "target.name",
+                len,
+                max: Extension::MAX_NAME,
+            });
+        }
+        Ok(Extension {
+            browser: self.browser.ok_or_else(|| missing("target.browser"))?,
+            id: self.id.ok_or_else(|| missing("target.id"))?,
+            name: self.name,
+            origin: self.origin.ok_or_else(|| missing("target.origin"))?,
+            sees_all: flag("target.sees_all", self.sees_all)?,
+            path: self.path.ok_or_else(|| missing("target.path"))?,
         })
     }
 
@@ -1023,6 +1068,14 @@ struct WireTargetRef<'a> {
     tool: Option<&'a ToolName>,
     #[serde(skip_serializing_if = "Option::is_none")]
     found: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    browser: Option<&'a BrowserName>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<&'a ExtensionId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    origin: Option<Origin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sees_all: Option<bool>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -1140,6 +1193,15 @@ impl<'a> WireTargetRef<'a> {
                 serial: device.serial.as_ref(),
                 is: Some(&device.kinds),
                 new: device.is_new.then_some(true),
+                ..Self::default()
+            },
+            Body::Extension(extension) => Self {
+                browser: Some(&extension.browser),
+                id: Some(&extension.id),
+                name: extension.name.as_ref(),
+                origin: Some(extension.origin),
+                sees_all: extension.sees_all.then_some(true),
+                path: Some(&extension.path),
                 ..Self::default()
             },
             Body::System(change) => Self {

@@ -30,6 +30,7 @@ mod device;
 mod error;
 pub mod escape;
 mod event;
+mod extension;
 mod file_change;
 pub mod framing;
 mod id;
@@ -51,13 +52,17 @@ pub use error::{JsonError, ValidationError};
 pub use event::{
     Body, Category, Container, Event, FileTarget, Process, ProcessTarget, Secret, Start, Target,
 };
+pub use extension::{Extension, Origin};
 pub use file_change::{Change, FileChange, FileKind, FileMode, FileState, Privilege};
 pub use id::EventId;
 pub use log_record::LogRecord;
 pub use port::{PortTarget, Protocol};
 pub use raw::RawText;
 pub use system::{CommandLine, SystemChange, SystemName, Trace};
-pub use text::{Action, Arg, ContainerId, FilePath, Hostname, Keyword, Source, ToolName, Verb};
+pub use text::{
+    Action, Arg, BrowserName, ContainerId, ExtensionId, FilePath, Hostname, Keyword, Source,
+    ToolName, Verb,
+};
 pub use timestamp::Timestamp;
 pub use web::{CutText, RequestUri, Sign, UserAgent, WebRequest};
 

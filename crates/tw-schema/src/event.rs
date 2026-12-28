@@ -6,8 +6,8 @@ use crate::approval::Seal;
 use crate::wire::{WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, ControlTarget, Device,
-    EventId, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget, Remote, Source,
-    SystemChange, Timestamp, WebRequest,
+    EventId, Extension, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget, Remote,
+    Source, SystemChange, Timestamp, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -55,6 +55,7 @@ impl Event {
             | Body::FileChange(_)
             | Body::WebRequest(_)
             | Body::Device(_)
+            | Body::Extension(_)
             | Body::System(_) => None,
         }
     }
@@ -68,6 +69,7 @@ impl Event {
             | Body::FileChange(_)
             | Body::WebRequest(_)
             | Body::Device(_)
+            | Body::Extension(_)
             | Body::System(_) => None,
         }
     }
@@ -109,7 +111,7 @@ impl serde::Serialize for Event {
 /// A log event has no actor, by construction: the sensor forwards the record unread, so who
 /// wrote it is only known once `tw-core` parses it. Neither has a file change: a sensor found the
 /// file changed, and did not see who did it. Nor has a web request: an access log does not name the
-/// process that answered. Nor has a device: nobody knows whose hand plugged it in. Nor has a change of the system: a log
+/// process that answered. Nor has a device: nobody knows whose hand plugged it in. Nor has an extension: its browser does not write who added it. Nor has a change of the system: a log
 /// gives a name, not a process. Every other event
 /// has one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -129,6 +131,8 @@ pub enum Body {
     WebRequest(WebRequest),
     /// A device plugged in or unplugged: category `device`.
     Device(Device),
+    /// An extension that a browser has: category `extension`.
+    Extension(Extension),
     /// Something about the system was changed or tried: category `system`.
     System(SystemChange),
 }
@@ -143,6 +147,7 @@ impl Body {
             Self::FileChange(_) => Category::FileChange,
             Self::WebRequest(_) => Category::WebRequest,
             Self::Device(_) => Category::Device,
+            Self::Extension(_) => Category::Extension,
             Self::System(_) => Category::System,
         }
     }
@@ -175,6 +180,8 @@ pub enum Category {
     Connection,
     /// A program runs that lets someone elsewhere control this machine; the target is a [`ControlTarget`]. Since `tw.event/3`.
     Control,
+    /// A browser has a new extension, or one that now comes from elsewhere; an [`Extension`], without an actor. Since `tw.event/3`.
+    Extension,
     /// Something about the system was changed or tried, as its log tells it; a [`SystemChange`], without an actor. Since
     /// `tw.event/2`.
     System,
@@ -195,6 +202,7 @@ impl Category {
             Self::Port => "port",
             Self::Connection => "connection",
             Self::Control => "control",
+            Self::Extension => "extension",
             Self::System => "system",
         }
     }

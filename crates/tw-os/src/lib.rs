@@ -16,6 +16,8 @@
 //! - [`approvals`] and [`seal`]: what the owner said is normal, and what was in it;
 //! - [`accounts`]: the users, as numbers;
 //! - [`command`]: the words of a command of Windows, and what it looks like;
+//! - [`control`]: the tools that let someone elsewhere control this machine;
+//! - [`extensions`]: those of the browsers, and how each browser writes which ones it has;
 //! - [`xml`]: what Windows writes in XML;
 //! - [`host_name`], [`user_id`] and [`is_admin`].
 
@@ -23,6 +25,7 @@ pub mod accounts;
 pub mod approvals;
 pub mod command;
 pub mod control;
+pub mod extensions;
 pub mod held;
 pub mod net;
 pub mod network;
