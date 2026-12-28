@@ -3,7 +3,16 @@
 What changes for those who use Tracewarden. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/): before 1.0, the second number changes when
 something that you wrote or script against does.
 
-## [0.2.0] - not published yet
+## [0.2.0] - 2026-12-28
+
+This version is about the attacks that reach ordinary PCs: thieves of passwords, false technical supports, programs that listen to the keyboard, extensions slipped into the browser. It also acts, when you ask it to.
+
+**One thing changes without being asked.** AnyDesk, TeamViewer and the like no longer start until you say that they are yours, with the password of an administrator. Those that were there before this version are left alone.
+
+It was tried on Fedora 45, Windows 11 and Windows Server 2025, in virtual machines, with real tools and real browsers, and programs of ours that do what a thief does without taking anything. It is still young: expect a false alarm now and then, and please
+[tell us](https://github.com/AlexisPac0/Tracewarden/issues).
+
+**From 0.1.0**, install this version over it: what it knew, your settings and your rules are kept.
 
 ### Added
 
@@ -35,8 +44,14 @@ something that you wrote or script against does.
 ### Fixed
 
 - On Linux, `tw-act` could not see which program draws the screen, that a pause has to spare: the parent of a ransomware could have been the desktop. It took `mode = "pause"` and a program started by the desktop itself.
+- An update of Tracewarden, on Linux, raised an alert for each of its own rules that it changed (TW-SELF-011). A rule that someone else changes still does.
 - The last lines of a web log could be missed when it was renamed for the night, if nobody had come to the site in the five minutes before.
 - A watched file that was looked at while an update replaced it could be told twice: written again as it was, then changed.
+
+### Known limits
+
+- Bans of addresses are still simulated, and do not exist on Windows yet.
+- What it does not see of each attack is at the end of its sheet: `tracewarden learn`, or *Sheets to learn* in the application.
 
 ## [0.1.0] - 2026-12-26
 
@@ -77,4 +92,5 @@ The first version. Tracewarden watches a PC with Linux or Windows, says in plain
 - No package for Debian, Ubuntu or Arch yet: they build it from the sources.
 - The packages are for processors of Intel and AMD, 64 bits.
 
+[0.2.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.2.0
 [0.1.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.1.0
