@@ -9,6 +9,7 @@ use std::path::Path;
 
 use nix::errno::Errno;
 use nix::fcntl::OFlag;
+use tw_os::secrets::{LEVELDB, MANAGERS, WALLETS, is_several, stands_for};
 use tw_program::homes;
 use tw_schema::Secret;
 
@@ -115,6 +116,124 @@ const TOKENS: &[(Secret, &str, &[&str])] = &[
     (Secret::ServerKey, ".config/containers", &["auth.json"]),
 ];
 
+/// Folders of a home, and the files there.
+type Places = &'static [(&'static str, &'static [&'static str])];
+
+/// What the coding assistants keep of their owner's account (ADR 0055).
+const ASSISTANTS: Places = &[
+    (".claude", &[".credentials.json"]),
+    (".codex", &["auth.json", ".credentials.json"]),
+    (".gemini", &["oauth_creds.json", "gemini-credentials.json"]),
+    (".copilot", &["config.json"]),
+    (".config/github-copilot", &["apps.json", "hosts.json"]),
+    (".local/share/opencode", &["auth.json", "opencode.db"]),
+    (".qwen", &["oauth_creds.json"]),
+    (".config/goose", &["secrets.yaml"]),
+    (".config/cursor", &["auth.json"]),
+    (".config/Cursor/User/globalStorage", EDITOR),
+    (".config/Windsurf/User/globalStorage", EDITOR),
+];
+
+/// Where an editor made from VS Code keeps its own settings, and the copy it makes of them.
+const EDITOR: &[&str] = &["state.vscdb", "state.vscdb.backup"];
+
+/// The wallets of cryptocurrency that are programs of their own.
+const OWN_WALLETS: Places = &[
+    (".bitcoin", WALLET),
+    (".bitcoin/wallets", WALLET),
+    (".bitcoin/wallets/*", WALLET),
+    (".var/app/org.bitcoincore.bitcoin-qt/data", WALLET),
+    (".var/app/org.bitcoincore.bitcoin-qt/data/wallets", WALLET),
+    (".var/app/org.bitcoincore.bitcoin-qt/data/wallets/*", WALLET),
+    (".litecoin", WALLET),
+    (".litecoin/wallets/*", WALLET),
+    (".dogecoin", WALLET),
+    (ELECTRUM, ANY),
+    (ELECTRUM_FLATPAK, ANY),
+    (".config/Exodus/exodus.wallet", EXODUS),
+    (
+        ".var/app/io.exodus.Exodus/config/Exodus/exodus.wallet",
+        EXODUS,
+    ),
+    (".config/atomic/Local Storage/leveldb", LEVELDB),
+    (".config/Guarda/Local Storage/leveldb", LEVELDB),
+    (".sparrow/wallets", &["*.mv.db", "*.json"]),
+    (".walletwasabi/client/Wallets", &["*.json"]),
+    ("Monero/wallets/*", &["*.keys"]),
+    (
+        ".var/app/org.getmonero.Monero/Monero/wallets/*",
+        &["*.keys"],
+    ),
+    (".ethereum/keystore", &["UTC--*"]),
+    (".config/solana", &["id.json"]),
+];
+
+const WALLET: &[&str] = &["wallet.dat"];
+
+const EXODUS: &[&str] = &["*.seco", "passphrase.json"];
+
+/// Electrum names its wallets as their owner wants.
+const ELECTRUM: &str = ".electrum/wallets";
+const ELECTRUM_FLATPAK: &str = ".var/app/org.electrum.electrum/.electrum/wallets";
+const ANY: &[&str] = &["*"];
+
+/// Where someone stays logged in.
+const SESSIONS: Places = &[
+    (".config/discord/Local Storage/leveldb", LEVELDB),
+    (".config/discordcanary/Local Storage/leveldb", LEVELDB),
+    (".config/discordptb/Local Storage/leveldb", LEVELDB),
+    (".config/vesktop/sessionData/Local Storage/leveldb", LEVELDB),
+    (
+        ".var/app/com.discordapp.Discord/config/discord/Local Storage/leveldb",
+        LEVELDB,
+    ),
+    (
+        ".var/app/dev.vencord.Vesktop/config/vesktop/sessionData/Local Storage/leveldb",
+        LEVELDB,
+    ),
+    (
+        "snap/discord/*/.config/discord/Local Storage/leveldb",
+        LEVELDB,
+    ),
+    (".local/share/TelegramDesktop/tdata", TELEGRAM),
+    (
+        ".var/app/org.telegram.desktop/data/TelegramDesktop/tdata",
+        TELEGRAM,
+    ),
+    (
+        "snap/telegram-desktop/*/.local/share/TelegramDesktop/tdata",
+        TELEGRAM,
+    ),
+    (".local/share/Steam", STEAM),
+    (".steam/debian-installation", STEAM),
+    (".var/app/com.valvesoftware.Steam/.local/share/Steam", STEAM),
+    ("snap/steam/common/.local/share/Steam", STEAM),
+    (".config/Signal", SIGNAL),
+    (".var/app/org.signal.Signal/config/Signal", SIGNAL),
+    ("snap/signal-desktop/*/.config/Signal", SIGNAL),
+    (".config/Slack", &["Cookies"]),
+    (".config/Slack/Local Storage/leveldb", LEVELDB),
+    (".var/app/com.slack.Slack/config/Slack", &["Cookies"]),
+    (
+        ".var/app/com.slack.Slack/config/Slack/Local Storage/leveldb",
+        LEVELDB,
+    ),
+];
+
+/// The key that the rest of the folder of Telegram is locked with.
+const TELEGRAM: &[&str] = &["key_datas"];
+
+const STEAM: &[&str] = &["local.vdf"];
+
+const SIGNAL: &[&str] = &["config.json"];
+
+/// What the assistants, the wallets and the sessions are, with where they are.
+const TODAY: [(Secret, Places); 3] = [
+    (Secret::AiToken, ASSISTANTS),
+    (Secret::Wallet, OWN_WALLETS),
+    (Secret::Session, SESSIONS),
+];
+
 /// The home itself, as a folder to look in.
 const HOME: &str = ".";
 
@@ -148,15 +267,23 @@ fn is_one_of(names: &[&str], name: &str) -> bool {
         )
 }
 
-/// Whether a file of this name may be a secret, whatever its folder.
-pub(super) fn may_be_named(name: &str) -> bool {
-    [FIREFOX, CHROME, SSH, KEYRINGS, GNUPG]
+/// Whether a file may be a secret, from its name, and from its folder where any name is one.
+pub(super) fn may_be(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let is_in = |folder: &str| path.parent().is_some_and(|parent| parent.ends_with(folder));
+    let today = TODAY.iter().flat_map(|(_, places)| *places);
+    [FIREFOX, CHROME, SSH, KEYRINGS, GNUPG, LEVELDB]
         .into_iter()
         .chain(TOKENS.iter().map(|(_, _, names)| *names))
+        .chain(today.map(|(_, names)| *names))
+        .filter(|names| *names != ANY)
         .any(|names| is_one_of(names, name))
+        || is_in(ELECTRUM)
 }
 
-/// The folders to look in, in a home. A `*` stands for each name there is.
+/// The folders to look in, in a home. A `*` stands for each name there is, and [`WALLETS`] and [`MANAGERS`] for those of some extensions.
 fn folders() -> Vec<(Kind, String)> {
     let mut all = Vec::new();
     let firefox = Kind {
@@ -185,6 +312,12 @@ fn folders() -> Vec<(Kind, String)> {
             for inside in ["", "/*", "/*/Network"] {
                 all.push((chrome, format!("{settings}{profiles}{inside}")));
             }
+            for (secret, extensions) in [(Secret::Wallet, WALLETS), (Secret::Browser, MANAGERS)] {
+                let names = LEVELDB;
+                let folder =
+                    format!("{settings}{profiles}/*/Local Extension Settings/{extensions}");
+                all.push((Kind { secret, names }, folder));
+            }
         }
     }
     let others = [
@@ -201,6 +334,11 @@ fn folders() -> Vec<(Kind, String)> {
             names,
         };
         all.push((kind, (*folder).to_owned()));
+    }
+    for (secret, places) in TODAY {
+        for (folder, names) in places {
+            all.push((Kind { secret, names }, (*folder).to_owned()));
+        }
     }
     all
 }
@@ -379,16 +517,17 @@ fn expand(place: &Place, pattern: &str) -> Vec<String> {
                     true => name.to_owned(),
                     false => format!("{folder}/{name}"),
                 };
-                if part != "*" {
+                if !is_several(part) {
                     return vec![join(part)];
                 }
                 let names = place.list(Path::new(&folder)).unwrap_or_default();
-                let names = names.iter().take(MAX_NAMES);
+                let names = names.iter().filter(|name| stands_for(part, name));
+                let names = names.take(MAX_NAMES);
                 names.map(|name| join(name)).collect()
             })
             .collect();
         // Nothing to look for further down in a folder that is not there.
-        if parts.peek().is_some() && part != "*" {
+        if parts.peek().is_some() && !is_several(part) {
             found.retain(|folder| place.at(Path::new(folder), OFlag::O_PATH).is_ok());
         }
     }

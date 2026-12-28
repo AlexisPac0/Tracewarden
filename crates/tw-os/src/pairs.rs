@@ -23,7 +23,7 @@ const MOST_GONE: usize = 2048;
 /// How many times in a while the same program is followed once it opened the same secret: `git` or `ssh` may run every ten seconds.
 const MOST_TIMES: u32 = 6;
 
-/// The same for the passwords of a browser or of the desktop, that few programs read. A thief is stopped each time (ADR 0050): a few quick starts must not
+/// The same for the passwords of a browser or of the desktop, a wallet or a session, that few programs read. A thief is stopped each time (ADR 0050): a few quick starts must not
 /// hide the next one.
 const MOST_TIMES_PASSWORDS: u32 = 60;
 
@@ -197,7 +197,9 @@ fn most_times(event: &Event) -> u32 {
         return MOST_TIMES;
     };
     match file.secret {
-        Some(Secret::Browser | Secret::Keyring | Secret::GpgKey) => MOST_TIMES_PASSWORDS,
+        Some(
+            Secret::Browser | Secret::Keyring | Secret::GpgKey | Secret::Wallet | Secret::Session,
+        ) => MOST_TIMES_PASSWORDS,
         _ => MOST_TIMES,
     }
 }
