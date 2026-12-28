@@ -3,6 +3,8 @@
 What changes for those who use Tracewarden. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/): before 1.0, the second number changes when
 something that you wrote or script against does.
 
+## [0.3.0] - not published yet
+
 ## [0.2.0] - 2026-12-28
 
 This version is about the attacks that reach ordinary PCs: thieves of passwords, false technical supports, programs that listen to the keyboard, extensions slipped into the browser. It also acts, when you ask it to.
@@ -12,7 +14,7 @@ This version is about the attacks that reach ordinary PCs: thieves of passwords,
 It was tried on Fedora 45, Windows 11 and Windows Server 2025, in virtual machines, with real tools and real browsers, and programs of ours that do what a thief does without taking anything. It is still young: expect a false alarm now and then, and please
 [tell us](https://github.com/AlexisPac0/Tracewarden/issues).
 
-**From 0.1.0**, install this version over it: what it knew, your settings and your rules are kept.
+**From 0.1.0**, install this version over it: what it knew and your settings are kept. A rule of ours that you had changed is replaced, and yours goes to `rules.old`, beside.
 
 ### Added
 
