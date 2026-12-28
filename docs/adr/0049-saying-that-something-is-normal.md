@@ -9,7 +9,7 @@ Someone has a small Python script for the shortcuts of their keyboard. TW-PHY-01
 
 The lists `allow` of the configuration were the only answer. They take a program or a folder, so for a script they take Python: from then on, any script may listen to the keyboard, a thief's included. And few people edit a file as root.
 
-[ADR 0026](0026-desktop-application.md) says that the application only reads, and that a button that acts needs a decision of its own. This is the first.
+[ADR 0026](0026-a-desktop-application.md) says that the application only reads, and that a button that acts needs a decision of its own. This is the first.
 
 ## Decision
 

@@ -191,7 +191,9 @@ fn skeleton(sheet: &str) -> Vec<String> {
             let links = line
                 .split("](")
                 .skip(1)
-                .filter_map(|rest| rest.split(')').next());
+                .filter_map(|rest| rest.split(')').next())
+                // The French sheets are one folder deeper.
+                .map(|link| link.trim_start_matches("../"));
             found.extend(links.map(str::to_owned));
         }
     }

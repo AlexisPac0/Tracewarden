@@ -80,7 +80,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022, ADR 0034 on Windows) |
-| TW-FIL-007 | Ransomware | P1 | Photos and documents that are noise under their own name, five in a minute (ADR 0029, ADR 0034 on Windows). TW-RSP-005 pauses it |
+| TW-FIL-007 | Ransomware | P1 | Photos and documents that are noise under their own name, five in a minute (ADR 0029, ADR 0034 on Windows). TW-RSP-005 stops it |
 | TW-FIL-014 | Private SSH key read | P1 | It opens every machine it is for |
 | TW-FIL-015 | Keyring or GnuPG key read | P1 | Stolen, their password can be guessed at leisure |
 | TW-FIL-016 | Token that publishes packages read | P1 | npm, PyPI, crates.io: how the worms of npm publish themselves (ADR 0028) |
@@ -97,7 +97,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-NET-021 | Program of Windows that never goes to the Internet | PW | `RegAsm`, `cmd`: thieves of passwords empty one and hide in it (ADR 0040) |
 | TW-NET-022 | PowerShell connected, and not to a site | PW | Someone may be typing in it from elsewhere (ADR 0040) |
 | TW-NET-023 | Program that reads every packet | P2 | BPFDoor waits this way, without an open port. `tracewarden hunt` |
-| TW-NET-024 | Passwords that leave | P2 | The program that read the passwords of a browser or a keyring went to the Internet too: what a theft looks like (ADR 0047) |
+| TW-NET-024 | Passwords that leave | P2 | The program that read the passwords of a browser or a keyring went to the Internet too: what a theft looks like (ADR 0047). TW-RSP-007 stops it |
 | TW-NET-025 | Keys and tokens that leave | P2 | The same with an SSH key, or a token of npm, GitHub or a cloud (ADR 0047) |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
@@ -120,6 +120,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-RSP-004 | Simulation | P1 | What would have been blocked, and who would have been locked out, before anything is |
 | TW-RSP-005 | Ransomware is paused | P1 | The program that encrypts files gets `SIGSTOP`: it keeps its memory, and a mistake is undone by one command. Windows cannot pause: there it is ended, and what it had not saved is lost (ADR 0035). Simulated until the owner says otherwise: `tracewarden pauses` (ADR 0030) |
 | TW-RSP-006 | It is normal | P1 | The owner approves one program or one script, for one thing, with the password of an administrator: `tracewarden approve`, or a button of the application. The alert comes back if the file changes (ADR 0049) |
+| TW-RSP-007 | Thieves of passwords are stopped | P2 | The program that read passwords and goes out is paused, and its connections closed. On Windows it is ended when it reads, and kept out of the network. Simulated until the owner says otherwise (ADR 0050) |
+| TW-RSP-008 | Cut the network | P1 | One click, or `tracewarden internet off`, without a password. A restart gives it back, or the password of an administrator (ADR 0051) |
 | TW-WIN-001 | Protections of Windows | PW | Antivirus, tamper protection, account control, SmartScreen, in `tracewarden audit` (ADR 0031); an alert when the antivirus is turned off or told to look away |
 | TW-WIN-002 | New account or administrator | PW | How an intruder comes back with a password of their own |
 | TW-WIN-003 | Something suspicious that starts by itself | PW | A service, a task, a `Run` key or the Startup folder, with a command line, a script or a temporary file. `tracewarden hunt` looks at what was there before, and in rarer places: WMI, the login screen, hidden tasks |

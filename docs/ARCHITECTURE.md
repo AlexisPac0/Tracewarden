@@ -11,7 +11,7 @@ on the model of OpenSSH's privilege separation. Decisions behind this design are
 | --- | --- | --- |
 | `tw-sensor` | root, reduced to what is needed after loading | Loads eBPF programs, reads journald, fanotify, udev and network sources, normalises events and sends them to `tw-core`. Little logic, little code. |
 | `tw-core` | Dedicated `tracewarden` user, no privileges | Event bus, rule engine, correlation, provenance graph, storage, local API, learning sheets. Most of the code. |
-| `tw-act` | root, closed list of actions | Pauses processes ([ADR 0030](adr/0030-pausing-ransomware.md)), or ends them on Windows ([ADR 0035](adr/0035-ending-ransomware-on-windows.md)); later bans, quarantines files, snapshots VMs. Only when `tw-core` asks, and it checks each request itself. Small enough to be audited line by line. |
+| `tw-act` | root, closed list of actions | Pauses ransomware and thieves of passwords, whose connections it closes ([ADR 0030](adr/0030-pausing-ransomware.md), [ADR 0050](adr/0050-stopping-a-thief-of-passwords.md)), or ends them on Windows ([ADR 0035](adr/0035-ending-ransomware-on-windows.md)); cuts the network ([ADR 0051](adr/0051-cutting-the-network.md)); later bans, quarantines files, snapshots VMs. Only when `tw-core` asks, and it checks each request itself. Small enough to be audited line by line. |
 
 Interfaces (CLI, terminal UI, web dashboard) only talk to the `tw-core` API, over a Unix socket
 restricted to the `tracewarden` group. No network port is open by default. The audit-only mode
@@ -24,7 +24,7 @@ reuses the engine and the checks in a single process, without any daemon.
 3. `tw-sensor` leaves out what repeats, and writes the rest as an event.
 4. `tw-core` appends it to the journal, updates the provenance graph and evaluates the rules.
 5. An alert is correlated with earlier ones and gets a confidence score, its ATT&CK technique and its learning sheet.
-6. If a response is configured, `tw-core` asks `tw-act`, or only simulates it. Bans are simulated ([ADR 0019](adr/0019-bans-simulated-first.md)): `tw_core::bans` decides whom to ban, and `tracewarden bans` shows it. Ransomware is paused if its owner asked for it ([ADR 0030](adr/0030-pausing-ransomware.md)): `tw_core::pauses` decides, and `tw-act` checks.
+6. If a response is configured, `tw-core` asks `tw-act`, or only simulates it. Bans are simulated ([ADR 0019](adr/0019-bans-simulated-first.md)): `tw_core::bans` decides whom to ban, and `tracewarden bans` shows it. Ransomware and thieves of passwords are stopped if the owner asked for it: `tw_core::pauses` decides, and `tw-act` checks.
 7. The notification goes out and the alert shows in the interfaces.
 
 ## Event schema
@@ -137,6 +137,16 @@ from file to file as they are renamed, and sends their new lines by the block
 ([ADR 0018](adr/0018-reading-web-server-logs.md)). All three remember in
 `/var/lib/tracewarden-sensor` what `tw-core` already has, and tell the rest after a restart.
 
+## Asking `tw-act`
+
+`tw-act` connects to a socket of `tw-core`, and answers what comes through it, one request at a time. There are two:
+
+- **stop a process**, given by its number and the time it started, with what it did and its part in it: it wrote files, it read a secret, it went out. The answer says whether it was paused or ended, how many of its connections were closed, and
+  whether its program was shut out of the network;
+- **the network**: is it cut, or cut it. There is no request to give it back.
+
+Both ends say version 2 of the format when they meet, and an older one is refused: packages update them together.
+
 ## Local API
 
 Interfaces ask `tw-core` over a second Unix socket, `/run/tracewarden/api.sock` by default, mode
@@ -145,7 +155,7 @@ by `tw-core` and the CLI, which does not link the daemon. A connection carries t
 `TWLOCAL1`, one request frame and one response frame, on the same frames as the sensor socket,
 with the length checked before allocation: 4 KiB for a request, 64 KiB for a response. Requests
 are decoded strictly; responses accept unknown fields, so an older CLI reads a newer `tw-core`.
-There are two requests, `status` and `history`, and both are read-only.
+There are three requests. `status` and `history` only read. `cut_network` cuts the network, and nothing here gives it back ([ADR 0051](adr/0051-cutting-the-network.md)).
 
 `history` gives the last alerts, the latest first, and how many events of each kind came in each 10 minutes of the last two days
 ([ADR 0026](adr/0026-a-desktop-application.md)). The storage thread keeps them in `history.json` next to the journal, so they outlive
@@ -170,7 +180,7 @@ same thing every 2 s and prints the alerts that are new, and says so when `tw-co
 
 ## Desktop application
 
-`app/` is a window for the same answers ([ADR 0026](adr/0026-a-desktop-application.md)). It runs as the user, opens no port and only reads.
+`app/` is a window for the same answers ([ADR 0026](adr/0026-a-desktop-application.md)). It runs as the user and opens no port. What it changes goes through `tracewarden`, with the password of an administrator, but for cutting the network, which needs none.
 
 - `app/src-tauri` is a crate with **its own workspace, lock file and `deny.toml`**. It links `tw-cli`, and asks `tw-core` and the machine
   with the same functions as the command line. `commands.rs` holds everything the page may call: `state`, `machine`, `score`, `sheets`,
@@ -268,7 +278,7 @@ disabled sensors, enabled blocking) need explicit confirmation.
 ## Windows
 
 What differs between the systems is in `tw-os`: local sockets, access lists, where things are. `tw-core` and everything above it are the same code on
-both, and CI tests them on both ([ADR 0031](adr/0031-windows.md)). The sources of `tw-sensor`, and how `tw-act` stops a program, depend on the system:
+both, and CI tests them on both ([ADR 0031](adr/0031-windows.md)). The sources of `tw-sensor`, and how `tw-act` stops a program or cuts the network, depend on the system:
 on Windows, the event log, the homes, the webcam ([ADR 0032](adr/0032-event-log-of-windows.md), [ADR 0034](adr/0034-homes-of-windows.md)), and ending instead of pausing
 ([ADR 0035](adr/0035-ending-ransomware-on-windows.md)). No kernel driver: Windows only loads kernel drivers signed through
 Microsoft's portal, which requires an EV code-signing certificate.
