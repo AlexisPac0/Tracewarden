@@ -26,6 +26,8 @@ export type Normal = {
   program: string;
   /** What the program runs, if it is Python or the like. */
   script: string | null;
+  /** What is approved, wherever it is, if it lets someone control this machine. */
+  tool: string | null;
   /** Why it cannot be approved from here. */
   refused: string | null;
   /** Whether it was approved, and its file is another one since. */
@@ -38,6 +40,7 @@ export type Approval = {
   right: string;
   program: string;
   script: string | null;
+  tool: string | null;
   at: number;
   /** Whether it ends when the file changes. */
   sealed: boolean;
@@ -75,15 +78,20 @@ export type State = {
   network: { state: string; since: number | null };
   stopped: Stopped[];
   /** The programs that may not go to the network, on Windows. */
-  kept_out: string[];
+  kept_out: KeptOut[];
 };
 
-/** A process that was stopped, or would have been (ADR 0030, ADR 0050). */
+/** A program that may not go to the network, and the tool that it is if it lets someone control this machine. */
+export type KeptOut = { program: string; tool: string | null };
+
+/** A process that was stopped, or would have been (ADR 0030, ADR 0050, ADR 0052). */
 export type Stopped = {
   time: number;
   pid: number;
   program: string | null;
   role: string;
+  /** The tool that it is, if it lets someone control this machine. */
+  tool: string | null;
   /** What was done, or why it was not, in the words of `tw-act`. */
   outcome: string;
   /** How many of its connections were closed. */
@@ -140,10 +148,12 @@ export type Api = {
   machine(): Promise<Machine>;
   score(): Promise<Score>;
   sheets(): Promise<Sheet[]>;
-  /** Says that what this alert is about is normal. The desktop asks for the password of an administrator: these three wait for it, and change nothing without it. */
+  /** Says that what this alert is about is normal. The desktop asks for the password of an administrator: these four wait for it, and change nothing without it. */
   approve(seq: number): Promise<void>;
   /** The same for a program that uses the webcam, the microphone or the screen now. */
   approveUser(user: CaptureUser): Promise<void>;
+  /** Lets a tool that was stopped control this machine, and go on. */
+  allowTool(tool: string): Promise<void>;
   /** Takes an approval back. */
   takeBack(id: string): Promise<void>;
   /** Cuts the network of this machine, now and without a password. */
@@ -166,6 +176,7 @@ export const tauri: Api = {
   sheets: () => invoke("sheets"),
   approve: (seq) => invoke("approve", { seq }),
   approveUser: ({ device, program, script }) => invoke("approve_user", { device, program, script }),
+  allowTool: (tool) => invoke("allow_tool", { tool }),
   takeBack: (id) => invoke("take_back", { id }),
   cutNetwork: () => invoke("cut_network"),
   giveNetworkBack: () => invoke("give_network_back"),

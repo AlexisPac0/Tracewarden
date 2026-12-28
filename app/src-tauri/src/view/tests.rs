@@ -134,6 +134,9 @@ fn status() -> Status {
         },
         "approvals": {
             "list": [{
+                "id": "01JFC8M0Q1R2S3T4V5W6X7Y8Z9", "right": "control", "program": "/usr/bin/rustdesk", "tool": "RustDesk",
+                "script": null, "at": "2026-12-21T18:05:00Z", "sealed": false,
+            }, {
                 "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "right": "capture", "program": "/usr/bin/python3.14",
                 "script": "/home/alice/timelapse.py", "at": "2026-12-20T09:30:00Z", "sealed": true,
             }],
@@ -142,8 +145,14 @@ fn status() -> Status {
         },
         "network": { "state": "open", "since": null, "uid": null },
         "pauses": {
-            "mode": "simulate", "theft": "pause", "connected": true, "total": 2,
+            "mode": "simulate", "theft": "pause", "control": "pause", "connected": true, "total": 4,
             "latest": [{
+                "time": "2026-12-23T14:20:07Z", "pid": 5120, "uid": 1000, "exe": "/home/alice/Downloads/anydesk", "role": "controller",
+                "tool": "AnyDesk", "rule": "TW-NET-026", "paused": true, "outcome": "paused", "closed": 1,
+            }, {
+                "time": "2026-12-23T14:20:06Z", "pid": 5118, "uid": 1000, "exe": "/home/alice/Downloads/anydesk", "role": "controller",
+                "tool": "AnyDesk", "rule": "TW-NET-026", "paused": true, "outcome": "paused", "closed": 2,
+            }, {
                 "time": "2026-12-23T14:02:10Z", "pid": 4242, "uid": 1000, "exe": "/home/alice/Downloads/game", "role": "sender",
                 "rule": "TW-NET-024", "paused": true, "outcome": "paused", "closed": 1,
             }, {
@@ -157,7 +166,7 @@ fn status() -> Status {
 
 #[test]
 fn the_page_gets_the_state_it_is_tested_with() {
-    let state = State::new(&status(), &history(), |pid| pid == 4242, &[]);
+    let state = State::new(&status(), &history(), |pid| pid != 3100, &[]);
     assert_fixture("state", &state);
 
     // The character that turns text around is shown; the rest is only text to the page.
@@ -168,12 +177,22 @@ fn the_page_gets_the_state_it_is_tested_with() {
 
 #[test]
 fn what_was_stopped_says_whether_it_still_is() {
-    let kept_out = [FilePath::new(r"C:\Users\al\x.exe").unwrap()];
+    let path = FilePath::new(r"C:\Users\al\x.exe").unwrap();
+    let kept_out = [
+        (path.clone(), None),
+        (path.clone(), Some(ToolName::new("AnyDesk").unwrap())),
+    ];
     let state = State::new(&status(), &history(), |_| false, &kept_out);
     assert!(state.stopped.iter().all(|one| !one.paused));
-    assert_eq!(state.kept_out, [r"C:\Users\al\x.exe"]);
-    assert!(is_shown_as(&kept_out[0], &state.kept_out[0]));
-    assert!(!is_shown_as(&kept_out[0], "C:"));
+    let shown: Vec<_> = state
+        .kept_out
+        .iter()
+        .map(|kept| kept.tool.as_deref())
+        .collect();
+    assert_eq!(shown, [None, Some("AnyDesk")]);
+    assert_eq!(state.kept_out[0].program, r"C:\Users\al\x.exe");
+    assert!(is_shown_as(&path, &state.kept_out[0].program));
+    assert!(!is_shown_as(&path, "C:"));
 }
 
 #[test]

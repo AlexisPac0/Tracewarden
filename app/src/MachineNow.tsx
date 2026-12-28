@@ -20,7 +20,7 @@ import { useText } from "./text";
 import { when } from "./time";
 
 type Props = {
-  api: Pick<Api, "approveUser" | "takeBack" | "resume" | "end" | "letIn">;
+  api: Pick<Api, "approveUser" | "allowTool" | "takeBack" | "resume" | "end" | "letIn">;
   /** Once something was approved, taken back, or let go on. */
   approved: () => void;
   state: State;
@@ -74,7 +74,7 @@ function Capture({ machine: { capture }, approve, approved }: CaptureProps) {
       {[...odd].map(([key, user]) => (
         <ItIsNormal
           key={key}
-          subject={{ right: "capture", program: user.program, script: user.script }}
+          subject={{ right: "capture", program: user.program, script: user.script, tool: null }}
           refused={user.refused}
           named
           act={() => approve(user)}

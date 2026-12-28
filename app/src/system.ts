@@ -14,6 +14,8 @@ export type Commands = {
   audit: string;
   /** Says that what an alert is about is normal. */
   approve: (seq: number) => string;
+  /** Lets a tool control this machine. */
+  allow: (tool: string) => string;
   /** Cuts the network, and gives it back. */
   cut: string;
   giveBack: string;
@@ -28,6 +30,7 @@ const LINUX: Commands = {
   ports: "sudo tracewarden ports",
   audit: "sudo tracewarden audit",
   approve: (seq) => `sudo tracewarden approve ${seq}`,
+  allow: (tool) => `sudo tracewarden approve --tool "${tool}"`,
   cut: "tracewarden internet off",
   giveBack: "sudo tracewarden internet on",
   profile: (name) => `sudo tracewarden profile ${name} --set\nsudo systemctl restart tw-core`,
@@ -41,6 +44,7 @@ const WINDOWS: Commands = {
   ports: "tracewarden ports",
   audit: "tracewarden audit",
   approve: (seq) => `tracewarden approve ${seq}`,
+  allow: (tool) => `tracewarden approve --tool "${tool}"`,
   cut: "tracewarden internet off",
   giveBack: "tracewarden internet on",
   profile: (name) => `tracewarden profile ${name} --set\nRestart-Service TracewardenCore`,

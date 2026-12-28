@@ -14,7 +14,7 @@ use tw_cli::learn::{Language, Sheet};
 use tw_cli::status::StatusError;
 use tw_schema::alert::Value;
 use tw_schema::escape::escaped;
-use tw_schema::{FilePath, Timestamp};
+use tw_schema::{FilePath, Timestamp, ToolName};
 
 use crate::admin;
 
@@ -100,7 +100,7 @@ pub struct State {
     /// What was stopped, or would have been, the latest first.
     stopped: Vec<Stopped>,
     /// The programs kept out of the network, on Windows.
-    kept_out: Vec<String>,
+    kept_out: Vec<KeptOut>,
 }
 
 impl State {
@@ -109,7 +109,7 @@ impl State {
         status: &Status,
         history: &History,
         is_paused: impl Fn(u32) -> bool,
-        kept_out: &[FilePath],
+        kept_out: &[(FilePath, Option<ToolName>)],
     ) -> Self {
         Self {
             uptime_secs: status.uptime_secs,
@@ -132,10 +132,21 @@ impl State {
                 .collect(),
             kept_out: kept_out
                 .iter()
-                .map(|program| safe(program.as_str()))
+                .map(|(program, tool)| KeptOut {
+                    program: safe(program.as_str()),
+                    tool: tool.as_ref().map(|tool| safe(tool.as_str())),
+                })
                 .collect(),
         }
     }
+}
+
+/// A program that may not go to the network, on Windows.
+#[derive(Debug, Serialize)]
+struct KeptOut {
+    program: String,
+    /// The tool that it is, if it lets someone control this machine (ADR 0052).
+    tool: Option<String>,
 }
 
 /// Whether the page shows `program` as `shown`.
@@ -160,7 +171,7 @@ impl From<&NetworkStatus> for Network {
     }
 }
 
-/// A process that was stopped, or would have been (ADR 0030, ADR 0050).
+/// A process that was stopped, or would have been (ADR 0030, ADR 0050, ADR 0052).
 #[derive(Debug, Serialize)]
 struct Stopped {
     time: i64,
@@ -169,6 +180,8 @@ struct Stopped {
     program: Option<String>,
     /// As [`PauseStatus::role`].
     role: String,
+    /// The tool that it is, if it lets someone control this machine (ADR 0052).
+    tool: Option<String>,
     /// What was done, or why it was not, in the words of `tw-act`.
     outcome: String,
     closed: u32,
@@ -183,6 +196,7 @@ impl Stopped {
             pid: pause.pid,
             program: pause.exe.as_ref().map(|exe| safe(exe.as_str())),
             role: safe(&pause.role),
+            tool: pause.tool.as_ref().map(safe),
             outcome: safe(&pause.outcome),
             closed: pause.closed,
             paused: pause.paused && is_paused(pause.pid),
@@ -251,6 +265,8 @@ struct Approval {
     right: String,
     program: String,
     script: Option<String>,
+    /// What is approved, wherever the program is, if it lets someone control this machine (ADR 0052).
+    tool: Option<String>,
     at: i64,
     /// Whether it ends when the file changes.
     sealed: bool,
@@ -273,6 +289,7 @@ impl From<&ApprovalStatus> for Approval {
             right: safe(&approval.right),
             program: safe(approval.program.as_str()),
             script: approval.script.as_ref().map(|path| safe(path.as_str())),
+            tool: approval.tool.as_ref().map(safe),
             at: millis(approval.at),
             sealed: approval.sealed,
         }
@@ -285,6 +302,8 @@ struct Normal {
     right: String,
     program: String,
     script: Option<String>,
+    /// As [`Approval::tool`].
+    tool: Option<String>,
     /// Why it cannot be approved from here, in one word.
     refused: Option<String>,
     /// Whether it was approved, and the file is another one since.
@@ -297,6 +316,7 @@ impl From<&AskedStatus> for Normal {
             right: safe(&asked.right),
             program: safe(asked.program.as_str()),
             script: asked.script.as_ref().map(|path| safe(path.as_str())),
+            tool: asked.tool.as_ref().map(safe),
             refused: asked.refused.as_ref().map(safe),
             changed: asked.changed,
         }

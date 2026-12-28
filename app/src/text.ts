@@ -17,6 +17,8 @@ const OUTCOMES: Record<string, string> = {
   "would have been paused": "Aurait été mis en pause (simulation)",
   ended: "Fermé",
   "would have been ended": "Aurait été fermé (simulation)",
+  "kept out of the network": "Interdit d’Internet",
+  "would have been kept out of the network": "Aurait été interdit d’Internet (simulation)",
   "already gone": "Déjà terminé",
   "already gone, and its number given to another process": "Déjà terminé",
   "spared: a service of the system": "Épargné : un service du système",
@@ -103,6 +105,8 @@ const en = {
   whatToDo: "To look into it",
   isNormal: "It is normal",
   isNormalFor: (who: string) => `${who}: it is normal`,
+  allow: (tool: string) => `Allow ${tool}`,
+  yesAllow: "Yes, allow it",
   doNotTell: "Not to be told again",
   onlyIt:
     "Only it: other scripts and programs still raise the alert. If its file changes, the alert comes back.",
@@ -136,6 +140,7 @@ const en = {
   absent: "none",
   fields: {
     "target.path": "File",
+    "target.tool": "Tool",
     action: "What",
     "actor.exe": "Program",
     "target.uri": "Page asked for",
@@ -233,7 +238,7 @@ const en = {
   giveNetworkBack: "Give it back",
 
   stopped: "What was stopped",
-  stoppedNote: "The programs that encrypted files, or read passwords and went to the Internet.",
+  stoppedNote: "The programs that encrypted files, took passwords away or let someone control this PC.",
   whatItDid: "What it did",
   whatWasDone: "What was done",
   alreadyGone: "Already gone",
@@ -241,6 +246,7 @@ const en = {
     writer: "Encrypted your files",
     parent: "Started what encrypted your files",
     sender: "Went to the Internet after passwords were read",
+    controller: "Lets someone control this PC",
     reader: "Read your passwords",
   } as Record<string, string>,
   /** What `tw-act` said, which is in English. */
@@ -358,6 +364,8 @@ const fr: Text = {
   whatToDo: "Pour y regarder de plus près",
   isNormal: "C’est normal",
   isNormalFor: (who) => `${who} : c’est normal`,
+  allow: (tool) => `Autoriser ${tool}`,
+  yesAllow: "Oui, l’autoriser",
   doNotTell: "Ne plus être prévenu",
   onlyIt:
     "Lui seul : les autres scripts et programmes lèvent toujours l’alerte. Si son fichier change, l’alerte revient.",
@@ -391,6 +399,7 @@ const fr: Text = {
   absent: "aucun",
   fields: {
     "target.path": "Fichier",
+    "target.tool": "Outil",
     action: "Quoi",
     "actor.exe": "Programme",
     "target.uri": "Page demandée",
@@ -489,7 +498,7 @@ const fr: Text = {
 
   stopped: "Ce qui a été arrêté",
   stoppedNote:
-    "Les programmes qui ont chiffré des fichiers, ou lu des mots de passe puis sont allés sur Internet.",
+    "Les programmes qui ont chiffré des fichiers, pris des mots de passe ou permis à quelqu’un de contrôler ce PC.",
   whatItDid: "Ce qu’il a fait",
   whatWasDone: "Ce qui a été fait",
   alreadyGone: "Déjà terminé",
@@ -497,6 +506,7 @@ const fr: Text = {
     writer: "A chiffré tes fichiers",
     parent: "A lancé ce qui chiffrait tes fichiers",
     sender: "Est allé sur Internet après une lecture de mots de passe",
+    controller: "Permet à quelqu’un de contrôler ce PC",
     reader: "A lu tes mots de passe",
   },
   outcomes: (outcome) => OUTCOMES[outcome] ?? outcome,
