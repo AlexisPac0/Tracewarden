@@ -447,15 +447,21 @@ fn secrets_of(home: &Path) -> BTreeSet<PathBuf> {
 
 /// The folders that `pattern` stands for in `home`. None is behind a link, which could lead anywhere.
 fn expand(home: &Path, pattern: &str) -> Vec<PathBuf> {
-    /// Most folders followed at one `*`.
+    /// Most folders followed at one `*`, or at what stands for some extensions.
     const MOST: usize = 64;
     let is_folder = |path: &PathBuf| fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
     let mut folders = vec![home.to_owned()];
     for part in pattern.split('\\').filter(|part| !part.is_empty()) {
-        folders = if part == "*" {
+        folders = if secrets::is_several(part) {
             let inside = |folder: &PathBuf| fs::read_dir(folder).into_iter().flatten().flatten();
-            let all = folders.iter().flat_map(inside).map(|entry| entry.path());
-            all.filter(is_folder).take(MOST).collect()
+            let all = folders.iter().flat_map(inside).filter(|entry| {
+                let name = entry.file_name();
+                secrets::stands_for(part, &name.to_string_lossy())
+            });
+            all.map(|entry| entry.path())
+                .filter(is_folder)
+                .take(MOST)
+                .collect()
         } else {
             let all = folders.iter().map(|folder| folder.join(part));
             all.filter(is_folder).collect()

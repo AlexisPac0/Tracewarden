@@ -1,6 +1,7 @@
 //! Where passwords, keys and tokens are in a home of Windows (ADR 0034).
 //!
-//! `tw-sensor` asks Windows to say who reads them, and `tw-core` knows by the path what was read. Linux has its own list, in `tw-sensor`.
+//! `tw-sensor` asks Windows to say who reads them, and `tw-core` knows by the path what was read. Linux has its own list, in `tw-sensor`, and shares with
+//! this one what the extensions of a browser are ([`EXTENSIONS`], ADR 0055).
 
 use tw_schema::Secret;
 
@@ -9,7 +10,7 @@ use tw_schema::Secret;
 pub struct Place {
     /// What they hold.
     pub secret: Secret,
-    /// Their folder in the home, empty for the home itself. A `*` stands for one folder of any name.
+    /// Their folder in the home, empty for the home itself. A `*` stands for one folder of any name, and [`WALLETS`] and [`MANAGERS`] for those of some extensions.
     pub folder: &'static str,
     /// Their names. A `*` at the start or at the end stands for anything.
     pub names: &'static [&'static str],
@@ -34,14 +35,78 @@ impl Place {
 
     fn is_folder(&self, folder: &str) -> bool {
         let mut parts = folder.split('\\');
-        let is_so = self.folder.split('\\').all(|wanted| {
-            parts
-                .next()
-                .is_some_and(|part| wanted == "*" || wanted.eq_ignore_ascii_case(part))
-        });
+        let is_so = self
+            .folder
+            .split('\\')
+            .all(|wanted| parts.next().is_some_and(|part| stands_for(wanted, part)));
         is_so && parts.next().is_none()
     }
 }
+
+/// In a [`Place`], stands for the folder of any extension that keeps a wallet of cryptocurrency.
+pub const WALLETS: &str = "{wallets}";
+
+/// The same for those that keep passwords.
+pub const MANAGERS: &str = "{managers}";
+
+/// The extensions of Chrome and of those made from it whose own files are worth stealing: the most used ones. Chrome names the folder of each by its number
+/// in the store.
+pub const EXTENSIONS: &[(&str, &str, &str)] = &[
+    (WALLETS, "nkbihfbeogaeaoehlefnkodbefgpgknn", "MetaMask"),
+    (WALLETS, "bfnaelmomeimhlpmgjnjophhpkkoljpa", "Phantom"),
+    (
+        WALLETS,
+        "hnfanknocfeofbddgcijnmhnfnkdnaad",
+        "Coinbase Wallet",
+    ),
+    (WALLETS, "egjidjbpglichdcondbcbdnbeeppgdph", "Trust Wallet"),
+    (WALLETS, "acmacodkjbdgmoleebolmdjonilkdbch", "Rabby"),
+    (WALLETS, "mcohilncbfahbmgdjkbpemcciiolgcge", "OKX Wallet"),
+    (WALLETS, "dmkamcknogkgcdfhhbddcghachkejeap", "Keplr"),
+    (WALLETS, "ibnejdfjmmkpcnlpebklmnkoeoihofec", "TronLink"),
+    (WALLETS, "bhhhlbepdkbapadjdnnojkbgioiodbic", "Solflare"),
+    (WALLETS, "fnjhmkhhmkbjkkabndcnnogagogbneec", "Ronin"),
+    (WALLETS, "aeachknmefphepccionboohckonoeemg", "Coin98"),
+    (WALLETS, "opcgpfmipidbgpenhmajoajpbobppdil", "Slush"),
+    (WALLETS, "ejjladinnckdgjemekebdpeokbikhfci", "Petra"),
+    (WALLETS, "ffnbelfdoeiohenkjibnmadjiehjhajb", "Yoroi"),
+    (WALLETS, "hpglfhgfnhbgpjdenjgmdgoeiappafln", "Guarda"),
+    // In the store of Edge.
+    (WALLETS, "ejbalbakoplchlghecdalmeeeajnimhm", "MetaMask"),
+    (WALLETS, "pbpjkcldjiffchgbbndmhojiacbgflha", "OKX Wallet"),
+    (MANAGERS, "nngceckbapebfimnlniiiahkandclblb", "Bitwarden"),
+    (MANAGERS, "hdokiejnpimakedhajhdlcegeplioahd", "LastPass"),
+    (MANAGERS, "aeblfdkhhhdcdjpifhhbdiojplfjncoa", "1Password"),
+    (MANAGERS, "fdjamakpfbbddfjaooikfcpapjohcfmg", "Dashlane"),
+    (MANAGERS, "eiaeiblijfjekdanodkjadfinkhbfgcd", "NordPass"),
+    (MANAGERS, "ghmbeldphafepmbegfdlkpapadhbakde", "Proton Pass"),
+    (MANAGERS, "pnlccmojcmeohlpggmfnbbiapkmbliob", "RoboForm"),
+    // In the store of Edge.
+    (MANAGERS, "jbkfoedolllekgbhcbcoahefnbanhhlh", "Bitwarden"),
+    (MANAGERS, "bbcinlkgjjkejfdpemiealijmmooekmp", "LastPass"),
+    (MANAGERS, "dppgmdbiimibapkepcbdbmkaabgiofem", "1Password"),
+];
+
+/// Whether `part`, in the folder of a [`Place`], stands for several folders.
+#[must_use]
+pub fn is_several(part: &str) -> bool {
+    ["*", WALLETS, MANAGERS].contains(&part)
+}
+
+/// Whether `part`, in the folder of a [`Place`], stands for the folder `name`. Capitals do not count.
+#[must_use]
+pub fn stands_for(part: &str, name: &str) -> bool {
+    match part {
+        "*" => true,
+        WALLETS | MANAGERS => EXTENSIONS
+            .iter()
+            .any(|(kind, number, _)| *kind == part && number.eq_ignore_ascii_case(name)),
+        _ => part.eq_ignore_ascii_case(name),
+    }
+}
+
+/// The files of a LevelDB, where Chrome and what is made with Electron keep their settings. The others that it has hold none.
+pub const LEVELDB: &[&str] = &["*.ldb", "*.log"];
 
 /// The passwords of Firefox, the key they are locked with, and its cookies.
 const FIREFOX: &[&str] = &[
@@ -61,6 +126,8 @@ macro_rules! chrome {
         &[$(
             Place { secret: Secret::Browser, folder: concat!($folder, r"\*"), names: CHROME },
             Place { secret: Secret::Browser, folder: concat!($folder, r"\*\Network"), names: COOKIES },
+            Place { secret: Secret::Wallet, folder: concat!($folder, r"\*\Local Extension Settings\{wallets}"), names: LEVELDB },
+            Place { secret: Secret::Browser, folder: concat!($folder, r"\*\Local Extension Settings\{managers}"), names: LEVELDB },
         )*]
     };
 }
@@ -180,9 +247,176 @@ const OTHERS: &[Place] = &[
     place(Secret::ServerKey, ".docker", &["config.json"]),
 ];
 
+/// What the coding assistants keep of their owner's account.
+const OF_ASSISTANTS: &[Place] = &[
+    place(Secret::AiToken, ".claude", &[".credentials.json"]),
+    place(
+        Secret::AiToken,
+        ".codex",
+        &["auth.json", ".credentials.json"],
+    ),
+    place(
+        Secret::AiToken,
+        ".gemini",
+        &["oauth_creds.json", "gemini-credentials.json"],
+    ),
+    place(Secret::AiToken, ".copilot", &["config.json"]),
+    place(
+        Secret::AiToken,
+        r"AppData\Local\github-copilot",
+        &["apps.json", "hosts.json"],
+    ),
+    place(
+        Secret::AiToken,
+        r".local\share\opencode",
+        &["auth.json", "opencode.db"],
+    ),
+    place(Secret::AiToken, ".qwen", &["oauth_creds.json"]),
+    place(Secret::AiToken, r"AppData\Roaming\Cursor", &["auth.json"]),
+    place(
+        Secret::AiToken,
+        r"AppData\Roaming\Cursor\User\globalStorage",
+        EDITOR,
+    ),
+    place(
+        Secret::AiToken,
+        r"AppData\Roaming\Windsurf\User\globalStorage",
+        EDITOR,
+    ),
+];
+
+/// Where an editor made from VS Code keeps its own settings, and the copy it makes of them.
+const EDITOR: &[&str] = &["state.vscdb", "state.vscdb.backup"];
+
+/// The wallets of cryptocurrency that are programs of their own.
+const OF_WALLETS: &[Place] = &[
+    place(Secret::Wallet, r"AppData\Local\Bitcoin", &["wallet.dat"]),
+    place(
+        Secret::Wallet,
+        r"AppData\Local\Bitcoin\wallets",
+        &["wallet.dat"],
+    ),
+    place(
+        Secret::Wallet,
+        r"AppData\Local\Bitcoin\wallets\*",
+        &["wallet.dat"],
+    ),
+    place(Secret::Wallet, r"AppData\Roaming\Bitcoin", &["wallet.dat"]),
+    place(
+        Secret::Wallet,
+        r"AppData\Roaming\Bitcoin\wallets",
+        &["wallet.dat"],
+    ),
+    place(
+        Secret::Wallet,
+        r"AppData\Roaming\Bitcoin\wallets\*",
+        &["wallet.dat"],
+    ),
+    place(
+        Secret::Wallet,
+        r"AppData\Roaming\Litecoin\wallets\*",
+        &["wallet.dat"],
+    ),
+    place(Secret::Wallet, r"AppData\Roaming\Dogecoin", &["wallet.dat"]),
+    place(Secret::Wallet, r"AppData\Roaming\Electrum\wallets", &["*"]),
+    place(
+        Secret::Wallet,
+        r"AppData\Roaming\Exodus\exodus.wallet",
+        &["*.seco", "passphrase.json"],
+    ),
+    place(
+        Secret::Wallet,
+        r"AppData\Roaming\atomic\Local Storage\leveldb",
+        LEVELDB,
+    ),
+    place(
+        Secret::Wallet,
+        r"AppData\Roaming\Guarda\Local Storage\leveldb",
+        LEVELDB,
+    ),
+    place(
+        Secret::Wallet,
+        r"AppData\Roaming\Sparrow\wallets",
+        &["*.mv.db", "*.json"],
+    ),
+    place(
+        Secret::Wallet,
+        r"AppData\Roaming\WalletWasabi\Client\Wallets",
+        &["*.json"],
+    ),
+    place(
+        Secret::Wallet,
+        r"AppData\Local\Coinomi\Coinomi\wallets",
+        &["*"],
+    ),
+    place(Secret::Wallet, r"Documents\Monero\wallets\*", &["*.keys"]),
+    place(
+        Secret::Wallet,
+        r"AppData\Local\Ethereum\keystore",
+        &["UTC--*"],
+    ),
+    place(
+        Secret::Wallet,
+        r"AppData\Roaming\Ethereum\keystore",
+        &["UTC--*"],
+    ),
+    place(Secret::Wallet, r".config\solana", &["id.json"]),
+];
+
+/// Where someone stays logged in.
+const OF_SESSIONS: &[Place] = &[
+    place(
+        Secret::Session,
+        r"AppData\Roaming\discord\Local Storage\leveldb",
+        LEVELDB,
+    ),
+    place(
+        Secret::Session,
+        r"AppData\Roaming\discordcanary\Local Storage\leveldb",
+        LEVELDB,
+    ),
+    place(
+        Secret::Session,
+        r"AppData\Roaming\discordptb\Local Storage\leveldb",
+        LEVELDB,
+    ),
+    // The key that the rest of the folder is locked with.
+    place(
+        Secret::Session,
+        r"AppData\Roaming\Telegram Desktop\tdata",
+        TELEGRAM,
+    ),
+    // From the store of Windows.
+    place(
+        Secret::Session,
+        r"AppData\Local\Packages\TelegramMessengerLLP.TelegramDesktop_t4vj0pshhgkwm\LocalCache\Roaming\Telegram Desktop UWP\tdata",
+        TELEGRAM,
+    ),
+    place(Secret::Session, r"AppData\Local\Steam", &["local.vdf"]),
+    place(Secret::Session, r"AppData\Roaming\Signal", &["config.json"]),
+    place(Secret::Session, r"AppData\Roaming\Slack\Network", COOKIES),
+    place(
+        Secret::Session,
+        r"AppData\Roaming\Slack\Local Storage\leveldb",
+        LEVELDB,
+    ),
+];
+
+/// The key of Telegram, that the rest of its folder is locked with. The copy that it makes ends in `s` too.
+const TELEGRAM: &[&str] = &["key_datas"];
+
 /// Every place.
 pub fn places() -> impl Iterator<Item = &'static Place> {
-    OF_CHROME.iter().chain(OF_FIREFOX).chain(OTHERS)
+    [
+        OF_CHROME,
+        OF_FIREFOX,
+        OTHERS,
+        OF_ASSISTANTS,
+        OF_WALLETS,
+        OF_SESSIONS,
+    ]
+    .into_iter()
+    .flatten()
 }
 
 /// The home that `path` is in, as `C:\Users\al`, and the rest; `None` if it is in none. The folder that all share is not one.
@@ -242,6 +476,39 @@ mod tests {
             (r"C:\Users\al\.npmrc", Some(Secret::PackageToken)),
             (r"C:\Users\al\.git-credentials", Some(Secret::GitToken)),
             (r"C:\Users\al\.kube\config", Some(Secret::ServerKey)),
+            (
+                r"C:\Users\al\.claude\.credentials.json",
+                Some(Secret::AiToken),
+            ),
+            (r"C:\Users\al\.claude\settings.json", None),
+            (
+                r"C:\Users\al\AppData\Roaming\Cursor\User\globalStorage\state.vscdb",
+                Some(Secret::AiToken),
+            ),
+            (
+                r"C:\Users\al\AppData\Local\Google\Chrome\User Data\Default\Local Extension Settings\nkbihfbeogaeaoehlefnkodbefgpgknn\000005.ldb",
+                Some(Secret::Wallet),
+            ),
+            (
+                r"C:\Users\al\AppData\Local\Microsoft\Edge\User Data\Default\Local Extension Settings\jbkfoedolllekgbhcbcoahefnbanhhlh\000003.log",
+                Some(Secret::Browser),
+            ),
+            (
+                r"C:\Users\al\AppData\Local\Google\Chrome\User Data\Default\Local Extension Settings\cjpalhdlnbpafiamejdnhcphjbkeiagm\000003.log",
+                None,
+            ),
+            (
+                r"C:\Users\al\AppData\Roaming\Electrum\wallets\savings",
+                Some(Secret::Wallet),
+            ),
+            (
+                r"C:\Users\al\AppData\Roaming\discord\Local Storage\leveldb\000005.ldb",
+                Some(Secret::Session),
+            ),
+            (
+                r"C:\Users\al\AppData\Roaming\Telegram Desktop\tdata\key_datas",
+                Some(Secret::Session),
+            ),
             // Elsewhere, or deeper.
             (r"C:\Users\al\project\.npmrc", None),
             (r"C:\Users\Public\.npmrc", None),

@@ -259,5 +259,105 @@ fn a_name_is_whole_unless_a_star_says_otherwise() {
     assert!(has(&["config"], "config") && !has(&["config"], "config.d"));
     assert!(has(&["*.json"], "a.json") && !has(&["*.json"], "a.json.bak"));
     assert!(has(SSH, "id_work") && !has(SSH, "my_id_work") && !has(SSH, "id_work.pub"));
-    assert!(may_be_named(".npmrc") && may_be_named("id_x") && !may_be_named(".bashrc"));
+    let may_be = |path: &str| may_be(Path::new(path));
+    assert!(may_be("/home/a/.npmrc") && may_be("/home/a/.ssh/id_x") && !may_be("/home/a/.bashrc"));
+    // Electrum names its wallets as their owner wants.
+    assert!(
+        may_be("/home/a/.electrum/wallets/savings") && !may_be("/home/a/.electrum/recent_servers")
+    );
+}
+
+#[test]
+fn what_thieves_take_today_is_found() {
+    let machine = Machine::new();
+    let found = [
+        ("ai_token", "/home/alice/.claude/.credentials.json"),
+        ("ai_token", "/home/alice/.codex/auth.json"),
+        (
+            "ai_token",
+            "/home/alice/.config/Cursor/User/globalStorage/state.vscdb",
+        ),
+        ("ai_token", "/home/alice/.config/github-copilot/apps.json"),
+        ("ai_token", "/home/alice/.gemini/oauth_creds.json"),
+        ("ai_token", "/home/alice/.local/share/opencode/auth.json"),
+        (
+            "session",
+            "/home/alice/.config/discord/Local Storage/leveldb/000005.ldb",
+        ),
+        ("session", "/home/alice/.local/share/Steam/local.vdf"),
+        (
+            "session",
+            "/home/alice/.var/app/org.telegram.desktop/data/TelegramDesktop/tdata/key_datas",
+        ),
+        (
+            "session",
+            "/home/alice/snap/signal-desktop/712/.config/Signal/config.json",
+        ),
+        ("wallet", "/home/alice/.bitcoin/wallet.dat"),
+        ("wallet", "/home/alice/.bitcoin/wallets/savings/wallet.dat"),
+        (
+            "wallet",
+            "/home/alice/.config/Exodus/exodus.wallet/seed.seco",
+        ),
+        ("wallet", "/home/alice/.electrum/wallets/default_wallet"),
+        (
+            "wallet",
+            "/home/alice/.ethereum/keystore/UTC--2026-12-01T08-00-00.0Z--ab",
+        ),
+        ("wallet", "/home/alice/Monero/wallets/main/main.keys"),
+    ];
+    let left_out = [
+        "/home/alice/.claude/settings.json",
+        "/home/alice/.codex/config.toml",
+        "/home/alice/.bitcoin/debug.log",
+        "/home/alice/.electrum/config",
+        "/home/alice/.config/discord/Local Storage/leveldb/CURRENT",
+        "/home/alice/.config/Signal/ephemeral.json",
+        "/home/alice/.local/share/Steam/config/loginusers.vdf",
+        "/home/alice/Monero/wallets/main/main.address.txt",
+        "/home/alice/project/auth.json",
+    ];
+    for path in found.iter().map(|(_, path)| path).chain(&left_out) {
+        machine.write(path);
+    }
+    let (watched, _, hidden) = machine.look(&Watched::default());
+    assert_eq!(paths(&watched), found);
+    assert_eq!(hidden, [] as [&str; 0]);
+}
+
+#[test]
+fn the_extensions_that_keep_a_wallet_or_passwords_are_found_among_the_others() {
+    let machine = Machine::new();
+    let profile = "/home/alice/.config/google-chrome/Profile 1/Local Extension Settings";
+    let (metamask, bitwarden) = (
+        "nkbihfbeogaeaoehlefnkodbefgpgknn",
+        "nngceckbapebfimnlniiiahkandclblb",
+    );
+    for file in [
+        format!("{metamask}/000003.log"),
+        format!("{metamask}/000005.ldb"),
+        format!("{metamask}/MANIFEST-000001"),
+        format!("{bitwarden}/000003.log"),
+        "cjpalhdlnbpafiamejdnhcphjbkeiagm/000003.log".to_owned(),
+    ] {
+        machine.write(&format!("{profile}/{file}"));
+    }
+    let brave = ".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/Default";
+    let brave = format!("/home/alice/{brave}/Local Extension Settings/{metamask}/000003.log");
+    machine.write(&brave);
+    let (watched, ..) = machine.look(&Watched::default());
+    let (of_bitwarden, log, table) = (
+        format!("{profile}/{bitwarden}/000003.log"),
+        format!("{profile}/{metamask}/000003.log"),
+        format!("{profile}/{metamask}/000005.ldb"),
+    );
+    assert_eq!(
+        paths(&watched),
+        [
+            ("browser", of_bitwarden.as_str()),
+            ("wallet", log.as_str()),
+            ("wallet", table.as_str()),
+            ("wallet", brave.as_str()),
+        ]
+    );
 }

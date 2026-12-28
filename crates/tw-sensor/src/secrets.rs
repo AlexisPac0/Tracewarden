@@ -335,7 +335,7 @@ impl Keeper {
         let path = fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).ok()?;
         // One that took the place of a secret since the last search is known by its name.
         let is_known = latest(&self.watched).files.contains_key(&id);
-        if !is_known && !path.file_name()?.to_str().is_some_and(places::may_be_named) {
+        if !is_known && !places::may_be(&path) {
             return None;
         }
         let running = Running::of(pid)?;
