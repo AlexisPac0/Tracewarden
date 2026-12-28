@@ -1,4 +1,4 @@
-//! The alert format `tw.alert/1` (ADR 0013): every body round-trips, decoding is strict, every
+//! The alert formats `tw.alert/1` (ADR 0013) and `tw.alert/2` (ADR 0050): every body round-trips, decoding is strict, every
 //! limit is checked both ways, and the largest alert fits in `MAX_ALERT_JSON_BYTES`.
 
 // Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
@@ -10,12 +10,12 @@ use proptest::prelude::*;
 use serde_json::{Value as Json, json};
 use tw_schema::act::Role;
 use tw_schema::alert::{
-    ALERT_SCHEMA, Alert, AlertsNotWritten, Ban, Body, Collected, CollectedValue, Detection,
+    ALERT_SCHEMAS, Alert, AlertsNotWritten, Ban, Body, Collected, CollectedValue, Detection,
     EventsDropped, FeatureId, HeldField, HeldKey, JournalRestarted, KeyField, MAX_ALERT_JSON_BYTES,
     MAX_COLLECTED_FIELDS, MAX_COLLECTED_TEXT_BYTES, MAX_COLLECTED_VALUES, MAX_EVENTS,
     MAX_FILE_BYTES, MAX_HELD_KEYS, MAX_HELD_TEXT_BYTES, MAX_KEY_FIELDS, MAX_KEY_TEXT_BYTES,
-    MAX_REASON_BYTES, MAX_REFUSED, MAX_TITLE_BYTES, Pause, Refused, RuleRef, RulesRefused,
-    SELF_FEATURES, Severity, Sha256, StateFull, Suppressed, Suppression, Value,
+    MAX_REASON_BYTES, MAX_REFUSED, MAX_TITLE_BYTES, NetworkChange, Pause, Refused, RuleRef,
+    RulesRefused, SELF_FEATURES, Severity, Sha256, StateFull, Suppressed, Suppression, Value,
 };
 use tw_schema::{EventId, FilePath, Hostname, RawText, Timestamp};
 
@@ -208,6 +208,8 @@ fn every_body() -> Vec<Alert> {
         ),
         ban(Value::Ipv6Network("2001:db8:0:1::".parse().unwrap())),
         pause("TW-FIL-007"),
+        theft(),
+        network(),
     ]
 }
 
@@ -220,8 +222,57 @@ fn pause(by: &str) -> Alert {
         by: FeatureId::new(by).unwrap(),
         simulated: true,
         ended: false,
+        closed: 0,
+        shut_out: false,
     };
     alert("TW-RSP-005", false, Body::Pause(pause))
+}
+
+fn theft() -> Alert {
+    let pause = Pause {
+        pid: 4242,
+        uid: 1000,
+        exe: FilePath::new("/tmp/x").unwrap(),
+        role: Role::Sender,
+        by: FeatureId::new("TW-NET-024").unwrap(),
+        simulated: false,
+        ended: false,
+        closed: 2,
+        shut_out: false,
+    };
+    alert("TW-RSP-007", false, Body::Pause(pause))
+}
+
+fn network() -> Alert {
+    let change = NetworkChange {
+        cut: true,
+        uid: Some(1000),
+    };
+    alert("TW-RSP-008", false, Body::Network(change))
+}
+
+#[test]
+fn what_is_new_is_only_in_the_new_format() {
+    let theft = json_of(&theft());
+    assert_eq!(theft["schema"], "tw.alert/2");
+    assert_eq!(
+        theft["pause"],
+        json!({"pid": 4242, "uid": 1000, "exe": "/tmp/x", "role": "sender", "by": "TW-NET-024", "simulated": false, "closed": 2})
+    );
+    let network = json_of(&network());
+    assert_eq!(network["schema"], "tw.alert/2");
+    assert_eq!(network["network"], json!({"cut": true, "uid": 1000}));
+    for mut value in [theft.clone(), network] {
+        value["schema"] = json!("tw.alert/1");
+        refused(&value, &["tw.alert/2", "tw.alert/1"]);
+    }
+    let mut old = json_of(&pause("TW-FIL-007"));
+    old["schema"] = json!("tw.alert/2");
+    refused(&old, &["tw.alert/1", "tw.alert/2"]);
+    // A theft is told apart from a ransomware, by what the process did.
+    let mut other = theft;
+    other["feature"] = json!("TW-RSP-005");
+    refused(&other, &["TW-RSP-007"]);
 }
 
 #[test]
@@ -285,10 +336,10 @@ fn a_ban_says_who_why_and_until_when() {
 fn every_body_round_trips_with_the_schema_first() {
     for alert in every_body() {
         let json = alert.to_json().unwrap();
-        assert!(json.starts_with(r#"{"schema":"tw.alert/1","#), "{json}");
+        assert!(json.starts_with(r#"{"schema":"tw.alert/"#), "{json}");
         assert_eq!(Alert::from_json(json.as_bytes()).unwrap(), alert, "{json}");
     }
-    assert_eq!(ALERT_SCHEMA, "tw.alert/1");
+    assert_eq!(ALERT_SCHEMAS, ["tw.alert/1", "tw.alert/2"]);
 }
 
 #[test]
@@ -367,8 +418,8 @@ fn decoding_is_strict() {
         &["unknown field `note`"],
     );
     refused(
-        &with(&["schema"], json!("tw.alert/2")),
-        &["tw.alert/2", "tw.alert/1"],
+        &with(&["schema"], json!("tw.alert/3")),
+        &["tw.alert/3", "tw.alert/1", "tw.alert/2"],
     );
     refused(
         &with(&["severity"], json!("urgent")),
@@ -423,11 +474,12 @@ fn the_reserved_ids_are_exactly_those_of_the_self_alert_bodies() {
             Body::JournalRestarted(_) => 6,
             Body::Ban(_) => 7,
             Body::Pause(_) => 8,
+            Body::Network(_) => 9,
         })
         .collect();
     kinds.sort_unstable();
     kinds.dedup();
-    assert_eq!(kinds, (0..9).collect::<Vec<_>>());
+    assert_eq!(kinds, (0..10).collect::<Vec<_>>());
     let mut used: Vec<&str> = every_body()
         .iter()
         .filter_map(|alert| alert.body.self_feature())

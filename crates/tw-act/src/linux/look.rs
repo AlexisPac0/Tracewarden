@@ -14,7 +14,7 @@ const TICKS: i128 = 100;
 const SECOND: i128 = 1_000_000_000;
 
 /// Most open files looked at.
-const MAX_FILES: usize = 4096;
+pub(crate) const MAX_FILES: usize = 4096;
 
 /// What decides whether a process may be paused.
 #[derive(Debug, Clone)]

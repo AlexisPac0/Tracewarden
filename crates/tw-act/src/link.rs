@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tw_os::net::UnixStream;
 use tw_os::places;
-use tw_schema::act::{self, Ask, PREAMBLE};
+use tw_schema::act::{self, PREAMBLE, Request};
 
 use crate::{Actor, system};
 
@@ -65,8 +65,8 @@ pub fn connect(socket: &Path) -> io::Result<UnixStream> {
 pub fn obey(stream: &UnixStream, actor: &mut Actor) -> Result<(), tw_schema::framing::FrameError> {
     let mut reader = BufReader::new(stream);
     let mut writer = stream.try_clone()?;
-    while let Some(ask) = act::read::<Ask>(&mut reader)? {
-        act::write(&mut writer, &actor.answer(&ask))?;
+    while let Some(request) = act::read::<Request>(&mut reader)? {
+        act::write(&mut writer, &actor.reply(&request))?;
     }
     Ok(())
 }

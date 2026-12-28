@@ -1,7 +1,9 @@
-//! Pausing a process on Linux: a `pidfd` holds it, and `SIGSTOP` pauses it.
+//! Pausing a process on Linux: a `pidfd` holds it, and `SIGSTOP` pauses it. The connections of a thief are closed too ([`sockets`]).
 
 #[path = "linux/look.rs"]
 mod look;
+#[path = "linux/sockets.rs"]
+mod sockets;
 #[path = "linux/verdict.rs"]
 mod verdict;
 
@@ -19,6 +21,7 @@ use tw_os::net::UnixStream;
 use tw_program::Programs;
 use tw_schema::act::{Ask, Outcome, Seen};
 
+use crate::Stopped;
 use look::Facts;
 
 /// Where the control groups of the sessions of users are.
@@ -54,10 +57,6 @@ pub(crate) struct Held {
 }
 
 impl System {
-    /// What is done, and what a simulation says.
-    pub(crate) const DONE: Outcome = Outcome::Paused;
-    pub(crate) const WOULD: Outcome = Outcome::WouldPause;
-
     pub(crate) fn for_sessions(sessions: &str) -> Self {
         Self {
             programs: Programs::default(),
@@ -86,14 +85,34 @@ impl Held {
         &self.facts.process
     }
 
-    pub(crate) fn stop(self) -> Outcome {
-        match pidfd_send_signal(&self.file, Signal::STOP) {
+    /// What a simulation says.
+    pub(crate) fn would(&self, is_theft: bool) -> Stopped {
+        let connections = is_theft.then(|| sockets::of(self.pid));
+        Stopped {
+            outcome: Outcome::WouldPause,
+            closed: connections.map_or(0, |found| u32::try_from(found.len()).unwrap_or(0)),
+            shut_out: false,
+        }
+    }
+
+    /// Pauses it, then closes its connections if `is_theft`: paused first, it opens no other one meanwhile.
+    pub(crate) fn stop(self, is_theft: bool) -> Stopped {
+        let outcome = match pidfd_send_signal(&self.file, Signal::STOP) {
             Ok(()) => Outcome::Paused,
             Err(Errno::SRCH) => Outcome::Gone,
             Err(error) => {
                 tracing::error!(pid = self.pid, %error, "cannot pause this process");
                 Outcome::Failed
             }
+        };
+        let closed = match outcome {
+            Outcome::Paused if is_theft => sockets::close(&sockets::of(self.pid)),
+            _ => 0,
+        };
+        Stopped {
+            outcome,
+            closed,
+            shut_out: false,
         }
     }
 }

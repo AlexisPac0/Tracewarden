@@ -410,9 +410,15 @@ pub(crate) fn summary(alert: &Alert) -> String {
             match body.role {
                 Role::Writer => "which wrote the files,",
                 Role::Parent => "which started what wrote the files,",
+                Role::Sender => "which went out after a secret was read,",
+                Role::Reader => "which read the secret,",
             },
             body.by
         ),
+        Body::Network(body) => match body.cut {
+            true => write!(line, "the network is cut"),
+            false => write!(line, "the network is back"),
+        },
     };
     line
 }

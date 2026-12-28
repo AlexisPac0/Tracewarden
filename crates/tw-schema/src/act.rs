@@ -1,7 +1,7 @@
-//! What `tw-core` asks of `tw-act`, and what it answers (ADR 0030).
+//! What `tw-core` asks of `tw-act`, and what it answers (ADR 0030, ADR 0050, ADR 0051).
 //!
-//! `tw-act` connects to a socket of `tw-core` and sends [`PREAMBLE`]. Then `tw-core` sends an [`Ask`] in each frame, and `tw-act`
-//! one [`Answer`] to each, in the frames of [`crate::framing`].
+//! `tw-act` connects to a socket of `tw-core` and sends [`PREAMBLE`]. Then `tw-core` sends a [`Request`] in each frame, and `tw-act`
+//! one [`Reply`] to each, in the frames of [`crate::framing`].
 
 use std::io::{Read, Write};
 
@@ -10,11 +10,31 @@ use serde::{Deserialize, Serialize};
 use crate::framing::{self, FrameError};
 use crate::{FilePath, JsonError, Timestamp};
 
-/// First bytes of a connection: `TWACTOR` and the version of this protocol, 1.
-pub const PREAMBLE: [u8; 8] = *b"TWACTOR\x01";
+/// First bytes of a connection: `TWACTOR` and the version of this protocol, 2.
+pub const PREAMBLE: [u8; 8] = *b"TWACTOR\x02";
 
 /// Longest JSON of a message: a path of 4096 bytes, each written in six, and the rest.
 pub const MAX_BYTES: usize = 32 * 1024;
+
+/// All that can be asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Request {
+    /// About a process.
+    Stop(Ask),
+    /// About the network of this machine.
+    Network(AskNetwork),
+}
+
+/// The answer to a [`Request`], of the same kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Reply {
+    /// What was done to the process.
+    Stop(Answer),
+    /// How the network is now.
+    Network(AnswerNetwork),
+}
 
 /// A request: look at a process, and pause it, or end it on Windows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,7 +52,7 @@ pub struct Ask {
     pub simulate: bool,
 }
 
-/// What a process has to do with files turned to noise.
+/// What a process did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
@@ -40,6 +60,10 @@ pub enum Role {
     Writer,
     /// It started those that did.
     Parent,
+    /// It went to the Internet once a secret was read, by itself or by the one that started it (ADR 0050).
+    Sender,
+    /// It read the secret.
+    Reader,
 }
 
 impl Role {
@@ -49,7 +73,15 @@ impl Role {
         match self {
             Self::Writer => "writer",
             Self::Parent => "parent",
+            Self::Sender => "sender",
+            Self::Reader => "reader",
         }
+    }
+
+    /// Whether it is about a secret: its connections are closed too, and on Windows its program is shut out of the network.
+    #[must_use]
+    pub fn is_theft(self) -> bool {
+        matches!(self, Self::Sender | Self::Reader)
     }
 }
 
@@ -63,6 +95,52 @@ pub struct Answer {
     pub outcome: Outcome,
     /// The process, if it was still there.
     pub process: Option<Seen>,
+    /// How many of its connections were closed, or would have been.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub closed: u32,
+    /// Whether its program was shut out of the network, or would have been: on Windows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shut_out: bool,
+}
+
+/// For serde, which gives a reference.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it")]
+pub(crate) fn is_zero(number: &u32) -> bool {
+    *number == 0
+}
+
+/// A request about the network of this machine (ADR 0051). Nothing asks to give it back: only an administrator does, without us.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AskNetwork {
+    /// Given back in the answer.
+    pub id: u64,
+    /// Whether to cut it, or only to say how it is.
+    pub cut: bool,
+}
+
+/// The answer to an [`AskNetwork`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnswerNetwork {
+    /// The one of the request.
+    pub id: u64,
+    /// How it is.
+    pub network: Network,
+}
+
+/// How the network of this machine is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Network {
+    /// Nothing of ours cuts it.
+    Open,
+    /// We cut it.
+    Cut,
+    /// It cannot be cut: `nftables` is not installed, or the firewall of Windows is off.
+    NoFirewall,
+    /// The system refused, or did not say.
+    Failed,
 }
 
 /// A process, as `tw-act` saw it.

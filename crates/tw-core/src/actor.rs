@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tw_os::net::UnixStream;
-use tw_schema::act::{self, Answer, Ask, PREAMBLE};
+use tw_schema::act::{self, Answer, PREAMBLE, Reply, Request};
 use tw_schema::framing::{self, FrameError};
 
 use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
@@ -31,12 +31,12 @@ pub struct ActorLink(Arc<Mutex<Option<UnixStream>>>);
 impl ActorLink {
     /// Sends a request; whether it left.
     #[must_use]
-    pub fn ask(&self, ask: &Ask) -> bool {
+    pub fn ask(&self, request: &Request) -> bool {
         let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(stream) = slot.as_mut() else {
             return false;
         };
-        match act::write(stream, ask) {
+        match act::write(stream, request) {
             Ok(()) => true,
             Err(error) => {
                 tracing::error!(%error, "cannot ask tw-act");
@@ -114,9 +114,14 @@ impl Actors {
         stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
         self.link.set(Some(stream.try_clone()?));
         tracing::info!("tw-act is connected");
-        while let Some(answer) = act::read::<Answer>(&mut reader)? {
-            if self.sender.try_send(answer).is_err() {
-                tracing::warn!("an answer of tw-act was dropped: too many wait");
+        while let Some(reply) = act::read::<Reply>(&mut reader)? {
+            match reply {
+                Reply::Stop(answer) => {
+                    if self.sender.try_send(answer).is_err() {
+                        tracing::warn!("an answer of tw-act was dropped: too many wait");
+                    }
+                }
+                Reply::Network(_) => {}
             }
         }
         Ok(())
