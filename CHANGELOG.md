@@ -13,15 +13,22 @@ something that you wrote or script against does.
   Tracewarden never sees the keys, the screen or the copies. `[input] allow` is for your own tools, and `tracewarden capture` also says who records the screen on Linux.
 - **It is normal.** For the alerts about something of yours, such as a Python script for your shortcuts: a button in the application, or `sudo tracewarden approve NUMBER`. This script may then do this one thing, and not all of Python. The alert comes back if
   the file changes. The password of an administrator is asked each time; on Windows, account control asks (TW-RSP-006).
+- **Thieves of passwords, stopped on the way.** A program that read the passwords of your browser and goes to the Internet can be paused on Linux, with its connections closed, or ended on Windows and kept out of the network (TW-RSP-007). Tracewarden only
+  says what it would have done until you write `mode = "pause"` (`"end"` on Windows) under `[theft]`. `tracewarden resume`, or a button of the application, undoes a mistake.
+- **Cut the network.** A button of the application, or `tracewarden internet off`: nothing leaves this machine and nothing comes in, local network included. Cutting asks for no password; giving it back asks for that of an administrator, or a restart
+  (TW-RSP-008).
 - For whoever writes rules: `tw.rule/2`, where a rule can follow others with `[after]`. Rules in `tw.rule/1` work as before. Events are now `tw.event/3`, which adds the keyboard, the screen and the clipboard to `target.secret`, the script that opens a file, and `seals`.
 - [What Tracewarden sees, and what it does not](docs/COVERAGE.md), compared with the public list of what attackers do.
 
 ### Changed
 
+- `tracewarden pauses`, and `pauses` in `status --json`, also have the thieves of passwords. Alerts about them, and about the network, are in `tw.alert/2`; the others stay in `tw.alert/1`.
+- `tw-act` has two more rights on Linux: to close connections and cut the network, and to see which files a program has open.
 - Rules and sheets name the techniques of MITRE ATT&CK 20.2, which gave new numbers to two of them: turning off a protection is now T1685 (was T1562.001), and emptying the logs of Windows T1685.005 (was T1070.001).
 
 ### Fixed
 
+- On Linux, `tw-act` could not see which program draws the screen, that a pause has to spare: the parent of a ransomware could have been the desktop. It took `mode = "pause"` and a program started by the desktop itself.
 - The last lines of a web log could be missed when it was renamed for the night, if nobody had come to the site in the five minutes before.
 - A watched file that was looked at while an update replaced it could be told twice: written again as it was, then changed.
 

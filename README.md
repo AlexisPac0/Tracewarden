@@ -23,6 +23,7 @@ everything stays on the machine.
 | --- | :---: | :---: |
 | Passwords being guessed, and the one that worked | SSH, `sudo`, login screen | Remote Desktop, shared files, keyboard |
 | Programs that read your passwords, cookies, SSH keys and tokens | ✓ | ✓ |
+| A program that takes your passwords away | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | Files being encrypted by a ransomware | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | Suspicious programs: a shell given to someone else, a hidden command | ✓ | ✓ |
 | A program that becomes root without the right to | ✓ | |
@@ -43,7 +44,8 @@ And when you ask:
 | `tracewarden hunt` | Is someone already inside? |
 | `tracewarden verify` | Did someone replace a program? Linux only |
 | `tracewarden ports`, `devices`, `capture` | What is open, plugged in, filming, now? |
-| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 27 sheets, in English and in French |
+| `tracewarden internet off` | Cut the network, now. Also a button of the application |
+| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 28 sheets, in English and in French |
 
 ## Why Tracewarden
 

@@ -88,5 +88,5 @@ n'accepte que les clés, et il n'y a rien à deviner.
 - [sshd_config(5)](https://man.openbsd.org/sshd_config), toutes les options du serveur
 - [Notes de version d'OpenSSH 9.8](https://www.openssh.com/txt/release-9.8), où arrive `PerSourcePenalties`
 - [FritzFrog, par Guardicore](https://www.akamai.com/blog/security/fritzfrog-a-new-generation-of-peer-to-peer-botnets)
-- [ADR 0014](../docs/adr/0014-authentication-from-journald.md), comment Tracewarden lit ces connexions et pourquoi il ne se fie pas au texte
+- [ADR 0014](../../docs/adr/0014-authentication-from-journald.md), comment Tracewarden lit ces connexions et pourquoi il ne se fie pas au texte
   d'un journal

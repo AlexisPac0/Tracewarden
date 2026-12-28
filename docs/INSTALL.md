@@ -62,7 +62,7 @@ of your home or changes about 200 of your files, which get an audit rule
 `C:\ProgramData\Tracewarden`.
 
 What works there: logins, new accounts, services and tasks, suspicious commands, the antivirus, emptied logs, who opens passwords and keys, files that a ransomware encrypts, the webcam and the
-microphone, who listens to the keyboard, records the screen or reads all that you copy, what is plugged into USB, the ports that open, the programs that go to the Internet, the notifications, the application and the audit. A ransomware is only named at first: `tracewarden pauses`, and [how to have it ended](../learn/ransomware.md). Not yet: bans. If something is wrong, the logs are `state\tw-core.log`,
+microphone, who listens to the keyboard, records the screen or reads all that you copy, what is plugged into USB, the ports that open, the programs that go to the Internet, the notifications, the application and the audit. A ransomware or a thief of passwords is only named at first: `tracewarden pauses`, and [how to have it ended](#thieves-of-passwords). Not yet: bans. If something is wrong, the logs are `state\tw-core.log`,
 `sensor-state\tw-sensor.log` and `act-state\tw-act.log` in that folder.
 
 ## On Fedora, with a package
@@ -104,7 +104,7 @@ This starts three services, now and with the machine:
 | --- | --- | --- |
 | `tw-core` | `tracewarden`, without any right | detects, keeps the journal, answers `tracewarden` |
 | `tw-sensor` | root, with the rights to read files and to see which program a process runs | reads the logins in journald and the logs of web servers, watches the files that matter, who opens your passwords, your webcam or your keyboard, which programs start or go to other machines, and who waits on a port |
-| `tw-act` | root, with the right to pause a program | says which ransomware it would have paused, or pauses it if you asked for it |
+| `tw-act` | root, with the rights to pause a program, to see its connections and to close them | says which ransomware or thief of passwords it would have paused, or pauses it if you asked for it; cuts the network when you ask |
 
 ### For your own user
 
@@ -117,7 +117,7 @@ systemctl --user enable --now tracewarden-notify         # desktop notifications
 Notifications need `notify-send`: `libnotify` on Fedora, `libnotify-bin` on Debian and Ubuntu. They are in English or in French, as the desktop.
 With the application installed, a click on one opens it on that alert.
 
-**Membership of the group is a right**: its members see the alerts, with the names and addresses in them.
+**Membership of the group is a right**: its members see the alerts, with the names and addresses in them, and can cut the network of this machine.
 
 ## The application
 
@@ -244,6 +244,37 @@ For a backup that encrypts file by file:
 [encryption]
 allow = ["/usr/bin/gpg"]
 ```
+
+## Thieves of passwords
+
+An alert says when a program reads the passwords of your browser and goes to the Internet. Tracewarden can also stop it on the way. As above, it only says what it would have done at first. After two weeks without a mistake:
+
+```toml
+[theft]
+mode = "pause"             # "end" on Windows
+```
+
+- **On Linux**, the program is paused when it goes out, and its connections are closed. If it was you: `tracewarden resume NUMBER`, or a button of the application.
+- **On Windows**, which cannot pause, it is ended as soon as it reads, **and what it had not saved is lost**. Its program is then kept out of the network: `tracewarden resume PATH` as an administrator, or the same button. A script is kept out
+  with what runs it: all of Python, for example.
+
+A tool of yours that reads them, to save your profile for example, goes in the list first: `tracewarden learn stolen-secrets`.
+
+## Cutting the network
+
+Someone moves your mouse, or an alert is critical: one click in the application, or
+
+```sh
+tracewarden internet off
+```
+
+Nothing leaves this machine any more and nothing comes in, local network included, and no password is asked. To have it back, a restart, or
+
+```sh
+sudo tracewarden internet on
+```
+
+On Fedora it needs `nftables`, which is there already. On Windows, the firewall of Windows has to be on: with another antivirus that has its own, the button may say that it cannot. See `tracewarden learn network-cut`.
 
 ## Webcam, microphone, screen and keyboard
 
