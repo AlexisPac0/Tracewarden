@@ -24,7 +24,7 @@ Then click on **It is normal** under the alert, in the application, or run `sudo
 1. Close the editor and the assistant, and do not open this project again.
 2. If it went to the Internet, cut the network: `tracewarden learn network-cut`.
 3. Look at the alerts just after: such a script goes for the tokens of npm, GitHub and clouds first. `tracewarden learn developer-tokens` says how to replace them, from another device. Replace them all if one was read.
-4. **Look at your own projects too.** A worm writes the same files in each one that it can change, and sends them with your account: look for commits that you did not make.
+4. **Look at your own projects too**, with `tracewarden projects`. A worm writes the same files in each one that it can change, and sends them with your account: look for commits that you did not make.
 5. Removing the package that brought it is not enough. These files stay, and run again the next time the folder is opened.
 
 ## How the attack works
@@ -40,14 +40,21 @@ A project tells tools how to work on it. An editor can start a task when its fol
 ## How to defend
 
 - **Say no when an editor asks whether you trust a folder**, as long as you have not looked at it. VS Code runs no task then, and you can still read everything.
-- **Look before you open** what comes from someone you do not know: `.vscode`, `.claude`, `.cursor`, `.gemini`, `.github` and `.mcp.json`. On the site of GitHub, nothing runs.
+- **Look before you open** what comes from someone you do not know. This lists what would run by itself, and runs nothing:
+
+  ```sh
+  tracewarden projects ~/Downloads/game     # one project, or a folder that has several
+  tracewarden projects                      # all those of your home
+  ```
+
+  It says what is odd: a script hidden among settings, a picture run as a program, a command that fetches another one, hides what it does or is pushed off the screen, letters that nobody sees in what an assistant reads. `tracewarden projects . && code .` opens VS Code only if there is nothing of the kind.
 - Ask for two people to accept a change in the projects that you share, and look at those that touch these folders as you would look at code.
 - Give your assistant no right to run commands without asking, in a project that is not yours.
 - Keep few keys on this machine, and ones that expire.
 
 **What Tracewarden does:** it knows which script Python, Node.js or a shell was given, and tells these. Nothing is stopped for it alone. If the script reads the passwords of your browser and goes to the Internet, that can be: `tracewarden learn secrets-that-leave`.
 
-**What it does not see:** a script one folder deeper, such as `.claude/hooks/setup.mjs`, as this is where honest ones are; a command written whole in the settings, without a script, unless the command itself is suspicious; a text that asks an assistant for something bad; and a script right in your own `~/.claude` or `~/.codex`, where the
+**What it does not see:** a script one folder deeper, such as `.claude/hooks/setup.mjs`, as this is where honest ones are; a command written whole in the settings, without a script, unless the command itself is suspicious; a text that asks an assistant for something bad, in plain words; and a script right in your own `~/.claude` or `~/.codex`, where the
 script of your status bar often is. On Windows, a script typed without its folder cannot be approved, as nothing says where it is.
 
 ## Try it in a lab
@@ -58,7 +65,8 @@ On your own machine, with a script that only says hello:
 2. `echo 'print("hello")' > .vscode/setup.py`
 3. `python3 .vscode/setup.py`: TW-AI-002 at once in `tracewarden watch`, with the path of the script.
 4. `cp .vscode/setup.py logo.png && python3 logo.png`: TW-EXE-022.
-5. `rm -r /tmp/toy`
+5. `tracewarden projects /tmp/toy`: nothing, as nothing asks to run it. Then `mkdir .claude`, and `echo '{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "python3 .vscode/setup.py"}]}]}}' > .claude/settings.json`: it is told now.
+6. `rm -r /tmp/toy`
 
 The same script is told once in ten minutes.
 
