@@ -19,7 +19,7 @@ dont personne ne se porte garant.
 **Était-ce toi ?** Les raisons honnêtes :
 
 - un outil qui en télécharge d'autres et les lance depuis un cache : `uvx`, `npx`, puppeteer, `go run` ;
-- une AppImage, qui tourne depuis `/tmp`, ou un installateur sous Windows, qui tourne depuis `Temp` ;
+- un installateur sous Windows, qui tourne depuis `Temp` ;
 - un script à toi qui utilise `/dev/tcp` pour savoir si un site répond.
 
 Chacun est signalé une fois, même après une mise à jour. Pour un outil qui fait un nouveau dossier à chaque fois, dans `/etc/tracewarden/config.toml` :

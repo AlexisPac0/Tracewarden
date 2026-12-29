@@ -12,9 +12,9 @@ A program started, and something in the way it did is not ordinary. `actor.exe` 
 | TW-EXE-004 | A shell answers to another machine (`target.remote_ip`) | Critical. Someone types commands here |
 | TW-EXE-003 | A document or a server started a shell | High. A macro, or a flaw |
 | TW-EXE-011 | The program has no file, it is only in memory | High. A few tools for containers do it |
-| TW-EXE-005 | The program is in `/tmp`, `/var/tmp`, `/dev/shm` or `/run/user` | Medium. Installers, AppImage and `cargo test` do it too |
+| TW-EXE-005 | The program is in `/tmp`, `/var/tmp`, `/dev/shm` or `/run/user` | Medium. Installers and `cargo test` do it too |
 
-Honest reasons for the last one: you just opened an AppImage, installed something with a script, or compiled. Is the time right, and do you know
+Honest reasons for the last one: you just installed something with a script, or compiled. Is the time right, and do you know
 the program that started it?
 
 If not, look before you stop it:
@@ -54,7 +54,7 @@ was still used by ransomware in 2025.
 
   ```toml
   [programs]
-  allow = ["/home/alice/Applications", "/home/alice/.rustup"]
+  allow = ["/home/alice/.rustup"]
   ```
 
   It counts for what they start, and for starting them. Never put `/tmp`, `bash` or `python` there. Root and shells for another machine
