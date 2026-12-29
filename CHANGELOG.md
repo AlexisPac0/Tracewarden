@@ -5,6 +5,10 @@ something that you wrote or script against does.
 
 ## [0.3.0] - not published yet
 
+### Added
+
+- On Windows, an alert about a secret that Python or Node.js read names the script, and **It is normal** works for it, as on Linux.
+
 ### Fixed
 
 - Installing Steam on Linux is no longer taken for a ransomware.
