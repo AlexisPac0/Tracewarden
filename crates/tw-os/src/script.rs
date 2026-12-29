@@ -153,9 +153,10 @@ fn name(exe: &str) -> String {
     let mut name = name.unwrap_or(exe).to_owned();
     if is_of_windows {
         name.make_ascii_lowercase();
-        if let Some(stem) = name.strip_suffix(".exe") {
-            name.truncate(stem.len());
-        }
+    }
+    // On Linux too: npm installs Bun as `bun.exe` everywhere.
+    if let Some(stem) = name.strip_suffix(".exe") {
+        name.truncate(stem.len());
     }
     // `python3.14`, `perl5.40`, `php8`, and `node-22`, which is what Fedora calls Node.js.
     let end = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
@@ -450,6 +451,10 @@ mod tests {
                 Some("/usr/local/bin/gemini"),
             ),
             ("/home/al/.deno/bin/deno run -A x.ts", Some("x.ts")),
+            (
+                "/home/al/.npm-global/lib/node_modules/bun/bin/bun.exe run x.ts",
+                Some("x.ts"),
+            ),
             ("/usr/bin/perl -w x.pl", Some("x.pl")),
             ("/usr/bin/bash -x x.sh", Some("x.sh")),
             ("/usr/bin/bash -c x", None),
