@@ -137,6 +137,17 @@ type SheetText = { title: string; text: string };
 /** A sheet, in each language. */
 export type Sheet = { topic: string; features: string[]; en: SheetText; fr: SheetText };
 
+/** A false secret in the home of the user, and what it seems to be (ADR 0056). */
+export type Decoy = { kind: "passwords" | "wallet" | "cloud"; path: string };
+
+/** Those that are there, and what could not be done about others. */
+export type Decoys = {
+  list: Decoy[];
+  /** Where one would go, and a file of the user is, that was left alone. */
+  taken: string[];
+  failed: { path: string; why: string }[];
+};
+
 /** What a notification that was clicked is about. */
 export type Asked = { screen: "home" | "alerts" | "machine"; alert: number | null };
 
@@ -166,6 +177,12 @@ export type Api = {
   end(pid: number): Promise<void>;
   /** Lets a program go to the network again, once an administrator agrees. */
   letIn(program: string): Promise<void>;
+  /** The false secrets that are there. Each one is read: it is not to be asked all the time. */
+  decoys(): Promise<Decoys>;
+  /** Writes those that are missing in the home of the user, without a password. */
+  putDecoys(): Promise<Decoys>;
+  /** Deletes them, and nothing else. */
+  removeDecoys(): Promise<Decoys>;
 };
 
 export const tauri: Api = {
@@ -183,6 +200,9 @@ export const tauri: Api = {
   resume: (pid) => invoke("resume", { pid }),
   end: (pid) => invoke("end", { pid }),
   letIn: (program) => invoke("let_in", { program }),
+  decoys: () => invoke("decoys"),
+  putDecoys: () => invoke("put_decoys"),
+  removeDecoys: () => invoke("remove_decoys"),
 };
 
 /** What went wrong, whatever was thrown. */

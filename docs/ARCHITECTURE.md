@@ -187,7 +187,7 @@ same thing every 2 s and prints the alerts that are new, and says so when `tw-co
 
 ## Desktop application
 
-`app/` is a window for the same answers ([ADR 0026](adr/0026-a-desktop-application.md)). It runs as the user and opens no port. What it changes goes through `tracewarden`, with the password of an administrator, but for cutting the network, which needs none.
+`app/` is a window for the same answers ([ADR 0026](adr/0026-a-desktop-application.md)). It runs as the user and opens no port. What it changes goes through `tracewarden`, with the password of an administrator, but for cutting the network and for the decoys in the home of the user ([ADR 0056](adr/0056-false-secrets.md)), which need none.
 
 - `app/src-tauri` is a crate with **its own workspace, lock file and `deny.toml`**. It links `tw-cli`, and asks `tw-core` and the machine
   with the same functions as the command line. `commands.rs` holds everything the page may call: `state`, `machine`, `score`, `sheets`,

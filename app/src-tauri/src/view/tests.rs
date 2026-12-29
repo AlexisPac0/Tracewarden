@@ -328,3 +328,37 @@ fn the_page_knows_every_check() {
     names.sort();
     assert_fixture(name, &names);
 }
+
+#[test]
+fn what_became_of_the_decoys_is_said() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let mine = home.join("passwords.txt");
+    std::fs::write(&mine, "mine").unwrap();
+    let done = tw_deception::put(home, tw_deception::Wording::English);
+    let said = serde_json::to_value(DecoysView::of(home).after_put(&done)).unwrap();
+    let place = |name: &str| path_of(&home.join(name));
+    assert_eq!(
+        said,
+        json!({
+            "list": [
+                {"kind": "wallet", "path": place("wallet private key.txt")},
+                {"kind": "cloud", "path": place("rootkey.csv")},
+            ],
+            "taken": [path_of(&mine)],
+            "failed": [],
+        })
+    );
+    let done = tw_deception::remove(home);
+    let said = serde_json::to_value(DecoysView::of(home).after_removal(&done)).unwrap();
+    assert_eq!(said, json!({"list": [], "taken": [], "failed": []}));
+    // One that does not go away.
+    let decoy = Decoy {
+        kind: Kind::Cloud,
+        path: home.join("rootkey.csv"),
+    };
+    let error = io::Error::other("the disk is full\u{202e}");
+    let said = DecoysView::of(home).after_removal(&[(decoy, Err(error))]);
+    let failed = json!([{"path": place("rootkey.csv"), "why": "the disk is full\\u{202e}"}]);
+    assert_eq!(serde_json::to_value(said).unwrap()["failed"], failed);
+}

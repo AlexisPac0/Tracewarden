@@ -1,18 +1,19 @@
 //! What the page may ask. Each command runs away from the thread that draws. The first five only read. The four that follow say what is normal (ADR 0049, ADR 0052),
-//! and the last ones stop something, or let it go on (ADR 0050, ADR 0051).
+//! those after stop something, or let it go on (ADR 0050, ADR 0051), and the last ones are about the decoys in the home of the user (ADR 0056).
 
 use std::path::Path;
 use std::sync::Arc;
 
 use tauri::ipc::Channel;
 use tw_audit::Machine;
-use tw_cli::{approve, capture, internet, learn, pauses, status};
+use tw_cli::learn::Language;
+use tw_cli::{approve, capture, decoys, internet, learn, pauses, status};
 use tw_os::control;
 use tw_schema::{EventId, FilePath, ToolName};
 
 use crate::admin;
 use crate::view::{
-    self, Capture, CaptureUser, Failure, MachineView, Port, ScoreView, SheetView, State,
+    self, Capture, CaptureUser, DecoysView, Failure, MachineView, Port, ScoreView, SheetView, State,
 };
 use crate::window::{Asked, Wanted};
 
@@ -161,4 +162,27 @@ fn kept_out() -> Vec<(FilePath, Option<ToolName>)> {
     return tw_os::network::shut_out_programs().unwrap_or_default();
     #[cfg(unix)]
     Vec::new()
+}
+
+/// The false secrets that are in the home of the user.
+#[tauri::command(async)]
+pub fn decoys() -> Result<DecoysView, Failure> {
+    let home = decoys::home().map_err(Failure::other)?;
+    Ok(DecoysView::of(&home))
+}
+
+/// Puts those that are missing. They are files of the user, so no password is needed.
+#[tauri::command(async)]
+pub fn put_decoys() -> Result<DecoysView, Failure> {
+    let home = decoys::home().map_err(Failure::other)?;
+    let done = tw_deception::put(&home, decoys::wording(Language::of_this_session()));
+    Ok(DecoysView::of(&home).after_put(&done))
+}
+
+/// Takes them away, and nothing else.
+#[tauri::command(async)]
+pub fn remove_decoys() -> Result<DecoysView, Failure> {
+    let home = decoys::home().map_err(Failure::other)?;
+    let done = tw_deception::remove(&home);
+    Ok(DecoysView::of(&home).after_removal(&done))
 }

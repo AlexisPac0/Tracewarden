@@ -1,4 +1,4 @@
-import type { Api, Machine, Score, Sheet, State } from "./api";
+import type { Api, Decoy, Machine, Score, Sheet, State } from "./api";
 import machine from "./fixtures/machine.json";
 import score from "./fixtures/score.json";
 import state from "./fixtures/state.json";
@@ -42,6 +42,13 @@ const sheets: Sheet[] = Object.keys(files)
 
 const opened = Date.now();
 
+/** Those of the invented machine: the buttons work. */
+let decoys: Decoy[] = [];
+const those = async (list: Decoy[]) => {
+  decoys = list;
+  return { list, taken: [], failed: [] };
+};
+
 export const demo: Api = {
   follow: async () => {},
   state: async () => stateAt(opened),
@@ -57,4 +64,12 @@ export const demo: Api = {
   resume: async () => {},
   end: async () => {},
   letIn: async () => {},
+  decoys: () => those(decoys),
+  putDecoys: () =>
+    those([
+      { kind: "passwords", path: "/home/alice/Documents/passwords.txt" },
+      { kind: "wallet", path: "/home/alice/Documents/wallet private key.txt" },
+      { kind: "cloud", path: "/home/alice/Downloads/rootkey.csv" },
+    ]),
+  removeDecoys: () => those([]),
 };

@@ -54,7 +54,10 @@ fn main() -> tauri::Result<()> {
             commands::give_network_back,
             commands::resume,
             commands::end,
-            commands::let_in
+            commands::let_in,
+            commands::decoys,
+            commands::put_decoys,
+            commands::remove_decoys
         ])
         .setup(move |app| {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
