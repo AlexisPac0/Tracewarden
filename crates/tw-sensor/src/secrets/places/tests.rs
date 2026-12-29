@@ -361,3 +361,43 @@ fn the_extensions_that_keep_a_wallet_or_passwords_are_found_among_the_others() {
         ]
     );
 }
+
+#[test]
+fn a_decoy_is_known_by_its_mark_and_a_file_of_the_owner_is_not_watched() {
+    let machine = Machine::new();
+    // A file of theirs with the name of a decoy, and others of all sorts.
+    machine.write("/home/alice/passwords.txt");
+    machine.write("/home/alice/Documents/notes.txt");
+    machine.write("/home/alice/.hidden/passwords.txt");
+    fs::create_dir(machine.path("/home/alice/Music")).unwrap();
+    fs::create_dir(machine.path("/home/alice/Music/passwords.txt")).unwrap();
+    symlink("/", machine.path("/home/alice/Disk")).unwrap();
+    let none = Watched::default();
+    let (before, marks, hidden) = machine.look(&none);
+    assert_eq!((paths(&before).len(), marks), (0, 0));
+    assert!(hidden.is_empty(), "{hidden:?}");
+
+    let home = machine.path("/home/alice");
+    let _ = tw_deception::put(&home, tw_deception::Wording::French);
+    let (watched, marks, _) = machine.look(&before);
+    let found = [
+        ("decoy", "/home/alice/Documents/mots de passe.txt"),
+        ("decoy", "/home/alice/Documents/rootkey.csv"),
+        ("decoy", "/home/alice/Documents/wallet cle privee.txt"),
+    ];
+    // The files alone: whoever works in their documents waits for nobody.
+    assert_eq!((paths(&watched), marks), (found.to_vec(), 3));
+    assert!(watched.folders.is_empty());
+    // A second look asks for nothing more.
+    let (again, marks, _) = machine.look(&watched);
+    assert_eq!((&again, marks), (&watched, 0));
+
+    // One that its owner writes in is theirs, even if it keeps its size.
+    let path = machine.path("/home/alice/Documents/mots de passe.txt");
+    let mine = fs::read_to_string(&path).unwrap().replace("gmail", "gmeil");
+    fs::write(&path, mine.trim_end().to_owned() + "x").unwrap();
+    assert_eq!(paths(&machine.look(&again).0), found[1..]);
+    // Too large to be one.
+    fs::write(&path, " ".repeat(5000)).unwrap();
+    assert_eq!(paths(&machine.look(&again).0), found[1..]);
+}

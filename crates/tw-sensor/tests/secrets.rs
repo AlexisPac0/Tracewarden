@@ -296,3 +296,45 @@ fn a_quiet_gate_is_not_a_stuck_one() {
     std::thread::sleep(Duration::from_millis(5600));
     assert!(!bench.secrets.as_ref().unwrap().is_stuck());
 }
+
+#[test]
+fn whoever_opens_a_decoy_is_told_and_whoever_works_beside_it_is_not() {
+    let Some(mut bench) = Bench::new(Duration::ZERO) else {
+        return;
+    };
+    fs::create_dir(bench.path("home/a/Documents")).unwrap();
+    let mine = "home/a/Documents/notes.txt";
+    fs::write(bench.path(mine), "mine").unwrap();
+    let _ = tw_deception::put(&bench.path("home/a"), tw_deception::Wording::English);
+    std::thread::sleep(Duration::from_millis(800));
+    // To list the folder, or to look at the size of a decoy, is not to open it.
+    let documents = bench.path("home/a/Documents");
+    Command::new("ls")
+        .arg("-l")
+        .arg(&documents)
+        .output()
+        .unwrap();
+    bench.cat(mine);
+    bench.expect_nothing();
+    let decoy = "home/a/Documents/passwords.txt";
+    bench.cat(decoy);
+    bench.expect(Secret::Decoy, decoy);
+    // What goes through everything opens it too.
+    Command::new("grep")
+        .args(["-r", "hunter2"])
+        .arg(&documents)
+        .output()
+        .unwrap();
+    bench.wait(PATIENCE);
+    let mut found: Vec<_> = (0..3)
+        .map(|_| bench.next().expect("an opening").2)
+        .collect();
+    found.sort();
+    let names = ["passwords.txt", "rootkey.csv", "wallet private key.txt"];
+    assert_eq!(found, names.map(|name| format!("/home/a/Documents/{name}")));
+    // Its owner writes in it: from then on, it is theirs.
+    fs::write(bench.path(decoy), "gmail: mine").unwrap();
+    std::thread::sleep(Duration::from_millis(800));
+    bench.cat(decoy);
+    bench.expect_nothing();
+}

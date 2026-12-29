@@ -415,6 +415,12 @@ const OF_SESSIONS: &[Place] = &[
 /// The key of Telegram, that the rest of its folder is locked with. The copy that it makes ends in `s` too.
 const TELEGRAM: &[&str] = &["key_datas"];
 
+/// Decoys. The mark in the file says which are (`tw-deception`): whoever looks for them has to read it.
+const OF_DECOYS: &[Place] = &[
+    place(Secret::Decoy, "", DECOYS),
+    place(Secret::Decoy, "*", DECOYS),
+];
+
 /// Every place.
 pub fn places() -> impl Iterator<Item = &'static Place> {
     [
@@ -424,6 +430,7 @@ pub fn places() -> impl Iterator<Item = &'static Place> {
         OF_ASSISTANTS,
         OF_WALLETS,
         OF_SESSIONS,
+        OF_DECOYS,
     ]
     .into_iter()
     .flatten()
@@ -484,6 +491,9 @@ mod tests {
                 Some(Secret::Keyring),
             ),
             (r"C:\Users\al\.npmrc", Some(Secret::PackageToken)),
+            (r"C:\Users\al\passwords.txt", Some(Secret::Decoy)),
+            (r"C:\Users\al\Documents\Passwords.txt", Some(Secret::Decoy)),
+            (r"C:\Users\al\Documents\work\passwords.txt", None),
             (r"C:\Users\al\.git-credentials", Some(Secret::GitToken)),
             (r"C:\Users\al\.kube\config", Some(Secret::ServerKey)),
             (

@@ -13,7 +13,10 @@ use tw_os::secrets::{LEVELDB, MANAGERS, WALLETS, is_several, stands_for};
 use tw_program::homes;
 use tw_schema::Secret;
 
+use self::decoys::Called;
 use crate::files::look::Place;
+
+mod decoys;
 
 /// The passwords of Firefox, the key they are locked with, and its cookies, those just written included.
 const FIREFOX: &[&str] = &[
@@ -351,8 +354,10 @@ pub(super) type FileId = (u64, u64);
 pub(super) struct Watched {
     /// The secrets, by what they are: a name can change.
     pub(super) files: HashMap<FileId, (Secret, String)>,
-    /// The folders they are in, which are watched for those to come.
+    /// The folders they are in, which are watched for those to come. Not those of the decoys: people work there.
     pub(super) folders: BTreeMap<String, (Kind, FileId)>,
+    /// The files that have the name of a decoy, and whether each is one.
+    called: Called,
 }
 
 /// Looks for every secret of the machine at `root`. `mark` is given each file and folder that `before` did not
@@ -401,6 +406,15 @@ pub(super) fn look(
                 look.folder(*kind, &folder);
             }
         }
+        let mut look = Look {
+            place: &place,
+            home: &home,
+            marked: &marked,
+            watched: &mut watched,
+            mark,
+            hidden,
+        };
+        look.decoys(&before.called);
     }
     watched
 }
