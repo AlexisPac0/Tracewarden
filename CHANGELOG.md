@@ -14,6 +14,7 @@ something that you wrote or script against does.
 - The files of extensions that keep passwords, such as Bitwarden, are watched as the passwords of the browser are.
 - **It is normal** for a wallet or a chat only lets it read wallets, or sessions, and not your passwords.
 - On Windows, an alert about a secret that Python or Node.js read names the script, and **It is normal** works for it, as on Linux.
+- The journal says which script Python, Node.js or a shell was given when it started: `node a.js` and `node b.js` are two lines, and no longer one.
 
 ## [0.2.1] - 2026-12-29
 

@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use tw_os::command::{odd, words};
 use tw_os::pairs::Pairs;
-use tw_os::{accounts, secrets};
+use tw_os::{accounts, script, secrets};
 use tw_schema::approval::Seal;
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, FileTarget,
@@ -406,6 +406,10 @@ fn started(record: &Record) -> Built {
         .get("TargetUserSid")
         .filter(|sid| *sid != NOBODY)
         .and_then(accounts::number);
+    let args = words(line);
+    // As it was typed: nothing says from which folder.
+    let script = script::typed(exe.as_str(), &args);
+    let script = script.and_then(|typed| FilePath::new(script::placed_on_windows(typed)).ok());
     let mut found = Vec::new();
     if let Some(parent_exe) = &parent {
         let process = Body::Act {
@@ -417,9 +421,10 @@ fn started(record: &Record) -> Built {
             },
             target: Target::Process(ProcessTarget {
                 exe: exe.clone(),
-                argv: Argv::truncating(words(line)),
+                argv: Argv::truncating(args),
                 start: Start {
                     uid: Some(target.unwrap_or(uid)),
+                    script,
                     ..Start::default()
                 },
             }),
