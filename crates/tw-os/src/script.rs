@@ -84,8 +84,12 @@ fn name(exe: &str) -> String {
             name.truncate(stem.len());
         }
     }
-    // `python3.14`, `perl5.40`, `php8`.
+    // `python3.14`, `perl5.40`, `php8`, and `node-22`, which is what Fedora calls Node.js.
     let end = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    let end = match end.strip_suffix('-') {
+        Some(stem) if end.len() < name.len() => stem,
+        _ => end,
+    };
     if end.len() < 2 || matches!(&*name, "rundll32" | "regsvr32") {
         return name;
     }
@@ -339,6 +343,11 @@ mod tests {
                 Some("b.js"),
             ),
             ("/usr/bin/node -e code b.js", None),
+            // As Fedora calls it.
+            (
+                "/usr/bin/node-22 --max-old-space-size=3963 /usr/local/bin/gemini -p hi",
+                Some("/usr/local/bin/gemini"),
+            ),
             ("/home/al/.deno/bin/deno run -A x.ts", Some("x.ts")),
             ("/usr/bin/perl -w x.pl", Some("x.pl")),
             ("/usr/bin/bash -x x.sh", Some("x.sh")),
@@ -488,6 +497,7 @@ mod tests {
             is_interpreter("/usr/bin/bash") && is_interpreter(r"C:\Windows\System32\rundll32.exe")
         );
         assert!(!is_interpreter("/usr/bin/keyd"));
+        assert!(is_interpreter("/usr/bin/node-22") && !is_interpreter("/usr/bin/node-"));
     }
 
     #[cfg(unix)]
