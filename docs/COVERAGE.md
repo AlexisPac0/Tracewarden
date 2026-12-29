@@ -22,7 +22,7 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-72 rules, for 48 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+75 rules, for 50 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -35,10 +35,10 @@ The most useful for a PC, among what is not seen today:
 | Taking passwords and keys | 7 | 16 |
 | Looking around | 0 | 29 |
 | Going to other machines | 2 | 9 |
-| Gathering what is worth taking | 5 | 15 |
+| Gathering what is worth taking | 6 | 15 |
 | Talking to its owner | 5 | 18 |
 | Taking data out | 3 | 9 |
-| Destroying, or asking for money | 2 | 15 |
+| Destroying, or asking for money | 3 | 15 |
 
 ### Coming in
 
@@ -128,8 +128,8 @@ No rule: [Modify Registry](https://attack.mitre.org/techniques/T1112/), [Rogue D
 | [OS Credential Dumping](https://attack.mitre.org/techniques/T1003/) | TW-WIN-011 |
 | [Input Capture](https://attack.mitre.org/techniques/T1056/) | TW-PHY-015, TW-PHY-018 |
 | [Brute Force](https://attack.mitre.org/techniques/T1110/) | TW-IDN-001, TW-IDN-002, TW-IDN-012, TW-IDN-013, TW-SVC-011, TW-WIN-005, TW-WIN-015, TW-WIN-018 |
-| [Steal Web Session Cookie](https://attack.mitre.org/techniques/T1539/) | TW-FIL-004 |
-| [Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) | TW-FIL-014, TW-FIL-015, TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019, TW-NET-025, TW-SVC-009 |
+| [Steal Web Session Cookie](https://attack.mitre.org/techniques/T1539/) | TW-FIL-004, TW-FIL-022 |
+| [Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) | TW-FIL-014, TW-FIL-015, TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019, TW-FIL-020, TW-NET-025, TW-SVC-009 |
 | [Credentials from Password Stores](https://attack.mitre.org/techniques/T1555/) | TW-FIL-004, TW-FIL-015, TW-FIL-019, TW-NET-024 |
 | [Modify Authentication Process](https://attack.mitre.org/techniques/T1556/) | TW-IDN-009 |
 
@@ -152,13 +152,14 @@ No rule: [Software Deployment Tools](https://attack.mitre.org/techniques/T1072/)
 
 | Technique | Rules |
 | --- | --- |
+| [Data from Local System](https://attack.mitre.org/techniques/T1005/) | TW-FIL-021 |
 | [Input Capture](https://attack.mitre.org/techniques/T1056/) | TW-PHY-015, TW-PHY-018 |
 | [Screen Capture](https://attack.mitre.org/techniques/T1113/) | TW-PHY-016, TW-PHY-018 |
 | [Clipboard Data](https://attack.mitre.org/techniques/T1115/) | TW-PHY-017 |
 | [Audio Capture](https://attack.mitre.org/techniques/T1123/) | TW-PHY-006 |
 | [Video Capture](https://attack.mitre.org/techniques/T1125/) | TW-PHY-006 |
 
-No rule: [Data from Local System](https://attack.mitre.org/techniques/T1005/), [Data from Removable Media](https://attack.mitre.org/techniques/T1025/), [Data from Network Shared Drive](https://attack.mitre.org/techniques/T1039/), [Data Staged](https://attack.mitre.org/techniques/T1074/), [Email Collection](https://attack.mitre.org/techniques/T1114/), [Automated Collection](https://attack.mitre.org/techniques/T1119/), [Browser Session Hijacking](https://attack.mitre.org/techniques/T1185/), [Data from Information Repositories](https://attack.mitre.org/techniques/T1213/), [Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/), [Archive Collected Data](https://attack.mitre.org/techniques/T1560/).
+No rule: [Data from Removable Media](https://attack.mitre.org/techniques/T1025/), [Data from Network Shared Drive](https://attack.mitre.org/techniques/T1039/), [Data Staged](https://attack.mitre.org/techniques/T1074/), [Email Collection](https://attack.mitre.org/techniques/T1114/), [Automated Collection](https://attack.mitre.org/techniques/T1119/), [Browser Session Hijacking](https://attack.mitre.org/techniques/T1185/), [Data from Information Repositories](https://attack.mitre.org/techniques/T1213/), [Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/), [Archive Collected Data](https://attack.mitre.org/techniques/T1560/).
 
 ### Talking to its owner
 
@@ -188,5 +189,6 @@ No rule: [Exfiltration Over Other Network Medium](https://attack.mitre.org/techn
 | --- | --- |
 | [Data Encrypted for Impact](https://attack.mitre.org/techniques/T1486/) | TW-FIL-007 |
 | [Inhibit System Recovery](https://attack.mitre.org/techniques/T1490/) | TW-WIN-012 |
+| [Financial Theft](https://attack.mitre.org/techniques/T1657/) | TW-FIL-021 |
 
-No rule: [Data Destruction](https://attack.mitre.org/techniques/T1485/), [Service Stop](https://attack.mitre.org/techniques/T1489/), [Defacement](https://attack.mitre.org/techniques/T1491/), [Firmware Corruption](https://attack.mitre.org/techniques/T1495/), [Resource Hijacking](https://attack.mitre.org/techniques/T1496/), [Network Denial of Service](https://attack.mitre.org/techniques/T1498/), [Endpoint Denial of Service](https://attack.mitre.org/techniques/T1499/), [System Shutdown/Reboot](https://attack.mitre.org/techniques/T1529/), [Account Access Removal](https://attack.mitre.org/techniques/T1531/), [Disk Wipe](https://attack.mitre.org/techniques/T1561/), [Data Manipulation](https://attack.mitre.org/techniques/T1565/), [Financial Theft](https://attack.mitre.org/techniques/T1657/), [Email Bombing](https://attack.mitre.org/techniques/T1667/).
+No rule: [Data Destruction](https://attack.mitre.org/techniques/T1485/), [Service Stop](https://attack.mitre.org/techniques/T1489/), [Defacement](https://attack.mitre.org/techniques/T1491/), [Firmware Corruption](https://attack.mitre.org/techniques/T1495/), [Resource Hijacking](https://attack.mitre.org/techniques/T1496/), [Network Denial of Service](https://attack.mitre.org/techniques/T1498/), [Endpoint Denial of Service](https://attack.mitre.org/techniques/T1499/), [System Shutdown/Reboot](https://attack.mitre.org/techniques/T1529/), [Account Access Removal](https://attack.mitre.org/techniques/T1531/), [Disk Wipe](https://attack.mitre.org/techniques/T1561/), [Data Manipulation](https://attack.mitre.org/techniques/T1565/), [Email Bombing](https://attack.mitre.org/techniques/T1667/).

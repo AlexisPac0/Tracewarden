@@ -1,0 +1,83 @@
+# What logs a coding assistant in. With it, someone else uses it in the name of its owner, and on their bill. The thieves of 2026 look for it by name (ADR 0055).
+# Most assistants install themselves in the home of their owner, in a folder that changes with each version: anyone who can write there passes for one, and an
+# alert at each update would teach its owner to look away. `node` is not here, as thieves use it too: Gemini is known by its script, that only root can write on Linux.
+format = "tw.rule/1"
+id = "TW-FIL-020"
+title = "A program read the login of a coding assistant"
+severity = "medium"
+attack = ["T1552.001", "T1528"]         # Credentials In Files, Steal Application Access Token
+learn = "developer-tokens"
+category = "file"
+about = ["actor.exe", "target.path"]
+
+[[match]]
+field = "target.secret"
+equals = "ai_token"
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Installed for one user, by their own scripts.
+    "/home/*/.local/share/claude/versions",
+    "/home/*/.codex/packages",
+    "/home/*/.local/share/cursor-agent/versions",
+    "/home/*/.opencode/bin/opencode",
+    # By npm, for everyone.
+    "/usr/lib/node_modules/@anthropic-ai/claude-code",
+    "/usr/local/lib/node_modules/@anthropic-ai/claude-code",
+    "/usr/lib/node_modules/@openai/codex",
+    "/usr/local/lib/node_modules/@openai/codex",
+    "/usr/lib/node_modules/@github/copilot",
+    "/usr/local/lib/node_modules/@github/copilot",
+    "/usr/lib/node_modules/opencode-ai",
+    "/usr/local/lib/node_modules/opencode-ai",
+    # From a package.
+    "/usr/bin/claude",
+    "/usr/bin/codex",
+    "/usr/bin/opencode",
+    "/usr/bin/goose",
+    "/usr/share/cursor",
+    "/usr/share/windsurf",
+]
+
+[[except]]
+field = "target.script"
+under = [
+    "/usr/bin/gemini",
+    "/usr/local/bin/gemini",
+    "/usr/lib/node_modules/@google/gemini-cli",
+    "/usr/local/lib/node_modules/@google/gemini-cli",
+    "/usr/bin/qwen",
+    "/usr/local/bin/qwen",
+    "/usr/lib/node_modules/@qwen-code/qwen-code",
+    "/usr/local/lib/node_modules/@qwen-code/qwen-code",
+    # On Windows, npm installs for one user, `*`.
+    'C:\Users\*\AppData\Roaming\npm\node_modules\@google\gemini-cli',
+    'C:\Users\*\AppData\Roaming\npm\node_modules\@qwen-code\qwen-code',
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # Installed for one user, `*`, on Windows.
+    'C:\Users\*\.local\share\claude\versions',
+    'C:\Users\*\.local\bin\claude.exe',
+    'C:\Users\*\.codex\packages',
+    'C:\Users\*\AppData\Local\Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe',
+    'C:\Users\*\AppData\Local\Microsoft\WinGet\Packages\OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe',
+    'C:\Users\*\AppData\Local\Microsoft\WinGet\Packages\GitHub.Copilot_Microsoft.Winget.Source_8wekyb3d8bbwe',
+    'C:\Users\*\AppData\Roaming\npm\node_modules\@anthropic-ai\claude-code',
+    'C:\Users\*\AppData\Roaming\npm\node_modules\@openai\codex',
+    'C:\Users\*\AppData\Roaming\npm\node_modules\@github\copilot',
+    'C:\Users\*\AppData\Roaming\npm\node_modules\opencode-ai',
+    'C:\Users\*\AppData\Local\Programs\cursor\Cursor.exe',
+    'C:\Users\*\AppData\Local\Programs\Windsurf\Windsurf.exe',
+    'C:\Program Files\cursor',
+    'C:\Program Files\Windsurf',
+]

@@ -227,6 +227,41 @@ fn a_secret_of_the_reader_is_named() {
             "/home/alice/.aws/credentials",
             "Un programme a lu tes clés AWS",
         ),
+        (
+            "TW-FIL-020",
+            "/home/alice/.claude/.credentials.json",
+            "Un programme a lu ta connexion Claude",
+        ),
+        (
+            "TW-FIL-020",
+            "/home/alice/.config/Cursor/User/globalStorage/state.vscdb",
+            "Un programme a lu ta connexion Cursor",
+        ),
+        (
+            "TW-FIL-021",
+            "/home/alice/.config/google-chrome/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/000005.ldb",
+            "Un programme a lu ton portefeuille MetaMask",
+        ),
+        (
+            "TW-FIL-004",
+            "/home/alice/.config/google-chrome/Default/Local Extension Settings/nngceckbapebfimnlniiiahkandclblb/000003.log",
+            "Un programme a lu tes mots de passe Bitwarden",
+        ),
+        (
+            "TW-FIL-021",
+            "/home/alice/.var/app/org.electrum.electrum/.electrum/wallets/savings",
+            "Un programme a lu ton portefeuille Electrum",
+        ),
+        (
+            "TW-FIL-022",
+            "/home/alice/.config/discord/Local Storage/leveldb/000005.ldb",
+            "Un programme a lu ta session Discord",
+        ),
+        (
+            "TW-FIL-022",
+            "/home/alice/.config/Slack/Cookies",
+            "Un programme a lu ta session Slack",
+        ),
         // Another user's, or somewhere we do not know: as the rule says.
         (
             "TW-FIL-004",
@@ -280,7 +315,7 @@ fn a_secret_that_leaves_is_named_with_the_program_and_where_it_goes() {
     assert_eq!(
         told.body,
         "~/Downloads/game a lu ~/.mozilla/firefox/ab12.default-release/logins.json, connecté à 203.0.113.7.\n\
-         Coupe Internet maintenant, puis déconnecte tes comptes depuis un autre appareil."
+         Coupe Internet. Depuis un autre appareil, déconnecte tes comptes, et déplace tes cryptos si c’est un portefeuille."
     );
 }
 

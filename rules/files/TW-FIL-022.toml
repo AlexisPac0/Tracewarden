@@ -1,0 +1,76 @@
+# Discord, Telegram, Steam, Signal and Slack stay logged in thanks to a file. Copied elsewhere, it opens the account without a password nor a second factor
+# (ADR 0055). Each has its own list of honest programs mixed here: that Telegram reads what Discord keeps is no theft that we know of.
+format = "tw.rule/1"
+id = "TW-FIL-022"
+title = "A program read what keeps you logged in to an application"
+severity = "high"
+attack = ["T1539", "T1528"]             # Steal Web Session Cookie, Steal Application Access Token
+learn = "wallets-sessions"
+category = "file"
+about = ["actor.exe", "target.path"]
+
+[[match]]
+field = "target.secret"
+equals = "session"
+
+[[except]]
+field = "actor.exe"
+under = [
+    # The package of Discord fetches the real one, which it puts in the home of its user.
+    "/home/*/.config/discord",
+    "/usr/lib64/discord",
+    "/usr/share/discord",
+    "/opt/discord",
+    "/usr/bin/Telegram",
+    "/usr/bin/telegram-desktop",
+    # As its site gives it, where people leave it: it updates itself there.
+    "/home/*/Telegram/Telegram",
+    "/home/*/Applications/Telegram/Telegram",
+    "/home/*/Downloads/Telegram/Telegram",
+    "/home/*/Téléchargements/Telegram/Telegram",
+    "/opt/Signal",
+    "/usr/lib64/signal-desktop",
+    "/usr/lib/signal-desktop",
+    "/usr/lib/slack",
+    "/opt/Vesktop",
+    "/opt/vesktop",
+    # Steam always lives in the home of its user.
+    "/home/*/.local/share/Steam/ubuntu12_32/steam",
+    "/home/*/.local/share/Steam/steamrt64/steam",
+    "/home/*/.steam/debian-installation/ubuntu12_32/steam",
+    "/home/*/.steam/debian-installation/steamrt64/steam",
+    "/home/*/.var/app/com.valvesoftware.Steam/.local/share/Steam/ubuntu12_32/steam",
+    "/home/*/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamrt64/steam",
+    "/home/*/snap/steam/common/.local/share/Steam/ubuntu12_32/steam",
+    "/var/lib/flatpak/app/com.discordapp.Discord",
+    "/var/lib/flatpak/app/dev.vencord.Vesktop",
+    "/var/lib/flatpak/app/org.telegram.desktop",
+    "/var/lib/flatpak/app/org.signal.Signal",
+    "/var/lib/flatpak/app/com.slack.Slack",
+    "/snap/discord",
+    "/snap/telegram-desktop",
+    "/snap/signal-desktop",
+    "/snap/slack",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # For everyone, then for one user, `*`: the folders of Discord and of Slack change with each version.
+    'C:\Program Files (x86)\Steam',
+    'C:\Program Files\Steam',
+    'C:\Program Files\Telegram Desktop',
+    'C:\Program Files\Slack',
+    'C:\Users\*\AppData\Local\Discord',
+    'C:\Users\*\AppData\Local\DiscordCanary',
+    'C:\Users\*\AppData\Local\DiscordPTB',
+    'C:\Users\*\AppData\Local\slack',
+    'C:\Users\*\AppData\Roaming\Telegram Desktop\Telegram.exe',
+    'C:\Users\*\AppData\Local\Programs\signal-desktop\Signal.exe',
+]

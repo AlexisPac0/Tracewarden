@@ -33,5 +33,6 @@ rules = [
     "TW-FIL-016",   # a token that publishes packages
     "TW-FIL-017",   # a token of Git or GitHub
     "TW-FIL-018",   # a key of a cloud or of servers
+    "TW-FIL-020",   # the login of a coding assistant
 ]
 within = "10m"

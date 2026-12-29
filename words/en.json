@@ -197,6 +197,39 @@
       "what": "A tool reads its own secret. This program read three kinds within a minute, as a thief does. Turn this machine off before you revoke anything.",
       "you": "Only if you were saving or searching your whole home."
     },
+    "TW-FIL-020": {
+      "titles": {
+        "yours": "A program read your {name} login"
+      },
+      "facts": [
+        "By {path:actor.exe}"
+      ],
+      "tip": "Fine if you just used a tool that works with this assistant. Otherwise, log out of it everywhere.",
+      "what": "With this file, someone uses your coding assistant in your name and on your bill. Thieves look for it now.",
+      "you": "Yes, if you just used a tool that works with this assistant, or if you installed it in an unusual place."
+    },
+    "TW-FIL-021": {
+      "titles": {
+        "wallet": "A program read your {name} wallet"
+      },
+      "facts": [
+        "By {path:actor.exe}"
+      ],
+      "tip": "Not you? Cut the Internet, then move your coins to a new wallet from another device.",
+      "what": "Only the wallet itself, or the browser it is in, reads this file. With it and its password, a thief takes the coins, and nobody can give them back.",
+      "you": "Yes, if this is your wallet, installed in an unusual place, or if you were saving your files with a tool we do not know."
+    },
+    "TW-FIL-022": {
+      "titles": {
+        "session": "A program read your {name} session"
+      },
+      "facts": [
+        "By {path:actor.exe}"
+      ],
+      "tip": "Not you? Cut the Internet, then sign out of all the devices of this account.",
+      "what": "This file keeps you logged in. Copied elsewhere, it opens your account without your password or your second factor.",
+      "you": "Yes, if you use another program for the same account, or if you were saving your files with a tool we do not know."
+    },
     "TW-IDN-001": {
       "facts": [
         "From {text:target.source_ip}",
@@ -347,14 +380,16 @@
         "passwords": "A program read your {name} passwords and went to the Internet",
         "cookies": "A program read your {name} cookies and went to the Internet",
         "keyring": "A program read your saved passwords and went to the Internet",
-        "gnupg": "A program read your GnuPG key and went to the Internet"
+        "gnupg": "A program read your GnuPG key and went to the Internet",
+        "wallet": "A program read your {name} wallet and went to the Internet",
+        "session": "A program read your {name} session and went to the Internet"
       },
       "facts": [
         "{path:target.program} read {path:target.path}",
         "connected to {text:target.remote_ip}"
       ],
-      "tip": "Cut the network now, then sign out of your accounts from another device.",
-      "what": "The same program opened your passwords and went to the Internet: this is what a theft looks like. Cut the network first, then sign out of your accounts and change their passwords from another device.",
+      "tip": "Cut the network now. From another device, sign out of your accounts, and move your coins if it read a wallet.",
+      "what": "The same program opened your passwords, a wallet or a session and went to the Internet: this is what a theft looks like. Cut the network first, then sign out of your accounts and change their passwords from another device.",
       "you": "Only if it is a backup that goes to a cloud, or a browser that we do not know."
     },
     "TW-NET-025": {
