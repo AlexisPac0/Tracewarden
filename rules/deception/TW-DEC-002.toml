@@ -7,7 +7,7 @@ severity = "high"
 attack = ["T1552.001"]                  # Credentials In Files
 learn = "decoys"
 category = "file"
-about = ["actor.exe", "target.script", "target.path"]
+about = ["actor.exe", "target.path", "target.script"]
 
 [[match]]
 field = "target.secret"

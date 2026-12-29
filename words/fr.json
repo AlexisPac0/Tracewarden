@@ -4,7 +4,6 @@
       "title": "Un programme a ouvert un piège",
       "facts": [
         "Par {path:actor.exe}",
-        "qui exécute {path:target.script}",
         "{path:target.path}"
       ],
       "tip": "C’est toi qui l’as ouvert ? Tout va bien. Sinon, ce programme cherche tes mots de passe.",
