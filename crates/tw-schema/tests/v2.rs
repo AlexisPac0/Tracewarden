@@ -130,6 +130,7 @@ fn each_version_keeps_the_secrets_it_had() {
         ("ai_token", 4),
         ("wallet", 4),
         ("session", 4),
+        ("decoy", 4),
     ] {
         let mut event = json!({
             "schema": "tw.event/4", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-27T15:51:02Z", "host": "pc",

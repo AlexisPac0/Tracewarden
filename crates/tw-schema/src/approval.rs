@@ -12,7 +12,7 @@ use crate::{EventId, FilePath, Timestamp, ToolName};
 /// The format of the file.
 const FORMAT: &str = "tw.approvals/2";
 
-/// The one of 0.2.0, which is the same without [`Right::Wallets`] and [`Right::Sessions`]. It is read, and never written.
+/// The one of 0.2.0, which is the same without [`Right::Wallets`], [`Right::Sessions`] and [`Right::Decoys`]. It is read, and never written.
 const FORMAT_1: &str = "tw.approvals/1";
 
 /// The SHA-256 of a file that an event names, for whoever knows what it was before. `tw-sensor` only takes it of the files that were approved.
@@ -30,11 +30,11 @@ impl Seal {
     pub const MOST: usize = 4;
 }
 
-/// What an approval is for. Each is one of the lists `allow` of the configuration, but for a wallet and a session, that `secrets` has there.
+/// What an approval is for. Each is one of the lists `allow` of the configuration, but for a wallet, a session and a decoy, that `secrets` has there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Right {
-    /// To read passwords and private keys, and all that the three next ones give.
+    /// To read passwords and private keys, and all that the four next ones give.
     Secrets,
     /// To read the tokens of a developer, and nothing else.
     Tokens,
@@ -42,6 +42,8 @@ pub enum Right {
     Wallets,
     /// To read what keeps someone logged in to an application.
     Sessions,
+    /// To open the decoys, which hold nothing: a search or a backup goes through them (ADR 0056).
+    Decoys,
     /// To turn files to noise.
     Encryption,
     /// To use the webcam and the microphone, and to record the screen.
@@ -56,11 +58,12 @@ pub enum Right {
 
 impl Right {
     /// Every right.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Secrets,
         Self::Tokens,
         Self::Wallets,
         Self::Sessions,
+        Self::Decoys,
         Self::Encryption,
         Self::Capture,
         Self::Input,
@@ -73,7 +76,10 @@ impl Right {
     pub fn gives(self, other: Self) -> bool {
         self == other
             || self == Self::Secrets
-                && matches!(other, Self::Tokens | Self::Wallets | Self::Sessions)
+                && matches!(
+                    other,
+                    Self::Tokens | Self::Wallets | Self::Sessions | Self::Decoys
+                )
     }
 
     /// Its name, as in the configuration.
@@ -84,6 +90,7 @@ impl Right {
             Self::Tokens => "tokens",
             Self::Wallets => "wallets",
             Self::Sessions => "sessions",
+            Self::Decoys => "decoys",
             Self::Encryption => "encryption",
             Self::Capture => "capture",
             Self::Input => "input",
@@ -181,7 +188,8 @@ impl Approvals {
             return Err("it is larger than expected".to_owned());
         }
         let file: File = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-        let is_new = |one: &Approval| matches!(one.right, Right::Wallets | Right::Sessions);
+        let is_new =
+            |one: &Approval| matches!(one.right, Right::Wallets | Right::Sessions | Right::Decoys);
         match file.format.as_str() {
             FORMAT => {}
             FORMAT_1 if !file.approvals.iter().any(is_new) => {}
@@ -292,6 +300,7 @@ mod tests {
             assert_eq!(right.gives(Right::Secrets), right == Right::Secrets);
         }
         assert!(Right::Secrets.gives(Right::Wallets) && !Right::Sessions.gives(Right::Wallets));
+        assert!(Right::Secrets.gives(Right::Decoys) && !Right::Decoys.gives(Right::Secrets));
         assert!(!Right::Secrets.gives(Right::Input));
     }
 

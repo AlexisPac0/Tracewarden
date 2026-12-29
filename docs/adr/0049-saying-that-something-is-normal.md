@@ -15,7 +15,7 @@ The lists `allow` of the configuration were the only answer. They take a program
 
 ### What is approved: one file, for one thing
 
-An approval names **a program, or a script and the program that runs it**, and gives **one right**, one of the lists of the configuration: `secrets`, `tokens`, `encryption`, `capture`, `input`, `programs`; and since 0.3.0 `wallets` and `sessions`, that `secrets` has in the configuration ([ADR 0055](0055-what-thieves-take-today.md)). A script for shortcuts may listen to the keyboard. It may not read passwords.
+An approval names **a program, or a script and the program that runs it**, and gives **one right**, one of the lists of the configuration: `secrets`, `tokens`, `encryption`, `capture`, `input`, `programs`; and since 0.3.0 `wallets` and `sessions`, that `secrets` has in the configuration ([ADR 0055](0055-what-thieves-take-today.md)), and `decoys`, which opens nothing real ([ADR 0056](0056-false-secrets.md)). A script for shortcuts may listen to the keyboard. It may not read passwords.
 
 - **Where anyone but an administrator can write, the file is approved with its SHA-256.** Once it changes, the approval does not hold any more: the alert comes back, and says that the file is not the one that was approved.
 - **Where only an administrator can write**, as in `/usr/bin` or `C:\Program Files`, the path is enough: an update by the system is no reason to ask again.
