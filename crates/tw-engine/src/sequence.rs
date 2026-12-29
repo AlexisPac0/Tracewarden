@@ -28,6 +28,14 @@ pub(crate) struct RawSequence {
     raise: Option<Spanned<Vec<RawRaise>>>,
 }
 
+impl RawSequence {
+    /// The conditions of all its steps.
+    pub(crate) fn conditions(&self) -> impl Iterator<Item = &Spanned<RawCondition>> {
+        let steps = self.step.get_ref().iter();
+        steps.flat_map(|step| step.matches.get_ref())
+    }
+}
+
 /// `[[sequence.step]]` as written.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

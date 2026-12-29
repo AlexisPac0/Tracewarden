@@ -1,4 +1,5 @@
-//! A rule file in format `tw.rule/1`, decoded strictly (ADR 0012), or in `tw.rule/2`, which adds `[after]` to it (ADR 0047).
+//! A rule file in format `tw.rule/1`, decoded strictly (ADR 0012), in `tw.rule/2`, which adds `[after]` to it (ADR 0047), or in `tw.rule/3`, which adds `folder` and
+//! `extension` (ADR 0057).
 //!
 //! Decoding reads the file twice: first only its `format`, so a file written for another
 //! version fails with an error naming that version, then the whole file, where any unknown key
@@ -21,8 +22,9 @@ use crate::field::SENSOR_SOURCE_PREFIX;
 use crate::meta::{LearnTopic, RuleId, Severity, Technique, check_description, check_title};
 use crate::sequence::{RawSequence, Sequence};
 
-/// The rule formats this build reads. The first is frozen since 0.1.0; the second has everything of the first, and `[after]`.
-pub const RULE_FORMATS: [&str; 2] = ["tw.rule/1", "tw.rule/2"];
+/// The rule formats this build reads. Each has everything of the one before: the second adds `[after]`, the third the operators `folder` and `extension`. The first
+/// is frozen since 0.1.0, the second since 0.2.1.
+pub const RULE_FORMATS: [&str; 3] = ["tw.rule/1", "tw.rule/2", "tw.rule/3"];
 
 /// Largest rule file, in bytes, checked before parsing.
 pub const MAX_RULE_FILE_BYTES: usize = 64 * 1024;
@@ -121,6 +123,18 @@ impl Rule {
         if let (Some(table), true) = (&raw.after, format == RULE_FORMATS[0]) {
             let message = format!("`after` takes format = \"{}\"", RULE_FORMATS[1]);
             return Err(in_rule((start(table), message)));
+        }
+        if format != RULE_FORMATS[2] {
+            let steps = raw
+                .sequence
+                .iter()
+                .flat_map(|table| table.get_ref().conditions());
+            let mut all = raw.matches.iter().chain(&raw.excepts).chain(steps);
+            let new = all.find_map(|one| Some((start(one), one.get_ref().of_the_third()?)));
+            if let Some((offset, operator)) = new {
+                let message = format!("`{operator}` takes format = \"{}\"", RULE_FORMATS[2]);
+                return Err(in_rule((offset, message)));
+            }
         }
         Self::from_raw(id.clone(), raw).map_err(in_rule)
     }
@@ -284,20 +298,20 @@ impl Rule {
 
 /// The declared version, checked before anything else is read.
 fn check_format(text: &str) -> Result<&'static str, Refusal> {
-    let [first, latest] = RULE_FORMATS;
+    let [first, .., latest] = RULE_FORMATS;
     let header: Header = toml::from_str(text).map_err(|error| toml_refusal(&error))?;
     let Some(format) = header.format else {
         let message = format!("missing `format`: a rule file starts with format = \"{first}\"");
         return Err((None, message));
     };
     let toml::Value::String(found) = format.get_ref() else {
-        let message = format!("`format` must be the string \"{first}\" or \"{latest}\"");
+        let message = format!("`format` must be one of the strings \"{first}\" to \"{latest}\"");
         return Err((start(&format), message));
     };
     let known = RULE_FORMATS.into_iter().find(|known| known == found);
     known.ok_or_else(|| {
         let message = format!(
-            "`format` is {}, this build reads only \"{first}\" and \"{latest}\"",
+            "`format` is {}, this build reads only \"{first}\" to \"{latest}\"",
             quote(found)
         );
         (start(&format), message)

@@ -91,8 +91,8 @@ fn ids_below_900_are_not_fixtures() {
 fn the_format_must_be_tw_rule_1() {
     assert_error(&without("format"), &[FILE, "missing `format`", "tw.rule/1"]);
     assert_error(
-        &with("format", r#"format = "tw.rule/3""#),
-        &["\"tw.rule/3\"", "tw.rule/1", "tw.rule/2"],
+        &with("format", r#"format = "tw.rule/4""#),
+        &["\"tw.rule/4\"", "tw.rule/1", "tw.rule/3"],
     );
     assert_error(&with("format", "format = 1"), &["`format`"]);
 }

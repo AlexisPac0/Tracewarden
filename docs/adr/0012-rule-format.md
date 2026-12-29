@@ -41,7 +41,8 @@ any unknown key is an error, as for events ([ADR 0007](0007-event-schema-impleme
 tasks may add to it, which is how TW-ENG-005 adds `count` and `sequence`. It is frozen at the
 first release; any change after that is `tw.rule/2`, and the engine then reads both. Since 0.2.0,
 `tw.rule/2` is the same with an `[after]` table: a rule that follows others
-([ADR 0047](0047-secrets-that-leave.md)).
+([ADR 0047](0047-secrets-that-leave.md)). `tw.rule/3` has two more operators, `folder` and `extension`
+([ADR 0057](0057-booby-trapped-projects.md)).
 
 ### What a rule says about itself
 

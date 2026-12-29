@@ -1,6 +1,6 @@
 # Detection rules
 
-One TOML file per rule, in format `tw.rule/1` or `tw.rule/2`, named after its catalogue ID (for example
+One TOML file per rule, in format `tw.rule/1`, `tw.rule/2` or `tw.rule/3`, named after its catalogue ID (for example
 `TW-IDN-002.toml`), with its test events next to it:
 
 ```text
@@ -52,6 +52,14 @@ rules = ["TW-FIL-004", "TW-FIL-015"]
 within = "1h"
 ```
 
+In `tw.rule/3`, a condition on a path can name the folder that a file is right in, or what kind of file its name says it is, wherever it is:
+
+```toml
+[[match]]
+field = "target.script"
+folder = [".vscode", ".github"]
+```
+
 The fields, operators, limits and the reasons behind them are in
-[ADR 0012](../docs/adr/0012-rule-format.md), and those of `[after]` in [ADR 0047](../docs/adr/0047-secrets-that-leave.md). IDs 900 to 999 are reserved for test fixtures in
+[ADR 0012](../docs/adr/0012-rule-format.md), those of `[after]` in [ADR 0047](../docs/adr/0047-secrets-that-leave.md), and those of `folder` and `extension` in [ADR 0057](../docs/adr/0057-booby-trapped-projects.md). IDs 900 to 999 are reserved for test fixtures in
 every domain and are refused here. Sigma rules will be imported from phase P3.

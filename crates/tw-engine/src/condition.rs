@@ -5,7 +5,7 @@
 //! `present = false`). In `[[match]]` the rule then does not fire; in `[[except]]` the event is
 //! not excluded: an absent value never silences a detection. For the same reason, an
 //! `[[except]]` on a field the attacker chooses must name exact values, never a `prefix`, and no
-//! `[[except]]` takes a `suffix`.
+//! `[[except]]` takes a `suffix`, a `folder` or an `extension`.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -33,8 +33,18 @@ pub(crate) struct RawCondition {
     prefix: Option<Texts>,
     suffix: Option<Texts>,
     under: Option<Texts>,
+    folder: Option<Texts>,
+    extension: Option<Texts>,
     cidr: Option<Vec<String>>,
     present: Option<bool>,
+}
+
+impl RawCondition {
+    /// The operator of `tw.rule/3` that it uses, if it does.
+    pub(crate) fn of_the_third(&self) -> Option<&'static str> {
+        let folder = self.folder.as_ref().map(|_| "folder");
+        folder.or(self.extension.as_ref().map(|_| "extension"))
+    }
 }
 
 /// A value to compare with: text or a whole number.
@@ -109,6 +119,10 @@ enum Test {
     Suffix(Vec<Vec<u8>>),
     /// The path is one of these, or in it.
     Under(Vec<Vec<u8>>),
+    /// The file is right in a folder that has one of these names, wherever it is.
+    Folder(Vec<Vec<u8>>),
+    /// The name of the file ends with a dot, then one of these.
+    Extension(Vec<Vec<u8>>),
     /// The address is in one of these blocks.
     Cidr(Vec<Cidr>),
     /// The field is there (`true`) or not (`false`).
@@ -136,6 +150,13 @@ impl Condition {
             (Test::Under(places), Some(Value::Bytes(path))) => self.is_so(path, |path| {
                 places.iter().any(|place| is_under(path, place))
             }),
+            (Test::Folder(names), Some(Value::Bytes(path))) => folder_of(path)
+                .is_some_and(|folder| names.iter().any(|name| is_name(path, folder, name))),
+            (Test::Extension(names), Some(Value::Bytes(path))) => {
+                let end = file_of(path).rsplitn(2, |byte| *byte == b'.');
+                let end = end.collect::<Vec<_>>();
+                matches!(&end[..], [end, name] if !name.is_empty() && names.iter().any(|one| end.eq_ignore_ascii_case(one)))
+            }
             (Test::Cidr(blocks), Some(Value::Ip(ip))) => blocks.iter().any(|b| b.contains(ip)),
             _ => false,
         }
@@ -231,6 +252,31 @@ fn separator(path: &[u8]) -> u8 {
 fn is_under(path: &[u8], place: &[u8]) -> bool {
     let rest = path.strip_prefix(place);
     rest.is_some_and(|rest| rest.first().is_none_or(|first| *first == separator(place)))
+}
+
+/// The parts of `path`, from the last. One that is not whole may be of Windows, where nothing says from which folder it was typed: both separators count.
+fn parts(path: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let is_of_unix = path.starts_with(b"/");
+    path.rsplit(move |byte| *byte == b'/' || (*byte == b'\\' && !is_of_unix))
+}
+
+/// The name of the file at `path`.
+fn file_of(path: &[u8]) -> &[u8] {
+    parts(path).next().unwrap_or(path)
+}
+
+/// The name of the folder that the file at `path` is right in: `.vscode` for `/home/al/game/.vscode/setup.mjs`.
+fn folder_of(path: &[u8]) -> Option<&[u8]> {
+    parts(path).nth(1).filter(|name| !name.is_empty())
+}
+
+/// Whether the folder called `found` in `path` is `name`. Windows does not tell `.GitHub` from `.github`.
+fn is_name(path: &[u8], found: &[u8], name: &[u8]) -> bool {
+    if path.starts_with(b"/") {
+        found == name
+    } else {
+        found.eq_ignore_ascii_case(name)
+    }
 }
 
 /// Whether `path` is `place` or in it, as `under` says it.
@@ -335,8 +381,8 @@ impl fmt::Display for Block {
 }
 
 /// What is wrong with a block that has no operator, or several.
-const ONE_OPERATOR: &str = "give exactly one of equals, in, prefix, suffix, under, cidr or \
-                            present";
+const ONE_OPERATOR: &str = "give exactly one of equals, in, prefix, suffix, under, folder, \
+                            extension, cidr or present";
 
 fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condition, String> {
     let operators = [
@@ -345,6 +391,8 @@ fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condi
         raw.prefix.is_some(),
         raw.suffix.is_some(),
         raw.under.is_some(),
+        raw.folder.is_some(),
+        raw.extension.is_some(),
         raw.cidr.is_some(),
         raw.present.is_some(),
     ];
@@ -356,6 +404,11 @@ fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condi
         ("prefix", raw.prefix.as_ref().map(|texts| texts.0.len())),
         ("suffix", raw.suffix.as_ref().map(|texts| texts.0.len())),
         ("under", raw.under.as_ref().map(|texts| texts.0.len())),
+        ("folder", raw.folder.as_ref().map(|texts| texts.0.len())),
+        (
+            "extension",
+            raw.extension.as_ref().map(|texts| texts.0.len()),
+        ),
         ("cidr", raw.cidr.as_ref().map(Vec::len)),
     ] {
         match length {
@@ -414,6 +467,10 @@ fn compile(category: Category, block: Block, raw: &RawCondition) -> Result<Condi
     } else if let Some(Texts(places)) = &raw.under {
         let places = places.iter().map(|place| place_of(field, place));
         Test::Under(places.collect::<Result<_, _>>()?)
+    } else if let Some(Texts(names)) = &raw.folder {
+        Test::Folder(names_of(field, block, "folder", names)?)
+    } else if let Some(Texts(names)) = &raw.extension {
+        Test::Extension(names_of(field, block, "extension", names)?)
     } else if let Some(blocks) = &raw.cidr {
         let Kind::Ip = field.kind() else {
             return Err("`cidr` applies only to IP address fields".to_owned());
@@ -540,6 +597,42 @@ fn suffix_of(field: Field, suffix: &str) -> Result<Vec<u8>, String> {
     } else {
         suffix.as_bytes().to_vec()
     })
+}
+
+/// The names for `folder` or `extension`, each one a name alone.
+fn names_of(
+    field: Field,
+    block: Block,
+    operator: &str,
+    names: &[String],
+) -> Result<Vec<Vec<u8>>, String> {
+    if field.prefix_use() != PrefixUse::Path {
+        return Err(format!(
+            "`{operator}` applies only to paths, not to {field}"
+        ));
+    }
+    if block == Block::Except {
+        return Err(format!(
+            "`{operator}` is refused in [[except]]: anyone can make a file with such a path; list \
+             exact values with equals or in, or a folder with under"
+        ));
+    }
+    let is_one = |name: &String| {
+        let is_alone = !name.contains(['/', '\\', '\0']) && !matches!(&**name, "" | "." | "..");
+        is_alone && (operator == "folder" || !name.contains('.'))
+    };
+    match names.iter().find(|name| !is_one(name)) {
+        Some(name) => Err(format!(
+            "`{operator}` takes a name alone, such as {}, and not {}",
+            quote(if operator == "folder" {
+                ".vscode"
+            } else {
+                "png"
+            }),
+            quote(name)
+        )),
+        None => Ok(names.iter().map(|name| name.clone().into_bytes()).collect()),
+    }
 }
 
 /// The bytes of a path for `under`, checked as the schema checks the field.
