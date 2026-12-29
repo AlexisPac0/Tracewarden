@@ -740,8 +740,10 @@
     "control": "{tool} will let someone elsewhere see this PC and use it as if they were sitting at it.\n\nSomeone on the phone, or a message on the screen, asks you to say yes? It is a scam: neither your bank nor Microsoft does this. Say no, and hang up.\n\nIs it you, or someone that you called yourself?",
     "question": "Is it normal?",
     "rights": {
-      "secrets": "read your passwords, your private keys and your tokens",
-      "tokens": "read the tokens of your tools: Git, npm, AWS and the like",
+      "secrets": "read your passwords, your private keys, your tokens, your wallets and your open sessions",
+      "tokens": "read the tokens of your tools: Git, npm, AWS, coding assistants and the like",
+      "wallets": "read your wallets of cryptocurrency",
+      "sessions": "read what keeps you logged in to Discord, Telegram, Steam, Signal and Slack",
       "encryption": "encrypt your files",
       "capture": "use the webcam and the microphone, and record the screen",
       "input": "listen to the keyboard, and read all that you copy",

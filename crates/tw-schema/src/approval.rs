@@ -1,4 +1,4 @@
-//! What the owner said is normal: the format `tw.approvals/1`, and the seals that go with it (ADR 0049).
+//! What the owner said is normal: the format `tw.approvals/2`, and the seals that go with it (ADR 0049).
 //!
 //! An approval is about one program, or about one script and the program that runs it, and gives one right. A file that others than an administrator can
 //! change is approved with its SHA-256: once it is another one, the approval does not hold any more. A tool that controls the machine is approved by its name
@@ -10,7 +10,10 @@ use crate::alert::Sha256;
 use crate::{EventId, FilePath, Timestamp, ToolName};
 
 /// The format of the file.
-const FORMAT: &str = "tw.approvals/1";
+const FORMAT: &str = "tw.approvals/2";
+
+/// The one of 0.2.0, which is the same without [`Right::Wallets`] and [`Right::Sessions`]. It is read, and never written.
+const FORMAT_1: &str = "tw.approvals/1";
 
 /// The SHA-256 of a file that an event names, for whoever knows what it was before. `tw-sensor` only takes it of the files that were approved.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -27,14 +30,18 @@ impl Seal {
     pub const MOST: usize = 4;
 }
 
-/// What an approval is for. Each is one of the lists `allow` of the configuration.
+/// What an approval is for. Each is one of the lists `allow` of the configuration, but for a wallet and a session, that `secrets` has there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Right {
-    /// To read passwords, private keys and tokens.
+    /// To read passwords and private keys, and all that the three next ones give.
     Secrets,
     /// To read the tokens of a developer, and nothing else.
     Tokens,
+    /// To read the wallets of cryptocurrency (ADR 0055).
+    Wallets,
+    /// To read what keeps someone logged in to an application.
+    Sessions,
     /// To turn files to noise.
     Encryption,
     /// To use the webcam and the microphone, and to record the screen.
@@ -49,9 +56,11 @@ pub enum Right {
 
 impl Right {
     /// Every right.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Secrets,
         Self::Tokens,
+        Self::Wallets,
+        Self::Sessions,
         Self::Encryption,
         Self::Capture,
         Self::Input,
@@ -59,12 +68,22 @@ impl Right {
         Self::Control,
     ];
 
+    /// Whether who has this right has the `other` too.
+    #[must_use]
+    pub fn gives(self, other: Self) -> bool {
+        self == other
+            || self == Self::Secrets
+                && matches!(other, Self::Tokens | Self::Wallets | Self::Sessions)
+    }
+
     /// Its name, as in the configuration.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Secrets => "secrets",
             Self::Tokens => "tokens",
+            Self::Wallets => "wallets",
+            Self::Sessions => "sessions",
             Self::Encryption => "encryption",
             Self::Capture => "capture",
             Self::Input => "input",
@@ -83,7 +102,10 @@ impl Right {
     /// little to protect what cannot be taken back.
     #[must_use]
     pub fn is_for_scripts(self) -> bool {
-        !matches!(self, Self::Secrets | Self::Encryption | Self::Control)
+        !matches!(
+            self,
+            Self::Secrets | Self::Wallets | Self::Sessions | Self::Encryption | Self::Control
+        )
     }
 }
 
@@ -159,8 +181,11 @@ impl Approvals {
             return Err("it is larger than expected".to_owned());
         }
         let file: File = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-        if file.format != FORMAT {
-            return Err(format!("it is not in the format {FORMAT}"));
+        let is_new = |one: &Approval| matches!(one.right, Right::Wallets | Right::Sessions);
+        match file.format.as_str() {
+            FORMAT => {}
+            FORMAT_1 if !file.approvals.iter().any(is_new) => {}
+            _ => return Err(format!("it is not in the format {FORMAT}")),
         }
         if file.approvals.len() > Self::MOST {
             return Err(format!("it has more than {} approvals", Self::MOST));
@@ -217,7 +242,7 @@ mod tests {
     #[test]
     fn the_file_is_read_as_it_was_written() {
         let written = approvals().to_json();
-        assert!(written.starts_with("{\n  \"format\": \"tw.approvals/1\",\n"));
+        assert!(written.starts_with("{\n  \"format\": \"tw.approvals/2\",\n"));
         assert_eq!(
             Approvals::from_json(written.as_bytes()).unwrap(),
             approvals()
@@ -232,7 +257,7 @@ mod tests {
     fn what_is_not_known_is_refused() {
         let written = approvals().to_json();
         for (from, to) in [
-            ("tw.approvals/1", "tw.approvals/2"),
+            ("tw.approvals/2", "tw.approvals/3"),
             ("\"input\"", "\"everything\""),
             ("\"right\"", "\"rights\""),
             ("0707", "07g7"),
@@ -244,6 +269,30 @@ mod tests {
         let mut many = approvals();
         many.0 = vec![many.0[0].clone(); Approvals::MOST + 1];
         assert!(Approvals::from_json(many.to_json().as_bytes()).is_err());
+    }
+
+    #[test]
+    fn what_was_written_by_0_2_0_is_read() {
+        let old = |list: &Approvals| {
+            let written = list.to_json();
+            written.replacen("tw.approvals/2", "tw.approvals/1", 1)
+        };
+        let mut list = approvals();
+        assert_eq!(Approvals::from_json(old(&list).as_bytes()).unwrap(), list);
+        // It did not have this right.
+        list.0[0].right = Right::Wallets;
+        assert!(Approvals::from_json(old(&list).as_bytes()).is_err());
+        assert!(Approvals::from_json(list.to_json().as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn who_may_read_passwords_may_read_the_rest() {
+        for right in Right::ALL {
+            assert!(right.gives(right));
+            assert_eq!(right.gives(Right::Secrets), right == Right::Secrets);
+        }
+        assert!(Right::Secrets.gives(Right::Wallets) && !Right::Sessions.gives(Right::Wallets));
+        assert!(!Right::Secrets.gives(Right::Input));
     }
 
     #[test]

@@ -172,12 +172,9 @@ fn right_to(secret: Secret) -> Right {
         Secret::PackageToken | Secret::GitToken | Secret::ServerKey | Secret::AiToken => {
             Right::Tokens
         }
-        Secret::Browser
-        | Secret::SshKey
-        | Secret::Keyring
-        | Secret::GpgKey
-        | Secret::Wallet
-        | Secret::Session => Right::Secrets,
+        Secret::Browser | Secret::SshKey | Secret::Keyring | Secret::GpgKey => Right::Secrets,
+        Secret::Wallet => Right::Wallets,
+        Secret::Session => Right::Sessions,
     }
 }
 
@@ -229,9 +226,7 @@ pub fn judge(approvals: &Approvals, event: &Event) -> Verdict {
 
 /// Whether `approval` is for this, whatever is in the files.
 fn is_about(approval: &Approval, asked: &Asked) -> bool {
-    let has_the_right = approval.right == asked.right
-        // Who may read passwords may read tokens.
-        || (approval.right, asked.right) == (Right::Secrets, Right::Tokens);
+    let has_the_right = approval.right.gives(asked.right);
     if approval.tool.is_some() || asked.tool.is_some() {
         return has_the_right && approval.tool == asked.tool;
     }

@@ -50,7 +50,8 @@ Tracewarden can hide there; those that exist read from a folder of their own, fr
 | `ai_token` | medium, as the tokens | TW-NET-025, high | TW-FIL-019 |
 | `wallet`, `session` | high, as the browser | TW-NET-024, critical | TW-FIL-019 |
 
-An assistant belongs to `[tokens] allow`, a wallet and a session to `[secrets] allow`.
+In the configuration, an assistant belongs to `[tokens] allow`, a wallet and a session to `[secrets] allow`. **One click gives less**: whoever says that a portable Telegram is normal does not let it read the passwords of the browser. So `wallets` and `sessions` are two rights of their own
+for **It is normal**, in `tw.approvals/2`. Version 1 is read. What was approved for `secrets` covers them, as it covers the tokens.
 
 TW-NET-024 is also what stops a thief ([ADR 0050](0050-stopping-a-thief-of-passwords.md)), once its owner has asked for it. On Windows, a program is ended as soon as it reads the passwords of a browser. **It is not for a wallet or a session**: portable versions of
 these programs are common there, and ending one while it writes its wallet would do the harm that we want to prevent.

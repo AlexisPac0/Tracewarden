@@ -833,8 +833,10 @@
     "control": "{tool} permettra à quelqu’un d’autre de voir ce PC et de s’en servir comme s’il était assis devant.\n\nQuelqu’un au téléphone, ou un message à l’écran, te demande de dire oui ? C’est une arnaque : ni ta banque ni Microsoft ne font ça. Dis non, et raccroche.\n\nC’est toi, ou quelqu’un que tu as appelé toi-même ?",
     "question": "C’est normal ?",
     "rights": {
-      "secrets": "lire tes mots de passe, tes clés privées et tes jetons",
-      "tokens": "lire les jetons de tes outils : Git, npm, AWS et les autres",
+      "secrets": "lire tes mots de passe, tes clés privées, tes jetons, tes portefeuilles et tes sessions ouvertes",
+      "tokens": "lire les jetons de tes outils : Git, npm, AWS, assistants de code et les autres",
+      "wallets": "lire tes portefeuilles de cryptomonnaies",
+      "sessions": "lire ce qui te garde connecté à Discord, Telegram, Steam, Signal et Slack",
       "encryption": "chiffrer tes fichiers",
       "capture": "utiliser la webcam et le micro, et enregistrer l’écran",
       "input": "écouter le clavier, et lire tout ce que tu copies",
