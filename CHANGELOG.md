@@ -16,6 +16,11 @@ something that you wrote or script against does.
 - On Windows, an alert about a secret that Python or Node.js read names the script, and **It is normal** works for it, as on Linux.
 - The journal says which script Python, Node.js or a shell was given when it started: `node a.js` and `node b.js` are two lines, and no longer one.
 
+### Fixed
+
+- An alert no longer takes a command for the name of a script, as in `bash -lc "…"` or `perl -ne "…"`, and finds the script after `bash -eo pipefail`.
+- On Windows, a script that Git Bash runs has the path that Windows gives it: `C:\Users\al\x.sh`, and not `/c/Users/al/x.sh`.
+
 ## [0.2.1] - 2026-12-29
 
 This version is about the attacks that reach ordinary PCs: thieves of passwords, false technical supports, programs that listen to the keyboard, extensions slipped into the browser. It also acts, when you ask it to.

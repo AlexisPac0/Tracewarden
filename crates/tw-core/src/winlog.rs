@@ -408,8 +408,8 @@ fn started(record: &Record) -> Built {
         .and_then(accounts::number);
     let args = words(line);
     // As it was typed: nothing says from which folder.
-    let script = script::typed(exe.as_str(), &args);
-    let script = script.and_then(|typed| FilePath::new(script::placed_on_windows(typed)).ok());
+    let script = script::typed_on_windows(exe.as_str(), &args);
+    let script = script.and_then(|path| FilePath::new(path).ok());
     let mut found = Vec::new();
     if let Some(parent_exe) = &parent {
         let process = Body::Act {
