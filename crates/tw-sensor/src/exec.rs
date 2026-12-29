@@ -26,7 +26,7 @@ use aya::programs::BtfTracePoint;
 use aya::{Btf, Ebpf};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use tw_os::{control as tools, script};
-use tw_program::readable;
+use tw_program::{Programs, Running, homes_of, images, machine, readable};
 use tw_schema::{
     Action, Argv, ArgvTruncation, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget,
     Remote, Source, Start, Target, Timestamp,
@@ -352,6 +352,7 @@ struct Teller {
     /// When each different start was told, by its hash.
     told: HashMap<u64, Instant>,
     recent: Recent,
+    programs: Programs,
     /// The number of the network of the machine, if it is known.
     network: Option<u32>,
     /// Tells those that let someone else control this machine.
@@ -367,9 +368,22 @@ impl Teller {
             unknown: FilePath::new(UNKNOWN).map_err(io::Error::other)?,
             told: HashMap::new(),
             recent: Recent::default(),
+            programs: Programs::default(),
             network: network_of_the_machine(),
             control: None,
         })
+    }
+
+    /// The file of the AppImage that the process `pid` comes from, if its program, `exe`, is in one.
+    fn image(&mut self, pid: u32, exe: &FilePath) -> Option<FilePath> {
+        if !images::is_inside(exe.as_str()) {
+            return None;
+        }
+        let root = machine();
+        let image = self
+            .programs
+            .image(&Running::of(pid)?, root, &homes_of(root))?;
+        FilePath::new(image).ok()
     }
 
     /// The event for `record`, unless it says nothing new.
@@ -381,12 +395,18 @@ impl Teller {
         let before = self.recent.path(record.before_inode);
         // It ran before us. It nearly always comes from its parent, which is still there.
         let before = before.or_else(|| link(record.ppid, "exe"));
+        let before = before.map(|exe| self.image(record.ppid, &exe).unwrap_or(exe));
         let exe = record.path.and_then(|path| FilePath::new(path).ok());
         let exe = exe.or_else(|| link(record.pid, "exe"));
-        if let Some(exe) = &exe {
+        // An AppImage can have any name. What it holds has its own.
+        let tool = exe
+            .as_ref()
+            .and_then(|exe| tools::tool_of(exe.as_str(), &[]));
+        let image = exe.as_ref().and_then(|exe| self.image(record.pid, exe));
+        if let (Some(exe), None) = (&exe, &image) {
             self.recent.name(record.inode, exe.clone());
         }
-        let exe = exe.unwrap_or_else(|| self.unknown.clone());
+        let exe = image.or(exe).unwrap_or_else(|| self.unknown.clone());
         let folder = || std::fs::read_link(format!("/proc/{}/cwd", record.pid)).ok();
         let script = record
             .script
@@ -406,7 +426,7 @@ impl Teller {
             exe: exe.clone(),
         };
         if let Some(control) = &mut self.control {
-            if let Some(tool) = tools::tool_of(exe.as_str(), &[]) {
+            if let Some(tool) = tool {
                 control.runs(tool, started.clone(), now);
             }
         }

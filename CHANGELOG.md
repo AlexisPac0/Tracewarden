@@ -9,6 +9,7 @@ something that you wrote or script against does.
 
 - Installing Steam on Linux is no longer taken for a ransomware.
 - Discord installed from a package on Linux is no longer told as a program in an odd place.
+- An AppImage has the name of its file, and no longer the one of the folder in `/tmp` that it makes each time. Its start raises no alert about a temporary folder, and **It is normal** works for it.
 
 ## [0.2.0] - 2026-12-28
 

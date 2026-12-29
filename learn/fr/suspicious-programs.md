@@ -12,9 +12,9 @@ Un programme a démarré, et sa façon de le faire n'est pas ordinaire. `actor.e
 | TW-EXE-004 | Un shell répond à une autre machine (`target.remote_ip`) | Critique. Quelqu'un tape des commandes ici |
 | TW-EXE-003 | Un document ou un serveur a lancé un shell | Haute. Une macro, ou une faille |
 | TW-EXE-011 | Le programme n'a pas de fichier, il n'est qu'en mémoire | Haute. Quelques outils pour conteneurs le font |
-| TW-EXE-005 | Le programme est dans `/tmp`, `/var/tmp`, `/dev/shm` ou `/run/user` | Moyenne. Des installateurs, AppImage et `cargo test` le font aussi |
+| TW-EXE-005 | Le programme est dans `/tmp`, `/var/tmp`, `/dev/shm` ou `/run/user` | Moyenne. Des installateurs et `cargo test` le font aussi |
 
-Les raisons honnêtes pour la dernière : tu viens d'ouvrir une AppImage, d'installer quelque chose avec un script, ou de compiler. L'heure
+Les raisons honnêtes pour la dernière : tu viens d'installer quelque chose avec un script, ou de compiler. L'heure
 correspond-elle, et connais-tu le programme qui l'a lancé ?
 
 Sinon, regarde avant de l'arrêter :
@@ -56,7 +56,7 @@ noyau corrigée en janvier 2024, servait encore à des rançongiciels en 2025.
 
   ```toml
   [programs]
-  allow = ["/home/alice/Applications", "/home/alice/.rustup"]
+  allow = ["/home/alice/.rustup"]
   ```
 
   Cela compte pour ce qu'ils lancent, et pour qui les lance. N'y mets jamais `/tmp`, `bash` ni `python`. Root et les shells pour une autre machine sont

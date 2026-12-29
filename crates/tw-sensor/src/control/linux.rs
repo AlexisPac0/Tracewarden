@@ -62,7 +62,9 @@ pub(super) fn look(root: &Path) -> There {
             continue;
         };
         let exe = programs.path(&running, machine(), &homes);
-        if let (Some(tool), Ok(exe)) = (control::tool_of(&exe, &[]), FilePath::new(exe)) {
+        // An AppImage can have any name. What it holds has its own.
+        let tool = control::tool_of(running.inside_image().unwrap_or(&exe), &[]);
+        if let (Some(tool), Ok(exe)) = (tool, FilePath::new(exe)) {
             let actor = Process {
                 pid: running.pid,
                 ppid: Some(running.parent),
