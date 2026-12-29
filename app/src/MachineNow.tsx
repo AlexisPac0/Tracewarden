@@ -11,6 +11,7 @@ import {
   type Score,
   type State,
 } from "./api";
+import { Decoys } from "./Decoys";
 import { Words } from "./Markdown";
 import { Approvals, ItIsNormal } from "./Normal";
 import { Command, Level } from "./parts";
@@ -20,7 +21,18 @@ import { useText } from "./text";
 import { when } from "./time";
 
 type Props = {
-  api: Pick<Api, "approveUser" | "allowTool" | "takeBack" | "resume" | "end" | "letIn">;
+  api: Pick<
+    Api,
+    | "approveUser"
+    | "allowTool"
+    | "takeBack"
+    | "resume"
+    | "end"
+    | "letIn"
+    | "decoys"
+    | "putDecoys"
+    | "removeDecoys"
+  >;
   /** Once something was approved, taken back, or let go on. */
   approved: () => void;
   state: State;
@@ -39,6 +51,7 @@ export function MachineNow({ api, approved, state, machine, score, now }: Props)
       {machine && <Capture machine={machine} approve={api.approveUser} approved={approved} />}
       {machine && <Ports ports={machine.ports} />}
       <Devices state={state} now={now} />
+      <Decoys api={api} />
       <Approvals approvals={state.approvals} takeBack={api.takeBack} done={approved} now={now} />
       {score && <Security score={score} />}
       {state.profile.name && <WhatItIs profile={state.profile} />}

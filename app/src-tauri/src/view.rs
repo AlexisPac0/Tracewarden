@@ -3,6 +3,9 @@
 //! Text here was partly written by attackers: names of files, of users, of USB sticks. It is escaped as on the command
 //! line, so nothing hides or turns around what is next to it. The page then only has to show it as text.
 
+use std::io;
+use std::path::Path;
+
 use serde::Serialize;
 use tw_api::{
     Activity, AlertStatus, ApprovalStatus, ApprovalsStatus, AskedStatus, DeviceStatus, History,
@@ -12,6 +15,7 @@ use tw_audit::{Finding, OpenPort, Outcome, Report};
 use tw_cli::capture::{Now, User};
 use tw_cli::learn::{Language, Sheet};
 use tw_cli::status::StatusError;
+use tw_deception::{Decoy, Kind, Put};
 use tw_schema::alert::Value;
 use tw_schema::escape::escaped;
 use tw_schema::{FilePath, Timestamp, ToolName};
@@ -518,6 +522,87 @@ impl From<&OpenPort> for Port {
             program: port.program.as_ref().map(|program| safe(&program.name)),
         }
     }
+}
+
+/// The false secrets in the home of the user, and what could not be done about others.
+#[derive(Debug, Serialize)]
+pub struct DecoysView {
+    list: Vec<DecoyView>,
+    /// Where one would go, and a file of the user is, that was left alone.
+    taken: Vec<String>,
+    /// Those that could not be written, or removed.
+    failed: Vec<FailedView>,
+}
+
+impl DecoysView {
+    /// Those that are in `home` now.
+    pub fn of(home: &Path) -> Self {
+        let there = tw_deception::list(home);
+        Self {
+            list: there.iter().map(DecoyView::from).collect(),
+            taken: Vec::new(),
+            failed: Vec::new(),
+        }
+    }
+
+    /// With what became of those that were to be put.
+    pub fn after_put(mut self, done: &[Put]) -> Self {
+        for one in done {
+            match one {
+                Put::New(_) | Put::Known(_) => {}
+                Put::Taken(path) => self.taken.push(path_of(path)),
+                Put::Failed(path, error) => self.failed.push(FailedView::new(path, error)),
+            }
+        }
+        self
+    }
+
+    /// With those that are still there.
+    pub fn after_removal(mut self, done: &[(Decoy, io::Result<()>)]) -> Self {
+        let left = done.iter().filter_map(|(decoy, done)| {
+            let error = done.as_ref().err()?;
+            Some(FailedView::new(&decoy.path, error))
+        });
+        self.failed.extend(left);
+        self
+    }
+}
+
+/// A false secret.
+#[derive(Debug, Serialize)]
+struct DecoyView {
+    /// What it seems to be: `passwords`, `wallet` or `cloud`.
+    kind: Kind,
+    path: String,
+}
+
+impl From<&Decoy> for DecoyView {
+    fn from(decoy: &Decoy) -> Self {
+        Self {
+            kind: decoy.kind,
+            path: path_of(&decoy.path),
+        }
+    }
+}
+
+/// A file that nothing could be done about, and why.
+#[derive(Debug, Serialize)]
+struct FailedView {
+    path: String,
+    why: String,
+}
+
+impl FailedView {
+    fn new(path: &Path, error: &io::Error) -> Self {
+        Self {
+            path: path_of(path),
+            why: safe(&error.to_string()),
+        }
+    }
+}
+
+fn path_of(path: &Path) -> String {
+    safe(path.to_string_lossy().as_ref())
 }
 
 /// The security score.
