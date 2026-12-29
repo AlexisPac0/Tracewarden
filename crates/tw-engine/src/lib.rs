@@ -4,7 +4,7 @@
 //! audit-only mode. It runs inside the unprivileged `tw-core` process and never touches
 //! the system directly.
 //!
-//! Rules are TOML files in format `tw.rule/1` or `tw.rule/2` (see `docs/adr/0012-rule-format.md` and 0047),
+//! Rules are TOML files in format `tw.rule/1`, `tw.rule/2` or `tw.rule/3` (see `docs/adr/0012-rule-format.md`, 0047 and 0057),
 //! decoded strictly by [`Rule::from_toml`]; [`load_tree`] loads a whole rules folder.
 //! [`RuleState`] runs a rule over events in arrival order, with windows for count rules.
 //! Correlation and the provenance graph arrive in P3.
