@@ -12,6 +12,16 @@ category = "file"
 field = "target.scrambled"
 present = true
 
+# Steam downloads itself and its games in a compression of its own, and games hide what they hold. What encrypts files does not stop at a game.
+[[except]]
+field = "target.path"
+under = [
+    "/home/*/.local/share/Steam",
+    "/home/*/.steam",
+    "/home/*/.var/app/com.valvesoftware.Steam",
+    "/home/*/snap/steam",
+]
+
 [count]
 by = ["actor.uid"]
 distinct = "target.path"

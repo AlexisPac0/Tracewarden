@@ -96,7 +96,7 @@ root and does nothing else, pauses the program that wrote them, or the script th
 the name of the program comes from about 200 of your own files, that Windows was asked to watch.
 
 **What it does not see:** `7z` archives with a password, such as those of Qlocker; ransomware that leaves the start of each file as it was; files whose
-whole name was changed; a USB disk, or a home that is mounted when you log in. A service of the system is not paused, only told.
+whole name was changed; a USB disk, or a home that is mounted when you log in; the folder of Steam, whose downloads look the same. A service of the system is not paused, only told.
 On Windows, the name is `unknown` when the program changed fewer than two of those 200 files, and nothing is ended.
 
 ## Try it in a lab

@@ -96,7 +96,7 @@ root et ne fait rien d'autre, met en pause le programme qui les a écrits, ou le
 le nom du programme vient d'environ 200 de tes propres fichiers, que Windows doit surveiller.
 
 **Ce qu'il ne voit pas :** les archives `7z` avec un mot de passe, comme celles de Qlocker ; un rançongiciel qui laisse le début de chaque fichier intact ; les fichiers dont
-tout le nom a changé ; un disque USB, ou un dossier personnel monté à l'ouverture de ta session. Un service du système n'est pas mis en pause, seulement signalé.
+tout le nom a changé ; un disque USB, ou un dossier personnel monté à l'ouverture de ta session ; le dossier de Steam, dont les téléchargements ont le même aspect. Un service du système n'est pas mis en pause, seulement signalé.
 Sur Windows, le nom est `unknown` quand le programme a changé moins de deux de ces 200 fichiers, et rien n'est fermé.
 
 ## Essayer chez soi
