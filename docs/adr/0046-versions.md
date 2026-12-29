@@ -13,10 +13,17 @@ A program that runs as root and is downloaded from the Internet is just what an 
 
 ### A draft, then a person
 
-`release.yml` is started by hand, on `main`. It refuses a commit where the CI is not green, a version that `CHANGELOG.md` does not describe, and one that is already published. It builds the packages, installs, updates and removes them on
+`release.yml` is started by hand, on `main` or on the branch of a correction. It refuses a commit where the CI is not green, a version that `CHANGELOG.md` does not describe, and one that is already published. It builds the packages, installs, updates and removes them on
 machines that are thrown away, and leaves **a draft that only the maintainers see**. Someone reads it, tries it, and publishes it: only then is there a tag.
 
 The number is the one of `Cargo.toml`, and is the next to be published. A build between two versions says so: `0.1.0-git234.9ba5465`.
+
+### A correction does not wait for the next version
+
+When something must be corrected and `main` already has the beginning of the next version, the correction is made there first. Then a branch, `release/0.2`, starts from the last version, takes the correction, and makes 0.2.1. It follows the same rules as `main`: pull requests, a
+green CI, a draft. The workflow accepts the branch that has the first two numbers of the version, and no other.
+
+It holds corrections only. What is new waits.
 
 ### Where a file comes from can be checked
 
