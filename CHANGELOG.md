@@ -5,6 +5,11 @@ something that you wrote or script against does.
 
 ## [0.3.0] - not published yet
 
+### Fixed
+
+- Installing Steam on Linux is no longer taken for a ransomware.
+- Discord installed from a package on Linux is no longer told as a program in an odd place.
+
 ## [0.2.0] - 2026-12-28
 
 This version is about the attacks that reach ordinary PCs: thieves of passwords, false technical supports, programs that listen to the keyboard, extensions slipped into the browser. It also acts, when you ask it to.

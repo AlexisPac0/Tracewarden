@@ -66,6 +66,8 @@ second program encrypted unseen, as a try in a virtual machine showed.
 - **Encrypting on purpose looks the same**: `gpg` on a folder raises an alert. `[encryption] allow` is for backups that do it every night.
 - Nothing is stopped here: [ADR 0030](0030-pausing-ransomware.md) does it.
 - Files under 256 bytes are not looked at: there is too little to tell.
+- **The folder of Steam does not count** (since 0.3.0): Steam downloads itself in a compression of its own, `.zip.vz`, that no list of formats has, and games hide what they hold. Installing it raised a critical alert. What encrypts
+  files also encrypts those beside.
 
 ## Alternatives considered
 
