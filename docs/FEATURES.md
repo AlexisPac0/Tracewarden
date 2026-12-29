@@ -93,6 +93,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-020 | Login of a coding assistant read | P2 | Claude Code, Codex, Gemini, Copilot, Cursor and others keep one in the home, and [thieves of passwords now look for it](https://www.security.com/threat-intelligence/aoki-infostealer-ai-targeting) (ADR 0055) |
 | TW-FIL-021 | Wallet of cryptocurrency read | P2 | Programs such as Bitcoin Core or Electrum, and extensions such as MetaMask: nobody can give the money back (ADR 0055) |
 | TW-FIL-022 | Open session read | P2 | Discord, Telegram, Steam, Signal and Slack stay logged in thanks to a file: copied, it opens the account without a password (ADR 0055) |
+| TW-DEC-002 | Decoy opened | P2 | False passwords, a false key of a wallet and the false keys of a cloud, that `tracewarden decoys put` writes in the home: whoever opens one is searching (ADR 0056) |
 | TW-SUP-003 | Program of no package among those of the system | P2 | By hand, they go to `/usr/local`. `tracewarden hunt` |
 | TW-NET-002 | New program that others can connect to | P1 | Told once for each port, with the program (ADR 0024, ADR 0037 on Windows). On a PC, the firewall often lets it in |
 | TW-NET-004 | Shell connected to another machine | P2 | A backdoor calls its owner more often than it waits: no box stops what goes out (ADR 0039) |
@@ -109,6 +110,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-NET-027 | A tool to control this machine was there before | P2 | Told once, when Tracewarden first looks, and never stopped (ADR 0052) |
 | TW-NET-028 | Firewall turned off | P2 | By a command, a setting of Windows, or a service that does not come back: firewalld, ufw, nftables, iptables, and the firewall of Windows (ADR 0054) |
 | TW-NET-029 | Firewall that lets anyone in | P2 | It is still on: the way in is open by default, or a rule lets anyone reach any program or the remote desktop (ADR 0054) |
+| TW-NET-030 | Decoy opened by what goes to the Internet | P2 | As TW-NET-024, for a decoy. Nothing is stopped for it: what copies documents to a cloud does this too (ADR 0056) |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
@@ -167,6 +169,5 @@ intelligence that a PC now has, and which attackers have begun to use.
 | --- | --- | --- |
 | TW-AI-002 | Booby-trapped project | A repository can hold instructions or commands that an assistant runs as soon as it is opened: `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, hooks, `.vscode/tasks.json`. [Hundreds had some in December 2026](https://cybernews.com/security/ai-hulud-github-coding-assistant-credential-theft/) |
 | TW-AI-003 | What an assistant does on its own | It runs as its user, so it can read an SSH key or send a file: told when it goes out of the project it was asked about |
-| TW-AI-004 | Decoys for whoever tries everything | A false password that nothing has a reason to use. A program that searches fast and wide should find it before the real ones. With the domain DEC |
 
 The detailed tables, one per domain, will be imported into `docs/catalogue/` as the work starts.

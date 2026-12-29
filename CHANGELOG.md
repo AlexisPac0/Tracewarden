@@ -9,6 +9,8 @@ something that you wrote or script against does.
 
 - **What thieves take today**, on Linux and Windows: the login of a coding assistant (Claude Code, Codex, Gemini, Copilot, Cursor and others), the wallets of cryptocurrency (Bitcoin Core, Electrum, Exodus, Monero and others, and extensions such as MetaMask), and
   what keeps you logged in to Discord, Telegram, Steam, Signal or Slack. An alert says which program read one, and a critical one if it then goes to the Internet.
+- **Decoys**, on Linux and Windows: `tracewarden decoys put` writes three false secrets in your home, that open nothing. A program that opens one is searching for yours: an alert says which, and a critical one if it then goes to the Internet. Nothing is put
+  there unless you ask.
 - The files of extensions that keep passwords, such as Bitwarden, are watched as the passwords of the browser are.
 - **It is normal** for a wallet or a chat only lets it read wallets, or sessions, and not your passwords.
 - On Windows, an alert about a secret that Python or Node.js read names the script, and **It is normal** works for it, as on Linux.
