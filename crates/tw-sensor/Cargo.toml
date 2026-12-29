@@ -17,6 +17,7 @@ signal-hook.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+tw-deception.workspace = true
 tw-os.workspace = true
 tw-schema.workspace = true
 

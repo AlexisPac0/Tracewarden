@@ -15,7 +15,7 @@ use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
 use tw_os::registry::Hive;
 use tw_os::{accounts, secrets};
 use tw_schema::{
-    Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Source, Target,
+    Action, Body, Event, EventId, FilePath, FileTarget, Hostname, Process, Secret, Source, Target,
     Timestamp,
 };
 
@@ -94,6 +94,7 @@ impl Homes {
             watched: BTreeMap::new(),
             homes: Vec::new(),
             witnesses: BTreeSet::new(),
+            called: Called::new(),
             searched: None,
             list: String::new(),
             waiting: HashMap::new(),
@@ -171,6 +172,7 @@ struct Looker {
     watched: BTreeMap<PathBuf, Option<SystemTime>>,
     homes: Vec<Home>,
     witnesses: BTreeSet<PathBuf>,
+    called: Called,
     /// When witnesses were last searched for.
     searched: Option<Instant>,
     /// The list as it was last written.
@@ -288,6 +290,9 @@ impl Looker {
         for home in &self.homes {
             for secret in secrets_of(&home.path) {
                 add('R', &secret);
+            }
+            for decoy in decoys_of(&home.path, &mut self.called) {
+                add('R', &decoy);
             }
             let startup = home.path.join(STARTUP);
             if startup.is_dir() {
@@ -429,7 +434,8 @@ fn witnesses_of(store: &Store) -> BTreeSet<PathBuf> {
 /// The secrets that are in `home` now.
 fn secrets_of(home: &Path) -> BTreeSet<PathBuf> {
     let mut found = BTreeSet::new();
-    for place in secrets::places() {
+    // The name is not enough for a decoy: see `decoys_of`.
+    for place in secrets::places().filter(|place| place.secret != Secret::Decoy) {
         for folder in expand(home, place.folder) {
             for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
                 if found.len() >= MOST_SECRETS {
@@ -443,6 +449,50 @@ fn secrets_of(home: &Path) -> BTreeSet<PathBuf> {
         }
     }
     found
+}
+
+/// The files that have the name of a decoy: when each was last changed, its size, and whether it is one. They are read again only when they change: reading
+/// one is told to us as well.
+type Called = BTreeMap<PathBuf, (Option<SystemTime>, u64, bool)>;
+
+/// The decoys that are in `home` now (ADR 0056).
+fn decoys_of(home: &Path, called: &mut Called) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for folder in expand(home, "").into_iter().chain(expand(home, "*")) {
+        for name in secrets::DECOYS {
+            let path = folder.join(name);
+            let Some(meta) = fs::symlink_metadata(&path).ok().filter(is_small) else {
+                called.remove(&path);
+                continue;
+            };
+            let stamp = (meta.modified().ok(), meta.len());
+            let known = called
+                .get(&path)
+                .filter(|(changed, size, _)| (*changed, *size) == stamp);
+            let is_one = known.map_or_else(|| has_the_mark(&path), |(_, _, is_one)| *is_one);
+            called.insert(path.clone(), (stamp.0, stamp.1, is_one));
+            if is_one {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
+/// Whether it may be a decoy, and can be read without fetching it from a cloud.
+fn is_small(meta: &fs::Metadata) -> bool {
+    meta.is_file() && meta.len() <= tw_deception::MOST_BYTES && witness::is_here(meta)
+}
+
+fn has_the_mark(path: &Path) -> bool {
+    let read = || -> io::Result<bool> {
+        let mut content = Vec::new();
+        File::open(path)?
+            .take(tw_deception::MOST_BYTES)
+            .read_to_end(&mut content)?;
+        Ok(tw_deception::is_decoy(&content))
+    };
+    read().unwrap_or(false)
 }
 
 /// The folders that `pattern` stands for in `home`. None is behind a link, which could lead anywhere.
@@ -488,7 +538,32 @@ fn is_scrambled(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use tw_deception::Wording;
+
     use super::*;
+
+    #[test]
+    fn decoys_are_known_by_what_is_in_them() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        fs::create_dir(home.join("Documents")).unwrap();
+        fs::write(home.join("passwords.txt"), "gmail: hunter2").unwrap();
+        let mut called = Called::new();
+        assert!(decoys_of(home, &mut called).is_empty());
+        let _ = tw_deception::put(home, Wording::English);
+        let found = decoys_of(home, &mut called);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(!found.contains(&home.join("passwords.txt")));
+        assert_eq!(decoys_of(home, &mut called), found);
+        // They are no secrets of the owner.
+        assert!(secrets_of(home).is_empty());
+        // Written in, it is not one any more.
+        fs::write(home.join(r"Documents\passwords.txt"), "gmail: azerty").unwrap();
+        assert_eq!(decoys_of(home, &mut called).len(), 2);
+        let _ = tw_deception::remove(home);
+        assert!(decoys_of(home, &mut called).is_empty());
+        assert_eq!(called.len(), 2);
+    }
 
     #[test]
     fn the_homes_of_people_are_found() {
