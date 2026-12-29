@@ -37,7 +37,7 @@ impl Scripts {
             return;
         }
         let args = command::words(line);
-        let typed = script::typed(exe, &args).map(script::placed_on_windows);
+        let typed = script::typed_on_windows(exe, &args);
         // `python x.py` does not say in which folder: no script rather than half of one.
         let Some(script) = typed
             .filter(|path| path.get(1..3) == Some(":\\"))

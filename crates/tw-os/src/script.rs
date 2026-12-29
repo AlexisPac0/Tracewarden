@@ -13,6 +13,54 @@ struct Habits {
     verb: &'static [&'static str],
     /// These lead to the script. If there are any, what comes without them is no file.
     leads: &'static [&'static str],
+    /// How it reads letters that come together, as `-lc`.
+    letters: Letters,
+}
+
+/// Options of one letter, which some take together: `bash -lc x` is `bash -l -c x`.
+struct Letters {
+    /// As `inline`.
+    inline: &'static str,
+    /// These take what is left of the word, or the next one after nothing.
+    takes_one: &'static str,
+    /// These take what is left of the word, even nothing.
+    takes_the_rest: &'static str,
+}
+
+/// They are not read together.
+const APART: Letters = Letters {
+    inline: "",
+    takes_one: "",
+    takes_the_rest: "",
+};
+
+/// What an option of an interpreter leads to.
+enum Leads {
+    /// The program itself, or one that is not a file.
+    Inline,
+    /// The next argument is for this option.
+    OneMore,
+    /// Nothing.
+    Nowhere,
+}
+
+impl Letters {
+    /// What `-lc` leads to.
+    fn lead(&self, arg: &str) -> Leads {
+        let mut letters = arg[1..].chars();
+        while let Some(letter) = letters.next() {
+            if self.inline.contains(letter) {
+                return Leads::Inline;
+            }
+            if self.takes_one.contains(letter) && letters.as_str().is_empty() {
+                return Leads::OneMore;
+            }
+            if self.takes_one.contains(letter) || self.takes_the_rest.contains(letter) {
+                break;
+            }
+        }
+        Leads::Nowhere
+    }
 }
 
 const PYTHON: Habits = Habits {
@@ -20,6 +68,11 @@ const PYTHON: Habits = Habits {
     takes_one: &["-W", "-X", "--check-hash-based-pycs"],
     verb: &[],
     leads: &[],
+    letters: Letters {
+        inline: "cm",
+        takes_one: "WX",
+        takes_the_rest: "",
+    },
 };
 const NODE: Habits = Habits {
     inline: &["-e", "--eval", "-p", "--print", "-pe"],
@@ -28,29 +81,47 @@ const NODE: Habits = Habits {
         "--require",
         "--import",
         "--loader",
+        "--experimental-loader",
         "-C",
         "--conditions",
+        "--env-file",
+        "--env-file-if-exists",
+        "--title",
+        "--watch-path",
     ],
     verb: &["run"],
     leads: &[],
+    letters: APART,
 };
 const PERL: Habits = Habits {
     inline: &["-e", "-E"],
     takes_one: &["-I", "-C"],
     verb: &[],
     leads: &[],
+    letters: Letters {
+        inline: "eE",
+        takes_one: "I",
+        // `-Mstrict`, `-i.bak`, `-F:`, and `-rset` of Ruby.
+        takes_the_rest: "MmiFCDxrK",
+    },
 };
 const PHP: Habits = Habits {
     inline: &["-r", "-S"],
     takes_one: &["-c", "-d", "-z"],
     verb: &[],
     leads: &[],
+    letters: APART,
 };
 const SHELL: Habits = Habits {
     inline: &["-c", "-s"],
     takes_one: &["-o", "-O", "+O", "--rcfile", "--init-file"],
     verb: &[],
     leads: &[],
+    letters: Letters {
+        inline: "cs",
+        takes_one: "oO",
+        takes_the_rest: "",
+    },
 };
 /// `wscript`, `cscript` and `mshta`, whose options start with `/`.
 const WINDOWS_HOST: Habits = Habits {
@@ -58,6 +129,7 @@ const WINDOWS_HOST: Habits = Habits {
     takes_one: &[],
     verb: &[],
     leads: &[],
+    letters: APART,
 };
 const JAVA: Habits = Habits {
     inline: &["-m", "--module"],
@@ -71,6 +143,7 @@ const JAVA: Habits = Habits {
     ],
     verb: &[],
     leads: &["-jar"],
+    letters: APART,
 };
 
 /// The name of the program at `exe`: `python` for `/usr/bin/python3.14`, and for `C:\Python314\python.exe`.
@@ -166,8 +239,16 @@ pub fn typed<'a>(exe: &str, args: &'a [String]) -> Option<&'a str> {
             rest.next();
         } else if std::ptr::eq(habits, &WINDOWS_HOST) && arg.starts_with('/') {
             // `//B`, `//E:jscript`.
+        } else if arg.starts_with("--") {
+            // Another option.
         } else if arg.starts_with('-') && arg.len() > 1 {
-            // Another option, or `-u` and its like.
+            match habits.letters.lead(arg) {
+                Leads::Inline => return None,
+                Leads::OneMore => {
+                    rest.next();
+                }
+                Leads::Nowhere => {}
+            }
         } else if !said_verb && habits.verb.contains(&arg) {
             said_verb = true;
         } else {
@@ -253,10 +334,30 @@ fn library(args: &[String]) -> Option<&str> {
     (!library.is_empty() && !is_address(library)).then_some(library)
 }
 
+/// As [`typed`], on Windows, without what goes up, and with its own separators: `C:/x/../y` is `C:\y`. As it is if its folder is not said.
+#[must_use]
+pub fn typed_on_windows(exe: &str, args: &[String]) -> Option<String> {
+    let typed = typed(exe, args)?;
+    // The shells that come with Git write `C:\x` as `/c/x`. No other program does, not even the shell of Windows itself.
+    let is_shell = matches!(&*name(exe), "bash" | "sh" | "dash" | "zsh");
+    let is_of_git = is_shell && !exe.to_ascii_lowercase().starts_with(r"c:\windows\");
+    let path = match typed.as_bytes() {
+        [b'/', letter, b'/', ..] if is_of_git && letter.is_ascii_alphabetic() => {
+            format!(
+                "{}:{}",
+                char::from(*letter).to_ascii_uppercase(),
+                &typed[2..]
+            )
+        }
+        _ => typed.to_owned(),
+    };
+    Some(placed_on_windows(&path))
+}
+
 /// `path`, typed on Windows, without what goes up, and with its own separators: `C:/x/../y` is `C:\y`. As it is if its folder is not said, which nothing
 /// tells afterwards.
 #[must_use]
-pub fn placed_on_windows(path: &str) -> String {
+fn placed_on_windows(path: &str) -> String {
     let path = path.strip_prefix(r"\\?\").unwrap_or(path);
     let (disk, rest) = match path.split_at_checked(3) {
         Some((disk, rest)) if is_of_windows(path) => (disk, rest),
@@ -353,6 +454,18 @@ mod tests {
             ("/usr/bin/bash -x x.sh", Some("x.sh")),
             ("/usr/bin/bash -c x", None),
             ("/usr/bin/bash -- -x.sh", Some("-x.sh")),
+            // As coding assistants and GitHub Actions call it.
+            ("/usr/bin/bash -lc /p/.github/x", None),
+            (
+                "/usr/bin/bash --noprofile --norc -eo pipefail x.sh",
+                Some("x.sh"),
+            ),
+            ("/usr/bin/python3 -Ic code x.py", None),
+            ("/usr/bin/python3 -Wignore -BX dev x.py", Some("x.py")),
+            ("/usr/bin/perl -lane code x.pl", None),
+            ("/usr/bin/perl -Mre -i.bake x.pl", Some("x.pl")),
+            ("/usr/bin/ruby -rdate x.rb", Some("x.rb")),
+            ("/usr/bin/node --env-file .env x.js", Some("x.js")),
             (
                 "/usr/lib/jvm/21/bin/java -Xmx2G -cp a.jar -jar b.jar",
                 Some("b.jar"),
@@ -473,6 +586,18 @@ mod tests {
             ("é", "é"),
         ] {
             assert_eq!(placed_on_windows(path), expected);
+        }
+        let typed = |exe: &str, script: &str| {
+            typed_on_windows(exe, &[exe.to_owned(), script.to_owned()]).unwrap()
+        };
+        let script = "/c/Users/al/.claude/bar.sh";
+        assert_eq!(
+            typed(r"C:\Program Files\Git\usr\bin\bash.exe", script),
+            r"C:\Users\al\.claude\bar.sh"
+        );
+        // For these, it is a folder called `c`.
+        for exe in [r"C:\Windows\System32\bash.exe", r"C:\x\python.exe"] {
+            assert_eq!(typed(exe, script), script);
         }
     }
 

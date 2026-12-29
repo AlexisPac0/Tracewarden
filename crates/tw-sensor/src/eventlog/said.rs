@@ -164,9 +164,7 @@ fn goes(line: &str) -> Option<Said> {
 
 /// The script that `exe` runs with this command, if it is an interpreter.
 fn script_of(exe: &FilePath, command: &str) -> Option<FilePath> {
-    let args = words(command);
-    let typed = script::typed(exe.as_str(), &args)?;
-    FilePath::new(script::placed_on_windows(typed)).ok()
+    FilePath::new(script::typed_on_windows(exe.as_str(), &words(command))?).ok()
 }
 
 /// `4242 0 S-1-5-21-…-1001 C:\Program Files\x.exe|C:\Users\al\.ssh\id_ed25519`: as above, the file in place of the command, and nobody says who started it.
