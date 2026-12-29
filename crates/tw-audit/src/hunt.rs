@@ -9,6 +9,7 @@
 mod extensions;
 #[cfg(unix)]
 mod linux;
+pub(crate) mod shell;
 #[cfg(any(windows, test))]
 mod windows;
 
@@ -180,7 +181,7 @@ impl Notes {
 }
 
 /// The start of `text`, and whether there is more.
-fn shortened(text: &str) -> String {
+pub(crate) fn shortened(text: &str) -> String {
     match text.char_indices().nth(MAX_SHOWN) {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_owned(),

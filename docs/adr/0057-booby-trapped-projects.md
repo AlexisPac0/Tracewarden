@@ -30,9 +30,12 @@ It reads what the projects of a folder would run, and runs nothing. Without a fo
 | It sends what is said to the assistant elsewhere, or takes away its questions | `ANTHROPIC_BASE_URL`, `bypassPermissions` |
 | Text that nobody sees | invisible letters in what an assistant reads: `CLAUDE.md`, `AGENTS.md`, rules of Cursor |
 
-What is not odd is listed too, in short: hooks and tasks are useful, and most projects that have some are honest. **Only the owner knows which.** The command ends with 1 if something is odd, so `tracewarden projects . && code .` opens only what is not.
+What is not odd is listed too, with `--all` or when one folder is asked for: hooks and tasks are useful, and most projects that have some are honest. **Only the owner knows which.** The command ends with 1 if something is odd or could not be read, so `tracewarden projects . && code .` opens only what is neither.
 
-It is run by its user, and reads their files with their rights. No link is followed, and a file larger than 1 MB is not read as settings. It is in `tw-audit`, and nothing of it is in a privileged process.
+It is run by its user, and reads their files with their rights. A link is followed only inside of the folder that was asked for, as `CLAUDE.md` often is one to `AGENTS.md`. What is larger than 1 MB, leads out, or is not written as its tool wants is said not to be read. It is in `tw-audit`, and nothing of it is in a privileged
+process.
+
+It knows Claude Code, Gemini CLI, Qwen Code, Codex, Cursor, GitHub Copilot, Windsurf, Grok, VS Code, Dev Containers, npm and Git. In the home itself, the settings are those that its owner chose: their scripts, their addresses and their permissions are listed, and not odd.
 
 ### When it runs: three rules
 
@@ -66,7 +69,8 @@ For that, `target.script` of a `process` event is now also the script given to a
 
 - **A script one folder deeper**, as `.claude/hooks/setup.mjs`: `tracewarden projects` lists it among what runs by itself, and no rule tells it.
 - **A text that asks an assistant** for something bad in plain words, without a command. No one can tell it from an honest one by its form.
-- Settings that name a program instead of a command, such as the path of a linter in `.vscode/settings.json`.
+- Settings that name a program instead of a command, such as the path of a linter in `.vscode/settings.json`, and what other editors run when a folder is opened, such as those of JetBrains.
+- What a script does, once it is known to be read: only that it gives a shell, hides a command or mines is looked for in it.
 - What runs when one builds, tests or installs: this is what these commands are for. Only what is odd is said of `package.json`.
 
 ## Alternatives considered

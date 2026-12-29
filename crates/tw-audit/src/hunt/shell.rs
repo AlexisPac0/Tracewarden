@@ -19,7 +19,20 @@ const SHELLS: &[&str] = &[
 ];
 /// What reads a file and runs it in this same shell, or runs its arguments.
 const SOURCES: &[&str] = &["eval", "source", "."];
-const INTERPRETERS: &[&str] = &["python", "perl", "ruby", "node", "php", "lua", "osascript"];
+const INTERPRETERS: &[&str] = &[
+    "python",
+    "perl",
+    "ruby",
+    "node",
+    "nodejs",
+    "bun",
+    "deno",
+    "tsx",
+    "ts-node",
+    "php",
+    "lua",
+    "osascript",
+];
 const FETCHERS: &[&str] = &[
     "curl",
     "wget",
@@ -90,7 +103,7 @@ const HOMES: &[&str] = &["~/", "$HOME/", "${HOME}/", "%h/", "/root/", "/etc/skel
 
 /// Something odd that a text does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Odd {
+pub(crate) enum Odd {
     /// It opens a connection and gives it a shell.
     GivesAShell,
     /// It fetches a program and runs it at once.
@@ -107,10 +120,10 @@ pub(super) enum Odd {
 
 /// Something odd, with the line it is in, from 1, shortened to be shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Found {
-    pub(super) odd: Odd,
-    pub(super) line: usize,
-    pub(super) text: String,
+pub(crate) struct Found {
+    pub(crate) odd: Odd,
+    pub(crate) line: usize,
+    pub(crate) text: String,
 }
 
 /// How a program comes after the one before.
@@ -136,7 +149,7 @@ struct Step {
 }
 
 /// What is odd in `text`, each kind once a line. In the settings of a shell (`is_settings`), a file of the cache is no surprise: prompts keep theirs there.
-pub(super) fn odd(text: &str, is_settings: bool) -> Vec<Found> {
+pub(crate) fn odd(text: &str, is_settings: bool) -> Vec<Found> {
     let steps = steps(text);
     let mut found: Vec<(Odd, usize)> = Vec::new();
     for (at, step) in steps.iter().enumerate() {
@@ -178,7 +191,8 @@ pub(super) fn odd(text: &str, is_settings: bool) -> Vec<Found> {
 }
 
 /// The lines of the settings of a shell that put something in place of `sudo` or `su`, which are given a password.
-pub(super) fn fakes(text: &str) -> Vec<String> {
+#[cfg(unix)]
+pub(crate) fn fakes(text: &str) -> Vec<String> {
     const FAKED: [&str; 4] = ["sudo", "su", "doas", "passwd"];
     let mut found = Vec::new();
     for (at, line) in text.lines().enumerate() {
@@ -224,7 +238,7 @@ pub(super) fn fakes(text: &str) -> Vec<String> {
 }
 
 /// The programs that `line` runs, and the scripts given to them, in order.
-pub(super) fn programs(line: &str) -> Vec<String> {
+pub(crate) fn programs(line: &str) -> Vec<String> {
     let steps = steps(line);
     let of = |step: &Step| {
         runs(&step.words)
@@ -233,6 +247,19 @@ pub(super) fn programs(line: &str) -> Vec<String> {
             .collect::<Vec<_>>()
     };
     steps.iter().flat_map(of).collect()
+}
+
+/// The words of each part of `line` that an interpreter or a shell runs.
+pub(crate) fn given_to_an_interpreter(line: &str) -> Vec<Vec<String>> {
+    let steps = steps(line).into_iter();
+    let words = steps.map(|step| unwrapped(&step.words).to_vec());
+    let is_one = |words: &Vec<String>| {
+        words.first().is_some_and(|program| {
+            let name = name(program);
+            SHELLS.contains(&name) || SOURCES.contains(&name) || INTERPRETERS.contains(&name)
+        })
+    };
+    words.filter(is_one).collect()
 }
 
 /// Cuts a text into the programs that it runs.
@@ -458,7 +485,9 @@ fn is_inline(interpreter: &str, option: &str) -> bool {
         "perl" | "ruby" | "lua" | "osascript" => {
             short.is_some_and(|rest| rest.contains(['e', 'E']))
         }
-        "node" => matches!(option, "-e" | "-p" | "-pe" | "--eval" | "--print"),
+        "node" | "nodejs" | "bun" | "tsx" | "ts-node" => {
+            matches!(option, "-e" | "-p" | "-pe" | "--eval" | "--print")
+        }
         "php" => option == "-r",
         _ => short.is_some_and(|rest| rest.contains('c')),
     }
@@ -485,6 +514,11 @@ fn runs(words: &[String]) -> Vec<&str> {
         let options: Vec<&String> = options.collect();
         let is_inline = name == "eval" || options.iter().any(|option| is_inline(name, option));
         rest = args.get(options.len()..).unwrap_or_default();
+        if matches!(name, "bun" | "deno") && rest.first().is_some_and(|word| word == "run") {
+            let after = rest.iter().skip(1);
+            let options = after.take_while(|word| word.starts_with('-')).count();
+            rest = rest.get(1 + options..).unwrap_or_default();
+        }
         if !is_inline {
             found.extend(
                 rest.first()
@@ -788,7 +822,7 @@ fn mines(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::MAX_SHOWN;
+    use super::super::MAX_SHOWN;
     use super::*;
 
     fn kinds(text: &str) -> Vec<Odd> {
@@ -926,6 +960,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn what_takes_the_place_of_sudo_is_found() {
         for text in [
