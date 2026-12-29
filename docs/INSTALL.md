@@ -310,11 +310,11 @@ Another alert says when a program listens to the keyboard. For a tool of yours t
 ## Suspicious programs
 
 An alert says when a program becomes root without the right to, gives a shell to another machine, runs from memory or from a temporary
-folder. For a tool of yours that does the last two, such as an AppImage or `cargo test`:
+folder. For a tool of yours that does the last two, such as `cargo test`:
 
 ```toml
 [programs]
-allow = ["/home/alice/Applications", "/home/alice/.rustup"]
+allow = ["/home/alice/.rustup"]
 ```
 
 See `tracewarden learn suspicious-programs`.

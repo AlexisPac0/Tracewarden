@@ -35,9 +35,9 @@
         "{path:target.exe}",
         "lancé par {program:actor.exe}"
       ],
-      "tip": "Normal si tu viens d’ouvrir une AppImage ou d’installer quelque chose.",
+      "tip": "Normal si tu viens d’installer quelque chose, ou de compiler un programme.",
       "what": "Tout le monde peut écrire dans ce dossier : c’est là que les attaquants posent leurs outils.",
-      "you": "Probablement, si tu viens d’ouvrir une AppImage, d’installer quelque chose avec un script, ou de compiler un programme."
+      "you": "Probablement, si tu viens d’installer quelque chose avec un script, ou de compiler un programme."
     },
     "TW-EXE-008": {
       "title": "Une bibliothèque est chargée dans tous les programmes",
@@ -337,9 +337,9 @@
       "facts": [
         "{path:target.program} vers {text:target.remote_ip}"
       ],
-      "tip": "Normal si tu viens de lancer un installateur ou une AppImage.",
+      "tip": "Normal si tu viens de lancer un installateur, ou un outil qui en télécharge d’autres.",
       "what": "Il est dans un cache, dans des réglages ou parmi des fichiers temporaires, là où se cachent les voleurs de mots de passe. Il est signalé une fois.",
-      "you": "Probablement, si tu viens de lancer un installateur, une AppImage ou un outil qui en télécharge d’autres, comme uvx ou puppeteer."
+      "you": "Probablement, si tu viens de lancer un installateur, ou un outil qui en télécharge d’autres, comme uvx ou puppeteer."
     },
     "TW-NET-019": {
       "title": "Un programme que tu as installé toi-même va sur Internet",

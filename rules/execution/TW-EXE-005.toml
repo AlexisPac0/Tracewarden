@@ -1,5 +1,5 @@
 # Anyone can write there, and it is emptied by itself: a good place to drop something, a poor one to keep a program. Some tools do it all
-# the same, such as an AppImage and installers: see [programs] allow in /etc/tracewarden/config.toml.
+# the same, such as installers: see [programs] allow in /etc/tracewarden/config.toml.
 format = "tw.rule/1"
 id = "TW-EXE-005"
 title = "A program was started from a temporary folder"

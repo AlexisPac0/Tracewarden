@@ -16,8 +16,7 @@ Do you know why? Honest reasons:
 
 - you started a site you are working on, `python3 -m http.server`, or a container that publishes a port;
 - you installed something that shares: KDE Connect, Steam, Syncthing, a printer, a game with your friends;
-- you turned on SSH;
-- an AppImage: it runs from `/tmp`, in another folder each time.
+- you turned on SSH.
 
 There is nothing to allow: the same program on the same port is told once.
 

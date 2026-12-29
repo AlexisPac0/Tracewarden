@@ -16,8 +16,7 @@ Sais-tu pourquoi ? Les raisons honnêtes :
 
 - tu as lancé un site sur lequel tu travailles, `python3 -m http.server`, ou un conteneur qui publie un port ;
 - tu as installé quelque chose qui partage : KDE Connect, Steam, Syncthing, une imprimante, un jeu avec tes amis ;
-- tu as activé SSH ;
-- une AppImage : elle tourne depuis `/tmp`, dans un autre dossier à chaque fois.
+- tu as activé SSH.
 
 Il n'y a rien à autoriser : le même programme sur le même port n'est signalé qu'une fois.
 

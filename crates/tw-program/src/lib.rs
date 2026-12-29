@@ -5,6 +5,7 @@
 //! So the file it runs is compared with the one that is really at that path.
 
 pub mod disk;
+pub mod images;
 pub mod sockets;
 
 use std::collections::{BTreeSet, HashMap};
@@ -67,6 +68,12 @@ impl Running {
             user,
         })
     }
+
+    /// The path of its program inside its AppImage, if it comes from one: [`Programs::path`] gives the AppImage.
+    #[must_use]
+    pub fn inside_image(&self) -> Option<&str> {
+        self.says.to_str().filter(|says| images::is_inside(says))
+    }
 }
 
 /// Finds the true path of programs.
@@ -74,6 +81,8 @@ impl Running {
 pub struct Programs {
     /// Those of root found before: an update can move or remove the file of a program that still runs.
     known: HashMap<Identity, String>,
+    /// The AppImages that run.
+    images: images::Images,
 }
 
 /// A file, and not another one that was given its inode once it was gone.
@@ -113,8 +122,11 @@ fn is_same(path: &Path, meta: &Metadata) -> bool {
 
 impl Programs {
     /// The path of the program on this machine, whose root is `root`. For one that is not where it says,
-    /// `/proc/<pid>/root/…`: where it is, as seen from here. `homes` are looked in for Flatpaks.
+    /// `/proc/<pid>/root/…`: where it is, as seen from here. `homes` are looked in for Flatpaks. What an AppImage holds is the AppImage.
     pub fn path(&mut self, running: &Running, root: &Path, homes: &[String]) -> String {
+        if let Some(image) = self.image(running, root, homes) {
+            return image;
+        }
         let Ok(meta) = running.program.metadata() else {
             return elsewhere(running);
         };
@@ -133,6 +145,11 @@ impl Programs {
             self.known.insert(id, path.clone());
         }
         path
+    }
+
+    /// The file of the AppImage that `running` comes from; `None` if it comes from none.
+    pub fn image(&mut self, running: &Running, root: &Path, homes: &[String]) -> Option<String> {
+        self.images.of(running, root, homes)
     }
 }
 
