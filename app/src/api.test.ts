@@ -11,7 +11,7 @@ const all = (text: string, pattern: RegExp) =>
 // A command that is missing from one of these is refused, and only the real application says so.
 it("calls only commands that exist and that it is allowed to call", () => {
   const called = all(page, /invoke\("(\w+)"/g);
-  expect(called).toHaveLength(17);
+  expect(called).toHaveLength(18);
   expect(all(main, /commands::(\w+)/g)).toEqual(called);
   expect(all(build, /^ {8}"(\w+)",$/gm)).toEqual(called);
   expect(permissions.map((one) => one.replace("allow-", "").replaceAll("-", "_")).sort()).toEqual(called);

@@ -11,7 +11,7 @@ use tw_api::{
     Activity, AlertStatus, ApprovalStatus, ApprovalsStatus, AskedStatus, DeviceStatus, History,
     NetworkStatus, PauseStatus, ProfileStatus, SeverityStatus, ShownValue, Status,
 };
-use tw_audit::{Finding, OpenPort, Outcome, Report};
+use tw_audit::{Finding, OpenPort, Outcome, Projects, Report};
 use tw_cli::capture::{Now, User};
 use tw_cli::learn::{Language, Sheet};
 use tw_cli::status::StatusError;
@@ -599,6 +599,21 @@ impl FailedView {
             why: safe(&error.to_string()),
         }
     }
+}
+
+/// What was found in the projects, with the text of their files made safe to show.
+pub fn safe_projects(mut found: Projects) -> Projects {
+    for project in &mut found.projects {
+        project.folder = safe(&project.folder);
+        for found in &mut project.found {
+            found.file = safe(&found.file);
+            found.text = safe(&found.text);
+        }
+    }
+    for unread in &mut found.unread {
+        unread.file = safe(&unread.file);
+    }
+    found
 }
 
 fn path_of(path: &Path) -> String {

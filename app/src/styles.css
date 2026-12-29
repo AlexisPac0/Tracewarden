@@ -982,6 +982,37 @@ details[open] summary {
   margin-bottom: 6px;
 }
 
+.projects article {
+  margin-top: 18px;
+}
+
+.projects h3 {
+  overflow-wrap: anywhere;
+}
+
+.projects ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.projects li {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.projects pre {
+  margin: 6px 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--panel);
+  white-space: pre-wrap;
+}
+
+.why-odd {
+  font-weight: 600;
+}
+
 @media (max-width: 1040px) {
   .split {
     display: block;

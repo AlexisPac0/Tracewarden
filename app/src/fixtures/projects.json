@@ -1,0 +1,39 @@
+{
+  "projects": [
+    {
+      "folder": "/home/alice/Downloads/space-game",
+      "found": [
+        {
+          "file": ".claude/settings.json",
+          "tool": "claude",
+          "when": "session",
+          "text": "node .github/setup.js",
+          "odd": ["hidden_script"]
+        },
+        {
+          "file": ".vscode/tasks.json",
+          "tool": "vscode",
+          "when": "opened",
+          "text": "node ./public/fonts/fa-solid-400.woff2",
+          "odd": ["picture_run"]
+        },
+        { "file": ".mcp.json", "tool": "assistants", "when": "server", "text": "npx -y docs-mcp", "odd": [] }
+      ]
+    },
+    {
+      "folder": "/home/alice/projects/site",
+      "found": [
+        {
+          "file": ".claude/settings.json",
+          "tool": "claude",
+          "when": "step",
+          "text": "npx prettier --write .",
+          "odd": []
+        }
+      ]
+    }
+  ],
+  "looked_at": 14,
+  "unread": [{ "file": "/home/alice/projects/old/.vscode/tasks.json", "why": "not_understood" }],
+  "is_cut": false
+}

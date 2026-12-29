@@ -47,7 +47,7 @@ Un projet dit aux outils comment travailler dessus. Un éditeur peut lancer une 
   tracewarden projects                      # all those of your home
   ```
 
-  Il dit ce qui est étrange : un script caché dans des réglages, une image lancée comme un programme, une commande qui en télécharge une autre, cache ce qu'elle fait ou est poussée hors de l'écran, des lettres que personne ne voit dans ce que lit un assistant. `tracewarden projects . && code .` n'ouvre VS Code que s'il n'y a rien de tel.
+  **Vérifier mes projets**, dans l'application, fait la seconde. Les deux disent ce qui est étrange : un script caché dans des réglages, une image lancée comme un programme, une commande qui en télécharge une autre, cache ce qu'elle fait ou est poussée hors de l'écran, des lettres que personne ne voit dans ce que lit un assistant. `tracewarden projects . && code .` n'ouvre VS Code que s'il n'y a rien de tel.
 - Demande que deux personnes acceptent une modification dans les projets que tu partages, et regarde celles qui touchent à ces dossiers comme tu regarderais du code.
 - Ne donne pas à ton assistant le droit de lancer des commandes sans demander, dans un projet qui n'est pas à toi.
 - Garde peu de clés sur cette machine, et des clés qui expirent.

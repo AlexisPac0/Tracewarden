@@ -14,6 +14,7 @@ import {
 import { Decoys } from "./Decoys";
 import { Words } from "./Markdown";
 import { Approvals, ItIsNormal } from "./Normal";
+import { Projects } from "./Projects";
 import { Command, Level } from "./parts";
 import { Stopped } from "./Stopped";
 import { commands, fileName, onWindows } from "./system";
@@ -32,6 +33,7 @@ type Props = {
     | "decoys"
     | "putDecoys"
     | "removeDecoys"
+    | "projects"
   >;
   /** Once something was approved, taken back, or let go on. */
   approved: () => void;
@@ -52,6 +54,7 @@ export function MachineNow({ api, approved, state, machine, score, now }: Props)
       {machine && <Ports ports={machine.ports} />}
       <Devices state={state} now={now} />
       <Decoys api={api} />
+      <Projects api={api} />
       <Approvals approvals={state.approvals} takeBack={api.takeBack} done={approved} now={now} />
       {score && <Security score={score} />}
       {state.profile.name && <WhatItIs profile={state.profile} />}
