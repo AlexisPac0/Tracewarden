@@ -28,7 +28,12 @@ jobs:
         run: |
           stop() { echo "::error::$1"; exit 1; }
           version=$(packaging/version.sh --release)
-          [ "$GITHUB_REF" = refs/heads/main ] || stop "a version is made from main"
+          case $GITHUB_REF in
+            refs/heads/main) ;;
+            # A correction: `release/0.2` makes 0.2.1, and never 0.3.0.
+            "refs/heads/release/${version%.*}") ;;
+            *) stop "$version is made from main, or from release/${version%.*}" ;;
+          esac
           ! git ls-remote --exit-code --tags origin "refs/tags/v$version" || stop "$version is already published: Cargo.toml says which is next"
           packaging/release-notes.sh "$version" >"$GITHUB_STEP_SUMMARY" || stop "CHANGELOG.md says nothing of $version"
           green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count)

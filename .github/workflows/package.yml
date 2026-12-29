@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  # A version has its own: it is made from main too.
+  # A version has its own: it is made from the same branches.
   group: package-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
