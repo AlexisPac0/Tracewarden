@@ -410,7 +410,10 @@ fn a_home_seen_for_the_first_time_is_recorded_in_silence() {
     let files = bench.start(&client);
     let mut conn = bench.accept();
     fs::rename(bench.path("/away"), &home).unwrap();
-    std::thread::sleep(3 * INTERVAL);
+    wait_until("the home is looked at", || {
+        let kept = fs::read_to_string(bench.dir.path().join("state/files"));
+        kept.is_ok_and(|kept| kept.contains("/home/alice/.ssh/authorized_keys"))
+    });
     assert_eq!(client.stats().enqueued, 0, "the keys were there before");
     // From then on, it is a home like another.
     bench.write("/home/alice/.ssh/rc", "/tmp/x\n");
