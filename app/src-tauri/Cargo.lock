@@ -3503,10 +3503,21 @@ dependencies = [
  "serde_json",
  "tw-api",
  "tw-audit",
+ "tw-deception",
  "tw-engine",
  "tw-os",
  "tw-program",
  "tw-schema",
+]
+
+[[package]]
+name = "tw-deception"
+version = "0.3.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "serde",
+ "sha2 0.10.9",
+ "tw-os",
 ]
 
 [[package]]

@@ -87,6 +87,16 @@ pub const EXTENSIONS: &[(&str, &str, &str)] = &[
     (MANAGERS, "dppgmdbiimibapkepcbdbmkaabgiofem", "1Password"),
 ];
 
+/// The names that a decoy may have, in the home or in a folder of it that is not hidden (ADR 0056). A file that has one is a decoy only if it has the mark that
+/// `tw-deception` puts in it: anyone may have a file called this.
+pub const DECOYS: &[&str] = &[
+    "passwords.txt",
+    "mots de passe.txt",
+    "wallet private key.txt",
+    "wallet cle privee.txt",
+    "rootkey.csv",
+];
+
 /// Whether `part`, in the folder of a [`Place`], stands for several folders.
 #[must_use]
 pub fn is_several(part: &str) -> bool {

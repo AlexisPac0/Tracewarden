@@ -9,5 +9,14 @@ authors.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+getrandom.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tw-os.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

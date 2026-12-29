@@ -14,7 +14,7 @@ use tw_audit::Machine;
 use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
 use tw_cli::{
-    approve, audit, bans, devices, internet, learn, pauses, ports, profile, session, status,
+    approve, audit, bans, decoys, devices, internet, learn, pauses, ports, profile, session, status,
 };
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
@@ -160,6 +160,15 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// False secrets in your home, that nobody has a reason to open: a program that does raises an alert. Without a word, lists them. Run it without sudo.
+    Decoys {
+        /// Put them, or take them away.
+        #[arg(value_enum)]
+        want: Option<WantOfDecoys>,
+        /// Print the list as JSON.
+        #[arg(long, conflicts_with = "want")]
+        json: bool,
+    },
     /// Check this machine and print a security score out of 100, with what to fix. Only reads
     /// files; run it as root to check everything.
     Audit {
@@ -244,6 +253,15 @@ enum Switch {
     On,
 }
 
+/// What is wanted of the decoys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum WantOfDecoys {
+    /// Write those that are missing
+    Put,
+    /// Delete them, and nothing else
+    Remove,
+}
+
 /// The languages of the sheets.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 enum Lang {
@@ -271,7 +289,7 @@ impl Command {
             | Self::Verify { .. }
             | Self::Learn { .. }
             | Self::Watch { .. } => "P1",
-            Self::Hunt { .. } => "P2",
+            Self::Decoys { .. } | Self::Hunt { .. } => "P2",
             Self::Lab => "P3",
         }
     }
@@ -398,6 +416,17 @@ fn main() -> ExitCode {
             || pauses::resume(what),
         );
         return conclude(done, *window);
+    }
+    if let Command::Decoys { want, json } = &cli.command {
+        let done = decoys::home().and_then(|home| match want {
+            None if *json => Ok(decoys::render_json(&tw_deception::list(&home))),
+            None => Ok(decoys::render_text(&tw_deception::list(&home))),
+            Some(WantOfDecoys::Put) => {
+                decoys::put(&home, decoys::wording(Language::of_this_session()))
+            }
+            Some(WantOfDecoys::Remove) => decoys::remove(&home),
+        });
+        return conclude(done.map(Some), false);
     }
     if let Command::Devices { json, socket } = &cli.command {
         return match status::fetch(socket) {
