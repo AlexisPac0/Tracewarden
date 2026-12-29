@@ -355,17 +355,19 @@ pub enum Secret {
     Screen,
     /// What was copied, for as long as it is there.
     Clipboard,
-    /// What opens the account of a coding assistant: Claude Code, Codex, Gemini, Cursor (ADR 0055). Since `tw.event/4`, as the next two.
+    /// What opens the account of a coding assistant: Claude Code, Codex, Gemini, Cursor (ADR 0055). Since `tw.event/4`, as the next three.
     AiToken,
     /// What opens a wallet of cryptocurrency, in a program of its own or in an extension of the browser.
     Wallet,
     /// What keeps someone logged in to Discord, Telegram, Steam, Signal or Slack: with it, no password is asked for.
     Session,
+    /// A false secret, that opens nothing: Tracewarden put it there, and nothing has a reason to read it (ADR 0056).
+    Decoy,
 }
 
 impl Secret {
     /// Every kind.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Browser,
         Self::SshKey,
         Self::Keyring,
@@ -381,12 +383,13 @@ impl Secret {
         Self::AiToken,
         Self::Wallet,
         Self::Session,
+        Self::Decoy,
     ];
 
     /// The first version of the schema that has it, but for the first of all, which has none.
     pub(crate) fn since(self) -> Version {
         match self {
-            Self::AiToken | Self::Wallet | Self::Session => Version::V4,
+            Self::AiToken | Self::Wallet | Self::Session | Self::Decoy => Version::V4,
             Self::Keyboard | Self::Screen | Self::Clipboard => Version::V3,
             _ => Version::V2,
         }
@@ -411,6 +414,7 @@ impl Secret {
             Self::AiToken => "ai_token",
             Self::Wallet => "wallet",
             Self::Session => "session",
+            Self::Decoy => "decoy",
         }
     }
 }

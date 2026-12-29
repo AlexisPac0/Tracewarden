@@ -135,6 +135,7 @@ fn may(right: Right) -> String {
         Right::Sessions => {
             "read what keeps you logged in to Discord, Telegram, Steam, Signal and Slack"
         }
+        Right::Decoys => "open the false secrets that Tracewarden put for thieves",
         Right::Encryption => "encrypt your files",
         Right::Capture => "use the webcam and the microphone, and record the screen",
         Right::Input => "listen to the keyboard, and read all that you copy",
@@ -222,9 +223,9 @@ pub(crate) fn check(asked: &Asked) -> Result<(), String> {
             );
         }
     };
-    // The two that have no list of their own there.
+    // Those that have no list of their own there.
     let list = match asked.right {
-        Right::Wallets | Right::Sessions => Right::Secrets,
+        Right::Wallets | Right::Sessions | Right::Decoys => Right::Secrets,
         right => right,
     };
     Err(format!(
@@ -628,6 +629,7 @@ mod tests {
             (Right::Tokens, "[tokens]"),
             (Right::Wallets, "[secrets]"),
             (Right::Sessions, "[secrets]"),
+            (Right::Decoys, "[secrets]"),
         ] {
             let asked = Asked {
                 right,

@@ -14,7 +14,8 @@
 //! `device`, `port`, `connection` and `system` categories and an `actor.ppid` that may be `null`, so one reader covers both: a version 1 event is refused anything
 //! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048),
 //! `target.script` in a `file` event, `seals` (ADR 0049), and the `control` (ADR 0052) and `extension` (ADR 0053)
-//! categories. Version 4 is version 3 plus three more values of `target.secret`: `ai_token`, `wallet` and `session` (ADR 0055).
+//! categories. Version 4 is version 3 plus four more values of `target.secret`: `ai_token`, `wallet` and `session` (ADR 0055), and
+//! `decoy` (ADR 0056).
 //! Journals written by older builds stay readable.
 
 use std::fmt;

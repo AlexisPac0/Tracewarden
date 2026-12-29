@@ -175,6 +175,7 @@ fn right_to(secret: Secret) -> Right {
         Secret::Browser | Secret::SshKey | Secret::Keyring | Secret::GpgKey => Right::Secrets,
         Secret::Wallet => Right::Wallets,
         Secret::Session => Right::Sessions,
+        Secret::Decoy => Right::Decoys,
     }
 }
 

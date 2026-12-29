@@ -779,6 +779,7 @@
       "tokens": "read the tokens of your tools: Git, npm, AWS, coding assistants and the like",
       "wallets": "read your wallets of cryptocurrency",
       "sessions": "read what keeps you logged in to Discord, Telegram, Steam, Signal and Slack",
+      "decoys": "open the false secrets that Tracewarden put for thieves",
       "encryption": "encrypt your files",
       "capture": "use the webcam and the microphone, and record the screen",
       "input": "listen to the keyboard, and read all that you copy",
