@@ -3,7 +3,6 @@
     "TW-DEC-002": {
       "facts": [
         "By {path:actor.exe}",
-        "which runs {path:target.script}",
         "{path:target.path}"
       ],
       "tip": "You opened it yourself? All is well. If not, this program is looking for your passwords.",
