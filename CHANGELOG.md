@@ -13,14 +13,7 @@ something that you wrote or script against does.
 - **It is normal** for a wallet or a chat only lets it read wallets, or sessions, and not your passwords.
 - On Windows, an alert about a secret that Python or Node.js read names the script, and **It is normal** works for it, as on Linux.
 
-### Fixed
-
-- Installing Steam on Linux is no longer taken for a ransomware.
-- Discord installed from a package on Linux is no longer told as a program in an odd place.
-- On Fedora, where Node.js is `node-22`, an alert names the script that it runs, and **It is normal** allows this script only. It named Node.js itself, and would have allowed every script.
-- An AppImage has the name of its file, and no longer the one of the folder in `/tmp` that it makes each time. Its start raises no alert about a temporary folder, and **It is normal** works for it.
-
-## [0.2.0] - 2026-12-28
+## [0.2.1] - 2026-12-29
 
 This version is about the attacks that reach ordinary PCs: thieves of passwords, false technical supports, programs that listen to the keyboard, extensions slipped into the browser. It also acts, when you ask it to.
 
@@ -28,6 +21,8 @@ This version is about the attacks that reach ordinary PCs: thieves of passwords,
 
 It was tried on Fedora 45, Windows 11 and Windows Server 2025, in virtual machines, with real tools and real browsers, and programs of ours that do what a thief does without taking anything. It is still young: expect a false alarm now and then, and please
 [tell us](https://github.com/AlexisPac0/Tracewarden/issues).
+
+0.2.0 was never published: trying more programs showed false alarms, that are corrected here.
 
 **From 0.1.0**, install this version over it: what it knew and your settings are kept. A rule of ours that you had changed is replaced, and yours goes to `rules.old`, beside.
 
@@ -60,6 +55,10 @@ It was tried on Fedora 45, Windows 11 and Windows Server 2025, in virtual machin
 
 ### Fixed
 
+- Installing Steam on Linux raised a critical alert about a ransomware.
+- On Linux, each start of an AppImage raised alerts about a program in a temporary folder. It now has the name of its file.
+- Discord installed from a package on Linux was told as a program in an odd place.
+- On Fedora, where Node.js is `node-22`, an alert named Node.js, and not the script that it runs.
 - On Linux, `tw-act` could not see which program draws the screen, that a pause has to spare: the parent of a ransomware could have been the desktop. It took `mode = "pause"` and a program started by the desktop itself.
 - An update of Tracewarden, on Linux, raised an alert for each of its own rules that it changed (TW-SELF-011). A rule that someone else changes still does.
 - The last lines of a web log could be missed when it was renamed for the night, if nobody had come to the site in the five minutes before.
@@ -109,5 +108,5 @@ The first version. Tracewarden watches a PC with Linux or Windows, says in plain
 - No package for Debian, Ubuntu or Arch yet: they build it from the sources.
 - The packages are for processors of Intel and AMD, 64 bits.
 
-[0.2.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.2.0
+[0.2.1]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.2.1
 [0.1.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.1.0
