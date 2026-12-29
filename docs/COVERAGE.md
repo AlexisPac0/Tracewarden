@@ -22,11 +22,11 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-77 rules, for 50 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+80 rules, for 51 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
-| Coming in | 4 | 11 |
+| Coming in | 5 | 11 |
 | Running a program | 6 | 16 |
 | Staying after a restart | 10 | 20 |
 | Getting more rights | 9 | 13 |
@@ -47,16 +47,17 @@ The most useful for a PC, among what is not seen today:
 | [Valid Accounts](https://attack.mitre.org/techniques/T1078/) | TW-IDN-002, TW-IDN-013, TW-WIN-015 |
 | [Replication Through Removable Media](https://attack.mitre.org/techniques/T1091/) | TW-PHY-001, TW-PHY-014 |
 | [Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) | TW-EXE-003, TW-SVC-001, TW-SVC-009, TW-SVC-010 |
+| [Supply Chain Compromise](https://attack.mitre.org/techniques/T1195/) | TW-AI-002, TW-NET-031 |
 | [Hardware Additions](https://attack.mitre.org/techniques/T1200/) | TW-PHY-001, TW-PHY-013, TW-PHY-014 |
 
-No rule: [External Remote Services](https://attack.mitre.org/techniques/T1133/), [Drive-by Compromise](https://attack.mitre.org/techniques/T1189/), [Supply Chain Compromise](https://attack.mitre.org/techniques/T1195/), [Trusted Relationship](https://attack.mitre.org/techniques/T1199/), [Phishing](https://attack.mitre.org/techniques/T1566/), [Content Injection](https://attack.mitre.org/techniques/T1659/), [Wi-Fi Networks](https://attack.mitre.org/techniques/T1669/).
+No rule: [External Remote Services](https://attack.mitre.org/techniques/T1133/), [Drive-by Compromise](https://attack.mitre.org/techniques/T1189/), [Trusted Relationship](https://attack.mitre.org/techniques/T1199/), [Phishing](https://attack.mitre.org/techniques/T1566/), [Content Injection](https://attack.mitre.org/techniques/T1659/), [Wi-Fi Networks](https://attack.mitre.org/techniques/T1669/).
 
 ### Running a program
 
 | Technique | Rules |
 | --- | --- |
 | [Scheduled Task/Job](https://attack.mitre.org/techniques/T1053/) | TW-EXE-009, TW-WIN-003 |
-| [Command and Scripting Interpreter](https://attack.mitre.org/techniques/T1059/) | TW-EXE-003, TW-EXE-004, TW-NET-004, TW-NET-022, TW-PHY-018, TW-WIN-009, TW-WIN-016, TW-WIN-019 |
+| [Command and Scripting Interpreter](https://attack.mitre.org/techniques/T1059/) | TW-AI-002, TW-EXE-003, TW-EXE-004, TW-EXE-022, TW-NET-004, TW-NET-022, TW-PHY-018, TW-WIN-009, TW-WIN-016, TW-WIN-019 |
 | [Exploitation for Client Execution](https://attack.mitre.org/techniques/T1203/) | TW-EXE-003 |
 | [User Execution](https://attack.mitre.org/techniques/T1204/) | TW-EXE-005, TW-WIN-016, TW-WIN-017 |
 | [Hijack Execution Flow](https://attack.mitre.org/techniques/T1574/) | TW-EXE-008, TW-FIL-001 |
@@ -102,7 +103,7 @@ No rule: [Boot or Logon Initialization Scripts](https://attack.mitre.org/techniq
 | Technique | Rules |
 | --- | --- |
 | [Obfuscated Files or Information](https://attack.mitre.org/techniques/T1027/) | TW-WIN-019 |
-| [Masquerading](https://attack.mitre.org/techniques/T1036/) | TW-NET-018 |
+| [Masquerading](https://attack.mitre.org/techniques/T1036/) | TW-EXE-022, TW-NET-018 |
 | [Process Injection](https://attack.mitre.org/techniques/T1055/) | TW-NET-021 |
 | [Valid Accounts](https://attack.mitre.org/techniques/T1078/) | TW-IDN-002, TW-IDN-013, TW-WIN-015 |
 | [System Binary Proxy Execution](https://attack.mitre.org/techniques/T1218/) | TW-NET-021, TW-WIN-009 |
@@ -167,7 +168,7 @@ No rule: [Data from Removable Media](https://attack.mitre.org/techniques/T1025/)
 | --- | --- |
 | [Application Layer Protocol](https://attack.mitre.org/techniques/T1071/) | TW-NET-018, TW-NET-019 |
 | [Non-Application Layer Protocol](https://attack.mitre.org/techniques/T1095/) | TW-NET-004, TW-NET-020 |
-| [Ingress Tool Transfer](https://attack.mitre.org/techniques/T1105/) | TW-WIN-009 |
+| [Ingress Tool Transfer](https://attack.mitre.org/techniques/T1105/) | TW-NET-031, TW-WIN-009 |
 | [Remote Access Tools](https://attack.mitre.org/techniques/T1219/) | TW-NET-026, TW-NET-027 |
 | [Non-Standard Port](https://attack.mitre.org/techniques/T1571/) | TW-NET-002, TW-NET-017, TW-NET-022 |
 
@@ -177,7 +178,7 @@ No rule: [Data Obfuscation](https://attack.mitre.org/techniques/T1001/), [Fallba
 
 | Technique | Rules |
 | --- | --- |
-| [Exfiltration Over C2 Channel](https://attack.mitre.org/techniques/T1041/) | TW-NET-024, TW-NET-025, TW-NET-030 |
+| [Exfiltration Over C2 Channel](https://attack.mitre.org/techniques/T1041/) | TW-NET-024, TW-NET-025, TW-NET-030, TW-NET-031 |
 | [Exfiltration Over Alternative Protocol](https://attack.mitre.org/techniques/T1048/) | TW-NET-020 |
 | [Exfiltration Over Web Service](https://attack.mitre.org/techniques/T1567/) | TW-NET-024, TW-NET-025, TW-NET-030 |
 

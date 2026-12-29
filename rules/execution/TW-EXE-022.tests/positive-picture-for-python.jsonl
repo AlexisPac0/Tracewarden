@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDT000000000000000000031","time":"2026-12-29T20:00:00Z","host":"pc","source":"ebpf.exec","category":"process","action":"exec","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/bash"},"target":{"exe":"/usr/bin/python3.15","argv":["python3.15","/tmp/logo.PNG"],"uid":1000,"script":"/tmp/logo.PNG"},"container":null,"caused_by":null}

@@ -80,6 +80,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-019 | Extension of the browser from a folder | P2 | In developer mode, no store has looked at it: how thieves add one without the browser asking (ADR 0053) |
 | TW-EXE-020 | Extension put in a browser without its store | P2 | From a file, by a rule, which its user cannot remove, or by another program (ADR 0053) |
 | TW-EXE-021 | Extension from the store added to a browser | P2 | Low: one that sees every page is worth knowing, and honest ones get sold (ADR 0053) |
+| TW-EXE-022 | Program hidden in a picture or a font | P2 | An interpreter runs a file whose name is one of a picture, a font, a sound, a video or a PDF (ADR 0057) |
+| TW-AI-002 | Booby-trapped project | P2 | A script right among the settings of an editor or an assistant was run: how the worms of 2026 go from one project to the next, each time one is opened (ADR 0057) |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022, ADR 0034 on Windows) |
@@ -111,6 +113,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-NET-028 | Firewall turned off | P2 | By a command, a setting of Windows, or a service that does not come back: firewalld, ufw, nftables, iptables, and the firewall of Windows (ADR 0054) |
 | TW-NET-029 | Firewall that lets anyone in | P2 | It is still on: the way in is open by default, or a rule lets anyone reach any program or the remote desktop (ADR 0054) |
 | TW-NET-030 | Decoy opened by what goes to the Internet | P2 | As TW-NET-024, for a decoy. Nothing is stopped for it: what copies documents to a cloud does this too (ADR 0056) |
+| TW-NET-031 | Booby-trapped project that goes to the Internet | P2 | The script of TW-AI-002 went out: with the keys of whoever opened the project, or to bring something in (ADR 0057) |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |
@@ -167,7 +170,6 @@ intelligence that a PC now has, and which attackers have begun to use.
 
 | ID | Idea | Why it matters |
 | --- | --- | --- |
-| TW-AI-002 | Booby-trapped project | A repository can hold instructions or commands that an assistant runs as soon as it is opened: `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, hooks, `.vscode/tasks.json`. [Hundreds had some in December 2026](https://cybernews.com/security/ai-hulud-github-coding-assistant-credential-theft/) |
 | TW-AI-003 | What an assistant does on its own | It runs as its user, so it can read an SSH key or send a file: told when it goes out of the project it was asked about |
 
 The detailed tables, one per domain, will be imported into `docs/catalogue/` as the work starts.

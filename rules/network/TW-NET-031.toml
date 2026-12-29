@@ -1,0 +1,66 @@
+# TW-AI-002, and it went out: nothing among the settings of a project has a reason to (ADR 0057). What it starts, such as `curl`, has its own name and is not seen here.
+format = "tw.rule/3"
+id = "TW-NET-031"
+title = "A script hidden among the settings of a project went to the Internet"
+severity = "high"
+attack = ["T1195.001", "T1041", "T1105"] # Compromise Software Dependencies and Development Tools; Exfiltration Over C2 Channel; Ingress Tool Transfer
+learn = "booby-trapped-projects"
+category = "connection"
+about = ["target.program", "target.remote_ip", "target.remote_port"]
+
+[[match]]
+field = "target.protocol"
+equals = "tcp"
+
+# TW-AI-002 has the same two lists.
+[[match]]
+field = "target.program"
+folder = [
+    ".github",
+    ".vscode",
+    ".claude",
+    ".gemini",
+    ".cursor",
+    ".codex",
+    ".copilot",
+    ".windsurf",
+    ".grok",
+    ".qwen",
+    ".kiro",
+]
+
+[[except]]
+field = "target.program"
+under = [
+    "/home/*/.claude",
+    "/home/*/.gemini",
+    "/home/*/.cursor",
+    "/home/*/.codex",
+    "/home/*/.copilot",
+    "/home/*/.windsurf",
+    "/home/*/.grok",
+    "/home/*/.qwen",
+    "/home/*/.kiro",
+    "/root/.claude",
+    "/root/.gemini",
+    "/root/.cursor",
+    "/root/.codex",
+    "/root/.copilot",
+    "/root/.windsurf",
+    "/root/.grok",
+    "/root/.qwen",
+    "/root/.kiro",
+    'C:\Users\*\.claude',
+    'C:\Users\*\.gemini',
+    'C:\Users\*\.cursor',
+    'C:\Users\*\.codex',
+    'C:\Users\*\.copilot',
+    'C:\Users\*\.windsurf',
+    'C:\Users\*\.grok',
+    'C:\Users\*\.qwen',
+    'C:\Users\*\.kiro',
+]
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]

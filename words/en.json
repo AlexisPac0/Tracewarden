@@ -1,5 +1,14 @@
 {
   "alerts": {
+    "TW-AI-002": {
+      "facts": [
+        "{path:target.script}",
+        "started by {program:actor.exe}"
+      ],
+      "tip": "Close this project and read the script, unless you or your team wrote it.",
+      "what": "Projects hold settings for editors and assistants, that can run a command as soon as they are opened. A script right among them, where nobody looks, is how worms go from one project to the next.",
+      "you": "Possibly, if you or your team put this script there, or if the project was made from a model that does."
+    },
     "TW-DEC-002": {
       "facts": [
         "By {path:actor.exe}",
@@ -112,6 +121,15 @@
       "tip": "Normal if you just added it.",
       "what": "It comes from the store of the browser. One that sees every page sees your passwords: keep only those that you use.",
       "you": "Very likely, if you just clicked on it, or signed in to your browser on this PC."
+    },
+    "TW-EXE-022": {
+      "facts": [
+        "{path:target.script}",
+        "started by {program:actor.exe}"
+      ],
+      "tip": "Close the project or the page it came from: this file is a program.",
+      "what": "Its name says a picture, a font or a sound, and an interpreter ran it as a program. It is a way to hide one where nobody reads. Look at the alerts that follow: it may read your passwords.",
+      "you": "Almost never. Only if you are trying this very trick."
     },
     "TW-FIL-001": {
       "facts": [
@@ -460,6 +478,15 @@
       "tip": "Not your backup? Cut the network: it probably looked for your real passwords too.",
       "what": "The same program opened a false secret, that only a search finds, and went to the Internet. This is what a theft looks like. Cut the network first, then change the passwords you keep on this machine from another device.",
       "you": "Only if it copies your documents to a cloud, or if it is a coding assistant that you asked to go through them."
+    },
+    "TW-NET-031": {
+      "facts": [
+        "{path:target.program}",
+        "connected to {text:target.remote_ip}"
+      ],
+      "tip": "Not a script of your team? Cut the network, and close this project.",
+      "what": "A script right among the settings of a project has no reason to go out. The worms of 2026 did it to send the keys of whoever opened the project. Cut the network, then see which tokens it read in the alerts around this one.",
+      "you": "Possibly, if you or your team put this script there to start or debug the project."
     },
     "TW-PHY-001": {
       "facts": [

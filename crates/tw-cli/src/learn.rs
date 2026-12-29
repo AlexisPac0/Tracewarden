@@ -38,6 +38,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("accounts-changed": "TW-IDN-003", "TW-IDN-015"),
     sheet!("already-inside": "TW-AUD-005", "TW-EXE-006", "TW-EXE-007", "TW-EXE-013", "TW-IDN-005", "TW-KRN-002", "TW-KRN-006", "TW-KRN-007", "TW-NET-023", "TW-SUP-003"),
     sheet!("bans": "TW-RSP-001", "TW-RSP-002", "TW-RSP-004"),
+    sheet!("booby-trapped-projects": "TW-AI-002", "TW-EXE-022", "TW-NET-031"),
     sheet!("browser-extensions": "TW-EXE-019", "TW-EXE-020", "TW-EXE-021"),
     sheet!("changed-programs": "TW-FIL-002"),
     sheet!("decoys": "TW-DEC-002", "TW-NET-030"),
