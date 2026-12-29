@@ -4,14 +4,13 @@ mod doors;
 mod files;
 mod kernel;
 mod running;
-mod shell;
 mod startup;
 
 use std::sync::atomic::AtomicU64;
 
 use tw_os::extensions::OF_LINUX;
 
-use super::{Hunted, Key, Kind, Notes, Start, extensions, key_shown, shortened};
+use super::{Hunted, Key, Kind, Notes, Start, extensions, key_shown, shell, shortened};
 use crate::machine::Machine;
 use crate::packages::{Owned, PackagesError};
 use crate::tree::Tree;

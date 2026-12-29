@@ -15,6 +15,7 @@
 mod check;
 mod hunt;
 mod open_port;
+mod projects;
 mod score;
 mod services;
 
@@ -42,6 +43,7 @@ pub use open_port::{OpenPort, Program};
 pub use packages::{Change, Comparison, Difference, PackagesError, compare_packages};
 #[cfg(unix)]
 pub use ports::open_ports;
+pub use projects::{Found, Odd, Project, Projects, Tool, Unread, When, Why, projects};
 pub use score::Score;
 pub use tw_schema::Protocol;
 #[cfg(windows)]
