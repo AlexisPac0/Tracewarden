@@ -56,7 +56,7 @@ at that path**. `actor.exe` is:
 
 - the path, when they are the same file, or when the file was replaced by an update since;
 - for Flatpak, whose programs live in a world of their own under `/app`, the path of the same file on the machine;
-- for an AppImage, the AppImage (since 0.3.0, below);
+- for an AppImage, the AppImage (since 0.2.1, below);
 - otherwise `/proc/<pid>/root/…`: true, and in no list of honest programs.
 
 A rule can thus trust a path that only root can write.
