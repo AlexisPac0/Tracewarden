@@ -491,8 +491,10 @@ fn scout(config: &SecretsConfig, gate: &Gate, watched: &Mutex<Arc<Watched>>, sto
             &before,
             &mut |file, is_folder| gate.mark(file, is_folder),
             &mut |path, error| {
-                // Links that Chrome leaves beside its profiles while it runs: they lead to none.
-                if path.contains("/Singleton") {
+                // Links that Chrome leaves beside its profiles while it runs, which lead to none, and those of the Steam of Flatpak to the browsers of
+                // the home, which are watched where they are.
+                if path.contains("/Singleton") || path.contains("/com.valvesoftware.Steam/config/")
+                {
                     return;
                 }
                 if told.insert(path.to_owned()) {
