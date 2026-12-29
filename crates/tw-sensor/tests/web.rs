@@ -303,10 +303,14 @@ fn a_new_log_is_read_whole_and_one_that_is_gone_is_let_go() {
     conn.expect(new, "first\n");
     bench.add("/var/log/nginx/error.log", "not this one\n");
     fs::remove_file(bench.path(new)).unwrap();
-    std::thread::sleep(Duration::from_millis(400));
-    bench.add(LOG, "one\n");
-    conn.expect(LOG, "one\n");
-    wait_until("it is let go", || bench.places()["logs"].get(new).is_none());
+    // The places are written with a line. On a busy machine, the first ones can come before the log is found to be gone.
+    let deadline = Instant::now() + PATIENCE;
+    while bench.places()["logs"].get(new).is_some() {
+        assert!(Instant::now() < deadline, "it was never let go");
+        bench.add(LOG, "one\n");
+        conn.expect(LOG, "one\n");
+        std::thread::sleep(INTERVAL);
+    }
     // Back, it is a new one.
     bench.add(new, "again\n");
     conn.expect(new, "again\n");
