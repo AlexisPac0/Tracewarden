@@ -19,7 +19,7 @@ vouches for.
 **Was it you?** Honest reasons:
 
 - a tool that fetches others and runs them from a cache: `uvx`, `npx`, puppeteer, `go run`;
-- an AppImage, which runs from `/tmp`, or an installer on Windows, which runs from `Temp`;
+- an installer on Windows, which runs from `Temp`;
 - a script of yours that uses `/dev/tcp` to see whether a site answers.
 
 Each is told once, even after an update. For a tool that makes a new folder each time, in `/etc/tracewarden/config.toml`:

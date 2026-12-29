@@ -31,9 +31,9 @@
         "{path:target.exe}",
         "started by {program:actor.exe}"
       ],
-      "tip": "Fine if you just opened an AppImage, or installed something.",
+      "tip": "Fine if you just installed something, or compiled a program.",
       "what": "Anyone can write in this folder, so this is where attackers drop their tools.",
-      "you": "Likely, if you just opened an AppImage, installed something with a script, or compiled a program."
+      "you": "Likely, if you just installed something with a script, or compiled a program."
     },
     "TW-EXE-008": {
       "facts": [
@@ -303,9 +303,9 @@
       "facts": [
         "{path:target.program} to {text:target.remote_ip}"
       ],
-      "tip": "Fine if you just started an installer or an AppImage.",
+      "tip": "Fine if you just started an installer, or a tool that fetches others.",
       "what": "It is in a cache, in settings or among temporary files, where thieves of passwords hide. It is told once.",
-      "you": "Likely, if you just started an installer, an AppImage or a tool that fetches others, such as uvx or puppeteer."
+      "you": "Likely, if you just started an installer, or a tool that fetches others, such as uvx or puppeteer."
     },
     "TW-NET-019": {
       "facts": [

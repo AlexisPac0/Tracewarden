@@ -56,9 +56,23 @@ at that path**. `actor.exe` is:
 
 - the path, when they are the same file, or when the file was replaced by an update since;
 - for Flatpak, whose programs live in a world of their own under `/app`, the path of the same file on the machine;
+- for an AppImage, the AppImage (since 0.3.0, below);
 - otherwise `/proc/<pid>/root/…`: true, and in no list of honest programs.
 
 A rule can thus trust a path that only root can write.
+
+### An AppImage is one file
+
+An AppImage shows what it holds in `/tmp/.mount_…`, a new folder each time, that even root cannot look into, and starts the program that is in it. Its path was told as it is: each start of an editor raised seven alerts about a program in a temporary folder,
+that nobody could approve, as the path was never the same again.
+
+What is in that folder comes through FUSE: a process of the AppImage answers for each file. **The kernel numbers this line, and says the number on both sides**: as the disk that the program is on (`/proc/<pid>/maps`), and for the open `/dev/fuse` of
+the process that answers (`/proc/<pid>/fdinfo`, since 2025). So the sensor goes from the program to the process that answers, and from there to its file, which it checks as any other. `actor.exe` and `target.exe` are then `/home/alice/Applications/Editor.AppImage`, for
+all that it holds.
+
+On an older kernel, which does not say the number of an open `/dev/fuse`, it is the only AppImage that runs, or nobody.
+
+A program made for it can lie: it opens the line itself, then starts an honest AppImage that keeps it open. It would pass for this one. It could as well slip a library into it, which nothing here sees either.
 
 ### Rights: a powerful one, given up at once
 

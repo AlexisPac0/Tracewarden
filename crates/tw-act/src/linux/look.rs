@@ -37,8 +37,9 @@ pub(crate) fn look(pid: u32, programs: &mut Programs) -> Option<Facts> {
     let exe = programs.path(&running, machine(), &homes_of(Path::new("/")));
     let read = |name: &str| fs::read_to_string(format!("/proc/{pid}/{name}")).ok();
     let age = age(&read("stat")?, &fs::read_to_string("/proc/uptime").ok()?)?;
-    let tool = control::tool_of(&exe, &[]);
-    // An AppImage runs from a disk that only its owner can look at. The path is the one that they know.
+    // An AppImage can have any name. What it holds has its own.
+    let tool = control::tool_of(running.inside_image().unwrap_or(&exe), &[]);
+    // Where its file is not known, the path inside is better than nothing.
     let shown = exe.strip_prefix(&format!("/proc/{pid}/root"));
     let exe = tool.as_ref().and(shown).unwrap_or(&exe).to_owned();
     Some(Facts {
