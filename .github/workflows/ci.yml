@@ -56,7 +56,7 @@ jobs:
     runs-on: windows-latest
     env:
       # What exists for Windows (ADR 0031).
-      PACKAGES: -p tw-os -p tw-schema -p tw-engine -p tw-api -p tw-audit -p tw-core -p tw-sensor -p tw-act -p tw-cli
+      PACKAGES: -p tw-os -p tw-schema -p tw-engine -p tw-api -p tw-audit -p tw-deception -p tw-core -p tw-sensor -p tw-act -p tw-cli
     defaults:
       run:
         shell: bash

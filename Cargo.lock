@@ -1152,6 +1152,7 @@ dependencies = [
  "tw-api",
  "tw-audit",
  "tw-core",
+ "tw-deception",
  "tw-engine",
  "tw-os",
  "tw-program",
@@ -1189,6 +1190,13 @@ dependencies = [
 [[package]]
 name = "tw-deception"
 version = "0.3.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "serde",
+ "sha2",
+ "tempfile",
+ "tw-os",
+]
 
 [[package]]
 name = "tw-engine"

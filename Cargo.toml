@@ -36,6 +36,7 @@ tw-api = { path = "crates/tw-api" }
 tw-engine = { path = "crates/tw-engine" }
 tw-audit = { path = "crates/tw-audit" }
 tw-program = { path = "crates/tw-program" }
+tw-deception = { path = "crates/tw-deception" }
 # Only as a dev-dependency of tw-cli, for end-to-end tests: the CLI never links the daemon.
 tw-core = { path = "crates/tw-core" }
 # Only as a dev-dependency of tw-core: production tw-core never links what runs as root.
@@ -44,6 +45,8 @@ tw-act = { path = "crates/tw-act" }
 # links it.
 tw-sensor = { path = "crates/tw-sensor" }
 clap = { version = "4", features = ["derive"] }
+# What the system draws at random, for the decoys. ulid uses it already.
+getrandom = { version = "0.4", default-features = false, features = ["std"] }
 jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
