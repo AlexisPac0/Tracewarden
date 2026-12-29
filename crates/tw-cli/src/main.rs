@@ -113,7 +113,7 @@ enum Command {
         /// The number of the alert, as `tracewarden watch` shows it. Run it as root, or as an administrator.
         #[arg(value_name = "NUMBER", conflicts_with_all = ["right", "tool", "remove", "json"])]
         alert: Option<u64>,
-        /// Without an alert, what to allow: secrets, tokens, encryption, capture, input or programs. As the lists of the configuration do.
+        /// Without an alert, what to allow: secrets, tokens, wallets, sessions, encryption, capture, input or programs.
         #[arg(long, requires = "program", conflicts_with_all = ["remove", "json"], value_parser = right)]
         right: Option<Right>,
         /// A tool that may let someone elsewhere control this machine, such as AnyDesk.

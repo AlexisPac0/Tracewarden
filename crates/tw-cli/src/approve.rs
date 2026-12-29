@@ -129,8 +129,12 @@ fn who(program: &FilePath, script: Option<&FilePath>) -> String {
 /// What a right gives, after "may".
 fn may(right: Right) -> String {
     match right {
-        Right::Secrets => "read your passwords, your private keys and your tokens",
-        Right::Tokens => "read the tokens of your tools: Git, npm, AWS and the like",
+        Right::Secrets => "read your passwords, your private keys, your tokens, your wallets and your open sessions",
+        Right::Tokens => "read the tokens of your tools: Git, npm, AWS, coding assistants and the like",
+        Right::Wallets => "read your wallets of cryptocurrency",
+        Right::Sessions => {
+            "read what keeps you logged in to Discord, Telegram, Steam, Signal and Slack"
+        }
         Right::Encryption => "encrypt your files",
         Right::Capture => "use the webcam and the microphone, and record the screen",
         Right::Input => "listen to the keyboard, and read all that you copy",
@@ -218,9 +222,14 @@ pub(crate) fn check(asked: &Asked) -> Result<(), String> {
             );
         }
     };
+    // The two that have no list of their own there.
+    let list = match asked.right {
+        Right::Wallets | Right::Sessions => Right::Secrets,
+        right => right,
+    };
     Err(format!(
         "{why}. If you are sure, write it yourself under [{}] in {CONFIG}",
-        asked.right.as_str()
+        list.as_str()
     ))
 }
 
@@ -610,6 +619,24 @@ mod tests {
         let english = Words::new(Language::English, "").unwrap();
         for right in Right::ALL {
             assert_eq!(english.approve.rights[right.as_str()], may(right));
+        }
+    }
+
+    #[test]
+    fn what_is_refused_is_for_a_list_that_exists() {
+        for (right, list) in [
+            (Right::Tokens, "[tokens]"),
+            (Right::Wallets, "[secrets]"),
+            (Right::Sessions, "[secrets]"),
+        ] {
+            let asked = Asked {
+                right,
+                program: path("/usr/bin/cat"),
+                script: None,
+                tool: None,
+            };
+            let why = check(&asked).unwrap_err();
+            assert!(why.contains(list), "{why}");
         }
     }
 
