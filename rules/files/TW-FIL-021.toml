@@ -1,0 +1,146 @@
+# A wallet in a file is worth what is in it, and nobody can give it back. The browsers are here too: many wallets are extensions, and keep their files in the
+# folder of the browser (ADR 0055).
+format = "tw.rule/1"
+id = "TW-FIL-021"
+title = "A program read a wallet of cryptocurrency"
+severity = "high"
+attack = ["T1005", "T1657"]             # Data from Local System, Financial Theft
+learn = "wallets-sessions"
+category = "file"
+about = ["actor.exe", "target.path"]
+
+[[match]]
+field = "target.secret"
+equals = "wallet"
+
+[[except]]
+field = "actor.exe"
+under = [
+    # The wallets themselves, from the packages of Linux.
+    "/usr/bin/bitcoin-qt",
+    "/usr/bin/bitcoind",
+    "/usr/bin/bitcoin-wallet",
+    "/usr/libexec/bitcoin-node",
+    "/usr/libexec/bitcoin-gui",
+    "/usr/bin/geth",
+    "/usr/bin/monero-wallet-cli",
+    "/usr/bin/monero-wallet-gui",
+    "/usr/bin/monero-wallet-rpc",
+    "/opt/sparrowwallet",
+    "/opt/sparrow",
+    "/opt/Exodus",
+    "/opt/Guarda",
+    "/var/lib/flatpak/app/org.electrum.electrum",
+    "/var/lib/flatpak/app/org.bitcoincore.bitcoin-qt",
+    "/var/lib/flatpak/app/org.getmonero.Monero",
+    "/var/lib/flatpak/app/io.exodus.Exodus",
+]
+
+[[except]]
+field = "target.script"
+in = [
+    # Electrum is written in Python. Only root writes there.
+    "/usr/bin/electrum",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # The same on Windows, for everyone, then for one user, `*`.
+    'C:\Program Files\Bitcoin',
+    'C:\Program Files\Electrum',
+    'C:\Program Files (x86)\Electrum',
+    'C:\Program Files\Sparrow',
+    'C:\Program Files\Monero GUI Wallet',
+    'C:\Program Files\WasabiWallet',
+    'C:\Users\*\AppData\Local\exodus',
+    'C:\Users\*\AppData\Local\Programs\atomic\Atomic Wallet.exe',
+    'C:\Users\*\AppData\Local\Programs\Guarda\Guarda.exe',
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Firefox and its family, Thunderbird: Fedora, then Debian, Ubuntu and Arch.
+    "/usr/lib64/firefox",
+    "/usr/lib/firefox",
+    "/usr/lib/firefox-esr",
+    "/usr/lib64/thunderbird",
+    "/usr/lib/thunderbird",
+    "/usr/share/librewolf",
+    "/usr/lib/librewolf",
+    # Chrome and its family.
+    "/opt/google/chrome",
+    "/opt/google/chrome-beta",
+    "/opt/google/chrome-unstable",
+    "/usr/lib64/chromium-browser",
+    "/usr/lib/chromium-browser",
+    "/usr/lib64/chromium",
+    "/usr/lib/chromium",
+    "/opt/brave.com",
+    "/opt/microsoft/msedge",
+    "/opt/vivaldi",
+    "/usr/lib64/opera",
+    "/usr/lib/x86_64-linux-gnu/opera",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    "/var/lib/flatpak/app/org.mozilla.firefox",
+    "/var/lib/flatpak/app/org.mozilla.Thunderbird",
+    "/var/lib/flatpak/app/org.mozilla.thunderbird",
+    "/var/lib/flatpak/app/io.gitlab.librewolf-community",
+    "/var/lib/flatpak/app/app.zen_browser.zen",
+    "/var/lib/flatpak/app/net.waterfox.waterfox",
+    "/var/lib/flatpak/app/com.google.Chrome",
+    "/var/lib/flatpak/app/org.chromium.Chromium",
+    "/var/lib/flatpak/app/com.brave.Browser",
+    "/var/lib/flatpak/app/com.microsoft.Edge",
+    "/var/lib/flatpak/app/com.vivaldi.Vivaldi",
+    "/var/lib/flatpak/app/com.opera.Opera",
+    "/snap/firefox",
+    "/snap/thunderbird",
+    "/snap/chromium",
+    "/snap/brave",
+    "/snap/opera",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # Browsers of Windows.
+    'C:\Program Files\Mozilla Firefox',
+    'C:\Program Files\Mozilla Thunderbird',
+    'C:\Program Files\LibreWolf',
+    'C:\Program Files\Waterfox',
+    'C:\Program Files\Zen Browser',
+    'C:\Program Files\Google\Chrome',
+    'C:\Program Files (x86)\Google\Chrome',
+    'C:\Program Files\Google\Chrome Beta',
+    'C:\Program Files\BraveSoftware\Brave-Browser',
+    'C:\Program Files (x86)\Microsoft\Edge',
+    'C:\Program Files (x86)\Microsoft\EdgeCore',
+    'C:\Program Files\Vivaldi',
+    'C:\Program Files\Opera',
+]
+
+[[except]]
+field = "actor.exe"
+in = [
+    # Installed for one user, `*`, who can change them: only the program itself, and never its folder.
+    'C:\Users\*\AppData\Local\Google\Chrome\Application\chrome.exe',
+    'C:\Users\*\AppData\Local\Google\Chrome SxS\Application\chrome.exe',
+    'C:\Users\*\AppData\Local\Chromium\Application\chrome.exe',
+    'C:\Users\*\AppData\Local\BraveSoftware\Brave-Browser\Application\brave.exe',
+    'C:\Users\*\AppData\Local\Vivaldi\Application\vivaldi.exe',
+    'C:\Users\*\AppData\Local\Programs\Opera\opera.exe',
+    'C:\Users\*\AppData\Local\Programs\Opera GX\opera.exe',
+    'C:\Users\*\AppData\Local\Mozilla Firefox\firefox.exe',
+]

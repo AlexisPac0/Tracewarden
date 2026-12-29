@@ -9,15 +9,15 @@ L'alerte nomme le programme, les fichiers qu'il a lus et l'adresse.
 
 | Alerte | Ce qui a été lu | Ce qu'il faut en penser |
 | --- | --- | --- |
-| TW-NET-024 | Les mots de passe ou les cookies d'un navigateur, le trousseau, une clé GnuPG | Critique : agis d'abord, cherche la raison ensuite |
-| TW-NET-025 | Une clé SSH, un jeton de npm ou de GitHub, les clés d'un cloud | Élevée : un de tes outils peut le faire. Connais-tu celui-ci ? |
+| TW-NET-024 | Les mots de passe ou les cookies d'un navigateur, le trousseau, une clé GnuPG, un portefeuille de cryptomonnaies, ou ce qui te garde connecté à Discord, Telegram, Steam, Signal ou Slack | Critique : agis d'abord, cherche la raison ensuite |
+| TW-NET-025 | Une clé SSH, un jeton de npm ou de GitHub, les clés d'un cloud, la connexion d'un assistant de code | Élevée : un de tes outils peut le faire. Connais-tu celui-ci ? |
 
 **Elle ne dit pas ce qui a été envoyé** : Tracewarden ne regarde pas dans les connexions. Elle dit que le programme avait les deux en main.
 
 Sais-tu pourquoi ? Les raisons honnêtes :
 
 - une sauvegarde qui part dans un cloud, ou un outil qui copie tes dossiers sur une autre machine ;
-- un navigateur qui est dans ton dossier personnel, ou que Tracewarden ne connaît pas ;
+- un navigateur, un portefeuille ou une messagerie qui est dans ton dossier personnel, ou que Tracewarden ne connaît pas ;
 - un éditeur, ou un outil pour un cloud, qui se sert de ta clé pour toi.
 
 Dans ce cas, clique sur **C'est normal** sous l'alerte qui dit ce qu'il a lu, dans l'application, ou lance `sudo tracewarden approve 1234`, avec son numéro : un programme qui a le droit de lire n'est plus suivi. Aucun script ne peut être autorisé pour les mots de passe. Pour tout un dossier, écris-le dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core` :
@@ -106,7 +106,7 @@ Sur ta propre machine, avec une clé faite pour ça et qui ne sert à rien. Rien
 ## Pour aller plus loin
 
 - [MITRE ATT&CK, comment les données sortent](https://attack.mitre.org/tactics/TA0010/)
-- `tracewarden learn stolen-secrets` et `tracewarden learn developer-tokens` : chaque sorte de secret, et ce qu'elle ouvre
+- `tracewarden learn stolen-secrets`, `tracewarden learn wallets-sessions` et `tracewarden learn developer-tokens` : chaque sorte de secret, et ce qu'elle ouvre
 - `tracewarden learn outgoing-connections` : les autres alertes sur les programmes qui sortent
 - `docs/adr/0047-secrets-that-leave.md` : comment les deux sont rapprochés, et ce que ça coûte
 - `docs/adr/0050-stopping-a-thief-of-passwords.md` : qui est arrêté, qui ne l'est jamais, et ce qui a été mesuré

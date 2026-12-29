@@ -90,6 +90,9 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-017 | Token of Git or GitHub read | P1 | It opens private code, and writes in it |
 | TW-FIL-018 | Keys of a cloud or of servers read | P1 | AWS, Google Cloud, Azure, Kubernetes, the registries of Docker |
 | TW-FIL-019 | Several kinds of secrets read | P1 | A tool reads its own. A thief takes all it finds, whatever program it runs as |
+| TW-FIL-020 | Login of a coding assistant read | P2 | Claude Code, Codex, Gemini, Copilot, Cursor and others keep one in the home, and [thieves of passwords now look for it](https://www.security.com/threat-intelligence/aoki-infostealer-ai-targeting) (ADR 0055) |
+| TW-FIL-021 | Wallet of cryptocurrency read | P2 | Programs such as Bitcoin Core or Electrum, and extensions such as MetaMask: nobody can give the money back (ADR 0055) |
+| TW-FIL-022 | Open session read | P2 | Discord, Telegram, Steam, Signal and Slack stay logged in thanks to a file: copied, it opens the account without a password (ADR 0055) |
 | TW-SUP-003 | Program of no package among those of the system | P2 | By hand, they go to `/usr/local`. `tracewarden hunt` |
 | TW-NET-002 | New program that others can connect to | P1 | Told once for each port, with the program (ADR 0024, ADR 0037 on Windows). On a PC, the firewall often lets it in |
 | TW-NET-004 | Shell connected to another machine | P2 | A backdoor calls its owner more often than it waits: no box stops what goes out (ADR 0039) |
@@ -162,7 +165,6 @@ intelligence that a PC now has, and which attackers have begun to use.
 
 | ID | Idea | Why it matters |
 | --- | --- | --- |
-| TW-AI-001 | Keys of coding assistants read | Claude Code, Codex, Gemini and others keep a key in the home. [Thieves of passwords now copy these folders](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/12/CSA_research_note_mops_stealer_ai_agent_config_theft_20261213-csa-styled.pdf) |
 | TW-AI-002 | Booby-trapped project | A repository can hold instructions or commands that an assistant runs as soon as it is opened: `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, hooks, `.vscode/tasks.json`. [Hundreds had some in December 2026](https://cybernews.com/security/ai-hulud-github-coding-assistant-credential-theft/) |
 | TW-AI-003 | What an assistant does on its own | It runs as its user, so it can read an SSH key or send a file: told when it goes out of the project it was asked about |
 | TW-AI-004 | Decoys for whoever tries everything | A false password that nothing has a reason to use. A program that searches fast and wide should find it before the real ones. With the domain DEC |

@@ -9,15 +9,15 @@ names the program, the files it read, and the address.
 
 | Alert | What was read | What to think |
 | --- | --- | --- |
-| TW-NET-024 | The passwords or the cookies of a browser, the keyring, a GnuPG key | Critical: act first, and look for the reason after |
-| TW-NET-025 | An SSH key, a token of npm or GitHub, the keys of a cloud | High: a tool of yours may do it. Do you know this one? |
+| TW-NET-024 | The passwords or the cookies of a browser, the keyring, a GnuPG key, a wallet of cryptocurrency, or what keeps you logged in to Discord, Telegram, Steam, Signal or Slack | Critical: act first, and look for the reason after |
+| TW-NET-025 | An SSH key, a token of npm or GitHub, the keys of a cloud, the login of a coding assistant | High: a tool of yours may do it. Do you know this one? |
 
 **It does not say what was sent**: Tracewarden does not look inside connections. It says that the program had both in hand.
 
 Do you know why? Honest reasons:
 
 - a backup that goes to a cloud, or a tool that copies your folders to another machine;
-- a browser that is in your home, or one that Tracewarden does not know;
+- a browser, a wallet or a chat that is in your home, or one that Tracewarden does not know;
 - an editor, or a tool for a cloud, that uses your key for you.
 
 Then click on **It is normal** under the alert about what it read, in the application, or run `sudo tracewarden approve 1234`, with its number: a program that is allowed to read is followed no more. No script can be approved for passwords. For a whole folder, write it in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`:
@@ -106,7 +106,7 @@ On your own machine, with a key made for this and used for nothing. Nothing of i
 ## Go further
 
 - [MITRE ATT&CK, how data is taken out](https://attack.mitre.org/tactics/TA0010/)
-- `tracewarden learn stolen-secrets` and `tracewarden learn developer-tokens`: each kind of secret, and what it opens
+- `tracewarden learn stolen-secrets`, `tracewarden learn wallets-sessions` and `tracewarden learn developer-tokens`: each kind of secret, and what it opens
 - `tracewarden learn outgoing-connections`: the other alerts about programs that go out
 - `docs/adr/0047-secrets-that-leave.md`: how the two are put together, and what it costs
 - `docs/adr/0050-stopping-a-thief-of-passwords.md`: who is stopped, who never is, and what was measured

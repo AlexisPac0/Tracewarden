@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDM00000000000000AW00021","time":"2026-12-29T00:20:00Z","host":"pc","source":"fanotify.secrets","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/python3.15"},"target":{"path":"/home/alice/.electrum/wallets/default_wallet","secret":"wallet","script":"/usr/bin/electrum-x"},"container":null,"caused_by":null}

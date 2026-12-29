@@ -1,5 +1,7 @@
 //! Whose secret a file is, from where it is.
 
+use tw_os::secrets;
+
 /// What a file holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Place {
@@ -60,7 +62,43 @@ const OTHERS: &[(&str, &str, &str)] = &[
     ("/.kube/", "yours", "Kubernetes"),
     ("/.docker/", "yours", "Docker"),
     ("/containers/", "yours", "Podman"),
+    // What thieves take since 2026 (ADR 0055): the coding assistants.
+    ("/.claude/", "yours", "Claude"),
+    ("/.codex/", "yours", "Codex"),
+    ("/.gemini/", "yours", "Gemini"),
+    ("/.copilot/", "yours", "Copilot"),
+    ("/github-copilot/", "yours", "Copilot"),
+    ("/opencode/", "yours", "opencode"),
+    ("/.qwen/", "yours", "Qwen"),
+    ("/goose/", "yours", "Goose"),
+    ("/cursor/", "yours", "Cursor"),
+    ("/windsurf/", "yours", "Windsurf"),
+    // The wallets.
+    ("bitcoin", "wallet", "Bitcoin"),
+    ("/litecoin/", "wallet", "Litecoin"),
+    ("/.litecoin/", "wallet", "Litecoin"),
+    ("dogecoin/", "wallet", "Dogecoin"),
+    ("electrum/wallets/", "wallet", "Electrum"),
+    ("/exodus.wallet/", "wallet", "Exodus"),
+    ("/atomic/", "wallet", "Atomic"),
+    ("/guarda/", "wallet", "Guarda"),
+    ("sparrow/wallets/", "wallet", "Sparrow"),
+    ("walletwasabi/", "wallet", "Wasabi"),
+    ("/coinomi/", "wallet", "Coinomi"),
+    ("/monero/", "wallet", "Monero"),
+    ("ethereum/", "wallet", "Ethereum"),
+    ("/solana/", "wallet", "Solana"),
+    // Where someone stays logged in.
+    ("/discord", "session", "Discord"),
+    ("/vesktop/", "session", "Discord"),
+    ("/tdata/", "session", "Telegram"),
+    ("/steam/local.vdf", "session", "Steam"),
+    ("/signal/", "session", "Signal"),
+    ("/slack/", "session", "Slack"),
 ];
+
+/// Where Chrome keeps what its extensions write, each in a folder that has its number.
+const EXTENSIONS: &str = "/local extension settings/";
 
 /// What the file at `path` holds, if it is in `home`: only then is it the reader's.
 pub(super) fn of(path: &str, home: &str) -> Option<Place> {
@@ -71,8 +109,21 @@ pub(super) fn of(path: &str, home: &str) -> Option<Place> {
         name if COOKIES.contains(&name) => Some("cookies"),
         _ => None,
     };
-    if let Some(kind) = kind {
-        let (_, name) = BROWSERS.iter().find(|(part, _)| inside.contains(part))?;
+    if let Some((_, extension)) = inside.split_once(EXTENSIONS) {
+        let (number, _) = extension.split_once('/')?;
+        let (kind, _, name) = secrets::EXTENSIONS
+            .iter()
+            .find(|(_, known, _)| *known == number)?;
+        let kind = if *kind == secrets::WALLETS {
+            "wallet"
+        } else {
+            "passwords"
+        };
+        return Some(Place { kind, name });
+    }
+    let browser = BROWSERS.iter().find(|(part, _)| inside.contains(part));
+    // Slack has cookies too, and is no browser.
+    if let Some((kind, (_, name))) = kind.zip(browser) {
         return Some(Place { kind, name });
     }
     let (_, kind, name) = OTHERS.iter().find(|(part, _, _)| inside.contains(part))?;

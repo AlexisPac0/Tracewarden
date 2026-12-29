@@ -1,6 +1,6 @@
 # Tokens of developers
 
-For the alerts TW-FIL-016, TW-FIL-017, TW-FIL-018 and TW-FIL-019.
+For the alerts TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019 and TW-FIL-020.
 
 ## What happened
 
@@ -11,6 +11,7 @@ A program opened a file that your developer tools use to log in without asking y
 | TW-FIL-016 | The token of npm, PyPI or crates.io | Your packages: a thief publishes a new version in your name |
 | TW-FIL-017 | The token of Git, GitHub or GitLab | Your code, private too, to read and to write |
 | TW-FIL-018 | The keys of AWS, Google Cloud, Azure, Kubernetes or Docker | Your servers, and what they cost |
+| TW-FIL-020 | The login of a coding assistant: Claude Code, Codex, Gemini, Copilot, Cursor, Windsurf, opencode | Your assistant, in your name and on your bill |
 | TW-FIL-019 | Three kinds of secrets by one program in a minute, passwords and SSH keys included | All of it. **Take this one for a theft until you know better** |
 
 Do you know why? Honest reasons:
@@ -18,6 +19,7 @@ Do you know why? Honest reasons:
 - you just used `aws`, `gcloud` or another tool that runs in Python;
 - your `node` comes from `nvm`, so it is in your home, where any program of yours can replace it: Tracewarden does not trust it by itself;
 - a program you are writing talks to a cloud;
+- a tool of yours looks at how much of your coding assistant is left, or starts it for you;
 - you ran a backup, or searched your whole home with `grep`.
 
 Then click on **It is normal** under the alert, in the application, or run `sudo tracewarden approve 1234`, with its number. This program or this script may then do it, and nothing else, until its file changes. For a whole folder, write it in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`:
@@ -34,7 +36,7 @@ both.
 working**. So:
 
 1. **Turn this machine off.** Do not revoke anything before.
-2. From another device, revoke the tokens: npm first, so that it stops spreading, then GitHub, then each cloud. Close the
+2. From another device, revoke the tokens: npm first, so that it stops spreading, then GitHub, then each cloud, then the coding assistants. Close the
    sessions too, and look at what was done with them: packages published, repositories created, SSH keys added.
 3. Copy your files from a live USB system, without starting this one.
 4. Install it again. If you cannot, start it without a network and look for what starts by itself:
@@ -56,7 +58,7 @@ You install a package, or one of the hundred it depends on was taken over an hou
 - with your npm token, it adds itself to **your** packages ([T1195.002](https://attack.mitre.org/techniques/T1195/002/)), and those who
   install them are next.
 
-**In real life:** Shai-Hulud, in September 2025, was the first worm to spread so on npm. It came back in November, with what erases the home,
+**In real life:** in October 2026, Symantec and Check Point found a thief that looks for the files of Claude, Codex and Cursor by their name, beside passwords and wallets. Shai-Hulud, in September 2025, was the first worm to spread so on npm. It came back in November, with what erases the home,
 then in 2026: on May 11, it published 84 versions of the TanStack packages in six minutes.
 
 ## How to defend
@@ -74,7 +76,7 @@ then in 2026: on May 11, it published 84 versions of the TanStack packages in si
 It lets it go on: nothing is blocked. The same program is told once in ten minutes for each file.
 On Windows, it asks Windows to write who opens them in its event log, and reads it there.
 
-**What it does not see:** `node` that reads the token of npm and nothing else, as `npm` does it at each command. What is in the variables of
+**What it does not see:** a program that puts itself in the folder where Claude Code, Codex or Cursor installs its versions, in your home. `node` that reads the token of npm and nothing else, as `npm` does it at each command. What is in the variables of
 your terminal, or in the `.env` of a project. Files that you moved elsewhere, such as with `KUBECONFIG`.
 
 ## Try it in a lab
@@ -98,4 +100,6 @@ On your own machine, with files that open nothing:
 - [Don't revoke that token yet, by the SANS Internet Storm Center](https://isc.sans.edu/diary/Dont+Revoke+That+Token+Yet+Inside+the+keyvcacheable+npm+Worm/33218/)
 - [GitLab on the worm that erases homes](https://about.gitlab.com/blog/gitlab-discovers-widespread-npm-supply-chain-attack/)
 - [About the tokens of npm](https://docs.npmjs.com/about-access-tokens)
+- [Symantec on the thief that looks for coding assistants](https://www.security.com/threat-intelligence/aoki-infostealer-ai-targeting)
 - `docs/adr/0028-tokens-of-developers.md`: which files, and why `node` is a hard one
+- `docs/adr/0055-what-thieves-take-today.md`: the same for the coding assistants

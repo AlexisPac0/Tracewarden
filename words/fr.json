@@ -218,6 +218,42 @@
       "what": "Un outil lit son propre secret. Ce programme en a lu trois sortes en une minute, comme un voleur. Éteins cette machine avant de révoquer quoi que ce soit.",
       "you": "Seulement si tu étais en train de sauvegarder ou de fouiller tout ton dossier personnel."
     },
+    "TW-FIL-020": {
+      "title": "Un programme a lu la connexion d’un assistant de code",
+      "titles": {
+        "yours": "Un programme a lu ta connexion {name}"
+      },
+      "facts": [
+        "Par {path:actor.exe}"
+      ],
+      "tip": "Normal si tu viens d’utiliser un outil qui marche avec cet assistant. Sinon, déconnecte-le partout.",
+      "what": "Avec ce fichier, quelqu’un utilise ton assistant de code en ton nom et sur ta facture. Les voleurs le cherchent maintenant.",
+      "you": "Oui, si tu viens d’utiliser un outil qui marche avec cet assistant, ou si tu l’as installé à un endroit inhabituel."
+    },
+    "TW-FIL-021": {
+      "title": "Un programme a lu un portefeuille de cryptomonnaies",
+      "titles": {
+        "wallet": "Un programme a lu ton portefeuille {name}"
+      },
+      "facts": [
+        "Par {path:actor.exe}"
+      ],
+      "tip": "Ce n’est pas toi ? Coupe Internet, puis envoie tes cryptos vers un nouveau portefeuille.",
+      "what": "Seul le portefeuille lui-même, ou le navigateur où il est, lit ce fichier. Avec lui et son mot de passe, un voleur prend l’argent, et personne ne peut le rendre.",
+      "you": "Oui, si c’est ton portefeuille, installé à un endroit inhabituel, ou si tu sauvegardais tes fichiers avec un outil que nous ne connaissons pas."
+    },
+    "TW-FIL-022": {
+      "title": "Un programme a lu ce qui te garde connecté à une application",
+      "titles": {
+        "session": "Un programme a lu ta session {name}"
+      },
+      "facts": [
+        "Par {path:actor.exe}"
+      ],
+      "tip": "Ce n’est pas toi ? Coupe Internet, puis déconnecte tous les appareils de ce compte.",
+      "what": "Ce fichier te garde connecté. Copié ailleurs, il ouvre ton compte sans ton mot de passe ni ton deuxième facteur.",
+      "you": "Oui, si tu utilises un autre programme pour le même compte, ou si tu sauvegardais tes fichiers avec un outil que nous ne connaissons pas."
+    },
     "TW-IDN-001": {
       "title": "Beaucoup de connexions SSH ratées depuis une adresse",
       "facts": [
@@ -381,19 +417,21 @@
       "you": "Oui, si un script à toi envoie un mail, interroge une base de données ou teste un port."
     },
     "TW-NET-024": {
-      "title": "Un programme a lu des mots de passe ou des cookies et est allé sur Internet",
+      "title": "Un programme a lu de quoi ouvrir tes comptes et est allé sur Internet",
       "titles": {
         "passwords": "Un programme a lu tes mots de passe {name} et est allé sur Internet",
         "cookies": "Un programme a lu tes cookies {name} et est allé sur Internet",
         "keyring": "Un programme a lu ton trousseau de mots de passe et est allé sur Internet",
-        "gnupg": "Un programme a lu ta clé GnuPG et est allé sur Internet"
+        "gnupg": "Un programme a lu ta clé GnuPG et est allé sur Internet",
+        "wallet": "Un programme a lu ton portefeuille {name} et est allé sur Internet",
+        "session": "Un programme a lu ta session {name} et est allé sur Internet"
       },
       "facts": [
         "{path:target.program} a lu {path:target.path}",
         "connecté à {text:target.remote_ip}"
       ],
-      "tip": "Coupe Internet maintenant, puis déconnecte tes comptes depuis un autre appareil.",
-      "what": "Le même programme a ouvert tes mots de passe et est allé sur Internet : c’est à ça que ressemble un vol. Coupe d’abord Internet, puis déconnecte tes comptes et change leurs mots de passe depuis un autre appareil.",
+      "tip": "Coupe Internet. Depuis un autre appareil, déconnecte tes comptes, et déplace tes cryptos si c’est un portefeuille.",
+      "what": "Le même programme a ouvert tes mots de passe, un portefeuille ou une session et est allé sur Internet : c’est à ça que ressemble un vol. Coupe d’abord Internet, puis déconnecte tes comptes et change leurs mots de passe depuis un autre appareil.",
       "you": "Seulement si c’est une sauvegarde qui part dans un cloud, ou un navigateur que nous ne connaissons pas."
     },
     "TW-NET-025": {

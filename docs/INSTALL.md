@@ -190,17 +190,17 @@ known; anything new after that is an alert, once. If a USB stick shows as a keyb
 
 ## Passwords and keys
 
-An alert says when a program that is not your browser opens its passwords or cookies, or when something reads your SSH keys. For a
-browser of your own, or a backup, in `/etc/tracewarden/config.toml`:
+An alert says when a program that is not your browser opens its passwords or cookies, when something reads your SSH keys, a wallet of
+cryptocurrency, or what keeps you logged in to Discord, Telegram, Steam, Signal or Slack. For a browser of your own, a portable program, or a backup, in `/etc/tracewarden/config.toml`:
 
 ```toml
 [secrets]
 allow = ["/home/alice/firefox"]
 ```
 
-Never put `python`, `node`, `bash` or `cat` there. See `tracewarden learn stolen-secrets`.
+Never put `python`, `node`, `bash` or `cat` there. See `tracewarden learn stolen-secrets` and `tracewarden learn wallets-sessions`.
 
-The tokens of npm, GitHub, AWS, Docker or Kubernetes have a list of their own, for tools that live in your home or run in Python:
+The tokens of npm, GitHub, AWS, Docker or Kubernetes, and the login of a coding assistant, have a list of their own, for tools that live in your home or run in Python:
 
 ```toml
 [tokens]

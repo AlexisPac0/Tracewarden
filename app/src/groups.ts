@@ -86,6 +86,9 @@ const SECRETS = [
   "TW-FIL-017",
   "TW-FIL-018",
   "TW-FIL-019",
+  "TW-FIL-020",
+  "TW-FIL-021",
+  "TW-FIL-022",
 ];
 
 /** The lane where the events behind an alert are counted, as `tw_core::history` does. */
