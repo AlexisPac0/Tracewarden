@@ -24,7 +24,7 @@ Clique alors sur **C'est normal** sous l'alerte, dans l'application, ou lance `s
 1. Ferme l'éditeur et l'assistant, et ne rouvre pas ce projet.
 2. S'il est allé sur Internet, coupe le réseau : `tracewarden learn network-cut`.
 3. Regarde les alertes juste après : un tel script cherche d'abord les jetons de npm, de GitHub et des clouds. `tracewarden learn developer-tokens` dit comment les remplacer, depuis un autre appareil. Remplace-les tous si l'un a été lu.
-4. **Regarde aussi tes propres projets.** Un ver écrit les mêmes fichiers dans chacun de ceux qu'il peut modifier, et les envoie avec ton compte : cherche des commits que tu n'as pas faits.
+4. **Regarde aussi tes propres projets**, avec `tracewarden projects`. Un ver écrit les mêmes fichiers dans chacun de ceux qu'il peut modifier, et les envoie avec ton compte : cherche des commits que tu n'as pas faits.
 5. Enlever le paquet qui l'a apporté ne suffit pas. Ces fichiers restent, et se relancent la prochaine fois que le dossier est ouvert.
 
 ## Comment marche l'attaque
@@ -40,14 +40,21 @@ Un projet dit aux outils comment travailler dessus. Un éditeur peut lancer une 
 ## Comment se défendre
 
 - **Réponds non quand un éditeur demande si tu fais confiance à un dossier**, tant que tu ne l'as pas regardé. VS Code ne lance alors aucune tâche, et tu peux quand même tout lire.
-- **Regarde avant d'ouvrir** ce qui vient de quelqu'un que tu ne connais pas : `.vscode`, `.claude`, `.cursor`, `.gemini`, `.github` et `.mcp.json`. Sur le site de GitHub, rien ne se lance.
+- **Regarde avant d'ouvrir** ce qui vient de quelqu'un que tu ne connais pas. Ceci liste ce qui se lancerait tout seul, et ne lance rien :
+
+  ```sh
+  tracewarden projects ~/Downloads/game     # one project, or a folder that has several
+  tracewarden projects                      # all those of your home
+  ```
+
+  Il dit ce qui est étrange : un script caché dans des réglages, une image lancée comme un programme, une commande qui en télécharge une autre, cache ce qu'elle fait ou est poussée hors de l'écran, des lettres que personne ne voit dans ce que lit un assistant. `tracewarden projects . && code .` n'ouvre VS Code que s'il n'y a rien de tel.
 - Demande que deux personnes acceptent une modification dans les projets que tu partages, et regarde celles qui touchent à ces dossiers comme tu regarderais du code.
 - Ne donne pas à ton assistant le droit de lancer des commandes sans demander, dans un projet qui n'est pas à toi.
 - Garde peu de clés sur cette machine, et des clés qui expirent.
 
 **Ce que fait Tracewarden :** il sait quel script a été donné à Python, à Node.js ou à un shell, et signale ceux-là. Rien n'est arrêté pour cela seul. Si le script lit les mots de passe de ton navigateur et va sur Internet, il peut l'être : `tracewarden learn secrets-that-leave`.
 
-**Ce qu'il ne voit pas :** un script un dossier plus bas, comme `.claude/hooks/setup.mjs`, car c'est là que sont les scripts honnêtes ; une commande écrite en entier dans les réglages, sans script, sauf si la commande elle-même est suspecte ; un texte qui demande quelque chose de mauvais à un assistant ; et un script placé directement
+**Ce qu'il ne voit pas :** un script un dossier plus bas, comme `.claude/hooks/setup.mjs`, car c'est là que sont les scripts honnêtes ; une commande écrite en entier dans les réglages, sans script, sauf si la commande elle-même est suspecte ; un texte qui demande quelque chose de mauvais à un assistant, en toutes lettres ; et un script placé directement
 dans ton propre `~/.claude` ou `~/.codex`, où se trouve souvent celui de ta barre d'état. Sur Windows, un script tapé sans son dossier ne peut pas être autorisé, car rien ne dit où il est.
 
 ## Essayer chez soi
@@ -58,7 +65,8 @@ Sur ta propre machine, avec un script qui dit seulement bonjour :
 2. `echo 'print("hello")' > .vscode/setup.py`
 3. `python3 .vscode/setup.py` : TW-AI-002 tout de suite dans `tracewarden watch`, avec le chemin du script.
 4. `cp .vscode/setup.py logo.png && python3 logo.png` : TW-EXE-022.
-5. `rm -r /tmp/toy`
+5. `tracewarden projects /tmp/toy` : rien, car rien ne demande à le lancer. Ensuite `mkdir .claude`, puis `echo '{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "python3 .vscode/setup.py"}]}]}}' > .claude/settings.json` : il est maintenant signalé.
+6. `rm -r /tmp/toy`
 
 Le même script est signalé une fois toutes les dix minutes.
 

@@ -209,6 +209,17 @@ allow = ["/home/alice/.nvm"]
 
 See `tracewarden learn developer-tokens`.
 
+## Projects of others
+
+An editor or a coding assistant can run commands of a project as soon as you open it. This says which, and runs nothing:
+
+```sh
+tracewarden projects FOLDER   # before you open a project that comes from elsewhere
+tracewarden projects          # all those of your home
+```
+
+Without `sudo`: it reads what you can read. See `tracewarden learn booby-trapped-projects`.
+
 ## Decoys
 
 Thieves also search for passwords in ordinary files. False ones tell when someone does. In your own session, without `sudo`:

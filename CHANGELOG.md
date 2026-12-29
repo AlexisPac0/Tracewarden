@@ -13,6 +13,7 @@ something that you wrote or script against does.
   there unless you ask.
 - **Booby-trapped projects**, on Linux and Windows: an alert when a script hidden among the settings of a project is run, as `.vscode/setup.mjs` or `.github/setup.js`, a high one if it goes to the Internet, and when a picture or a font is run as a program. It is how the worms of 2026 go from one project to the next, as soon as an editor or a coding
   assistant opens it.
+- **Look before you open**: `tracewarden projects FOLDER` says what a project would run by itself in VS Code, Claude Code, Codex, Cursor, Gemini, Copilot and others, and what is odd in it. It runs nothing. Without a folder, it looks at all those of your home.
 - For whoever writes rules: `tw.rule/3`, where a condition can name the folder that a file is right in (`folder`), or the kind of file (`extension`).
 - The files of extensions that keep passwords, such as Bitwarden, are watched as the passwords of the browser are.
 - **It is normal** for a wallet or a chat only lets it read wallets, or sessions, and not your passwords.

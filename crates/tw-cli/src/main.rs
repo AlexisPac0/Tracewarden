@@ -14,7 +14,8 @@ use tw_audit::Machine;
 use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
 use tw_cli::{
-    approve, audit, bans, decoys, devices, internet, learn, pauses, ports, profile, session, status,
+    approve, audit, bans, decoys, devices, internet, learn, pauses, ports, profile, projects,
+    session, status,
 };
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
@@ -212,6 +213,18 @@ enum Command {
         #[arg(long, value_name = "PATH", default_value = "/")]
         root: PathBuf,
     },
+    /// Look at what projects would run by themselves, as soon as an editor or a coding assistant opens them. Runs nothing. Ends with 1 if something looks
+    /// like a trap, or could not be read.
+    Projects {
+        /// One project, or a folder that has some. By default, your home.
+        folder: Option<PathBuf>,
+        /// Print what was found as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Also show what is not odd. It is by default if you give a folder.
+        #[arg(long)]
+        all: bool,
+    },
     /// Show what this machine is said to be, a PC, a server or a lab, and which rules are more or less serious there.
     Profile {
         /// `pc`, `server` or `lab`: say what this one changes.
@@ -289,7 +302,7 @@ impl Command {
             | Self::Verify { .. }
             | Self::Learn { .. }
             | Self::Watch { .. } => "P1",
-            Self::Decoys { .. } | Self::Hunt { .. } => "P2",
+            Self::Decoys { .. } | Self::Hunt { .. } | Self::Projects { .. } => "P2",
             Self::Lab => "P3",
         }
     }
@@ -427,6 +440,26 @@ fn main() -> ExitCode {
             Some(WantOfDecoys::Remove) => decoys::remove(&home),
         });
         return conclude(done.map(Some), false);
+    }
+    if let Command::Projects { folder, json, all } = &cli.command {
+        return match projects::look(folder.as_deref()) {
+            Ok(found) => {
+                let printed = print(&if *json {
+                    projects::render_json(&found)
+                } else {
+                    projects::render_text(&found, *all || folder.is_some())
+                });
+                if !projects::is_clear(&found) {
+                    ExitCode::FAILURE
+                } else {
+                    printed
+                }
+            }
+            Err(error) => {
+                eprintln!("tracewarden: {error}");
+                ExitCode::from(2)
+            }
+        };
     }
     if let Command::Devices { json, socket } = &cli.command {
         return match status::fetch(socket) {

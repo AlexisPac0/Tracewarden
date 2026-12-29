@@ -81,7 +81,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-020 | Extension put in a browser without its store | P2 | From a file, by a rule, which its user cannot remove, or by another program (ADR 0053) |
 | TW-EXE-021 | Extension from the store added to a browser | P2 | Low: one that sees every page is worth knowing, and honest ones get sold (ADR 0053) |
 | TW-EXE-022 | Program hidden in a picture or a font | P2 | An interpreter runs a file whose name is one of a picture, a font, a sound, a video or a PDF (ADR 0057) |
-| TW-AI-002 | Booby-trapped project | P2 | A script right among the settings of an editor or an assistant was run: how the worms of 2026 go from one project to the next, each time one is opened (ADR 0057) |
+| TW-AI-002 | Booby-trapped project | P2 | A script right among the settings of an editor or an assistant was run: how the worms of 2026 go from one project to the next, each time one is opened. `tracewarden projects` says before what a project would run (ADR 0057) |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022, ADR 0034 on Windows) |
