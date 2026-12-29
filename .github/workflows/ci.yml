@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # And those where a version that is out, or about to be, is corrected (ADR 0046).
+    branches: [main, "release/**"]
   pull_request:
 
 permissions:
