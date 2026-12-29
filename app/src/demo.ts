@@ -1,5 +1,6 @@
-import type { Api, Decoy, Machine, Score, Sheet, State } from "./api";
+import type { Api, Decoy, Machine, Projects, Score, Sheet, State } from "./api";
 import machine from "./fixtures/machine.json";
+import projects from "./fixtures/projects.json";
 import score from "./fixtures/score.json";
 import state from "./fixtures/state.json";
 
@@ -72,4 +73,5 @@ export const demo: Api = {
       { kind: "cloud", path: "/home/alice/Downloads/rootkey.csv" },
     ]),
   removeDecoys: () => those([]),
+  projects: async () => projects as Projects,
 };

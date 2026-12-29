@@ -20,6 +20,7 @@
     "allow-let-in",
     "allow-decoys",
     "allow-put-decoys",
-    "allow-remove-decoys"
+    "allow-remove-decoys",
+    "allow-projects"
   ]
 }

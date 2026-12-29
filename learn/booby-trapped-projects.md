@@ -47,7 +47,7 @@ A project tells tools how to work on it. An editor can start a task when its fol
   tracewarden projects                      # all those of your home
   ```
 
-  It says what is odd: a script hidden among settings, a picture run as a program, a command that fetches another one, hides what it does or is pushed off the screen, letters that nobody sees in what an assistant reads. `tracewarden projects . && code .` opens VS Code only if there is nothing of the kind.
+  **Check my projects**, in the application, does the second one. Both say what is odd: a script hidden among settings, a picture run as a program, a command that fetches another one, hides what it does or is pushed off the screen, letters that nobody sees in what an assistant reads. `tracewarden projects . && code .` opens VS Code only if there is nothing of the kind.
 - Ask for two people to accept a change in the projects that you share, and look at those that touch these folders as you would look at code.
 - Give your assistant no right to run commands without asking, in a project that is not yours.
 - Keep few keys on this machine, and ones that expire.

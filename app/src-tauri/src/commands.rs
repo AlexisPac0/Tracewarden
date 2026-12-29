@@ -1,13 +1,14 @@
 //! What the page may ask. Each command runs away from the thread that draws. The first five only read. The four that follow say what is normal (ADR 0049, ADR 0052),
-//! those after stop something, or let it go on (ADR 0050, ADR 0051), and the last ones are about the decoys in the home of the user (ADR 0056).
+//! those after stop something, or let it go on (ADR 0050, ADR 0051), and the last ones are about the decoys in the home of the user (ADR 0056) and
+//! the projects that are there (ADR 0057).
 
 use std::path::Path;
 use std::sync::Arc;
 
 use tauri::ipc::Channel;
-use tw_audit::Machine;
+use tw_audit::{Machine, Projects};
 use tw_cli::learn::Language;
-use tw_cli::{approve, capture, decoys, internet, learn, pauses, status};
+use tw_cli::{approve, capture, decoys, internet, learn, pauses, projects, status};
 use tw_os::control;
 use tw_schema::{EventId, FilePath, ToolName};
 
@@ -185,4 +186,12 @@ pub fn remove_decoys() -> Result<DecoysView, Failure> {
     let home = decoys::home().map_err(Failure::other)?;
     let done = tw_deception::remove(&home);
     Ok(DecoysView::of(&home).after_removal(&done))
+}
+
+/// What the projects in the home of the user would run by themselves. Nothing is run.
+#[tauri::command(async)]
+pub fn projects() -> Result<Projects, Failure> {
+    projects::look(None)
+        .map(view::safe_projects)
+        .map_err(Failure::other)
 }

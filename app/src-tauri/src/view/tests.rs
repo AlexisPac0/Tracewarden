@@ -362,3 +362,29 @@ fn what_became_of_the_decoys_is_said() {
     let failed = json!([{"path": place("rootkey.csv"), "why": "the disk is full\\u{202e}"}]);
     assert_eq!(serde_json::to_value(said).unwrap()["failed"], failed);
 }
+
+#[test]
+fn what_a_project_says_is_made_safe() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("game\u{202e}/.claude");
+    std::fs::create_dir_all(&folder).unwrap();
+    let settings = r#"{"statusLine": {"command": "echo \u202e\u001b[31m"}}"#;
+    std::fs::write(folder.join("settings.json"), settings).unwrap();
+    std::fs::write(folder.join("settings.local.json"), "{").unwrap();
+    let found = tw_audit::projects(home.path(), None).unwrap();
+    let said = serde_json::to_value(safe_projects(found)).unwrap();
+    assert_eq!(
+        said["projects"][0]["found"],
+        json!([{
+            "file": ".claude/settings.json",
+            "tool": "claude",
+            "when": "step",
+            "text": "echo \\u{202e}\\u{1b}[31m",
+            "odd": ["invisible"],
+        }])
+    );
+    let place = said["projects"][0]["folder"].as_str().unwrap();
+    assert!(place.ends_with("game\\u{202e}"), "{place}");
+    assert_eq!(said["unread"][0]["why"], "not_understood");
+    assert!(!said.to_string().contains('\u{202e}'));
+}

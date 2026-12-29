@@ -148,6 +148,52 @@ export type Decoys = {
   failed: { path: string; why: string }[];
 };
 
+/** Something that a project asks an editor, an assistant or another tool, and what is odd in it (ADR 0057). */
+export type Asks = { file: string; tool: Tool; when: When; text: string; odd: Odd[] };
+export type Tool =
+  | "claude"
+  | "gemini"
+  | "qwen"
+  | "codex"
+  | "cursor"
+  | "copilot"
+  | "windsurf"
+  | "grok"
+  | "assistants"
+  | "vscode"
+  | "devcontainer"
+  | "npm"
+  | "git";
+export type When =
+  "opened" | "session" | "step" | "server" | "container" | "install" | "git" | "read" | "setting";
+export type Odd =
+  | "hidden_script"
+  | "picture_run"
+  | "fetches_and_runs"
+  | "disguised"
+  | "gives_a_shell"
+  | "odd_place"
+  | "preloads"
+  | "mines"
+  | "harmful"
+  | "out_of_sight"
+  | "invisible"
+  | "unreadable"
+  | "sent_elsewhere"
+  | "never_asks";
+
+export type Project = { folder: string; found: Asks[] };
+
+/** What the projects of the user would run by themselves. */
+export type Projects = {
+  /** Those that ask for something: the odd ones first. */
+  projects: Project[];
+  looked_at: number;
+  /** Files that could not be understood: their tool may still read them. */
+  unread: { file: string; why: "too_large" | "leads_out" | "refused" | "not_understood" }[];
+  is_cut: boolean;
+};
+
 /** What a notification that was clicked is about. */
 export type Asked = { screen: "home" | "alerts" | "machine"; alert: number | null };
 
@@ -183,6 +229,8 @@ export type Api = {
   putDecoys(): Promise<Decoys>;
   /** Deletes them, and nothing else. */
   removeDecoys(): Promise<Decoys>;
+  /** Looks at the projects in the home of the user, which takes a few seconds, and runs nothing. */
+  projects(): Promise<Projects>;
 };
 
 export const tauri: Api = {
@@ -203,6 +251,7 @@ export const tauri: Api = {
   decoys: () => invoke("decoys"),
   putDecoys: () => invoke("put_decoys"),
   removeDecoys: () => invoke("remove_decoys"),
+  projects: () => invoke("projects"),
 };
 
 /** What went wrong, whatever was thrown. */
