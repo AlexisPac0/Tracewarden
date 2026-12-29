@@ -9,6 +9,7 @@
 //! counted, never an error.
 
 mod openings;
+mod scripts;
 mod writers;
 mod xml;
 
@@ -19,6 +20,7 @@ use std::time::{Duration, Instant};
 use tw_os::command::{odd, words};
 use tw_os::pairs::Pairs;
 use tw_os::{accounts, secrets};
+use tw_schema::approval::Seal;
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, FileTarget,
     Keyword, Outcome, Process, ProcessTarget, RawText, Remote, Source, Start, SystemChange,
@@ -26,6 +28,7 @@ use tw_schema::{
 };
 
 use openings::Openings;
+use scripts::Scripts;
 use writers::Writers;
 use xml::Record;
 
@@ -78,6 +81,8 @@ pub struct Parser {
     counters: Arc<Counters>,
     writers: Arc<Mutex<Writers>>,
     openings: Arc<Mutex<Openings>>,
+    /// What the interpreters run, that the record of a file does not say.
+    scripts: Arc<Mutex<Scripts>>,
     /// The processes that opened a secret, and those that went to the Internet.
     pairs: Pairs,
     /// The last command that told the antivirus to look away, in small letters, and when it was read.
@@ -117,7 +122,7 @@ impl Parser {
             self.counters.malformed.fetch_add(1, Ordering::Relaxed);
             return Some(Vec::new());
         };
-        self.remember(&record);
+        self.remember(&record, &event.seals);
         let is_known = self.is_known(&record);
         // Values that the schema refuses are not what Windows writes.
         let Ok(mut bodies) = bodies(&record) else {
@@ -125,6 +130,10 @@ impl Parser {
             return Some(Vec::new());
         };
         bodies.retain(|(_, body)| !self.is_the_command_again(body, Instant::now()));
+        let mut seals = event.seals.clone();
+        for (_, body) in &mut bodies {
+            seals.extend(self.name_script(body));
+        }
         let mut events: Vec<Event> = Vec::new();
         for (action, body) in bodies {
             // Both are constants: they always fit their types.
@@ -141,7 +150,7 @@ impl Parser {
                 container: None,
                 // What a command looks like comes from the program that started.
                 caused_by: events.first().map(|first| first.id),
-                seals: event.seals.clone(),
+                seals: seals.clone(),
             });
         }
         let told = if is_opening(&record) {
@@ -232,8 +241,12 @@ impl Parser {
         // Whether it reads or writes: one says nothing of the other.
         let writes = hex(record.get("AccessMask")) & READ == 0;
         is_opening(record) && {
+            // One script says nothing of another.
+            let scripts = self.scripts.lock().unwrap_or_else(PoisonError::into_inner);
+            let runs = scripts.of(hex(record.get("ProcessId")), program);
+            let runs = runs.map_or(program, |runs| runs.script.as_str());
             let mut openings = self.openings.lock().unwrap_or_else(PoisonError::into_inner);
-            openings.is_known(program, file, writes, Instant::now())
+            openings.is_known(runs, file, writes, Instant::now())
         }
     }
 
@@ -259,8 +272,31 @@ impl Parser {
             })
     }
 
-    /// Keeps who changed a file, for [`Self::name_writer`].
-    fn remember(&self, record: &Record) {
+    /// Says which script opened the file that `body` is about, if its process is an interpreter. Returns the seal of the script.
+    fn name_script(&self, body: &mut Body) -> Option<Seal> {
+        let Body::Act {
+            actor,
+            target: Target::File(file),
+        } = body
+        else {
+            return None;
+        };
+        let scripts = self.scripts.lock().unwrap_or_else(PoisonError::into_inner);
+        let runs = scripts.of(actor.pid, actor.exe.as_str())?;
+        file.script = Some(runs.script.clone());
+        runs.seal.clone()
+    }
+
+    /// Keeps who changed a file, for [`Self::name_writer`], and what an interpreter that starts runs, for [`Self::name_script`].
+    fn remember(&self, record: &Record, seals: &[Seal]) {
+        if (record.log.as_str(), record.provider.as_str()) == SECURITY && record.number == 4688 {
+            if let Some(exe) = record.get("NewProcessName") {
+                let line = record.get("CommandLine").unwrap_or_default();
+                let mut scripts = self.scripts.lock().unwrap_or_else(PoisonError::into_inner);
+                scripts.started(hex(record.get("NewProcessId")), exe, line, seals);
+            }
+            return;
+        }
         if !is_opening(record) || hex(record.get("AccessMask")) & CHANGE == 0 {
             return;
         }

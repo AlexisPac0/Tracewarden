@@ -717,3 +717,45 @@ fn whoever_changed_the_witnesses_wrote_the_noise() {
     parser.name_writer(&mut known);
     assert_eq!(writer(&known).0, "/usr/bin/x");
 }
+
+#[test]
+fn the_script_that_reads_a_secret_is_told_with_its_seal() {
+    let parser = Parser::default();
+    let node = r"C:\Program Files\nodejs\node.exe";
+    let seal = |path: &str| tw_schema::approval::Seal {
+        path: FilePath::new(path).unwrap(),
+        sha256: "07".repeat(32).parse().unwrap(),
+    };
+    let starts = |pid: &str, line: &str, seals: Vec<tw_schema::approval::Seal>| {
+        let fields = [
+            ("SubjectUserSid", "S-1-5-21-1-2-3-1001"),
+            ("NewProcessId", pid),
+            ("NewProcessName", node),
+            ("CommandLine", line),
+        ];
+        let mut start = event(&record(SECURITY, 4688, &data(&fields)));
+        start.seals = seals;
+        parser.parse(&start).unwrap();
+    };
+    let reads = |pid: &str| {
+        let text = opened(r"C:\Users\al\.npmrc", "0x1", node);
+        let events = parser.parse(&event(&text.replace("0x251c", pid))).unwrap();
+        let of = |event: &Event| match event.target() {
+            Some(Target::File(file)) => (
+                file.script.as_ref().map(|path| path.as_str().to_owned()),
+                event.seals.len(),
+            ),
+            other => panic!("{other:?}"),
+        };
+        events.iter().map(of).collect::<Vec<_>>()
+    };
+    let (gemini, other) = (r"C:\npm\gemini.js", r"C:\Users\al\x.js");
+    starts("0x10", &format!("node {gemini} -p hi"), vec![seal(gemini)]);
+    starts("0x14", &format!("node {other}"), Vec::new());
+    assert_eq!(reads("0x10"), [(Some(gemini.to_owned()), 1)]);
+    // The same interpreter a moment later: it is another script.
+    assert_eq!(reads("0x14"), [(Some(other.to_owned()), 0)]);
+    assert_eq!(reads("0x10"), []);
+    // It started before us.
+    assert_eq!(reads("0x18"), [(None, 0)]);
+}

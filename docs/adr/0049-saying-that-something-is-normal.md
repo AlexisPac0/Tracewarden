@@ -67,7 +67,7 @@ TW-SELF-012 tells each change of the list on Linux. The application shows the li
 - A large approved program is read whole after each of its changes. Below a megabyte, it is read each time that an event names it: a few milliseconds.
 - **An approval covers the file, not what it loads.** A script that imports a module next to it, or a program whose library is replaced, stays approved. Whoever already runs as the user can use that. The sheets say it.
 - Between the start of a program and the reading of its file, someone can swap them. The same person could wait for the approved one, and borrow it.
-- On Windows, the record of a secret that was read does not say which script Python ran: there, it cannot be approved.
+- On Windows, the record of a file that was opened does not say which script Python ran. Since 0.3.0, `tw-core` remembers it from the record of its start, with its seal. A script typed without its folder, as `python x.py`, is not known: that record does not say in which folder. It cannot be approved there.
 - What is approved is the file as it is when the password is typed, not as it was when the alert came.
 
 ## Alternatives considered
