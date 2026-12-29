@@ -1,0 +1,60 @@
+# The worms of 2026 leave one script in these folders, and ask each editor and each assistant to run it (ADR 0057). Tools say to put scripts one folder deeper,
+# `.claude/hooks` or `.github/scripts`, so few honest ones are right there.
+format = "tw.rule/3"
+id = "TW-AI-002"
+title = "A script hidden among the settings of a project was run"
+severity = "medium"
+attack = ["T1195.001", "T1059"]         # Compromise Software Dependencies and Development Tools; Command and Scripting Interpreter
+learn = "booby-trapped-projects"
+category = "process"
+about = ["target.script", "actor.exe"]
+
+# TW-NET-031 has the same list.
+[[match]]
+field = "target.script"
+folder = [
+    ".github",
+    ".vscode",
+    ".claude",
+    ".gemini",
+    ".cursor",
+    ".codex",
+    ".copilot",
+    ".windsurf",
+    ".grok",
+    ".qwen",
+    ".kiro",
+]
+
+# The settings of the user, and not of a project: this is where these tools say to put the script of a status bar or of a notification.
+[[except]]
+field = "target.script"
+under = [
+    "/home/*/.claude",
+    "/home/*/.gemini",
+    "/home/*/.cursor",
+    "/home/*/.codex",
+    "/home/*/.copilot",
+    "/home/*/.windsurf",
+    "/home/*/.grok",
+    "/home/*/.qwen",
+    "/home/*/.kiro",
+    "/root/.claude",
+    "/root/.gemini",
+    "/root/.cursor",
+    "/root/.codex",
+    "/root/.copilot",
+    "/root/.windsurf",
+    "/root/.grok",
+    "/root/.qwen",
+    "/root/.kiro",
+    'C:\Users\*\.claude',
+    'C:\Users\*\.gemini',
+    'C:\Users\*\.cursor',
+    'C:\Users\*\.codex',
+    'C:\Users\*\.copilot',
+    'C:\Users\*\.windsurf',
+    'C:\Users\*\.grok',
+    'C:\Users\*\.qwen',
+    'C:\Users\*\.kiro',
+]

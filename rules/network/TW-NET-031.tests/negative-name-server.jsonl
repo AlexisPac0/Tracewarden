@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDT000000000000000000028","time":"2026-12-29T20:00:00Z","host":"pc","source":"ebpf.connect","category":"connection","action":"connect","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/node"},"target":{"protocol":"udp","program":"/home/al/game/.vscode/debug.mjs","remote_ip":"9.9.9.9","remote_port":53},"container":null,"caused_by":null}

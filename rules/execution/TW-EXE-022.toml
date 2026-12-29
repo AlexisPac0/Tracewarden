@@ -1,0 +1,19 @@
+# Someone who reads a project does not open its fonts: worms hide there since 2025 (ADR 0057). An interpreter given a picture as its program has no honest reason.
+format = "tw.rule/3"
+id = "TW-EXE-022"
+title = "A program was hidden in a picture, a font or a sound"
+severity = "high"
+attack = ["T1036.008", "T1059"]         # Masquerade File Type; Command and Scripting Interpreter
+learn = "booby-trapped-projects"
+category = "process"
+about = ["target.script", "actor.exe"]
+
+[[match]]
+field = "target.script"
+extension = [
+    "woff2", "woff", "ttf", "otf", "eot",
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg", "heic",
+    "mp3", "wav", "ogg", "flac", "m4a",
+    "mp4", "mkv", "webm", "mov", "avi",
+    "pdf",
+]

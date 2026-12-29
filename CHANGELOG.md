@@ -11,6 +11,9 @@ something that you wrote or script against does.
   what keeps you logged in to Discord, Telegram, Steam, Signal or Slack. An alert says which program read one, and a critical one if it then goes to the Internet.
 - **Decoys**, on Linux and Windows: `tracewarden decoys put` writes three false secrets in your home, that open nothing. A program that opens one is searching for yours: an alert says which, and a critical one if it then goes to the Internet. Nothing is put
   there unless you ask.
+- **Booby-trapped projects**, on Linux and Windows: an alert when a script hidden among the settings of a project is run, as `.vscode/setup.mjs` or `.github/setup.js`, a high one if it goes to the Internet, and when a picture or a font is run as a program. It is how the worms of 2026 go from one project to the next, as soon as an editor or a coding
+  assistant opens it.
+- For whoever writes rules: `tw.rule/3`, where a condition can name the folder that a file is right in (`folder`), or the kind of file (`extension`).
 - The files of extensions that keep passwords, such as Bitwarden, are watched as the passwords of the browser are.
 - **It is normal** for a wallet or a chat only lets it read wallets, or sessions, and not your passwords.
 - On Windows, an alert about a secret that Python or Node.js read names the script, and **It is normal** works for it, as on Linux.

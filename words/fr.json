@@ -1,5 +1,15 @@
 {
   "alerts": {
+    "TW-AI-002": {
+      "title": "Un script caché dans les réglages d’un projet a été lancé",
+      "facts": [
+        "{path:target.script}",
+        "lancé par {program:actor.exe}"
+      ],
+      "tip": "Ferme ce projet et lis le script, sauf si toi ou ton équipe l’avez écrit.",
+      "what": "Les projets contiennent des réglages pour les éditeurs et les assistants, qui peuvent lancer une commande dès qu’on les ouvre. Un script placé directement au milieu, là où personne ne regarde, c’est ainsi que des vers passent d’un projet à l’autre.",
+      "you": "Peut-être, si toi ou ton équipe avez mis ce script là, ou si le projet vient d’un modèle qui le fait."
+    },
     "TW-DEC-002": {
       "title": "Un programme a ouvert un piège",
       "facts": [
@@ -125,6 +135,16 @@
       "tip": "Normal si tu viens de l’ajouter.",
       "what": "Elle vient du magasin du navigateur. Une extension qui voit toutes les pages voit tes mots de passe : ne garde que celles dont tu te sers.",
       "you": "Très probablement, si tu viens de cliquer dessus, ou de te connecter à ton navigateur sur ce PC."
+    },
+    "TW-EXE-022": {
+      "title": "Un programme était caché dans une image, une police ou un son",
+      "facts": [
+        "{path:target.script}",
+        "lancé par {program:actor.exe}"
+      ],
+      "tip": "Ferme le projet ou la page d’où il vient : ce fichier est un programme.",
+      "what": "Son nom annonce une image, une police ou un son, et un interpréteur l’a lancé comme un programme. C’est une façon d’en cacher un là où personne ne lit. Regarde les alertes qui suivent : il peut lire tes mots de passe.",
+      "you": "Presque jamais. Seulement si tu essaies justement cette astuce."
     },
     "TW-FIL-001": {
       "title": "Un réglage du système a changé",
@@ -509,6 +529,16 @@
       "tip": "Ce n’est pas ta sauvegarde ? Coupe Internet : il a sans doute aussi cherché tes vrais mots de passe.",
       "what": "Le même programme a ouvert un faux secret, qu’on ne trouve qu’en fouillant, et est allé sur Internet. C’est à ça que ressemble un vol. Coupe d’abord Internet, puis change depuis un autre appareil les mots de passe que tu gardes sur cette machine.",
       "you": "Seulement s’il copie tes documents dans un cloud, ou si c’est un assistant de code à qui tu as demandé de les parcourir."
+    },
+    "TW-NET-031": {
+      "title": "Un script caché dans les réglages d’un projet est allé sur Internet",
+      "facts": [
+        "{path:target.program}",
+        "connecté à {text:target.remote_ip}"
+      ],
+      "tip": "Ce n’est pas un script de ton équipe ? Coupe Internet, et ferme ce projet.",
+      "what": "Un script placé directement dans les réglages d’un projet n’a aucune raison de sortir. Les vers de 2026 le faisaient pour envoyer les clés de celui qui ouvrait le projet. Coupe Internet, puis regarde dans les alertes voisines quels jetons il a lus.",
+      "you": "Peut-être, si toi ou ton équipe avez mis ce script là pour lancer ou déboguer le projet."
     },
     "TW-PHY-001": {
       "title": "Un nouvel appareil a été branché",
