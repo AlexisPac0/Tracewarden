@@ -65,6 +65,17 @@ For that, `target.script` of a `process` event is now also the script given to a
 - Each script is told once in ten minutes, where only its interpreter was: more events in the journal on a machine that builds.
 - The files of settings of tools change. What is not known is not read, and `tracewarden projects` says which tools it knows.
 
+## Tried
+
+On Fedora 45, Windows 11 and Windows Server 2025, with VS Code, Claude Code and harmless scripts that say hello or open a page.
+
+- **Told, on the three systems**: the task that VS Code starts when a folder is opened; the hook that Claude Code runs before it says a word; a font run by Node.js; a hidden script that goes to the Internet, after 2 seconds on Linux, and 13 to 27 on Windows. On Fedora, also Bun, Python and a script run by its first line; on Windows, PowerShell and
+  Git Bash.
+- **Not told**: projects made with Vite, Next.js, Electron and Python, installed, built, and opened in VS Code; honest hooks of Claude Code in their folder, and the script of a status bar; commands that name such places and run nothing there.
+- `tracewarden projects` on 75 folders of packages of npm that have settings for assistants: 0 odd, and what they run listed. A home with a dozen projects takes less than a second.
+- A trial found that npm installs Bun as `bun.exe` on Linux too, which was no interpreter for us.
+- An approval ends when the script changes, and is seen the next time that it is told: up to ten minutes later if it runs again and again.
+
 ## Not seen
 
 - **A script one folder deeper**, as `.claude/hooks/setup.mjs`: `tracewarden projects` lists it among what runs by itself, and no rule tells it.
