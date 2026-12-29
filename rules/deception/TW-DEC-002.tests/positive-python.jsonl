@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDP000000000000000000002","time":"2026-12-29T13:00:00Z","host":"pc","source":"fanotify.secrets","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/python3.15"},"target":{"path":"/home/alice/Downloads/rootkey.csv","secret":"decoy","script":"/home/alice/Downloads/setup.py"},"container":null,"caused_by":null}

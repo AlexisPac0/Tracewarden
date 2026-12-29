@@ -1,5 +1,16 @@
 {
   "alerts": {
+    "TW-DEC-002": {
+      "title": "Un programme a ouvert un piège",
+      "facts": [
+        "Par {path:actor.exe}",
+        "qui exécute {path:target.script}",
+        "{path:target.path}"
+      ],
+      "tip": "C’est toi qui l’as ouvert ? Tout va bien. Sinon, ce programme cherche tes mots de passe.",
+      "what": "Ce fichier est un piège : Tracewarden l’a posé quand tu l’as demandé, pour que les voleurs le trouvent, et il n’ouvre rien. Un programme qui le lit est en train de fouiller tes fichiers.",
+      "you": "Oui, si tu viens de l’ouvrir, de chercher dans tous tes documents, ou de les sauvegarder avec un outil que nous ne connaissons pas."
+    },
     "TW-EXE-002": {
       "title": "Un programme est devenu root sans en avoir le droit",
       "facts": [
@@ -489,6 +500,16 @@
       "tip": "Annule-le, sauf si c’était toi.",
       "what": "Le pare-feu est allumé, mais il n’arrête plus grand-chose : n’importe qui peut atteindre tous les programmes de ce PC, ou son bureau à distance. C’est plus discret que de l’éteindre, parce que tout reste vert.",
       "you": "Peut-être, si un guide t’a dit de tout ouvrir pour faire marcher quelque chose. Autorise plutôt ce seul programme."
+    },
+    "TW-NET-030": {
+      "title": "Un programme a ouvert un piège et est allé sur Internet",
+      "facts": [
+        "{path:target.program} a ouvert {path:target.path}",
+        "connecté à {text:target.remote_ip}"
+      ],
+      "tip": "Ce n’est pas ta sauvegarde ? Coupe Internet : il a sans doute aussi cherché tes vrais mots de passe.",
+      "what": "Le même programme a ouvert un faux secret, qu’on ne trouve qu’en fouillant, et est allé sur Internet. C’est à ça que ressemble un vol. Coupe d’abord Internet, puis change depuis un autre appareil les mots de passe que tu gardes sur cette machine.",
+      "you": "Seulement s’il copie tes documents dans un cloud, ou si c’est un assistant de code à qui tu as demandé de les parcourir."
     },
     "TW-PHY-001": {
       "title": "Un nouvel appareil a été branché",

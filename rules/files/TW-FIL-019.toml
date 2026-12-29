@@ -10,7 +10,7 @@ category = "file"
 
 [[match]]
 field = "target.secret"
-in = ["browser", "ssh_key", "keyring", "gpg_key", "package_token", "git_token", "server_key", "ai_token", "wallet", "session"]
+in = ["browser", "ssh_key", "keyring", "gpg_key", "package_token", "git_token", "server_key", "ai_token", "wallet", "session", "decoy"]
 
 [[except]]
 field = "actor.exe"

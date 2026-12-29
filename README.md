@@ -23,6 +23,7 @@ everything stays on the machine.
 | --- | :---: | :---: |
 | Passwords being guessed, and the one that worked | SSH, `sudo`, login screen | Remote Desktop, shared files, keyboard |
 | Programs that read your passwords, cookies, SSH keys and tokens, the login of your coding assistant, a wallet, or your Discord, Telegram and Steam sessions | ✓ | ✓ |
+| A program that searches your files for passwords: it opens a false one, once `tracewarden decoys put` has written them | ✓ | ✓ |
 | A program that takes your passwords away | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | Files being encrypted by a ransomware | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | A tool that lets someone control your PC, as false technical supports have you install | ✓, and pauses it until you allow it | ✓, and closes it until you allow it |

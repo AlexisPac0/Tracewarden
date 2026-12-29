@@ -73,6 +73,16 @@ looked at again, once we know how often TW-NET-030 is wrong.
 - A thief that only takes files of another kind (pictures, Word documents) opens no decoy.
 - Someone else in the home may find `passwords.txt` and believe it. It opens nothing.
 
+## Tried
+
+With real programs, on Fedora 45, Windows 11 and Windows Server 2025.
+
+- **None opens a decoy**: Files, Dolphin and the explorer of Windows showing the folder, VS Code opening it, `ls`, `find`, `stat` and `dir`, a scan by the antivirus of Windows.
+- **Opens them, and is on the list**: the searches of GNOME, KDE and Windows, ClamAV, Syncthing. OneDrive and Nextcloud are there because of what they do: they were not tried with an account.
+- **Told**: `cat`, `grep`, `rg`, `findstr`, `robocopy`, PowerShell, scripts of Python, a text editor, restic and Borg. Then a program of ours that reads the documents and opens a page: TW-NET-030 after 1.2 seconds on Linux, and 18 to 27 on Windows,
+  where the firewall says late who goes out.
+- `/usr/bin/borg` said to be normal is told no more, without letting any other script do the same.
+
 ## Alternatives considered
 
 - **A false key of SSH, a false login of Chrome**: the real ones are watched already, and a false one among them confuses the program that they belong to.

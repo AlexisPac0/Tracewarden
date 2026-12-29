@@ -1,0 +1,59 @@
+# A decoy opens nothing, and nothing has a reason to open it: what does is searching (ADR 0056). So the list has only what reads every file of a PC because it is its work.
+# An editor, `grep` or a backup is told, once: that is how the owner tries a decoy, and nobody has to guess what a thief runs as.
+format = "tw.rule/1"
+id = "TW-DEC-002"
+title = "A program opened a decoy"
+severity = "high"
+attack = ["T1552.001"]                  # Credentials In Files
+learn = "decoys"
+category = "file"
+about = ["actor.exe", "target.script", "target.path"]
+
+[[match]]
+field = "target.secret"
+equals = "decoy"
+
+[[except]]
+field = "actor.exe"
+in = [
+    # Ours, which look whether they are there.
+    "/usr/bin/tracewarden",
+    "/usr/bin/tracewarden-app",
+    # The search of GNOME, by the names that it had, then the one of KDE.
+    "/usr/libexec/localsearch-3",
+    "/usr/libexec/localsearch-extractor-3",
+    "/usr/libexec/tracker-miner-fs-3",
+    "/usr/libexec/tracker-extract-3",
+    "/usr/libexec/kf6/baloo_file",
+    "/usr/libexec/kf6/baloo_file_extractor",
+    "/usr/lib/kf6/baloo_file",
+    "/usr/lib/kf6/baloo_file_extractor",
+    "/usr/lib/x86_64-linux-gnu/libexec/kf6/baloo_file",
+    "/usr/lib/x86_64-linux-gnu/libexec/kf6/baloo_file_extractor",
+    # An antivirus.
+    "/usr/bin/clamscan",
+    "/usr/bin/clamd",
+    "/usr/sbin/clamd",
+    "/usr/bin/clamonacc",
+    "/usr/sbin/clamonacc",
+    # What copies the documents to another machine or to a cloud.
+    "/usr/bin/nextcloud",
+    "/usr/bin/syncthing",
+]
+
+[[except]]
+field = "actor.exe"
+under = [
+    'C:\Program Files\Tracewarden',
+    # Windows: its antivirus and its search read every file.
+    'C:\ProgramData\Microsoft\Windows Defender\Platform',
+    'C:\Program Files\Windows Defender',
+    'C:\Windows\System32\SearchProtocolHost.exe',
+    'C:\Windows\System32\SearchIndexer.exe',
+    'C:\Windows\System32\SearchFilterHost.exe',
+    # What copies the documents to a cloud: OneDrive does it unless one says no.
+    'C:\Program Files\Microsoft OneDrive',
+    'C:\Program Files (x86)\Microsoft OneDrive',
+    'C:\Users\*\AppData\Local\Microsoft\OneDrive\OneDrive.exe',
+    'C:\Program Files\Google\Drive File Stream',
+]

@@ -22,7 +22,7 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-75 rules, for 50 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+77 rules, for 50 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -129,7 +129,7 @@ No rule: [Modify Registry](https://attack.mitre.org/techniques/T1112/), [Rogue D
 | [Input Capture](https://attack.mitre.org/techniques/T1056/) | TW-PHY-015, TW-PHY-018 |
 | [Brute Force](https://attack.mitre.org/techniques/T1110/) | TW-IDN-001, TW-IDN-002, TW-IDN-012, TW-IDN-013, TW-SVC-011, TW-WIN-005, TW-WIN-015, TW-WIN-018 |
 | [Steal Web Session Cookie](https://attack.mitre.org/techniques/T1539/) | TW-FIL-004, TW-FIL-022 |
-| [Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) | TW-FIL-014, TW-FIL-015, TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019, TW-FIL-020, TW-NET-025, TW-SVC-009 |
+| [Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) | TW-DEC-002, TW-FIL-014, TW-FIL-015, TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019, TW-FIL-020, TW-NET-025, TW-NET-030, TW-SVC-009 |
 | [Credentials from Password Stores](https://attack.mitre.org/techniques/T1555/) | TW-FIL-004, TW-FIL-015, TW-FIL-019, TW-NET-024 |
 | [Modify Authentication Process](https://attack.mitre.org/techniques/T1556/) | TW-IDN-009 |
 
@@ -177,9 +177,9 @@ No rule: [Data Obfuscation](https://attack.mitre.org/techniques/T1001/), [Fallba
 
 | Technique | Rules |
 | --- | --- |
-| [Exfiltration Over C2 Channel](https://attack.mitre.org/techniques/T1041/) | TW-NET-024, TW-NET-025 |
+| [Exfiltration Over C2 Channel](https://attack.mitre.org/techniques/T1041/) | TW-NET-024, TW-NET-025, TW-NET-030 |
 | [Exfiltration Over Alternative Protocol](https://attack.mitre.org/techniques/T1048/) | TW-NET-020 |
-| [Exfiltration Over Web Service](https://attack.mitre.org/techniques/T1567/) | TW-NET-024, TW-NET-025 |
+| [Exfiltration Over Web Service](https://attack.mitre.org/techniques/T1567/) | TW-NET-024, TW-NET-025, TW-NET-030 |
 
 No rule: [Exfiltration Over Other Network Medium](https://attack.mitre.org/techniques/T1011/), [Automated Exfiltration](https://attack.mitre.org/techniques/T1020/), [Scheduled Transfer](https://attack.mitre.org/techniques/T1029/), [Data Transfer Size Limits](https://attack.mitre.org/techniques/T1030/), [Exfiltration Over Physical Medium](https://attack.mitre.org/techniques/T1052/), [AI-Enabled Exfiltration](https://attack.mitre.org/techniques/T1700/).
 

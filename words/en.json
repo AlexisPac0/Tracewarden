@@ -1,5 +1,15 @@
 {
   "alerts": {
+    "TW-DEC-002": {
+      "facts": [
+        "By {path:actor.exe}",
+        "which runs {path:target.script}",
+        "{path:target.path}"
+      ],
+      "tip": "You opened it yourself? All is well. If not, this program is looking for your passwords.",
+      "what": "This file is a decoy: Tracewarden put it there when you asked, for thieves to find, and it opens nothing. A program that reads it is going through your files.",
+      "you": "Yes, if you just opened it, searched in all your documents, or were saving them with a tool we do not know."
+    },
     "TW-EXE-002": {
       "facts": [
         "{program:target.exe}",
@@ -442,6 +452,15 @@
       "tip": "Undo it, unless it was you.",
       "what": "The firewall is on, and no longer stops much: anyone may reach every program of this PC, or its remote desktop. It is quieter than turning it off, because everything still looks green.",
       "you": "Possibly, if a guide told you to open everything to make something work. Allow only that program instead."
+    },
+    "TW-NET-030": {
+      "facts": [
+        "{path:target.program} opened {path:target.path}",
+        "connected to {text:target.remote_ip}"
+      ],
+      "tip": "Not your backup? Cut the network: it probably looked for your real passwords too.",
+      "what": "The same program opened a false secret, that only a search finds, and went to the Internet. This is what a theft looks like. Cut the network first, then change the passwords you keep on this machine from another device.",
+      "you": "Only if it copies your documents to a cloud, or if it is a coding assistant that you asked to go through them."
     },
     "TW-PHY-001": {
       "facts": [

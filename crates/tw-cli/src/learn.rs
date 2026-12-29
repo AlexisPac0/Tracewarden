@@ -40,6 +40,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("bans": "TW-RSP-001", "TW-RSP-002", "TW-RSP-004"),
     sheet!("browser-extensions": "TW-EXE-019", "TW-EXE-020", "TW-EXE-021"),
     sheet!("changed-programs": "TW-FIL-002"),
+    sheet!("decoys": "TW-DEC-002", "TW-NET-030"),
     sheet!("developer-tokens": "TW-FIL-016", "TW-FIL-017", "TW-FIL-018", "TW-FIL-019", "TW-FIL-020"),
     sheet!("firewall": "TW-NET-028", "TW-NET-029"),
     sheet!("keyboard-screen-clipboard": "TW-PHY-015", "TW-PHY-016", "TW-PHY-017", "TW-PHY-018"),

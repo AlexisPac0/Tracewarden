@@ -1,0 +1,21 @@
+# As TW-NET-024, for a decoy (ADR 0056). A rule of its own, as nothing is stopped for it: what copies documents to a cloud reads a decoy and goes out, and that is its work.
+format = "tw.rule/2"
+id = "TW-NET-030"
+title = "A program opened a decoy and went to the Internet"
+severity = "critical"
+attack = ["T1041", "T1567", "T1552.001"]    # Exfiltration Over C2 Channel, Exfiltration Over Web Service, Credentials In Files
+learn = "decoys"
+category = "connection"
+about = ["target.program", "target.remote_ip", "target.remote_port"]
+
+[[match]]
+field = "target.protocol"
+equals = "tcp"
+
+[[except]]
+field = "target.remote_ip"
+cidr = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"]
+
+[after]
+rules = ["TW-DEC-002"]
+within = "1h"

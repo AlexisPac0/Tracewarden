@@ -209,6 +209,18 @@ allow = ["/home/alice/.nvm"]
 
 See `tracewarden learn developer-tokens`.
 
+## Decoys
+
+Thieves also search for passwords in ordinary files. False ones tell when someone does. In your own session, without `sudo`:
+
+```sh
+tracewarden decoys put       # three files in your documents and downloads, that open nothing
+tracewarden decoys           # where they are
+tracewarden decoys remove    # to take them away
+```
+
+Do not write in them. An alert comes when a program opens one, even if it is you: this is how to try. See `tracewarden learn decoys`.
+
 ## An alert about something of yours
 
 A script for your shortcuts, a backup, an AppImage: under the alert, in the application, click on **It is normal**. The desktop asks for the password of an administrator, each time. In a terminal:
