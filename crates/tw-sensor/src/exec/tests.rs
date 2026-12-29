@@ -158,6 +158,40 @@ fn a_script_is_found_from_the_folder_it_was_asked_in() {
 }
 
 #[test]
+fn a_script_given_to_an_interpreter_is_the_script_that_was_asked_for() {
+    let mut teller = teller();
+    let mut script = |record: Record| {
+        let (_, target) = parts(teller.event(record, Instant::now())?);
+        Some(target.start.script.map(|path| path.as_str().to_owned()))
+    };
+    let node = |file: &str| started("/usr/bin/node", &["node", file]);
+    let asked = |path: &str| Some(Some(path.to_owned()));
+    assert_eq!(script(node("/p/.vscode/x.js")), asked("/p/.vscode/x.js"));
+    // Another script is news, the same is not.
+    assert_eq!(
+        script(node("/p/a/../.github/x.js")),
+        asked("/p/.github/x.js")
+    );
+    assert_eq!(script(node("/p/.vscode/x.js")), None);
+    // Where it was started from is no longer known.
+    assert_eq!(script(node("x.js")), asked("x.js"));
+    assert_eq!(
+        script(started("/usr/bin/node", &["node", "-v"])),
+        Some(None)
+    );
+    assert_eq!(
+        script(started("/usr/bin/cat", &["cat", "/p/x.js"])),
+        Some(None)
+    );
+    // Its first line named the interpreter: the kernel says which script it was.
+    let by_itself = Record {
+        script: Some("/p/run".to_owned()),
+        ..started("/usr/bin/node", &["node", "/p/run", "/p/other.js"])
+    };
+    assert_eq!(script(by_itself), asked("/p/run"));
+}
+
+#[test]
 fn arguments_that_did_not_fit_say_how_much_there_was() {
     let args = ["x".to_owned(), "y".repeat(10)];
     assert_eq!(argv(&args, 13).truncation(), None);

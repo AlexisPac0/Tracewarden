@@ -430,6 +430,11 @@ impl Teller {
                 control.runs(tool, started.clone(), now);
             }
         }
+        // `./setup.js` and `node setup.js` run the same.
+        let script = match record.script {
+            Some(_) => script,
+            None => runs.clone(),
+        };
         self.recent.add(started, runs);
         let start = Start {
             uid: Some(record.uid),

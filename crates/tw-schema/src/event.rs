@@ -298,7 +298,8 @@ pub struct ProcessTarget {
 pub struct Start {
     /// The real user it runs as; `None` when the source does not say.
     pub uid: Option<u32>,
-    /// The script that was asked for, which `exe` interprets.
+    /// The script that was asked for, which `exe` interprets: the program itself through its first line, or a file given to an interpreter. On Windows a relative
+    /// path is as it was typed.
     pub script: Option<FilePath>,
     /// Whether the program is in no folder: it was only ever in memory.
     pub fileless: bool,

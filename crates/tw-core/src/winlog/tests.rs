@@ -114,6 +114,29 @@ fn a_program_that_starts_is_a_process_event() {
 }
 
 #[test]
+fn a_script_given_to_an_interpreter_is_the_script_that_was_asked_for() {
+    let node = r"C:\Program Files\nodejs\node.exe";
+    for (exe, line, expected) in [
+        // As it was typed: nothing says from which folder.
+        (node, "node .vscode/setup.mjs", Some(".vscode/setup.mjs")),
+        (
+            node,
+            "&quot;node&quot; &quot;C:/my game/.github/x.js&quot; -y",
+            Some(r"C:\my game\.github\x.js"),
+        ),
+        (node, "node --version", None),
+        (r"C:\Windows\notepad.exe", r"notepad C:\x.js", None),
+    ] {
+        let events = start(exe, line, r"C:\Windows\explorer.exe");
+        let Some(Target::Process(target)) = events[0].target() else {
+            panic!("{events:?}");
+        };
+        let script = target.start.script.as_ref().map(FilePath::as_str);
+        assert_eq!(script, expected, "{line}");
+    }
+}
+
+#[test]
 fn a_suspicious_command_adds_an_event_that_points_at_the_program() {
     let events = start(
         r"C:\Windows\System32\vssadmin.exe",
