@@ -3,6 +3,10 @@
 What changes for those who use Tracewarden. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/): before 1.0, the second number changes when
 something that you wrote or script against does.
 
+## [0.4.0] - not published yet
+
+### Added
+
 ## [0.3.0] - 2026-12-30
 
 This version is about how thieves come in today: a command that a page has you paste, a project that runs something as soon as an editor opens it, a false certificate. And when an alert is about a program, a button now stops it.
