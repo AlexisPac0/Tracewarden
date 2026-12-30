@@ -10,7 +10,7 @@ use std::thread;
 use tw_os::registry::Hive;
 use tw_os::tools::{self, run};
 
-use super::super::Hunted;
+use super::super::{Hunted, Notes, detour};
 use super::{Answer, Item, Look, Values, hunt_with, is_here};
 use crate::Machine;
 
@@ -87,6 +87,10 @@ fn stays(path: &str) -> io::Result<()> {
 }
 
 impl Look for Machine {
+    fn detours(&self, notes: &mut Notes) {
+        detour::look(Path::new(r"C:\"), notes);
+    }
+
     fn values(&self, key: &str) -> Answer<Option<Values>> {
         let (hive, rest) = hive(key);
         hive.values(rest).or_else(|error| because(key, &error))
