@@ -5,7 +5,7 @@
 //!
 //! The same script says which programs wait on a port, for [`crate::ports`] (ADR 0037), which go to other machines, for [`crate::connect`] (ADR 0040), and who
 //! listens to the keyboard, records the screen or reads all that is copied (`listeners`, ADR 0048). It says what the maker of each program wrote in it too, for
-//! `crate::control` (ADR 0052).
+//! `crate::control` (ADR 0052), and who keeps the processor busy, for [`crate::work`] (ADR 0058).
 //!
 //! **Nothing is skipped in silence.** The numbers of the last records that left the queue are kept on disk, and reading resumes there. The first run
 //! starts at the end of each log. When the queue is full, reading waits: Windows keeps the rest.
@@ -13,6 +13,7 @@
 mod listeners;
 mod said;
 
+use std::collections::HashSet;
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,8 @@ use std::time::{Duration, Instant};
 use tw_os::pairs::Pairs;
 use tw_os::{secrets, tools};
 use tw_schema::{
-    Action, Body, Event, EventId, Hostname, LogRecord, Process, Protocol, Source, Timestamp,
+    Action, Body, Event, EventId, FilePath, Hostname, LogRecord, Process, Protocol, Source,
+    Timestamp, Work,
 };
 
 use crate::client::EventSender;
@@ -37,6 +39,7 @@ use crate::homes;
 use crate::lines::{CHUNK, Lines, Next};
 use crate::ports::{self, FIRST_PICKED};
 use crate::store::Store;
+use crate::work::{self, Worker};
 use said::{Said, number, said};
 
 /// The `source` of every event of this module.
@@ -64,6 +67,9 @@ const SILENCE: Duration = Duration::from_secs(120);
 /// Lines read ahead.
 const AHEAD: usize = 64;
 
+/// Most that are remembered of those that were told busy.
+const MOST_BUSY: usize = 1000;
+
 /// First and longest wait before running the script again once it stopped.
 const RESTART: (Duration, Duration) = (Duration::from_secs(1), Duration::from_secs(30));
 
@@ -84,6 +90,8 @@ pub struct Wanted {
     pub listeners: bool,
     /// Which tools let someone else control this machine.
     pub control: bool,
+    /// Who keeps the processor busy, as a miner does.
+    pub work: bool,
 }
 
 /// The running source. Stop it with [`EventLog::stop`]; dropping it stops it too.
@@ -111,6 +119,7 @@ impl EventLog {
                 ports: wanted.ports,
                 connections: wanted.connections,
                 control: wanted.control,
+                work: wanted.work,
             },
             unwatched: 0,
             ports: wanted
@@ -133,6 +142,11 @@ impl EventLog {
                 .control
                 .then(|| control::Teller::new(store.clone(), sender.clone()))
                 .transpose()?,
+            work: wanted
+                .work
+                .then(|| work::Teller::new(sender.clone()))
+                .transpose()?,
+            busy: HashSet::new(),
             listeners: wanted
                 .listeners
                 .then(|| listeners::Teller::new(sender.clone()))
@@ -246,6 +260,7 @@ struct Asks {
     ports: bool,
     connections: bool,
     control: bool,
+    work: bool,
 }
 
 /// The script, with where to start and what it is asked. Without its comments: the command that starts a program cannot be longer than 32 KiB.
@@ -266,6 +281,7 @@ fn script(places: Places, asks: &Asks) -> String {
         .replace("CONNECTIONS", as_said(asks.connections))
         .replace("LISTENERS", as_said(asks.trace.is_some()))
         .replace("CONTROL", as_said(asks.control))
+        .replace("WORK", as_said(asks.work))
         .replace("PICKED", &FIRST_PICKED.to_string())
         .replace("'TRACE", &format!("'{}", path(&asks.trace)))
         .replace("'LIST'", &format!("'{}'", path(&asks.list)));
@@ -301,6 +317,10 @@ struct Follower {
     connections: Option<connect::Teller>,
     /// `None` if nobody wants to know which tools let someone else control this machine.
     control: Option<control::Teller>,
+    /// `None` if nobody wants to know who keeps the processor busy.
+    work: Option<work::Teller>,
+    /// Those that were told: the script says them again every ten minutes.
+    busy: HashSet<(u32, FilePath)>,
     /// `None` if nobody wants to know who listens.
     listeners: Option<listeners::Teller>,
     /// The processes that opened a secret, and those that went out.
@@ -410,6 +430,11 @@ impl Follower {
                                 control.runs(tool, actor, Instant::now());
                             }
                         }
+                        Some(Said::Works(works)) => {
+                            if let Some((work, worker)) = works {
+                                self.works(work, worker);
+                            }
+                        }
                         Some(Said::Ran) => {
                             if let Some(control) = &mut self.control {
                                 control.all_was_said();
@@ -462,6 +487,21 @@ impl Follower {
         let at_first = !self.ports_looked;
         let told = |ports: &mut ports::Teller| ports.tell(protocol, on, actor, at_first);
         self.ports.as_mut().is_none_or(told)
+    }
+
+    /// Tells once who keeps the processor busy, and each miner.
+    fn works(&mut self, work: Work, worker: Worker) {
+        let Some(teller) = &self.work else { return };
+        let one = (worker.actor.pid, worker.exe.clone());
+        if work == Work::Busy && self.busy.contains(&one) {
+            return;
+        }
+        if teller.tell(worker, work) && work == Work::Busy {
+            if self.busy.len() >= MOST_BUSY {
+                self.busy.clear();
+            }
+            self.busy.insert(one);
+        }
     }
 
     /// Remembers who opened a secret, and tells that it went out if that was not told; returns `false` if the source stopped first. `tw-core` reads
@@ -610,6 +650,7 @@ mod tests {
             ports: true,
             connections: true,
             control: true,
+            work: true,
             parent: 7,
         };
         let script = script(Places([Some(12), None, Some(3), Some(4)]), &asks);
@@ -633,6 +674,7 @@ mod tests {
             "CONNECTIONS",
             "LISTENERS",
             "CONTROL",
+            "WORK",
             "'TRACE",
         ] {
             assert!(!script.contains(word), "{word}");

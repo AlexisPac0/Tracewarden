@@ -73,6 +73,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         listeners = options.listeners,
         extensions = options.extensions,
         firewall = options.firewall,
+        work = options.work,
         "tw-sensor started"
     );
     let homes = options
@@ -92,6 +93,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
                 connections: options.connections,
                 listeners: options.listeners,
                 control: true,
+                work: options.work,
             };
             EventLog::start(store, wanted, client.sender())
         })

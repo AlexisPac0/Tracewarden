@@ -24,6 +24,7 @@ use tw_sensor::secrets::{Gate, Secrets, SecretsConfig};
 use tw_sensor::store::Store;
 use tw_sensor::watchdog::Watchdog;
 use tw_sensor::web::{Web, WebConfig};
+use tw_sensor::work::Worked;
 use tw_sensor::writes::{Closings, Writes, WritesConfig};
 
 use super::{Drops, TICK};
@@ -113,6 +114,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         privileged = options.privileged,
         extensions = options.extensions,
         firewall = options.firewall,
+        work = options.work,
         web = options.web,
         "tw-sensor started"
     );
@@ -148,6 +150,10 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
             config.logs = options.web_logs;
             Web::start(config, store, client.sender())
         })
+        .transpose()?;
+    let work = options
+        .work
+        .then(|| Worked::start(client.sender()))
         .transpose()?;
     let recent = Recent::default();
     // Who opens a secret and goes to the Internet.
@@ -244,6 +250,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(web) = web {
         web.stop();
+    }
+    if let Some(work) = work {
+        work.stop();
     }
     super::stop(client);
     Ok(())
