@@ -1,5 +1,5 @@
 //! The programs the owner allows, besides those the rules know: `[secrets]`, `[tokens]`, `[encryption]`, `[capture]`,
-//! `[input]` and `[programs]` of `/etc/tracewarden/config.toml` (ADR 0022, ADR 0028, ADR 0029, ADR 0023, ADR 0048, ADR 0027); and in `[control]`, the tools
+//! `[input]`, `[programs]` and `[mining]` of `/etc/tracewarden/config.toml` (ADR 0022, ADR 0028, ADR 0029, ADR 0023, ADR 0048, ADR 0027, ADR 0058); and in `[control]`, the tools
 //! that may control this machine (ADR 0052).
 
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use crate::condition;
 use serde::Deserialize;
 use tw_schema::{Body, Event, FilePath, Secret, Target};
 
-/// `[secrets]`, `[tokens]`, `[encryption]`, `[capture]`, `[input]` or `[programs]`: programs that the owner allows, besides those the rules know.
+/// `[secrets]`, `[tokens]`, `[encryption]`, `[capture]`, `[input]`, `[programs]` or `[mining]`: programs that the owner allows, besides those the rules know.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
@@ -34,6 +34,8 @@ pub struct Allowed {
     pub input: AllowSection,
     /// Who may start from a temporary folder or from memory, start a shell, or start what does; and go to the Internet from an odd place.
     pub programs: AllowSection,
+    /// Who may mine cryptocurrency, and keep the processor busy for long.
+    pub mining: AllowSection,
     /// Which tools may let someone elsewhere control this machine.
     pub control: ToolsSection,
 }
@@ -48,28 +50,6 @@ pub struct ToolsSection {
 }
 
 impl Allowed {
-    /// The lists of a configuration already read.
-    #[must_use]
-    pub fn new(
-        secrets: AllowSection,
-        tokens: AllowSection,
-        encryption: AllowSection,
-        capture: AllowSection,
-        input: AllowSection,
-        programs: AllowSection,
-        control: Vec<String>,
-    ) -> Self {
-        Self {
-            secrets,
-            tokens,
-            encryption,
-            capture,
-            input,
-            programs,
-            control: ToolsSection { allow: control },
-        }
-    }
-
     /// The lists in the text of `/etc/tracewarden/config.toml`, whatever else is there.
     ///
     /// # Errors
@@ -106,6 +86,9 @@ impl Allowed {
         if !self.programs.allow.iter().all(is_place) {
             return Err("programs.allow must be absolute paths to programs or their folders");
         }
+        if !self.mining.allow.iter().all(is_place) {
+            return Err("mining.allow must be absolute paths to programs or their folders");
+        }
         Ok(())
     }
 
@@ -128,6 +111,15 @@ impl Allowed {
                 ) => self.tokens.has(&actor.exe) || self.secrets.has(&actor.exe),
                 Some(_) => self.secrets.has(&actor.exe),
             },
+            // Where programs may start from anywhere, a miner may not.
+            Target::Process(target) if target.start.work.is_some() => {
+                self.mining.has(&target.exe)
+                    || target
+                        .start
+                        .script
+                        .as_ref()
+                        .is_some_and(|script| self.mining.has(script))
+            }
             // Nobody has a good reason to become root this way, or to give a shell to another machine.
             Target::Process(target) => {
                 !target.start.gained_root
@@ -207,6 +199,24 @@ mod tests {
             "/usr/bin/bash",
             r#","remote_ip":"203.0.113.7""#
         )));
+    }
+
+    #[test]
+    fn a_program_that_may_start_from_anywhere_may_not_mine() {
+        let mines = |exe: &str| {
+            let json = format!(
+                r#"{{"schema":"tw.event/4","id":"01JF7Q2X9M4K8T3V5B6N0P1R2S","time":"2026-12-30T01:51:02Z","host":"pc",
+                "source":"ebpf.exec","category":"process","action":"exec","actor":{{"pid":2,"ppid":1,"uid":1000,"exe":"/usr/bin/bash"}},
+                "target":{{"exe":"{exe}","argv":[],"work":"mining_command"}},"container":null,"caused_by":null}}"#
+            );
+            Event::from_json(json.as_bytes()).unwrap()
+        };
+        let programs = Allowed::in_config("[programs]\nallow = [\"/home/a/Apps\"]").unwrap();
+        assert!(!programs.allows(&mines("/home/a/Apps/x")));
+        let mining = Allowed::in_config("[mining]\nallow = [\"/home/a/Apps/x\"]").unwrap();
+        assert!(mining.allows(&mines("/home/a/Apps/x")));
+        assert!(!mining.allows(&mines("/home/a/Apps/y")));
+        assert!(Allowed::in_config("[mining]\nallow = [\"/\"]").is_err());
     }
 
     #[test]

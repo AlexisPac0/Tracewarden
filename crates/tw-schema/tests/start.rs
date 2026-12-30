@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, reason = "test fixtures, a panic fails the test")]
 
 use serde_json::{Value, json};
-use tw_schema::{Body, Event, Remote, Start, Target};
+use tw_schema::{Body, Event, Remote, Start, Target, Work};
 
 fn event(more: &Value) -> Value {
     let mut target = json!({ "exe": "/usr/bin/bash", "argv": ["sh"] });
@@ -98,4 +98,27 @@ fn what_makes_no_sense_is_refused() {
     port["target"] =
         json!({ "protocol": "tcp", "address": "::", "port_number": 1, "gained_root": true });
     assert!(read(&port).unwrap_err().contains("target.gained_root"));
+}
+
+#[test]
+fn what_it_does_with_the_processor_came_with_tw_event_4() {
+    for work in Work::ALL {
+        let mut whole = event(&json!({ "work": work.as_str() }));
+        assert!(Event::from_json(whole.to_string().as_bytes()).is_err());
+        whole["schema"] = json!("tw.event/4");
+        let read = Event::from_json(whole.to_string().as_bytes()).unwrap();
+        let Body::Act {
+            target: Target::Process(process),
+            ..
+        } = &read.body
+        else {
+            panic!("{read:?}");
+        };
+        assert_eq!(process.start.work, Some(work));
+        let again: Value = serde_json::from_str(&read.to_json().unwrap()).unwrap();
+        assert_eq!(again, whole);
+    }
+    let mut unknown = event(&json!({ "work": "sleeping" }));
+    unknown["schema"] = json!("tw.event/4");
+    assert!(Event::from_json(unknown.to_string().as_bytes()).is_err());
 }

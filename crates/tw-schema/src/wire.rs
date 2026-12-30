@@ -15,7 +15,7 @@
 //! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048),
 //! `target.script` in a `file` event, `seals` (ADR 0049), and the `control` (ADR 0052) and `extension` (ADR 0053)
 //! categories. Version 4 is version 3 plus four more values of `target.secret`: `ai_token`, `wallet` and `session` (ADR 0055), and
-//! `decoy` (ADR 0056).
+//! `decoy` (ADR 0056); and `target.work` in a `process` event (ADR 0058).
 //! Journals written by older builds stay readable.
 
 use std::fmt;
@@ -25,7 +25,7 @@ use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::approval::Seal;
-use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Start, Target};
+use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Start, Target, Work};
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, BrowserName, Category, Change,
     CommandLine, ConnectionTarget, ControlTarget, CutText, Device, DeviceId, DeviceKinds, Event,
@@ -192,6 +192,7 @@ struct WireTarget {
     own_network: Option<bool>,
     remote_ip: Option<IpAddr>,
     remote_port: Option<u16>,
+    work: Option<Work>,
     what: Option<Trace>,
     name: Option<RawText>,
     name_original_bytes: Option<u64>,
@@ -313,6 +314,12 @@ impl TryFrom<WireEvent> for Event {
                 reason: "it is not part of tw.event/1",
             });
         }
+        if version < Version::V4 && target.work.is_some() {
+            return Err(ValidationError::InvalidValue {
+                field: "target.work",
+                reason: "it came with tw.event/4",
+            });
+        }
         if target.secret.is_some_and(|secret| version < secret.since()) {
             return Err(ValidationError::InvalidValue {
                 field: "target.secret",
@@ -380,7 +387,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 61] {
+    fn fields(&self) -> [(&'static str, bool); 62] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -449,6 +456,7 @@ impl WireTarget {
             ("target.own_network", self.own_network.is_some()),
             ("target.remote_ip", self.remote_ip.is_some()),
             ("target.remote_port", self.remote_port.is_some()),
+            ("target.work", self.work.is_some()),
             ("target.what", self.what.is_some()),
             ("target.name", self.name.is_some()),
             (
@@ -479,6 +487,7 @@ impl WireTarget {
             || self.own_network.is_some()
             || self.remote_ip.is_some()
             || self.remote_port.is_some()
+            || self.work.is_some()
     }
 
     /// Refuses any field present that `category` does not allow.
@@ -513,6 +522,7 @@ impl WireTarget {
                         "target.own_network",
                         "target.remote_ip",
                         "target.remote_port",
+                        "target.work",
                     ],
                 )?;
                 let remote = match (self.remote_ip, self.remote_port) {
@@ -527,6 +537,7 @@ impl WireTarget {
                     gained_root: flag("target.gained_root", self.gained_root)?,
                     own_network: flag("target.own_network", self.own_network)?,
                     remote,
+                    work: self.work,
                 };
                 let exe = self.exe.ok_or_else(|| missing("target.exe"))?;
                 let WireArgv(args) = self.argv.ok_or_else(|| missing("target.argv"))?;
@@ -1065,6 +1076,8 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     remote_port: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    work: Option<Work>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     what: Option<Trace>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<&'a RawText>,
@@ -1111,6 +1124,7 @@ impl<'a> WireTargetRef<'a> {
                     own_network: process.start.own_network.then_some(true),
                     remote_ip: process.start.remote.map(|remote| remote.ip()),
                     remote_port: process.start.remote.and_then(|remote| remote.port()),
+                    work: process.start.work,
                     ..Self::default()
                 }
             }

@@ -12,7 +12,7 @@ use crate::{EventId, FilePath, Timestamp, ToolName};
 /// The format of the file.
 const FORMAT: &str = "tw.approvals/2";
 
-/// The one of 0.2.0, which is the same without [`Right::Wallets`], [`Right::Sessions`] and [`Right::Decoys`]. It is read, and never written.
+/// The one of 0.2.0, which is the same without [`Right::Wallets`], [`Right::Sessions`], [`Right::Decoys`] and [`Right::Mining`]. It is read, and never written.
 const FORMAT_1: &str = "tw.approvals/1";
 
 /// The SHA-256 of a file that an event names, for whoever knows what it was before. `tw-sensor` only takes it of the files that were approved.
@@ -52,13 +52,15 @@ pub enum Right {
     Input,
     /// To start from an odd place, and to go to the Internet from there.
     Programs,
+    /// To mine cryptocurrency, and to keep the processor busy for long (ADR 0058).
+    Mining,
     /// To let someone elsewhere see and use this machine (ADR 0052).
     Control,
 }
 
 impl Right {
     /// Every right.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Secrets,
         Self::Tokens,
         Self::Wallets,
@@ -68,6 +70,7 @@ impl Right {
         Self::Capture,
         Self::Input,
         Self::Programs,
+        Self::Mining,
         Self::Control,
     ];
 
@@ -95,6 +98,7 @@ impl Right {
             Self::Capture => "capture",
             Self::Input => "input",
             Self::Programs => "programs",
+            Self::Mining => "mining",
             Self::Control => "control",
         }
     }
@@ -188,8 +192,12 @@ impl Approvals {
             return Err("it is larger than expected".to_owned());
         }
         let file: File = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-        let is_new =
-            |one: &Approval| matches!(one.right, Right::Wallets | Right::Sessions | Right::Decoys);
+        let is_new = |one: &Approval| {
+            matches!(
+                one.right,
+                Right::Wallets | Right::Sessions | Right::Decoys | Right::Mining
+            )
+        };
         match file.format.as_str() {
             FORMAT => {}
             FORMAT_1 if !file.approvals.iter().any(is_new) => {}

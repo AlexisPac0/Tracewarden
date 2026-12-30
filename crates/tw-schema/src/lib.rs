@@ -51,6 +51,7 @@ pub use device::{Device, DeviceId, DeviceKind, DeviceKinds};
 pub use error::{JsonError, ValidationError};
 pub use event::{
     Body, Category, Container, Event, FileTarget, Process, ProcessTarget, Secret, Start, Target,
+    Work,
 };
 pub use extension::{Extension, Origin};
 pub use file_change::{Change, FileChange, FileKind, FileMode, FileState, Privilege};

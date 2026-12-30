@@ -930,6 +930,7 @@
       "capture": "utiliser la webcam et le micro, et enregistrer l’écran",
       "input": "écouter le clavier, et lire tout ce que tu copies",
       "programs": "démarrer là où il est, et aller sur Internet",
+      "mining": "miner de la cryptomonnaie, et occuper longtemps le processeur",
       "control": "permettre à quelqu’un d’autre de voir ce PC et de s’en servir"
     },
     "run_by": "{script}, lancé par {program}",

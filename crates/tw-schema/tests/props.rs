@@ -11,7 +11,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use tw_schema::{
     Action, Arg, Argv, AuthenticationTarget, Body, ConnectionTarget, Container, ContainerId, Event,
     EventId, FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, PortTarget, Process,
-    ProcessTarget, Protocol, RawText, Remote, Source, Start, Target, Timestamp, UserName,
+    ProcessTarget, Protocol, RawText, Remote, Source, Start, Target, Timestamp, UserName, Work,
 };
 
 /// Any text of at most `max` bytes: either any Unicode characters (control characters
@@ -75,15 +75,17 @@ fn start() -> impl Strategy<Value = Start> {
         any::<bool>(),
         any::<bool>(),
         remote,
+        option::of(proptest::sample::select(Work::ALL.to_vec())),
     )
         .prop_map(
-            |(uid, script, fileless, gained_root, own_network, remote)| Start {
+            |(uid, script, fileless, gained_root, own_network, remote, work)| Start {
                 uid,
                 script,
                 fileless,
                 gained_root,
                 own_network,
                 remote: remote.map(|(ip, port)| Remote::new(ip, port)),
+                work,
             },
         )
 }

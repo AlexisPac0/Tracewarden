@@ -13,7 +13,7 @@ use tw_schema::{
     Action, Body, BrowserName, Category, CommandLine, ContainerId, CutText, Device, DeviceId,
     DeviceKind, Event, ExtensionId, FileKind, FilePath, Hostname, Keyword, Origin, Outcome,
     Privilege, RawText, RequestUri, Secret, Sign, Source, SystemName, Target, Trace, UserName,
-    WebRequest,
+    WebRequest, Work,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -64,6 +64,7 @@ pub(crate) enum Field {
     TargetGainedRoot,
     TargetRemoteIp,
     TargetRemotePort,
+    TargetWork,
     TargetWhat,
     TargetName,
     TargetCommand,
@@ -118,7 +119,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 57] = [
+    pub(crate) const ALL: [Self; 58] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -166,6 +167,7 @@ impl Field {
         Self::TargetGainedRoot,
         Self::TargetRemoteIp,
         Self::TargetRemotePort,
+        Self::TargetWork,
         Self::TargetWhat,
         Self::TargetName,
         Self::TargetCommand,
@@ -221,6 +223,7 @@ impl Field {
             Self::TargetGainedRoot => "target.gained_root",
             Self::TargetRemoteIp => "target.remote_ip",
             Self::TargetRemotePort => "target.remote_port",
+            Self::TargetWork => "target.work",
             Self::TargetWhat => "target.what",
             Self::TargetName => "target.name",
             Self::TargetCommand => "target.command",
@@ -261,7 +264,7 @@ impl Field {
                 category == Category::Extension
             }
             Self::TargetScript => matches!(category, Category::Process | Category::File),
-            Self::TargetUid | Self::TargetFileless | Self::TargetGainedRoot => {
+            Self::TargetUid | Self::TargetFileless | Self::TargetGainedRoot | Self::TargetWork => {
                 category == Category::Process
             }
             Self::TargetRemoteIp => {
@@ -337,6 +340,7 @@ impl Field {
                 | Self::TargetScript
                 | Self::TargetFileless
                 | Self::TargetGainedRoot
+                | Self::TargetWork
                 | Self::TargetRemoteIp
                 | Self::TargetName
                 | Self::TargetCommand
@@ -444,6 +448,13 @@ impl Field {
                 let is_one = names.any(|name| name == v);
                 is_one.then_some(()).ok_or_else(|| {
                     "no tool in the list of `tw_os::control` has this name".to_owned()
+                })
+            }),
+            Self::TargetWork => Kind::Text(|v| {
+                let mut names = Work::ALL.into_iter().map(Work::as_str);
+                names.any(|name| name == v).then_some(()).ok_or_else(|| {
+                    let names = Work::ALL.map(Work::as_str).join(", ");
+                    format!("what a program does with the processor is one of {names}")
                 })
             }),
             Self::TargetWhat => Kind::Text(|v| {
@@ -668,6 +679,9 @@ impl Field {
                 .map(|path| text(path.as_ref())),
             Self::TargetFileless => start.filter(|s| s.fileless).map(|_| Value::True),
             Self::TargetGainedRoot => start.filter(|s| s.gained_root).map(|_| Value::True),
+            Self::TargetWork => start
+                .and_then(|start| start.work)
+                .map(|work| Value::Bytes(work.as_str().as_bytes())),
             Self::TargetRemoteIp => start
                 .and_then(|s| s.remote)
                 .map(|r| r.ip())

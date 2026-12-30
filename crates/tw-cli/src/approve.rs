@@ -140,6 +140,7 @@ fn may(right: Right) -> String {
         Right::Capture => "use the webcam and the microphone, and record the screen",
         Right::Input => "listen to the keyboard, and read all that you copy",
         Right::Programs => "start from where it is, and go to the Internet from there",
+        Right::Mining => "mine cryptocurrency, and keep the processor busy for long",
         Right::Control => "let someone elsewhere see and use this machine",
     }
     .to_owned()

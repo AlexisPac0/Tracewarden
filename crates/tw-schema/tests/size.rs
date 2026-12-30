@@ -11,7 +11,7 @@ use tw_schema::{
     ContainerId, CutText, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind,
     FileMode, FilePath, FileState, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome,
     Privilege, Process, ProcessTarget, RawText, Remote, Sign, Source, Start, SystemChange,
-    SystemName, Target, Timestamp, Trace, UserAgent, UserName, Verb, WebRequest,
+    SystemName, Target, Timestamp, Trace, UserAgent, UserName, Verb, WebRequest, Work,
 };
 
 /// `\u{1}` is written `\u0001` in JSON: 6 bytes for 1, the worst expansion there is.
@@ -52,6 +52,7 @@ fn worst_event() -> Event {
                         "2001:db8:1111:2222:3333:4444:5555:6666".parse().unwrap(),
                         Some(65535),
                     )),
+                    work: Some(Work::MiningCommand),
                 },
             }),
         },
