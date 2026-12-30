@@ -29,6 +29,7 @@ fn samples() -> Vec<(Category, Event)> {
             argv: Argv::truncating(["sh", "-c", "id"]),
             start: Start {
                 uid: Some(0),
+                pid: None,
                 script: Some(FilePath::new("/tmp/x.sh").unwrap()),
                 fileless: true,
                 gained_root: true,
@@ -107,6 +108,7 @@ fn samples() -> Vec<(Category, Event)> {
         what: Trace::TaskCreated,
         name: Some(SystemName::truncating("Update")),
         exe: Some(FilePath::new(r"C:\Windows\System32\cmd.exe").unwrap()),
+        pid: Some(7),
         command: Some(CommandLine::truncating("cmd /c x")),
         user: Some(UserName::truncating("al")),
         is_suspicious: true,

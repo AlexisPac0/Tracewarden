@@ -112,6 +112,7 @@ fn change(actor: &Process, started: &ProcessTarget) -> Option<SystemChange> {
         name: Some(SystemName::truncating(name)),
         // Who asked for it says more than `systemctl`, which the command names.
         exe: Some(actor.exe.clone()),
+        pid: None,
         command: Some(CommandLine::truncating(argv.join(" "))),
         user: None,
         is_suspicious: true,

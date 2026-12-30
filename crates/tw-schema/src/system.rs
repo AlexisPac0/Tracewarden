@@ -1,7 +1,7 @@
 //! System events (`tw.event/2`): something about the system itself was changed or tried, as its own log tells it (ADR 0032).
 //!
 //! `tw-core` builds them from the event log of Windows, and on Linux from the commands that turn the firewall off (ADR 0054) or run what they just fetched (ADR 0059). `tw-sensor` builds those about
-//! what stands between this machine and the web (ADR 0060). Who did it is only a name, and not always there: a log does not say which process
+//! what stands between this machine and the web (ADR 0060). Who did it is only a name, and not always there: a log rarely says which process
 //! asked, so there is no actor.
 
 use crate::wire::Version;
@@ -16,6 +16,8 @@ pub struct SystemChange {
     pub name: Option<SystemName>,
     /// The program that did it, or that will run.
     pub exe: Option<FilePath>,
+    /// The process that did it, when it is known to still be at it: a command that runs. Never 0. Since `tw.event/4`.
+    pub pid: Option<u32>,
     /// What it was asked to do. Someone else chose it.
     pub command: Option<CommandLine>,
     /// Who did it, as the log names them.

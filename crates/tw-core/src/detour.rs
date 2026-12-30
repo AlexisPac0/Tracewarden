@@ -68,6 +68,7 @@ impl Parser {
                 what: found.what,
                 name: Some(SystemName::truncating(found.name)),
                 exe: Some(actor.exe.clone()),
+                pid: None,
                 command: Some(CommandLine::truncating(text)),
                 user: None,
                 is_suspicious: found.is_suspicious,

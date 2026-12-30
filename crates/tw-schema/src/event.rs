@@ -298,6 +298,9 @@ pub struct ProcessTarget {
 pub struct Start {
     /// The real user it runs as; `None` when the source does not say.
     pub uid: Option<u32>,
+    /// Its number, when the actor is the one that started it, as on Windows. On Linux a program takes the place and the number of the one before it, and the actor
+    /// has it. Never 0. Since `tw.event/4`.
+    pub pid: Option<u32>,
     /// The script that was asked for, which `exe` interprets: the program itself through its first line, or a file given to an interpreter. On Windows a relative
     /// path is as it was typed.
     pub script: Option<FilePath>,

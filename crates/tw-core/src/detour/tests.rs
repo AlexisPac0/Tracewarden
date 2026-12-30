@@ -44,6 +44,7 @@ fn seen(what: Trace, name: &str, command: Option<&str>) -> Event {
         what,
         name: Some(SystemName::truncating(name)),
         exe: None,
+        pid: None,
         command: command.map(CommandLine::truncating),
         user: None,
         is_suspicious: true,
