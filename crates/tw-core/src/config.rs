@@ -64,6 +64,9 @@
 //! [programs]
 //! allow = ["/home/alice/Applications"]
 //!
+//! [mining]
+//! allow = ["/home/alice/xmrig/xmrig"]
+//!
 //! [approvals]
 //! file = "/etc/tracewarden/approvals.json"
 //! ```
@@ -147,6 +150,8 @@ pub struct CoreConfig {
     pub input: AllowSection,
     /// Who may start what is suspicious otherwise (ADR 0027).
     pub programs: AllowSection,
+    /// Who may mine cryptocurrency, and keep the processor busy for long (ADR 0058).
+    pub mining: AllowSection,
     /// What the owner said is normal, one alert after the other (ADR 0049).
     pub approvals: ApprovalsSection,
 }
@@ -251,15 +256,16 @@ impl CoreConfig {
     /// What the owner allows, for the engine.
     #[must_use]
     pub fn allowed(&self) -> Allowed {
-        Allowed::new(
-            self.secrets.clone(),
-            self.tokens.clone(),
-            self.encryption.clone(),
-            self.capture.clone(),
-            self.input.clone(),
-            self.programs.clone(),
-            self.control.allow.clone(),
-        )
+        let mut allowed = Allowed::default();
+        allowed.secrets = self.secrets.clone();
+        allowed.tokens = self.tokens.clone();
+        allowed.encryption = self.encryption.clone();
+        allowed.capture = self.capture.clone();
+        allowed.input = self.input.clone();
+        allowed.programs = self.programs.clone();
+        allowed.mining = self.mining.clone();
+        allowed.control.allow.clone_from(&self.control.allow);
+        allowed
     }
 
     /// Loads the configuration from `path`; a missing file gives the defaults.
@@ -339,6 +345,7 @@ impl CoreConfig {
             capture: AllowSection::default(),
             input: AllowSection::default(),
             programs: AllowSection::default(),
+            mining: AllowSection::default(),
             approvals,
             extensions,
         }

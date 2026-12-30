@@ -309,6 +309,43 @@ pub struct Start {
     pub own_network: bool,
     /// The other end of the network connection that is its input or its output.
     pub remote: Option<Remote>,
+    /// What it uses the processor for, when that is worth saying. Since `tw.event/4`.
+    pub work: Option<Work>,
+}
+
+/// What a program uses the processor for (ADR 0058).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Work {
+    /// It mines cryptocurrency: its command says so.
+    MiningCommand,
+    /// It mines cryptocurrency: it is a known miner, by its name or by what its maker wrote in it.
+    MiningName,
+    /// It mines Monero: its memory is laid out as nothing else is.
+    MiningMemory,
+    /// It keeps a good part of the processor for itself, for long, and is connected to another machine.
+    Busy,
+}
+
+impl Work {
+    /// Every kind.
+    pub const ALL: [Self; 4] = [
+        Self::MiningCommand,
+        Self::MiningName,
+        Self::MiningMemory,
+        Self::Busy,
+    ];
+
+    /// Its name, as in JSON.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::MiningCommand => "mining_command",
+            Self::MiningName => "mining_name",
+            Self::MiningMemory => "mining_memory",
+            Self::Busy => "busy",
+        }
+    }
 }
 
 /// Target of a `file` event.

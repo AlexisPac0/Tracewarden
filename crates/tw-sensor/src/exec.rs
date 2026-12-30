@@ -446,6 +446,7 @@ impl Teller {
                     .network
                     .is_some_and(|network| network != record.network),
             remote: record.remote.map(|(ip, port)| Remote::new(ip, Some(port))),
+            work: None,
         };
         let actor = Process {
             pid: record.pid,

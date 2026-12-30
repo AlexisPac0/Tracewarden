@@ -829,6 +829,7 @@
       "capture": "use the webcam and the microphone, and record the screen",
       "input": "listen to the keyboard, and read all that you copy",
       "programs": "start from where it is, and go to the Internet from there",
+      "mining": "mine cryptocurrency, and keep the processor busy for long",
       "control": "let someone elsewhere see and use this machine"
     },
     "run_by": "{script}, run by {program}",

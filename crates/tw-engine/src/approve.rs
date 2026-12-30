@@ -100,10 +100,16 @@ impl Asked {
                     return None;
                 }
                 // What an AppImage has inside is in a new folder each time.
-                if process.exe.as_str().starts_with("/tmp/.mount_") {
+                if start.work.is_none() && process.exe.as_str().starts_with("/tmp/.mount_") {
                     return asks(Right::Programs, &actor.exe, None);
                 }
-                asks(Right::Programs, &process.exe, start.script.as_ref())
+                // Being allowed to start is not being allowed to mine.
+                let right = if start.work.is_some() {
+                    Right::Mining
+                } else {
+                    Right::Programs
+                };
+                asks(right, &process.exe, start.script.as_ref())
             }
             Target::Connection(connection) => {
                 let script = Some(&connection.program).filter(|program| **program != actor.exe);

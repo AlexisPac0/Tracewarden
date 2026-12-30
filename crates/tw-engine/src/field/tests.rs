@@ -10,7 +10,7 @@ use tw_schema::{
     ExtensionId, FileChange, FileKind, FileMode, FilePath, FileState, FileTarget, Hostname,
     Keyword, Origin, Outcome, PortTarget, Privilege, Process, ProcessTarget, Protocol, RawText,
     Remote, RequestUri, Secret, Sign, Source, Start, SystemChange, SystemName, Target, Timestamp,
-    ToolName, Trace, UserName, WebRequest,
+    ToolName, Trace, UserName, WebRequest, Work,
 };
 
 use super::{Field, Value};
@@ -34,6 +34,7 @@ fn samples() -> Vec<(Category, Event)> {
                 gained_root: true,
                 own_network: true,
                 remote: Some(Remote::new("203.0.113.7".parse().unwrap(), Some(4444))),
+                work: Some(Work::Busy),
             },
         }),
         Target::File(FileTarget {
