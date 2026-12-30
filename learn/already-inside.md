@@ -1,6 +1,6 @@
 # Is someone already inside?
 
-For `tracewarden hunt` (TW-AUD-005), and the signs TW-EXE-006, TW-EXE-007, TW-EXE-013, TW-IDN-005, TW-KRN-002, TW-KRN-006, TW-KRN-007, TW-NET-023 and TW-SUP-003.
+For `tracewarden hunt` (TW-AUD-005), and the signs TW-EXE-006, TW-EXE-007, TW-IDN-005, TW-KRN-002, TW-KRN-006, TW-KRN-007, TW-NET-023 and TW-SUP-003. For a miner, TW-EXE-013: `tracewarden learn mining`.
 
 ## What happened
 

@@ -1,0 +1,52 @@
+# A quarter of the processor for ten minutes, while connected to another machine. A game, a compiler or a render does it too, but from where programs are
+# installed: these are the places of TW-NET-018. For the miners that TW-EXE-013 does not know (ADR 0058).
+format = "tw.rule/3"
+id = "TW-EXE-023"
+title = "A program in an odd place keeps the processor busy"
+severity = "medium"
+attack = ["T1496", "T1036.005"]        # Resource Hijacking, Masquerading: Match Legitimate Resource Name or Location
+learn = "mining"
+category = "process"
+about = ["target.exe", "actor.exe"]
+
+[[match]]
+field = "target.work"
+equals = "busy"
+
+[[match]]
+field = "target.exe"
+under = [
+    "/tmp",
+    "/var/tmp",
+    "/dev/shm",
+    "/run/user",
+    "/home/*/.cache",
+    "/home/*/.config",
+    "/home/*/.dbus",
+    "/home/*/.gnupg",
+    "/home/*/.local/share/Trash",
+    "/home/*/.mozilla",
+    "/home/*/.pki",
+    "/home/*/.ssh",
+    "/root/.cache",
+    "/root/.config",
+    "/root/.gnupg",
+    "/root/.ssh",
+    # Windows: folders where any program can put another, and where none is installed. ADR 0040.
+    'C:\Users\*\AppData\Local\Temp',
+    'C:\Users\*\AppData\Roaming\Microsoft',
+    'C:\Users\*\.cache',
+    'C:\Users\*\.config',
+    'C:\Users\*\.gnupg',
+    'C:\Users\*\.ssh',
+    'C:\Users\Public',
+    'C:\ProgramData\Microsoft\Windows\Start Menu',
+    'C:\Windows\Temp',
+    'C:\Windows\Tasks',
+    'C:\Windows\Fonts',
+    'C:\Windows\Tracing',
+    'C:\Windows\System32\Tasks',
+    'C:\Windows\System32\spool\drivers\color',
+    'C:\PerfLogs',
+    'C:\$Recycle.Bin',
+]

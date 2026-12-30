@@ -1,6 +1,6 @@
 # Est-ce que quelqu'un est déjà entré ?
 
-Pour `tracewarden hunt` (TW-AUD-005), et les signes TW-EXE-006, TW-EXE-007, TW-EXE-013, TW-IDN-005, TW-KRN-002, TW-KRN-006, TW-KRN-007, TW-NET-023 et TW-SUP-003.
+Pour `tracewarden hunt` (TW-AUD-005), et les signes TW-EXE-006, TW-EXE-007, TW-IDN-005, TW-KRN-002, TW-KRN-006, TW-KRN-007, TW-NET-023 et TW-SUP-003. Pour un mineur, TW-EXE-013 : `tracewarden learn mining`.
 
 ## Ce qui s'est passé
 

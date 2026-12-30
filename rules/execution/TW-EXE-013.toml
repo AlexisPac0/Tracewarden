@@ -1,0 +1,13 @@
+# What it was asked, its name, or the memory that Monero needs: ADR 0058. Who mines on purpose says it once, with a right of its own.
+format = "tw.rule/3"
+id = "TW-EXE-013"
+title = "A program mines cryptocurrency"
+severity = "high"
+attack = ["T1496"]                     # Resource Hijacking
+learn = "mining"
+category = "process"
+about = ["target.exe", "actor.exe"]
+
+[[match]]
+field = "target.work"
+in = ["mining_command", "mining_name", "mining_memory"]

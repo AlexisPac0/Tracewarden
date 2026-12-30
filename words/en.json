@@ -86,6 +86,15 @@
       "what": "There is nothing to find on the disk, and that is usually the reason to do it.",
       "you": "Rarely: a few tools for containers do it."
     },
+    "TW-EXE-013": {
+      "facts": [
+        "{path:target.exe}",
+        "started by {program:actor.exe}"
+      ],
+      "tip": "Close it, then look for what brought it: a thief of passwords often comes with it.",
+      "what": "It makes your processor work for someone else, who earns a little on each machine they get into. Your PC is slow and hot, and the electricity is yours. Whoever could put it there could do worse.",
+      "you": "Only if you mine cryptocurrency yourself, or if you tried a program that does."
+    },
     "TW-EXE-018": {
       "facts": [
         "{path:target.path}"
@@ -130,6 +139,15 @@
       "tip": "Close the project or the page it came from: this file is a program.",
       "what": "Its name says a picture, a font or a sound, and an interpreter ran it as a program. It is a way to hide one where nobody reads. Look at the alerts that follow: it may read your passwords.",
       "you": "Almost never. Only if you are trying this very trick."
+    },
+    "TW-EXE-023": {
+      "facts": [
+        "{path:target.exe}",
+        "started by {program:actor.exe}"
+      ],
+      "tip": "Fine for an installer that takes its time. Otherwise it may be a hidden miner: close it.",
+      "what": "It took a quarter of the processor for ten minutes while connected to the Internet, from a cache, settings or temporary files, where no program is installed. Hidden miners of cryptocurrency look like this.",
+      "you": "Possibly, if you just started a large installer, or a tool that runs others from a cache."
     },
     "TW-FIL-001": {
       "facts": [

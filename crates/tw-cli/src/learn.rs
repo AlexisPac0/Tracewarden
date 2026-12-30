@@ -36,7 +36,7 @@ macro_rules! sheet {
 /// Every sheet, by topic. The tests check that none is missing.
 pub const SHEETS: &[Sheet] = &[
     sheet!("accounts-changed": "TW-IDN-003", "TW-IDN-015"),
-    sheet!("already-inside": "TW-AUD-005", "TW-EXE-006", "TW-EXE-007", "TW-EXE-013", "TW-IDN-005", "TW-KRN-002", "TW-KRN-006", "TW-KRN-007", "TW-NET-023", "TW-SUP-003"),
+    sheet!("already-inside": "TW-AUD-005", "TW-EXE-006", "TW-EXE-007", "TW-IDN-005", "TW-KRN-002", "TW-KRN-006", "TW-KRN-007", "TW-NET-023", "TW-SUP-003"),
     sheet!("bans": "TW-RSP-001", "TW-RSP-002", "TW-RSP-004"),
     sheet!("booby-trapped-projects": "TW-AI-002", "TW-EXE-022", "TW-NET-031"),
     sheet!("browser-extensions": "TW-EXE-019", "TW-EXE-020", "TW-EXE-021"),
@@ -46,6 +46,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("firewall": "TW-NET-028", "TW-NET-029"),
     sheet!("keyboard-screen-clipboard": "TW-PHY-015", "TW-PHY-016", "TW-PHY-017", "TW-PHY-018"),
     sheet!("local-password-guessing": "TW-IDN-012"),
+    sheet!("mining": "TW-EXE-013", "TW-EXE-023"),
     sheet!("network-cut": "TW-RSP-008"),
     sheet!("open-ports": "TW-NET-002", "TW-NET-017"),
     sheet!("outgoing-connections": "TW-NET-004", "TW-NET-018", "TW-NET-019", "TW-NET-020", "TW-NET-021", "TW-NET-022"),
@@ -64,7 +65,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("web-attacks": "TW-SVC-001", "TW-SVC-002", "TW-SVC-009", "TW-SVC-010"),
     sheet!("web-login-guessing": "TW-SVC-011"),
     sheet!("webcam-microphone": "TW-PHY-006"),
-    sheet!("windows-already-inside": "TW-AUD-005", "TW-EXE-007", "TW-EXE-013"),
+    sheet!("windows-already-inside": "TW-AUD-005", "TW-EXE-007"),
     sheet!("windows-commands": "TW-WIN-009", "TW-WIN-011", "TW-WIN-012", "TW-WIN-016", "TW-WIN-019"),
     sheet!("windows-logins": "TW-WIN-005", "TW-WIN-015", "TW-WIN-018"),
     sheet!("windows-persistence": "TW-WIN-002", "TW-WIN-003"),

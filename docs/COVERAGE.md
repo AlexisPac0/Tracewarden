@@ -6,12 +6,6 @@
 
 What `tracewarden audit` and `tracewarden hunt` find is not counted: they look when you ask, they do not watch.
 
-## What comes first
-
-The most useful for a PC, among what is not seen today:
-
-1. **Mining on your machine** ([T1496](https://attack.mitre.org/techniques/T1496/)).
-
 ## Left out on purpose
 
 - **Discovery**: listing files, programs or accounts is what every program does all day. An alert for each would hide the others.
@@ -22,7 +16,7 @@ The most useful for a PC, among what is not seen today:
 
 <!-- written by `cargo xtask coverage` -->
 
-80 rules, for 51 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+82 rules, for 52 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -38,7 +32,7 @@ The most useful for a PC, among what is not seen today:
 | Gathering what is worth taking | 6 | 15 |
 | Talking to its owner | 5 | 18 |
 | Taking data out | 3 | 9 |
-| Destroying, or asking for money | 3 | 15 |
+| Destroying, or asking for money | 4 | 15 |
 
 ### Coming in
 
@@ -103,7 +97,7 @@ No rule: [Boot or Logon Initialization Scripts](https://attack.mitre.org/techniq
 | Technique | Rules |
 | --- | --- |
 | [Obfuscated Files or Information](https://attack.mitre.org/techniques/T1027/) | TW-WIN-019 |
-| [Masquerading](https://attack.mitre.org/techniques/T1036/) | TW-EXE-022, TW-NET-018 |
+| [Masquerading](https://attack.mitre.org/techniques/T1036/) | TW-EXE-022, TW-EXE-023, TW-NET-018 |
 | [Process Injection](https://attack.mitre.org/techniques/T1055/) | TW-NET-021 |
 | [Valid Accounts](https://attack.mitre.org/techniques/T1078/) | TW-IDN-002, TW-IDN-013, TW-WIN-015 |
 | [System Binary Proxy Execution](https://attack.mitre.org/techniques/T1218/) | TW-NET-021, TW-WIN-009 |
@@ -190,6 +184,7 @@ No rule: [Exfiltration Over Other Network Medium](https://attack.mitre.org/techn
 | --- | --- |
 | [Data Encrypted for Impact](https://attack.mitre.org/techniques/T1486/) | TW-FIL-007 |
 | [Inhibit System Recovery](https://attack.mitre.org/techniques/T1490/) | TW-WIN-012 |
+| [Resource Hijacking](https://attack.mitre.org/techniques/T1496/) | TW-EXE-013, TW-EXE-023 |
 | [Financial Theft](https://attack.mitre.org/techniques/T1657/) | TW-FIL-021 |
 
-No rule: [Data Destruction](https://attack.mitre.org/techniques/T1485/), [Service Stop](https://attack.mitre.org/techniques/T1489/), [Defacement](https://attack.mitre.org/techniques/T1491/), [Firmware Corruption](https://attack.mitre.org/techniques/T1495/), [Resource Hijacking](https://attack.mitre.org/techniques/T1496/), [Network Denial of Service](https://attack.mitre.org/techniques/T1498/), [Endpoint Denial of Service](https://attack.mitre.org/techniques/T1499/), [System Shutdown/Reboot](https://attack.mitre.org/techniques/T1529/), [Account Access Removal](https://attack.mitre.org/techniques/T1531/), [Disk Wipe](https://attack.mitre.org/techniques/T1561/), [Data Manipulation](https://attack.mitre.org/techniques/T1565/), [Email Bombing](https://attack.mitre.org/techniques/T1667/).
+No rule: [Data Destruction](https://attack.mitre.org/techniques/T1485/), [Service Stop](https://attack.mitre.org/techniques/T1489/), [Defacement](https://attack.mitre.org/techniques/T1491/), [Firmware Corruption](https://attack.mitre.org/techniques/T1495/), [Network Denial of Service](https://attack.mitre.org/techniques/T1498/), [Endpoint Denial of Service](https://attack.mitre.org/techniques/T1499/), [System Shutdown/Reboot](https://attack.mitre.org/techniques/T1529/), [Account Access Removal](https://attack.mitre.org/techniques/T1531/), [Disk Wipe](https://attack.mitre.org/techniques/T1561/), [Data Manipulation](https://attack.mitre.org/techniques/T1565/), [Email Bombing](https://attack.mitre.org/techniques/T1667/).

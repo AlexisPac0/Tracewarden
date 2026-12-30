@@ -96,6 +96,16 @@
       "what": "Il n’y a rien à trouver sur le disque, et c’est en général la raison de le faire.",
       "you": "C’est rare : quelques outils pour conteneurs le font."
     },
+    "TW-EXE-013": {
+      "title": "Un programme mine de la cryptomonnaie",
+      "facts": [
+        "{path:target.exe}",
+        "lancé par {program:actor.exe}"
+      ],
+      "tip": "Ferme-le, puis cherche ce qui l’a amené : un voleur de mots de passe vient souvent avec.",
+      "what": "Il fait travailler ton processeur pour quelqu’un d’autre, qui gagne un peu sur chaque machine où il entre. Ton PC est lent et chaud, et l’électricité est pour toi. Qui a pu le mettre là pouvait faire pire.",
+      "you": "Seulement si tu mines toi-même de la cryptomonnaie, ou si tu as essayé un programme qui le fait."
+    },
     "TW-EXE-018": {
       "title": "Un moyen de devenir root a été laissé sur cette machine",
       "facts": [
@@ -145,6 +155,16 @@
       "tip": "Ferme le projet ou la page d’où il vient : ce fichier est un programme.",
       "what": "Son nom annonce une image, une police ou un son, et un interpréteur l’a lancé comme un programme. C’est une façon d’en cacher un là où personne ne lit. Regarde les alertes qui suivent : il peut lire tes mots de passe.",
       "you": "Presque jamais. Seulement si tu essaies justement cette astuce."
+    },
+    "TW-EXE-023": {
+      "title": "Un programme à un endroit étrange occupe le processeur",
+      "facts": [
+        "{path:target.exe}",
+        "lancé par {program:actor.exe}"
+      ],
+      "tip": "Normal pour un installateur qui prend son temps. Sinon, c’est peut-être un mineur caché : ferme-le.",
+      "what": "Il a pris un quart du processeur pendant dix minutes en étant connecté à Internet, depuis un cache, des réglages ou des fichiers temporaires, là où aucun programme n’est installé. Les mineurs de cryptomonnaie cachés ressemblent à ça.",
+      "you": "Peut-être, si tu viens de lancer un gros installateur, ou un outil qui en lance d’autres depuis un cache."
     },
     "TW-FIL-001": {
       "title": "Un réglage du système a changé",
