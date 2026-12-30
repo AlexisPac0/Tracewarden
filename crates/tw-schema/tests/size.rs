@@ -44,6 +44,7 @@ fn worst_event() -> Event {
                 argv,
                 start: Start {
                     uid: Some(u32::MAX),
+                    pid: Some(u32::MAX),
                     script: Some(FilePath::new(worst(FilePath::MAX_LEN)).unwrap()),
                     fileless: true,
                     gained_root: true,
@@ -198,6 +199,7 @@ fn the_largest_change_of_the_system_fits_in_the_bound() {
         what: Trace::AntivirusWeakened,
         name: Some(SystemName::truncating(worst(SystemName::MAX_LEN + 1))),
         exe: Some(FilePath::new(worst(FilePath::MAX_LEN)).unwrap()),
+        pid: Some(u32::MAX),
         command: Some(CommandLine::truncating(worst(CommandLine::MAX_LEN + 1))),
         user: Some(UserName::truncating(worst(UserName::MAX_LEN + 1))),
         is_suspicious: true,

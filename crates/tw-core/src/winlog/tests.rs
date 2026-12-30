@@ -110,7 +110,10 @@ fn a_program_that_starts_is_a_process_event() {
     );
     let argv: Vec<&str> = target.argv.args().iter().map(|arg| arg.as_str()).collect();
     assert_eq!(argv, [target.exe.as_str(), "2"]);
-    assert_eq!(target.start.uid, Some(1001));
+    assert_eq!(
+        (target.start.uid, target.start.pid),
+        (Some(1001), Some(0xba0))
+    );
 }
 
 #[test]

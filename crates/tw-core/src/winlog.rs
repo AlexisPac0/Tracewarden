@@ -371,6 +371,7 @@ fn simple(what: Trace) -> SystemChange {
         what,
         name: None,
         exe: None,
+        pid: None,
         command: None,
         user: None,
         is_suspicious: true,
@@ -411,6 +412,7 @@ fn started(record: &Record) -> Built {
     let script = script::typed_on_windows(exe.as_str(), &args);
     let script = script.and_then(|path| FilePath::new(path).ok());
     let work = mining::look(exe.as_str(), args.iter().map(String::as_str));
+    let pid = Some(hex(record.get("NewProcessId"))).filter(|pid| *pid != 0);
     let mut found = Vec::new();
     if let Some(parent_exe) = &parent {
         let process = Body::Act {
@@ -425,6 +427,7 @@ fn started(record: &Record) -> Built {
                 argv: Argv::truncating(args),
                 start: Start {
                     uid: Some(target.unwrap_or(uid)),
+                    pid,
                     script,
                     work,
                     ..Start::default()
@@ -439,6 +442,7 @@ fn started(record: &Record) -> Built {
             what: seen.what,
             name: parent_name.map(|parent| SystemName::truncating(odd::base(parent))),
             exe: Some(exe),
+            pid,
             command: Some(CommandLine::truncating(seen.command)),
             user: who(record),
             is_suspicious: true,
@@ -493,6 +497,7 @@ fn file(record: &Record) -> Built {
             name: Some(SystemName::truncating(odd::base(name))),
             is_suspicious: odd::is_odd_in_startup(&lower, actor.exe.as_str()),
             exe: Some(actor.exe),
+            pid: Some(actor.pid).filter(|pid| *pid != 0),
             command: Some(CommandLine::truncating(name)),
             user: who(record),
             ..simple(Trace::StartsAtLogin)
@@ -685,6 +690,8 @@ fn starts_later(
         name: name.map(SystemName::truncating),
         is_suspicious: odd::is_odd_to_start_by_itself(program, command),
         exe: path(Some(program))?,
+        // The one that asked is another program than the one that will run.
+        pid: None,
         command: Some(CommandLine::truncating(command)),
         user,
     })

@@ -15,7 +15,7 @@
 //! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048),
 //! `target.script` in a `file` event, `seals` (ADR 0049), and the `control` (ADR 0052) and `extension` (ADR 0053)
 //! categories. Version 4 is version 3 plus four more values of `target.secret`: `ai_token`, `wallet` and `session` (ADR 0055), and
-//! `decoy` (ADR 0056); `target.work` (ADR 0058) and `target.input` (ADR 0059) in a `process` event; and more of what a `system` event is about.
+//! `decoy` (ADR 0056); `target.work` (ADR 0058) and `target.input` (ADR 0059) in a `process` event; `target.pid` in that one and in a `system` event (ADR 0061); and more of what this one is about.
 //! Journals written by older builds stay readable.
 
 use std::fmt;
@@ -186,6 +186,7 @@ struct WireTarget {
     port_number: Option<u16>,
     program: Option<FilePath>,
     uid: Option<u32>,
+    pid: Option<u32>,
     script: Option<FilePath>,
     fileless: Option<bool>,
     gained_root: Option<bool>,
@@ -322,6 +323,12 @@ impl TryFrom<WireEvent> for Event {
                 reason: "it came with tw.event/4",
             });
         }
+        if version < Version::V4 && target.pid.is_some() {
+            return Err(ValidationError::InvalidValue {
+                field: "target.pid",
+                reason: "it came with tw.event/4",
+            });
+        }
         if version < Version::V4 && target.input.is_some() {
             return Err(ValidationError::InvalidValue {
                 field: "target.input",
@@ -401,7 +408,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 64] {
+    fn fields(&self) -> [(&'static str, bool); 65] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -464,6 +471,7 @@ impl WireTarget {
             ("target.port_number", self.port_number.is_some()),
             ("target.program", self.program.is_some()),
             ("target.uid", self.uid.is_some()),
+            ("target.pid", self.pid.is_some()),
             ("target.script", self.script.is_some()),
             ("target.fileless", self.fileless.is_some()),
             ("target.gained_root", self.gained_root.is_some()),
@@ -500,6 +508,7 @@ impl WireTarget {
     /// Whether a field of [`Start`] is there.
     fn says_how_it_started(&self) -> bool {
         self.uid.is_some()
+            || self.pid.is_some()
             || self.script.is_some()
             || self.fileless.is_some()
             || self.gained_root.is_some()
@@ -538,6 +547,7 @@ impl WireTarget {
                         "target.uid",
                         "target.script",
                         "target.fileless",
+                        "target.pid",
                         "target.gained_root",
                         "target.own_network",
                         "target.remote_ip",
@@ -554,6 +564,7 @@ impl WireTarget {
                 };
                 let start = Start {
                     uid: self.uid,
+                    pid: number(self.pid)?,
                     script: self.script,
                     fileless: flag("target.fileless", self.fileless)?,
                     gained_root: flag("target.gained_root", self.gained_root)?,
@@ -852,6 +863,7 @@ impl WireTarget {
                 "target.name",
                 "target.name_original_bytes",
                 "target.exe",
+                "target.pid",
                 "target.command",
                 "target.command_original_bytes",
                 "target.user",
@@ -877,6 +889,7 @@ impl WireTarget {
             what: self.what.ok_or_else(|| missing("target.what"))?,
             name,
             exe: self.exe,
+            pid: number(self.pid)?,
             command,
             user,
             is_suspicious: flag("target.suspicious", self.suspicious)?,
@@ -926,6 +939,17 @@ fn cut<const MAX: usize>(
         (None, Some(_)) => Err(ValidationError::MissingField { category, field }),
         (Some(text), original) => CutText::decoded(field, text, original).map(Some),
     }
+}
+
+/// The number of a process: 0 is that of none.
+fn number(pid: Option<u32>) -> Result<Option<u32>, ValidationError> {
+    if pid == Some(0) {
+        return Err(ValidationError::InvalidValue {
+            field: "target.pid",
+            reason: "no program has the number 0",
+        });
+    }
+    Ok(pid)
 }
 
 /// The network end at `ip`.
@@ -1094,6 +1118,8 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     uid: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pid: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     script: Option<&'a FilePath>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fileless: Option<bool>,
@@ -1152,6 +1178,7 @@ impl<'a> WireTargetRef<'a> {
                     argv_original_count: truncation.map(ArgvTruncation::original_count),
                     argv_original_bytes: truncation.map(ArgvTruncation::original_bytes),
                     uid: process.start.uid,
+                    pid: process.start.pid,
                     script: process.start.script.as_ref(),
                     fileless: process.start.fileless.then_some(true),
                     gained_root: process.start.gained_root.then_some(true),
@@ -1276,6 +1303,7 @@ impl<'a> WireTargetRef<'a> {
                 name: change.name.as_ref().map(CutText::text),
                 name_original_bytes: change.name.as_ref().and_then(CutText::original_bytes),
                 exe: change.exe.as_ref(),
+                pid: change.pid,
                 command: change.command.as_ref().map(CutText::text),
                 command_original_bytes: change.command.as_ref().and_then(CutText::original_bytes),
                 user: change.user.as_ref().map(UserName::name),

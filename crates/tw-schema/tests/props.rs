@@ -71,6 +71,7 @@ fn start() -> impl Strategy<Value = Start> {
     let remote = option::of((ip(), option::of(any::<u16>())));
     (
         option::of(any::<u32>()),
+        option::of(1..=u32::MAX),
         option::of(path()),
         any::<bool>(),
         any::<bool>(),
@@ -80,8 +81,9 @@ fn start() -> impl Strategy<Value = Start> {
         option::of(proptest::collection::vec(any::<u8>(), 0..1100)),
     )
         .prop_map(
-            |(uid, script, fileless, gained_root, own_network, remote, work, input)| Start {
+            |(uid, pid, script, fileless, gained_root, own_network, remote, work, input)| Start {
                 uid,
+                pid,
                 script,
                 fileless,
                 gained_root,

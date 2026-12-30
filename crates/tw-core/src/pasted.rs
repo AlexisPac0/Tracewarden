@@ -18,8 +18,8 @@ const STARTS: &str = "ebpf.exec";
 #[must_use]
 pub fn parse(event: &Event) -> Option<Event> {
     let Body::Act {
+        actor,
         target: Target::Process(started),
-        ..
     } = &event.body
     else {
         return None;
@@ -39,6 +39,7 @@ pub fn parse(event: &Event) -> Option<Event> {
         what: found.what,
         name: found.place.map(SystemName::truncating),
         exe: Some(started.exe.clone()),
+        pid: Some(actor.pid).filter(|pid| *pid != 0),
         command: Some(CommandLine::truncating(format!("{input} | {runs}"))),
         user: None,
         is_suspicious: true,
@@ -104,7 +105,7 @@ mod tests {
         let Body::System(change) = told.body else {
             panic!("{told:?}");
         };
-        assert_eq!(change.what, Trace::FetchedAndRun);
+        assert_eq!((change.what, change.pid), (Trace::FetchedAndRun, Some(7)));
         assert_eq!(change.name.unwrap().text().as_str(), Some("example.com"));
         let expected = format!("{curl} | bash -s -- --yes");
         assert_eq!(change.command.unwrap().text().as_str(), Some(&*expected));

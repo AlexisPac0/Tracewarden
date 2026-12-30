@@ -208,6 +208,7 @@ impl Teller {
                 what: Trace::FirewallOff,
                 name: Some(SystemName::truncating(names.join(", "))),
                 exe: None,
+                pid: None,
                 command: None,
                 user: None,
                 is_suspicious: true,

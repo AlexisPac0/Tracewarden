@@ -45,6 +45,7 @@ fn off() -> Event {
         what: Trace::FirewallOff,
         name: Some(SystemName::truncating("firewalld")),
         exe: None,
+        pid: None,
         command: None,
         user: None,
         is_suspicious: true,

@@ -467,6 +467,8 @@ impl Teller {
         };
         let start = Start {
             uid: Some(record.uid),
+            // The actor has it.
+            pid: None,
             script,
             fileless: record.fileless,
             gained_root: record.gained_root,

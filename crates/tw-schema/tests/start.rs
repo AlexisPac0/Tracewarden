@@ -144,3 +144,17 @@ fn what_gave_a_program_to_an_interpreter_came_with_tw_event_4() {
     alone["schema"] = json!("tw.event/4");
     assert!(read(&alone).is_err());
 }
+
+#[test]
+fn the_number_of_what_another_process_started_came_with_tw_event_4() {
+    let mut whole = event(&json!({ "pid": 4242 }));
+    let refused = read(&whole).unwrap_err();
+    assert!(refused.contains("target.pid"), "{refused}");
+    whole["schema"] = json!("tw.event/4");
+    assert_eq!(read(&whole).unwrap().pid, Some(4242));
+    let again = Event::from_json(whole.to_string().as_bytes()).unwrap();
+    let again: Value = serde_json::from_str(&again.to_json().unwrap()).unwrap();
+    assert_eq!(again["target"], whole["target"]);
+    whole["target"]["pid"] = json!(0);
+    assert!(read(&whole).unwrap_err().contains("target.pid"));
+}

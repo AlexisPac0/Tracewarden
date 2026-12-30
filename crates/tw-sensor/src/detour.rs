@@ -281,6 +281,7 @@ fn change(group: &[Found]) -> Option<SystemChange> {
         what: first.what,
         name: Some(SystemName::truncating(name)),
         exe: None,
+        pid: None,
         command: command.map(CommandLine::truncating),
         user: first.user.as_deref().map(UserName::truncating),
         is_suspicious: if first.what == Trace::CertificateTrusted {

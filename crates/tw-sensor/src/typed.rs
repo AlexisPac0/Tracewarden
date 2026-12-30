@@ -167,6 +167,8 @@ impl Looker {
                 what: found.what,
                 name: found.place.map(SystemName::truncating),
                 exe: None,
+                // The file says which user typed it, and not in which window.
+                pid: None,
                 command: Some(CommandLine::truncating(line)),
                 user: Some(UserName::truncating(user)),
                 is_suspicious: true,

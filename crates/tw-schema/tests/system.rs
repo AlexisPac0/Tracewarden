@@ -28,6 +28,7 @@ fn change() -> SystemChange {
         what: Trace::ServiceInstalled,
         name: Some(SystemName::truncating("Updater")),
         exe: Some(FilePath::new(r"C:\Users\Public\x.exe").unwrap()),
+        pid: Some(4242),
         command: Some(CommandLine::truncating(r"C:\Users\Public\x.exe -q")),
         user: Some(UserName::truncating("al")),
         is_suspicious: true,
@@ -48,7 +49,7 @@ fn it_is_written_with_what_is_known_and_read_back() {
     assert_eq!(
         json["target"],
         json!({
-            "what": "service_installed", "name": "Updater", "exe": r"C:\Users\Public\x.exe",
+            "what": "service_installed", "name": "Updater", "exe": r"C:\Users\Public\x.exe", "pid": 4242,
             "command": r"C:\Users\Public\x.exe -q", "user": "al", "suspicious": true,
         })
     );
@@ -59,6 +60,7 @@ fn it_is_written_with_what_is_known_and_read_back() {
         what: Trace::LogCleared,
         name: None,
         exe: None,
+        pid: None,
         command: None,
         user: None,
         is_suspicious: false,
@@ -110,6 +112,7 @@ fn what_no_change_can_be_is_refused() {
         "left out when it is not so",
     );
     refused(|json| json["target"]["path"] = json!("/x"), "target.path");
+    refused(|json| json["target"]["pid"] = json!(0), "target.pid");
     refused(
         |json| json["target"]["name"] = json!("x".repeat(513)),
         "512",
@@ -125,6 +128,7 @@ fn what_people_paste_and_what_diverts_the_web_came_with_tw_event_4() {
     for trace in Trace::ALL {
         let mut json = json_of(&event_of(SystemChange {
             what: trace,
+            pid: None,
             ..change()
         }));
         assert!(Event::from_json(json.to_string().as_bytes()).is_ok());
@@ -141,4 +145,14 @@ fn what_people_paste_and_what_diverts_the_web_came_with_tw_event_4() {
         let read = Event::from_json(json.to_string().as_bytes());
         assert_eq!(read.is_err(), is_new, "{trace:?}");
     }
+}
+
+#[test]
+fn the_process_that_did_it_came_with_tw_event_4() {
+    let mut json = json_of(&event_of(change()));
+    json["schema"] = json!("tw.event/3");
+    let error = Event::from_json(json.to_string().as_bytes()).unwrap_err();
+    assert!(error.to_string().contains("target.pid"), "{error}");
+    json["target"].as_object_mut().unwrap().remove("pid");
+    assert!(Event::from_json(json.to_string().as_bytes()).is_ok());
 }
