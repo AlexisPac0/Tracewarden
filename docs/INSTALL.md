@@ -342,6 +342,17 @@ allow = ["/home/alice/.rustup"]
 
 See `tracewarden learn suspicious-programs`.
 
+## Miners of cryptocurrency
+
+An alert says when a program mines, or when one in a cache or a temporary folder keeps the processor busy for ten minutes. If you mine yourself:
+
+```toml
+[mining]
+allow = ["/home/alice/miners"]
+```
+
+See `tracewarden learn mining`.
+
 ## Programs that go to the Internet
 
 An alert says when a shell is connected to another machine, or when a program goes to the Internet for the first time from a place where none should be: a cache, the settings, a temporary

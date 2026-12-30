@@ -83,7 +83,6 @@ fn every_rule_and_what_tw_core_bans_lead_to_a_sheet_and_nothing_else_does() {
         "TW-AUD-005",
         "TW-EXE-006",
         "TW-EXE-007",
-        "TW-EXE-013",
         "TW-IDN-005",
         "TW-KRN-002",
         "TW-KRN-006",
@@ -93,7 +92,7 @@ fn every_rule_and_what_tw_core_bans_lead_to_a_sheet_and_nothing_else_does() {
     ];
     features.extend(hunted);
     for id in hunted {
-        let on_windows = cfg!(windows) && ["TW-AUD-005", "TW-EXE-007", "TW-EXE-013"].contains(&id);
+        let on_windows = cfg!(windows) && ["TW-AUD-005", "TW-EXE-007"].contains(&id);
         let topic = if on_windows {
             "windows-already-inside"
         } else {

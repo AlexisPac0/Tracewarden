@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDT000000000000000000042","time":"2026-12-30T01:00:00Z","host":"pc","source":"ebpf.exec","category":"process","action":"exec","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/bash"},"target":{"exe":"/home/al/xmrig-6.24.0/xmrig","argv":["./xmrig"],"uid":1000,"work":"mining_name"},"container":null,"caused_by":null}
