@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use tw_os::command::odd;
+use tw_os::command::{self, odd};
+use tw_os::mining;
 use tw_schema::Trace;
 use tw_schema::alert::Severity;
 
@@ -248,11 +249,13 @@ fn judge(process: &Process, parent: Option<&str>, notes: &mut Notes) {
             ),
         );
     }
-    let command = process.command.to_lowercase();
-    if ["stratum+tcp:", "stratum+ssl:", "--donate-level", "xmrig"]
-        .iter()
-        .any(|sign| command.contains(sign))
-    {
+    let words = command::words(&process.command);
+    let program = if path.is_empty() {
+        &process.name
+    } else {
+        &process.exe
+    };
+    if mining::look(program, words.iter().map(String::as_str)).is_some() {
         notes.sign(&MINES, shown(process));
     }
     if path.is_empty() {
