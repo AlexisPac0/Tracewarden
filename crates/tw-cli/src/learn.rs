@@ -50,6 +50,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("network-cut": "TW-RSP-008"),
     sheet!("open-ports": "TW-NET-002", "TW-NET-017"),
     sheet!("outgoing-connections": "TW-NET-004", "TW-NET-018", "TW-NET-019", "TW-NET-020", "TW-NET-021", "TW-NET-022"),
+    sheet!("pasted-commands": "TW-EXE-024", "TW-EXE-025"),
     sheet!("persistence": "TW-EXE-008", "TW-EXE-009"),
     sheet!("ransomware": "TW-FIL-007", "TW-RSP-005"),
     sheet!("remote-control": "TW-NET-026", "TW-NET-027", "TW-RSP-009"),

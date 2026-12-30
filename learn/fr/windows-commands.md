@@ -39,7 +39,7 @@ récupéré ([T1490](https://attack.mitre.org/techniques/T1490/)), puis les fich
 **Ce que fait Tracewarden :** Windows écrit chaque programme qui démarre dans son journal d'événements, avec sa commande, une fois que l'installation l'a demandé. Tracewarden
 lit la commande, défait les déguisements habituels, et décode ce qu'on a donné à PowerShell en base 64.
 
-**Ce qu'il ne voit pas :** ce qui est tapé dans une fenêtre PowerShell déjà ouverte, et une commande écrite d'une façon qu'il ne connaît pas. Rien n'est arrêté : il prévient, c'est tout.
+**Ce qu'il ne voit pas :** une commande écrite d'une façon qu'il ne connaît pas. Ce qu'une page te fait coller, dans Win+R ou dans PowerShell, a ses propres alertes : `tracewarden learn pasted-commands`. Rien n'est arrêté : il prévient, c'est tout.
 
 ## Essayer chez soi
 

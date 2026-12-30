@@ -166,6 +166,25 @@
       "what": "Il a pris un quart du processeur pendant dix minutes en étant connecté à Internet, depuis un cache, des réglages ou des fichiers temporaires, là où aucun programme n’est installé. Les mineurs de cryptomonnaie cachés ressemblent à ça.",
       "you": "Peut-être, si tu viens de lancer un gros installateur, ou un outil qui en lance d’autres depuis un cache."
     },
+    "TW-EXE-024": {
+      "title": "Un script a été pris sur Internet et lancé aussitôt",
+      "facts": [
+        "depuis {text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Normal si tu as pris cette commande sur le site de l’éditeur, et si l’adresse est la sienne.",
+      "what": "Une commande a apporté un script et l’a lancé sans que personne ne le lise. Beaucoup d’outils s’installent ainsi, et des voleurs de mots de passe aussi : l’adresse fait la différence. Les plus connus ne déclenchent pas d’alerte.",
+      "you": "Probablement, si tu viens d’installer un outil depuis le terminal. Vérifie l’adresse : une seule lettre peut changer."
+    },
+    "TW-EXE-025": {
+      "title": "Une commande comme celles que les fausses pages font coller",
+      "facts": [
+        "{text:target.command}"
+      ],
+      "tip": "Une page t’a demandé de coller ça ? Coupe Internet, et change tes mots de passe depuis un autre appareil.",
+      "what": "Elle cache ce qu’elle lance, ou vient d’une adresse qu’aucun site honnête ne donne. De fausses pages font coller ce genre de commande pour prouver qu’on n’est pas un robot, ou pour réparer quelque chose. Ce qui entre est presque toujours un voleur de mots de passe.",
+      "you": "Presque jamais. Seulement si tu as écrit cette commande toi-même, et que tu sais ce qu’elle lance."
+    },
     "TW-FIL-001": {
       "title": "Un réglage du système a changé",
       "facts": [

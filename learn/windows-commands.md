@@ -39,7 +39,7 @@ back ([T1490](https://attack.mitre.org/techniques/T1490/)), and the files are en
 **What Tracewarden does:** Windows writes each program that starts in its event log, with its command, once the installation has asked for it. Tracewarden
 reads the command, undoes the usual disguises, and decodes what PowerShell was given in base 64.
 
-**What it does not see:** what is typed in a PowerShell window that is already open, and a command written in a way that is not known here. Nothing is stopped: it only tells.
+**What it does not see:** a command written in a way that is not known here. What a page has you paste, in Win+R or in PowerShell, has alerts of its own: `tracewarden learn pasted-commands`. Nothing is stopped: it only tells.
 
 ## Try it in a lab
 

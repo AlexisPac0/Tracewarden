@@ -1,0 +1,56 @@
+# `curl https://… | sh`, or `irm https://… | iex` typed in PowerShell. Many tools are installed this way, and so are thieves: what tells them apart is where the
+# script comes from. The well-known ones are left out by their exact name, and those of GitHub with whose project it is. ADR 0059.
+format = "tw.rule/3"
+id = "TW-EXE-024"
+title = "A script was fetched from the Internet and run at once"
+severity = "medium"
+attack = ["T1204.004", "T1059", "T1105"]   # User Execution: Malicious Copy and Paste; Command and Scripting Interpreter; Ingress Tool Transfer
+learn = "pasted-commands"
+category = "system"
+about = ["target.name", "target.command", "target.user"]
+
+[[match]]
+field = "target.what"
+equals = "fetched_and_run"
+
+[[except]]
+field = "target.name"
+in = [
+    "aka.ms",
+    "artifacts.nixos.org",
+    "astral.sh",
+    "bun.com",
+    "bun.sh",
+    "chocolatey.org",
+    "claude.ai",
+    "community.chocolatey.org",
+    "cursor.com",
+    "deb.nodesource.com",
+    "deno.land",
+    "fnm.vercel.app",
+    "get.docker.com",
+    "get.k3s.io",
+    "get.pnpm.io",
+    "get.scoop.sh",
+    "get.sdkman.io",
+    "get.volta.sh",
+    "install.determinate.systems",
+    "install.ohmyz.sh",
+    "install.python-poetry.org",
+    "mise.jdx.dev",
+    "mise.run",
+    "nixos.org",
+    "ollama.com",
+    "opencode.ai",
+    "pyenv.run",
+    "raw.githubusercontent.com/homebrew/install",
+    "raw.githubusercontent.com/nvm-sh/nvm",
+    "raw.githubusercontent.com/ohmyzsh/ohmyzsh",
+    "raw.githubusercontent.com/scoopinstaller/install",
+    "rpm.nodesource.com",
+    "sh.rustup.rs",
+    "starship.rs",
+    "static.rust-lang.org",
+    "tailscale.com",
+    "zed.dev",
+]

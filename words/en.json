@@ -149,6 +149,23 @@
       "what": "It took a quarter of the processor for ten minutes while connected to the Internet, from a cache, settings or temporary files, where no program is installed. Hidden miners of cryptocurrency look like this.",
       "you": "Possibly, if you just started a large installer, or a tool that runs others from a cache."
     },
+    "TW-EXE-024": {
+      "facts": [
+        "from {text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Fine if you took this command from the site of its maker, and if the address is theirs.",
+      "what": "A command brought a script and ran it without anyone reading it. Many tools are installed this way, and thieves of passwords as well: the address says which. The well-known ones raise no alert.",
+      "you": "Likely, if you just installed a tool from the terminal. Check the address: one letter can be different."
+    },
+    "TW-EXE-025": {
+      "facts": [
+        "{text:target.command}"
+      ],
+      "tip": "A page asked you to paste this? Cut the network now, and change your passwords from another device.",
+      "what": "It hides what it runs, or it comes from an address that no honest site gives. False pages have people paste such commands to prove that they are no robot, or to repair something. What comes in is nearly always a thief of passwords.",
+      "you": "Almost never. Only if you wrote this command yourself, and know what it runs."
+    },
     "TW-FIL-001": {
       "facts": [
         "{path:target.path} {action}"
