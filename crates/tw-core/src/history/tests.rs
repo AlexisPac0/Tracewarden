@@ -117,6 +117,7 @@ fn alert(seq: u64) -> AlertStatus {
         values_more: 0,
         note: String::new(),
         asked: None,
+        process: None,
     }
 }
 

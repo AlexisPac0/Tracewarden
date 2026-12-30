@@ -13,7 +13,7 @@ use std::path::Path;
 use tw_api::{
     AlertsStatus, ApiError, BusStatus, JournalHead, JournalStatus, LastOpen, ListenerStatus,
     LoginsStatus, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, PREAMBLE, Request, Response, RulesStatus,
-    SensorConnection, SensorStatus, Status, SubscriberStatus,
+    SensorConnection, SensorStatus, Status, StoppedStatus, SubscriberStatus,
 };
 use tw_schema::Timestamp;
 
@@ -135,10 +135,37 @@ fn cutting_the_network_is_asked_and_never_giving_it_back() {
 }
 
 #[test]
+fn an_alert_is_all_that_can_be_named_to_be_stopped() {
+    let mut bytes = Vec::new();
+    tw_api::write_request(&mut bytes, &Request::Stop(812)).unwrap();
+    assert_eq!(bytes, request_bytes(br#"{"request":{"stop":812}}"#));
+    assert_eq!(
+        tw_api::read_request(&mut Cursor::new(bytes)).unwrap(),
+        Request::Stop(812)
+    );
+    let done = StoppedStatus {
+        state: "paused".to_owned(),
+        pid: 4242,
+        ..StoppedStatus::default()
+    };
+    assert!(done.is_done() && !done.needs_admin());
+    let mut bytes = Vec::new();
+    tw_api::write_response(&mut bytes, &Response::Stopped(done.clone())).unwrap();
+    let read = tw_api::read_response(&mut Cursor::new(bytes)).unwrap();
+    assert_eq!(read, Response::Stopped(done));
+    // What is not known is no trouble for an older one.
+    let little = br#"{"stopped":{"state":"not_yours","pid":7}}"#;
+    let read: Response = serde_json::from_slice(little).unwrap();
+    assert!(matches!(read, Response::Stopped(done) if done.needs_admin() && !done.is_done()));
+}
+
+#[test]
 fn requests_are_decoded_strictly() {
     for json in [
         &br#"{"request":"status","extra":1}"#[..],
         br#"{"request":"stop"}"#,
+        br#"{"request":{"stop":"xmrig"}}"#,
+        br#"{"request":{"stop":812,"pid":1}}"#,
         br#"{"request":"give_network_back"}"#,
         br#"{"request":"Status"}"#,
         br#"{}"#,

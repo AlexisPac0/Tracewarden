@@ -16,6 +16,7 @@ use std::time::Duration;
 use tw_core::EventBus;
 use tw_core::bans::{Bans, BansConfig};
 use tw_core::engine::{self, EngineSetup};
+use tw_core::named::Stopper;
 use tw_core::network::NetworkWatch;
 use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::RulesLoad;
@@ -73,6 +74,7 @@ fn each_alert_is_one_escaped_warn_line() {
         bans: Bans::without_memory(&BansConfig::default()),
         pauses: Pauses::new(PauseMode::Off, PauseMode::Off, PauseMode::Off, None),
         network: NetworkWatch::default(),
+        stopper: Stopper::default(),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),
     };

@@ -335,6 +335,7 @@ pub(crate) fn alert_status(seq: u64, alert: &Alert) -> AlertStatus {
         values_more: 0,
         note: String::new(),
         asked: None,
+        process: None,
     };
     match &alert.body {
         Body::Detection(detection) => {

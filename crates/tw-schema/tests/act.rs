@@ -120,3 +120,26 @@ fn anything_else_is_refused() {
     let read = read::<Request>(&mut Cursor::new(huge));
     assert!(matches!(read, Err(FrameError::Oversized { .. })));
 }
+
+#[test]
+fn each_outcome_has_the_name_it_is_written_with() {
+    for outcome in [
+        Outcome::Paused,
+        Outcome::WouldPause,
+        Outcome::Ended,
+        Outcome::WouldEnd,
+        Outcome::ShutOut,
+        Outcome::WouldShutOut,
+        Outcome::Gone,
+        Outcome::Another,
+        Outcome::System,
+        Outcome::Vital,
+        Outcome::Desktop,
+        Outcome::NotYours,
+        Outcome::TooMany,
+        Outcome::Failed,
+    ] {
+        let json = serde_json::to_value(outcome).unwrap();
+        assert_eq!(json, outcome.as_str());
+    }
+}

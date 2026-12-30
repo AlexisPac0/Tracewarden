@@ -20,6 +20,8 @@ fn pause(pid: u32, exe: Option<&str>, role: &str, paused: bool, outcome: &str) -
         closed: 0,
         shut_out: false,
         tool: None,
+        alert: None,
+        others: 0,
     }
 }
 
