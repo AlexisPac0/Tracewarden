@@ -53,7 +53,8 @@ And when you ask:
 | `tracewarden verify` | Did someone replace a program? Linux only |
 | `tracewarden ports`, `devices`, `capture` | What is open, plugged in, filming, now? |
 | `tracewarden internet off` | Cut the network, now. Also a button of the application |
-| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 31 sheets, in English and in French |
+| `tracewarden stop NUMBER` | Stop the program of an alert, with all that it started. Also a button of the application |
+| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 38 sheets, in English and in French |
 
 ## Why Tracewarden
 

@@ -15,6 +15,7 @@
     "allow-take-back",
     "allow-cut-network",
     "allow-give-network-back",
+    "allow-stop",
     "allow-resume",
     "allow-end",
     "allow-let-in",

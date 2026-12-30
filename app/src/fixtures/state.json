@@ -18,7 +18,8 @@
       "count": 1,
       "repeat": false,
       "note": "",
-      "normal": null
+      "normal": null,
+      "process": null
     },
     {
       "seq": 130,
@@ -43,6 +44,11 @@
         "tool": null,
         "refused": null,
         "changed": false
+      },
+      "process": {
+        "pid": 4100,
+        "program": "/usr/bin/python3.14",
+        "there": true
       }
     },
     {
@@ -65,7 +71,12 @@
       "count": 1,
       "repeat": false,
       "note": "",
-      "normal": null
+      "normal": null,
+      "process": {
+        "pid": 6100,
+        "program": null,
+        "there": false
+      }
     },
     {
       "seq": 90,
@@ -87,7 +98,8 @@
       "count": 7,
       "repeat": true,
       "note": "",
-      "normal": null
+      "normal": null,
+      "process": null
     }
   ],
   "alerts_more": 0,
@@ -203,6 +215,18 @@
   },
   "stopped": [
     {
+      "time": 1798035900000,
+      "pid": 7700,
+      "program": "/home/alice/.cache/kworker",
+      "role": "named",
+      "tool": null,
+      "outcome": "paused",
+      "closed": 1,
+      "paused": true,
+      "alert": 135,
+      "others": 2
+    },
+    {
       "time": 1798035607000,
       "pid": 5120,
       "program": "/home/alice/Downloads/anydesk",
@@ -210,7 +234,9 @@
       "tool": "AnyDesk",
       "outcome": "paused",
       "closed": 1,
-      "paused": true
+      "paused": true,
+      "alert": null,
+      "others": 0
     },
     {
       "time": 1798035606000,
@@ -220,7 +246,9 @@
       "tool": "AnyDesk",
       "outcome": "paused",
       "closed": 2,
-      "paused": true
+      "paused": true,
+      "alert": null,
+      "others": 0
     },
     {
       "time": 1798034530000,
@@ -230,7 +258,9 @@
       "tool": null,
       "outcome": "paused",
       "closed": 1,
-      "paused": true
+      "paused": true,
+      "alert": null,
+      "others": 0
     },
     {
       "time": 1797974100000,
@@ -240,7 +270,9 @@
       "tool": null,
       "outcome": "would have been paused",
       "closed": 0,
-      "paused": false
+      "paused": false,
+      "alert": null,
+      "others": 0
     }
   ],
   "kept_out": []

@@ -13,6 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "take_back",
         "cut_network",
         "give_network_back",
+        "stop",
         "resume",
         "end",
         "let_in",

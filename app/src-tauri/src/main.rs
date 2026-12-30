@@ -52,6 +52,7 @@ fn main() -> tauri::Result<()> {
             commands::take_back,
             commands::cut_network,
             commands::give_network_back,
+            commands::stop,
             commands::resume,
             commands::end,
             commands::let_in,

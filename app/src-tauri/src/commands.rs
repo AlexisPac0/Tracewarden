@@ -1,11 +1,12 @@
 //! What the page may ask. Each command runs away from the thread that draws. The first five only read. The four that follow say what is normal (ADR 0049, ADR 0052),
-//! those after stop something, or let it go on (ADR 0050, ADR 0051), and the last ones are about the decoys in the home of the user (ADR 0056) and
+//! those after stop something, or let it go on (ADR 0050, ADR 0051, ADR 0061), and the last ones are about the decoys in the home of the user (ADR 0056) and
 //! the projects that are there (ADR 0057).
 
 use std::path::Path;
 use std::sync::Arc;
 
 use tauri::ipc::Channel;
+use tw_api::{ProcessStatus, StoppedStatus};
 use tw_audit::{Machine, Projects};
 use tw_cli::learn::Language;
 use tw_cli::{approve, capture, decoys, internet, learn, pauses, projects, status};
@@ -15,7 +16,8 @@ use tw_schema::{EventId, ToolName};
 
 use crate::admin;
 use crate::view::{
-    self, Capture, CaptureUser, DecoysView, Failure, MachineView, Port, ScoreView, SheetView, State,
+    self, Capture, CaptureUser, DecoysView, Failure, MachineView, Port, ScoreView, SheetView,
+    State, StoppedNow,
 };
 use crate::window::{Asked, Wanted};
 
@@ -35,6 +37,7 @@ pub fn state() -> Result<State, Failure> {
         &status,
         &history,
         pauses::is_paused,
+        is_there,
         &kept_out(),
     ))
 }
@@ -120,13 +123,62 @@ pub fn give_network_back() -> Result<(), Failure> {
     Ok(admin::run("internet", &["on".to_owned()])?)
 }
 
-/// Lets the process `pid` go on, that was paused. It is one of this user, so no password is needed.
+/// Whether the process of an alert is still there. Windows has no simple way to know: one that is over is told when it is asked for.
+fn is_there(process: &ProcessStatus) -> bool {
+    #[cfg(unix)]
+    return tw_os::family::is_there(process.pid, process.seen);
+    #[cfg(windows)]
+    {
+        let _ = process;
+        true
+    }
+}
+
+/// Stops the program that the alert `seq` is about, with what it started. No password is asked for one of this user: each second counts. For one of someone else, the
+/// administrator is asked.
+#[tauri::command(async)]
+pub fn stop(seq: u64) -> Result<StoppedNow, Failure> {
+    let done = status::stop(Path::new(tw_api::DEFAULT_SOCKET), seq)?;
+    // Windows does not ask: whoever sees the alerts there can stop them.
+    if cfg!(windows) || !done.needs_admin() {
+        return Ok(StoppedNow::from(&done));
+    }
+    match admin::run("stop", &[seq.to_string()]) {
+        Ok(()) => Ok(StoppedNow::from(&as_admin(done, seq))),
+        // What could be was stopped all the same.
+        Err(admin::Trouble::Declined) if done.is_done() => Ok(StoppedNow::from(&done)),
+        Err(trouble) => Err(trouble.into()),
+    }
+}
+
+/// What was done once an administrator agreed: the command says it in words, for a terminal, and `tw-core` remembers it.
+fn as_admin(done: StoppedStatus, seq: u64) -> StoppedStatus {
+    let latest = status::fetch(Path::new(tw_api::DEFAULT_SOCKET))
+        .map(|status| status.pauses.latest)
+        .unwrap_or_default();
+    let stopped = latest
+        .into_iter()
+        .find(|pause| pause.alert == Some(seq) && pause.paused);
+    StoppedStatus {
+        state: "paused".to_owned(),
+        left: 0,
+        others: stopped.map_or(done.others, |pause| pause.others),
+        ..done
+    }
+}
+
+/// Lets the process `pid` go on, that was paused. No password is needed for one of this user.
 #[tauri::command(async)]
 pub fn resume(pid: u32) -> Result<(), Failure> {
     #[cfg(unix)]
-    return pauses::resume(&pid.to_string())
-        .map(drop)
-        .map_err(Failure::other);
+    {
+        if !pauses::is_mine(pid) {
+            return Ok(admin::run("resume", &[pid.to_string()])?);
+        }
+        pauses::resume(&pid.to_string())
+            .map(drop)
+            .map_err(Failure::other)
+    }
     #[cfg(windows)]
     Err(no_pause(pid))
 }
@@ -135,11 +187,32 @@ pub fn resume(pid: u32) -> Result<(), Failure> {
 #[tauri::command(async)]
 pub fn end(pid: u32) -> Result<(), Failure> {
     #[cfg(unix)]
-    return pauses::end(&pid.to_string())
-        .map(drop)
-        .map_err(Failure::other);
+    {
+        if !pauses::is_mine(pid) {
+            return end_as_admin(pid);
+        }
+        pauses::end(&pid.to_string())
+            .map(drop)
+            .map_err(Failure::other)
+    }
     #[cfg(windows)]
     Err(no_pause(pid))
+}
+
+/// Ends one of someone else, once an administrator agrees: by the alert that it was stopped from, as a command does not take the number of a process.
+#[cfg(unix)]
+fn end_as_admin(pid: u32) -> Result<(), Failure> {
+    let status = status::fetch(Path::new(tw_api::DEFAULT_SOCKET))?;
+    let stopped = status.pauses.latest.iter().find(|pause| pause.pid == pid);
+    let Some(alert) = stopped.and_then(|pause| pause.alert) else {
+        return Err(Failure::other(format!(
+            "the process {pid} belongs to someone else"
+        )));
+    };
+    Ok(admin::run(
+        "stop",
+        &[alert.to_string(), "--end".to_owned()],
+    )?)
 }
 
 #[cfg(windows)]
