@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDT000000000000000000083","time":"2026-12-30T03:00:00Z","host":"pc","source":"scan.detour","category":"system","action":"system","target":{"what":"certificate_trusted","name":"mitmproxy","exe":"/usr/bin/bash","command":"cp mitmproxy-ca-cert.pem /etc/pki/ca-trust/source/anchors/","suspicious":true},"container":null,"caused_by":null}

@@ -117,6 +117,10 @@ Entries the code needed before the detailed tables were imported.
 | TW-NET-029 | Firewall that lets anyone in | P2 | It is still on: the way in is open by default, or a rule lets anyone reach any program or the remote desktop (ADR 0054) |
 | TW-NET-030 | Decoy opened by what goes to the Internet | P2 | As TW-NET-024, for a decoy. Nothing is stopped for it: what copies documents to a cloud does this too (ADR 0056) |
 | TW-NET-031 | Booby-trapped project that goes to the Internet | P2 | The script of TW-AI-002 went out: with the keys of whoever opened the project, or to bring something in (ADR 0057) |
+| TW-NET-032 | New certificate that can vouch for any site | P2 | A root certificate added to the machine or to someone, with the name that it gives itself and the command that added it (ADR 0060) |
+| TW-NET-033 | Web that goes through another machine | P2 | A proxy, or a file that says which, on the Internet (ADR 0060) |
+| TW-NET-034 | Unknown server of names | P2 | A DNS written by hand, that is none of those that people choose (ADR 0060) |
+| TW-NET-035 | Site sent elsewhere, or kept away | P2 | A line of the file `hosts` for a site, or against an antivirus and updates (ADR 0060) |
 | TW-PHY-001 | What is plugged into USB | P1 | Each device never seen on this machine is told once, with what the kernel lets it do (ADR 0020, ADR 0036 on Windows) |
 | TW-PHY-006 | Who opens the webcam or the microphone | P1 | A program that is not made for it opened one (ADR 0023). On Windows too, from what it writes for its own settings |
 | TW-PHY-013 | New device that can type | P1 | A key that looks like a USB stick can type commands faster than anyone reads |

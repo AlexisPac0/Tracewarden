@@ -16,6 +16,8 @@ something that you wrote or script against does.
 - **Look before you open**: `tracewarden projects FOLDER` says what a project would run by itself in VS Code, Claude Code, Codex, Cursor, Gemini, Copilot and others, and what is odd in it. It runs nothing. Without a folder, it looks at all those of your home, as the button **Check my projects** of the application does.
 - **Commands that pages have you paste** (ClickFix), on Linux and Windows: a high alert when a command hides what it runs or claims that you are no robot, in a terminal, in Win+R or in the bar of a folder. A medium one when a script is fetched and run at once, as in
   `curl … | sh`, that says from where; about thirty well-known tools raise none. On Windows, what is typed in PowerShell is looked at too, and only such a line is ever kept.
+- **What stands between you and your bank**, on Linux and Windows: a high alert when a new certificate can vouch for any site, or when the web starts to go through a proxy on the Internet; a medium one when an unknown server says where sites are, or when the file `hosts` sends one
+  elsewhere or keeps your antivirus away. `tracewarden hunt` shows what was there before.
 - More ways to bring something in are known on Windows: `finger`, `nslookup`, `msiexec` from the web, and shared folders reached through the web.
 - **Mining on your machine**, on Linux and Windows: a high alert when a program mines cryptocurrency, by its command or its name. On Linux, also by the memory that Monero needs, which it cannot hide. A medium one when a program in a cache, settings or a
   temporary folder takes a quarter of the processor for ten minutes while connected to the Internet. If you mine yourself, **It is normal** or `[mining] allow` says so.

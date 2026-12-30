@@ -1,0 +1,18 @@
+# Whoever has its key can pass for any site, with the lock in the browser. Antiviruses and filters of advertising add theirs: the alert gives its name. One that
+# only speaks for itself, as .NET makes for `localhost`, is not suspicious. ADR 0060.
+format = "tw.rule/3"
+id = "TW-NET-032"
+title = "A new certificate can vouch for any site"
+severity = "high"
+attack = ["T1553.004", "T1557"]   # Subvert Trust Controls: Install Root Certificate; Adversary-in-the-Middle
+learn = "diverted-web"
+category = "system"
+about = ["target.name", "target.command", "target.user"]
+
+[[match]]
+field = "target.what"
+equals = "certificate_trusted"
+
+[[match]]
+field = "target.suspicious"
+present = true

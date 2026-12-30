@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDT000000000000000000088","time":"2026-12-30T03:00:00Z","host":"pc","source":"scan.detour","category":"system","action":"system","target":{"what":"proxy_set","name":"127.0.0.1:8888","user":"al"},"container":null,"caused_by":null}

@@ -523,6 +523,42 @@
       "what": "A script right among the settings of a project has no reason to go out. The worms of 2026 did it to send the keys of whoever opened the project. Cut the network, then see which tokens it read in the alerts around this one.",
       "you": "Possibly, if you or your team put this script there to start or debug the project."
     },
+    "TW-NET-032": {
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Fine if you just installed an antivirus or an ad blocker of that name. If not, remove it before you log in.",
+      "what": "This machine now trusts whatever this certificate vouches for. Whoever has its key can pass for your bank, with the lock in the browser, and read what you type there. The name is the one it gives itself.",
+      "you": "Likely, if you just installed an antivirus, an ad blocker, or a tool such as mkcert or Fiddler."
+    },
+    "TW-NET-033": {
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Turn this proxy off in the network settings, unless you chose it yourself.",
+      "what": "What your browser asks for goes to this machine first. It sees every site you visit, and more if one of its certificates is trusted here. Thieves set both.",
+      "you": "Possibly, if you chose a proxy yourself, for your work or for privacy."
+    },
+    "TW-NET-034": {
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Put the DNS back to automatic in the network settings, unless you know this address.",
+      "what": "The DNS says at which address each site is. This one is not among those that people choose. It can lead you to a false site, under the right name.",
+      "you": "Possibly, if you or your provider chose this address, or if a VPN did."
+    },
+    "TW-NET-035": {
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Remove this line from the file hosts, unless you wrote it. Do not log in to that site meanwhile.",
+      "what": "The file hosts is asked before anything else where a site is. It now sends this one to another machine, or keeps yours from what protects it. This is how a false bank opens under the right name.",
+      "you": "Likely, if you make a site and wrote this line yourself."
+    },
     "TW-PHY-001": {
       "facts": [
         "{text:target.vendor}",

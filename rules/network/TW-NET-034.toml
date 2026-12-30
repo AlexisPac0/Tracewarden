@@ -1,0 +1,17 @@
+# Written by hand, and none of those that people choose, such as 1.1.1.1 or 9.9.9.9, nor one of the house. ADR 0060.
+format = "tw.rule/3"
+id = "TW-NET-034"
+title = "An unknown server now says where the sites are"
+severity = "medium"
+attack = ["T1557"]   # Adversary-in-the-Middle
+learn = "diverted-web"
+category = "system"
+about = ["target.name", "target.command"]
+
+[[match]]
+field = "target.what"
+equals = "dns_set"
+
+[[match]]
+field = "target.suspicious"
+present = true

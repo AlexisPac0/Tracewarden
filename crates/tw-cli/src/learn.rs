@@ -43,6 +43,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("changed-programs": "TW-FIL-002"),
     sheet!("decoys": "TW-DEC-002", "TW-NET-030"),
     sheet!("developer-tokens": "TW-FIL-016", "TW-FIL-017", "TW-FIL-018", "TW-FIL-019", "TW-FIL-020"),
+    sheet!("diverted-web": "TW-NET-032", "TW-NET-033", "TW-NET-034", "TW-NET-035"),
     sheet!("firewall": "TW-NET-028", "TW-NET-029"),
     sheet!("keyboard-screen-clipboard": "TW-PHY-015", "TW-PHY-016", "TW-PHY-017", "TW-PHY-018"),
     sheet!("local-password-guessing": "TW-IDN-012"),

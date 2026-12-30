@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDT000000000000000000082","time":"2026-12-30T03:00:00Z","host":"pc","source":"scan.detour","category":"system","action":"system","target":{"what":"certificate_trusted","name":"AdGuard Personal CA","command":"0123456789ABCDEF0123456789ABCDEF01234567","user":"al","suspicious":true},"container":null,"caused_by":null}

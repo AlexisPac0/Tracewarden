@@ -1,0 +1,13 @@
+# The file `hosts` sends a site to a machine of the Internet, or keeps this one from an antivirus or from updates. People who make sites do the first. ADR 0060.
+format = "tw.rule/3"
+id = "TW-NET-035"
+title = "A site was sent elsewhere, or kept away"
+severity = "medium"
+attack = ["T1565.001", "T1557"]   # Data Manipulation: Stored Data Manipulation; Adversary-in-the-Middle
+learn = "diverted-web"
+category = "system"
+about = ["target.name", "target.command"]
+
+[[match]]
+field = "target.what"
+equals = "site_diverted"
