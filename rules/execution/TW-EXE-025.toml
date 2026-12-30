@@ -1,0 +1,13 @@
+# No honest page gives such a command: it hides what it runs, leads to an address in digits, or says that one is no robot. ADR 0059.
+format = "tw.rule/3"
+id = "TW-EXE-025"
+title = "A command like those that false pages have people paste"
+severity = "high"
+attack = ["T1204.004", "T1059", "T1027.010"]   # User Execution: Malicious Copy and Paste; Command and Scripting Interpreter; Command Obfuscation
+learn = "pasted-commands"
+category = "system"
+about = ["target.command", "target.name", "target.user"]
+
+[[match]]
+field = "target.what"
+equals = "pasted_command"

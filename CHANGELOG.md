@@ -14,6 +14,9 @@ something that you wrote or script against does.
 - **Booby-trapped projects**, on Linux and Windows: an alert when a script hidden among the settings of a project is run, as `.vscode/setup.mjs` or `.github/setup.js`, a high one if it goes to the Internet, and when a picture or a font is run as a program. It is how the worms of 2026 go from one project to the next, as soon as an editor or a coding
   assistant opens it.
 - **Look before you open**: `tracewarden projects FOLDER` says what a project would run by itself in VS Code, Claude Code, Codex, Cursor, Gemini, Copilot and others, and what is odd in it. It runs nothing. Without a folder, it looks at all those of your home, as the button **Check my projects** of the application does.
+- **Commands that pages have you paste** (ClickFix), on Linux and Windows: a high alert when a command hides what it runs or claims that you are no robot, in a terminal, in Win+R or in the bar of a folder. A medium one when a script is fetched and run at once, as in
+  `curl … | sh`, that says from where; about thirty well-known tools raise none. On Windows, what is typed in PowerShell is looked at too, and only such a line is ever kept.
+- More ways to bring something in are known on Windows: `finger`, `nslookup`, `msiexec` from the web, and shared folders reached through the web.
 - **Mining on your machine**, on Linux and Windows: a high alert when a program mines cryptocurrency, by its command or its name. On Linux, also by the memory that Monero needs, which it cannot hide. A medium one when a program in a cache, settings or a
   temporary folder takes a quarter of the processor for ten minutes while connected to the Internet. If you mine yourself, **It is normal** or `[mining] allow` says so.
 - For whoever writes rules: `tw.rule/3`, where a condition can name the folder that a file is right in (`folder`), or the kind of file (`extension`).

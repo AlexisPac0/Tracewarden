@@ -82,6 +82,8 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-021 | Extension from the store added to a browser | P2 | Low: one that sees every page is worth knowing, and honest ones get sold (ADR 0053) |
 | TW-EXE-022 | Program hidden in a picture or a font | P2 | An interpreter runs a file whose name is one of a picture, a font, a sound, a video or a PDF (ADR 0057) |
 | TW-EXE-023 | Program in an odd place that keeps the processor busy | P2 | A quarter of it for ten minutes, while connected to the Internet, from a cache, settings or a temporary folder: a miner that hides (ADR 0058) |
+| TW-EXE-024 | Script fetched and run at once | P2 | `curl … \| sh`, or `irm … \| iex` typed in PowerShell, from anywhere but about thirty well-known tools (ADR 0059) |
+| TW-EXE-025 | Command that a false page has people paste | P2 | ClickFix: it hides what it runs, leads to an address in digits, or says that one is no robot. In a terminal, in Win+R or in the bar of a folder (ADR 0059) |
 | TW-AI-002 | Booby-trapped project | P2 | A script right among the settings of an editor or an assistant was run: how the worms of 2026 go from one project to the next, each time one is opened. `tracewarden projects` says before what a project would run (ADR 0057) |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |

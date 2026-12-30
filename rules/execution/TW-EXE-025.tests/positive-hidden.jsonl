@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDT00000000000000000006B","time":"2026-12-30T02:00:00Z","host":"pc","source":"tw-core.pasted","category":"system","action":"system","target":{"what":"pasted_command","exe":"/usr/bin/bash","command":"base64 -d | bash","suspicious":true},"container":null,"caused_by":null}

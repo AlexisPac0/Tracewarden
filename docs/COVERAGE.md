@@ -16,7 +16,7 @@ What `tracewarden audit` and `tracewarden hunt` find is not counted: they look w
 
 <!-- written by `cargo xtask coverage` -->
 
-82 rules, for 52 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+84 rules, for 52 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -51,9 +51,9 @@ No rule: [External Remote Services](https://attack.mitre.org/techniques/T1133/),
 | Technique | Rules |
 | --- | --- |
 | [Scheduled Task/Job](https://attack.mitre.org/techniques/T1053/) | TW-EXE-009, TW-WIN-003 |
-| [Command and Scripting Interpreter](https://attack.mitre.org/techniques/T1059/) | TW-AI-002, TW-EXE-003, TW-EXE-004, TW-EXE-022, TW-NET-004, TW-NET-022, TW-PHY-018, TW-WIN-009, TW-WIN-016, TW-WIN-019 |
+| [Command and Scripting Interpreter](https://attack.mitre.org/techniques/T1059/) | TW-AI-002, TW-EXE-003, TW-EXE-004, TW-EXE-022, TW-EXE-024, TW-EXE-025, TW-NET-004, TW-NET-022, TW-PHY-018, TW-WIN-009, TW-WIN-016, TW-WIN-019 |
 | [Exploitation for Client Execution](https://attack.mitre.org/techniques/T1203/) | TW-EXE-003 |
-| [User Execution](https://attack.mitre.org/techniques/T1204/) | TW-EXE-005, TW-WIN-016, TW-WIN-017 |
+| [User Execution](https://attack.mitre.org/techniques/T1204/) | TW-EXE-005, TW-EXE-024, TW-EXE-025, TW-WIN-016, TW-WIN-017 |
 | [Hijack Execution Flow](https://attack.mitre.org/techniques/T1574/) | TW-EXE-008, TW-FIL-001 |
 | [Input Injection](https://attack.mitre.org/techniques/T1674/) | TW-PHY-013, TW-PHY-014 |
 
@@ -96,7 +96,7 @@ No rule: [Boot or Logon Initialization Scripts](https://attack.mitre.org/techniq
 
 | Technique | Rules |
 | --- | --- |
-| [Obfuscated Files or Information](https://attack.mitre.org/techniques/T1027/) | TW-WIN-019 |
+| [Obfuscated Files or Information](https://attack.mitre.org/techniques/T1027/) | TW-EXE-025, TW-WIN-019 |
 | [Masquerading](https://attack.mitre.org/techniques/T1036/) | TW-EXE-022, TW-EXE-023, TW-NET-018 |
 | [Process Injection](https://attack.mitre.org/techniques/T1055/) | TW-NET-021 |
 | [Valid Accounts](https://attack.mitre.org/techniques/T1078/) | TW-IDN-002, TW-IDN-013, TW-WIN-015 |
@@ -162,7 +162,7 @@ No rule: [Data from Removable Media](https://attack.mitre.org/techniques/T1025/)
 | --- | --- |
 | [Application Layer Protocol](https://attack.mitre.org/techniques/T1071/) | TW-NET-018, TW-NET-019 |
 | [Non-Application Layer Protocol](https://attack.mitre.org/techniques/T1095/) | TW-NET-004, TW-NET-020 |
-| [Ingress Tool Transfer](https://attack.mitre.org/techniques/T1105/) | TW-NET-031, TW-WIN-009 |
+| [Ingress Tool Transfer](https://attack.mitre.org/techniques/T1105/) | TW-EXE-024, TW-NET-031, TW-WIN-009 |
 | [Remote Access Tools](https://attack.mitre.org/techniques/T1219/) | TW-NET-026, TW-NET-027 |
 | [Non-Standard Port](https://attack.mitre.org/techniques/T1571/) | TW-NET-002, TW-NET-017, TW-NET-022 |
 

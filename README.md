@@ -29,6 +29,7 @@ everything stays on the machine.
 | Files being encrypted by a ransomware | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | A tool that lets someone control your PC, as false technical supports have you install | ✓, and pauses it until you allow it | ✓, and closes it until you allow it |
 | An extension that a program slipped into a browser | ✓ | ✓ |
+| A command that a false page had you paste, to "prove that you are human" | ✓, in a terminal | ✓, in Win+R or PowerShell |
 | A program that mines cryptocurrency on your electricity | ✓, even one that hides it | ✓ |
 | The firewall that is turned off, or told to let anyone in | ✓ | ✓ |
 | Suspicious programs: a shell given to someone else, a hidden command | ✓ | ✓ |
