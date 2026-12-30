@@ -353,6 +353,15 @@ allow = ["/home/alice/miners"]
 
 See `tracewarden learn mining`.
 
+## Commands that pages have you paste
+
+An alert says when a command hides what it runs, as false pages have people paste to "prove that they are human", or when a script is fetched and run at once from a place that is not well known.
+Nothing has to be set. On Windows, what is typed in PowerShell is looked at for this, and forgotten at once unless it is such a command: `--no-typed` in the command of the service turns it off. See `tracewarden learn pasted-commands`.
+
+## Certificates, proxies and DNS
+
+An alert says when something new stands between this machine and the sites that you visit. What was there before is shown by `tracewarden hunt`. An antivirus, AdGuard or mkcert raises one when it is installed: it is true, and it is up to you. See `tracewarden learn diverted-web`.
+
 ## Programs that go to the Internet
 
 An alert says when a shell is connected to another machine, or when a program goes to the Internet for the first time from a place where none should be: a cache, the settings, a temporary
