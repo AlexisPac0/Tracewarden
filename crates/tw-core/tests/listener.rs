@@ -456,7 +456,7 @@ fn open_sensor_connections_are_listed_with_their_pid_and_start() {
     let sensors = setup.listener.sensors();
     assert_eq!(sensors.len(), 2);
     for sensor in &sensors {
-        // Windows does not say who connects (ADR 0031).
+        // Windows does not say who connects (ADR 0031), and no heartbeat came.
         let pid = if cfg!(windows) { 0 } else { std::process::id() };
         assert_eq!(sensor.pid, pid);
         assert!(before <= sensor.since && sensor.since <= after);

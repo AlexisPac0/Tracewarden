@@ -25,8 +25,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use tw_os::net::UnixStream;
-use tw_schema::Timestamp;
 use tw_schema::framing::{self, FrameError};
+use tw_schema::{Event, Timestamp};
 
 use crate::EventBus;
 use crate::auth::{self, AuthCounts};
@@ -40,6 +40,9 @@ use crate::winlog;
 
 /// Most sensor connections served at once; more are refused and counted.
 pub const MAX_CONNECTIONS: usize = 4;
+
+/// The source of the events that say that a sensor is alive, and which process it is: `tw_sensor::heartbeat`.
+const HEARTBEAT: &str = "tw-sensor.heartbeat";
 
 /// How long, at stop, `tw-core` keeps reading the frames already sent on its connections.
 pub const DRAIN_DEADLINE: Duration = Duration::from_secs(1);
@@ -57,8 +60,8 @@ pub type ListenerError = SocketError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ConnectedSensor {
-    /// The sensor's pid, as the kernel reported it at connect: 0 if it is outside our pid
-    /// namespace. Only informative: the pid may be reused once the sensor exits.
+    /// The sensor's pid, as the kernel reported it at connect, or as it says itself where the kernel does not, as on Windows. 0 until it does. Only informative:
+    /// the pid may be reused once the sensor exits.
     pub pid: u32,
     /// When the connection was accepted.
     pub since: Timestamp,
@@ -86,6 +89,24 @@ impl<'a> Listed<'a> {
         let since = Timestamp::now();
         list.open.push((id, ConnectedSensor { pid, since }));
         Self { connected, id }
+    }
+
+    /// Takes the number that the sensor gives itself, if nobody else gave one.
+    fn hear(&self, event: &Event) {
+        if event.source.as_str() != HEARTBEAT {
+            return;
+        }
+        let Some(pid) = event.actor().map(|actor| actor.pid) else {
+            return;
+        };
+        let mut list = self
+            .connected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let own = list.open.iter_mut().find(|(id, _)| *id == self.id);
+        if let Some((_, sensor)) = own.filter(|(_, sensor)| sensor.pid == 0) {
+            sensor.pid = pid;
+        }
     }
 }
 
@@ -377,9 +398,10 @@ impl Service for Sensors {
     }
 
     fn serve(&self, stream: UnixStream, peer: Peer) {
-        let _listed = Listed::new(&self.connected, peer.pid);
+        let listed = Listed::new(&self.connected, peer.pid);
         serve(
             &stream,
+            &listed,
             &self.bus,
             &self.parsers,
             &self.counters,
@@ -415,12 +437,13 @@ impl From<std::io::Error> for Closed {
 /// Serves one connection until it ends, breaks the protocol, or the drain at stop ends.
 fn serve(
     stream: &UnixStream,
+    listed: &Listed<'_>,
     bus: &EventBus,
     parsers: &Parsers,
     counters: &Counters,
     drain_until: &OnceLock<Instant>,
 ) {
-    match read_events(stream, bus, parsers, counters, drain_until) {
+    match read_events(stream, listed, bus, parsers, counters, drain_until) {
         Ok(()) => {
             bump(&counters.closed_clean);
             tracing::info!("the sensor connection ended");
@@ -443,6 +466,7 @@ fn serve(
 
 fn read_events(
     stream: &UnixStream,
+    listed: &Listed<'_>,
     bus: &EventBus,
     parsers: &Parsers,
     counters: &Counters,
@@ -453,15 +477,17 @@ fn read_events(
     framing::read_preamble(&mut reader)?;
     // A quiet sensor is normal: once it has identified itself, wait as long as it needs.
     stream.set_read_timeout(None)?;
-    read_frames(&mut reader, bus, parsers, counters, drain_until)
+    let hear = |event: &Event| listed.hear(event);
+    read_frames(&mut reader, &hear, bus, parsers, counters, drain_until)
 }
 
-/// Publishes every frame until the end of the stream, or until the drain deadline once set.
+/// Publishes every frame until the end of the stream, or until the drain deadline once set. Each is given to `hear` first.
 ///
 /// After `tw-core` closes a connection, reads never wait: they return what the sensor already
 /// wrote, then the end of the stream. The deadline bounds that drain all the same.
 fn read_frames(
     reader: &mut impl std::io::Read,
+    hear: &dyn Fn(&Event),
     bus: &EventBus,
     parsers: &Parsers,
     counters: &Counters,
@@ -478,6 +504,7 @@ fn read_frames(
             return Ok(());
         };
         bump(&counters.events);
+        hear(&event);
         parsers.winlog.name_writer(&mut event);
         if !parsers.firewall.settle(&mut event, Instant::now()) {
             continue;
@@ -518,7 +545,7 @@ mod tests {
 
     use std::io::Cursor;
     use std::num::NonZeroUsize;
-    use std::sync::OnceLock;
+    use std::sync::{Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
     use tw_schema::framing;
@@ -528,7 +555,7 @@ mod tests {
     };
 
     use super::Parsers;
-    use super::{Closed, Counters, read_frames};
+    use super::{Closed, Connected, Counters, Listed, read_frames};
     use crate::EventBus;
 
     fn frames(count: usize) -> Cursor<Vec<u8>> {
@@ -566,10 +593,37 @@ mod tests {
     }
 
     #[test]
+    fn a_sensor_without_a_number_takes_the_one_it_says() {
+        let connected = Mutex::new(Connected::default());
+        let (unknown, known) = (Listed::new(&connected, 0), Listed::new(&connected, 77));
+        for listed in [&unknown, &known] {
+            let result = read_frames(
+                &mut frames(2),
+                &|event| listed.hear(event),
+                &bus(),
+                &Parsers::default(),
+                &Counters::default(),
+                &OnceLock::new(),
+            );
+            assert!(result.is_ok());
+        }
+        let pids: Vec<u32> = connected
+            .lock()
+            .unwrap()
+            .open
+            .iter()
+            .map(|(_, sensor)| sensor.pid)
+            .collect();
+        // What the kernel said is not replaced.
+        assert_eq!(pids, [1, 77]);
+    }
+
+    #[test]
     fn without_a_stop_every_frame_is_read() {
         let counters = Counters::default();
         let result = read_frames(
             &mut frames(3),
+            &|_| {},
             &bus(),
             &Parsers::default(),
             &counters,
@@ -586,6 +640,7 @@ mod tests {
         deadline.set(Instant::now()).unwrap();
         let result = read_frames(
             &mut frames(3),
+            &|_| {},
             &bus(),
             &Parsers::default(),
             &counters,
@@ -604,6 +659,7 @@ mod tests {
             .unwrap();
         let result = read_frames(
             &mut frames(3),
+            &|_| {},
             &bus(),
             &Parsers::default(),
             &counters,
@@ -633,7 +689,17 @@ mod tests {
         let bus = builder.build();
         let (parsers, counters) = (Parsers::default(), Counters::default());
         let mut reader = Cursor::new(framing::encode_frame(&log).unwrap());
-        assert!(read_frames(&mut reader, &bus, &parsers, &counters, &OnceLock::new()).is_ok());
+        assert!(
+            read_frames(
+                &mut reader,
+                &|_| {},
+                &bus,
+                &parsers,
+                &counters,
+                &OnceLock::new()
+            )
+            .is_ok()
+        );
         assert_eq!(*events.try_recv().unwrap(), log);
         for _ in 0..2 {
             assert_eq!(events.try_recv().unwrap().caused_by, Some(log.id));
@@ -665,7 +731,17 @@ mod tests {
         let bus = builder.build();
         let (parsers, counters) = (Parsers::default(), Counters::default());
         let mut reader = Cursor::new(framing::encode_frame(&block).unwrap());
-        assert!(read_frames(&mut reader, &bus, &parsers, &counters, &OnceLock::new()).is_ok());
+        assert!(
+            read_frames(
+                &mut reader,
+                &|_| {},
+                &bus,
+                &parsers,
+                &counters,
+                &OnceLock::new()
+            )
+            .is_ok()
+        );
         let request = events.try_recv().unwrap();
         assert_eq!(request.category(), tw_schema::Category::WebRequest);
         assert!(events.try_recv().is_none(), "nor the block itself");

@@ -32,6 +32,7 @@ something that you wrote or script against does.
 
 - An alert no longer takes a command for the name of a script, as in `bash -lc "…"` or `perl -ne "…"`, and finds the script after `bash -eo pipefail`.
 - On Windows, a script that Git Bash runs has the path that Windows gives it: `C:\Users\al\x.sh`, and not `/c/Users/al/x.sh`.
+- On Windows, `tracewarden status` says the number of the sensor, and no longer `pid 0`.
 
 ## [0.2.1] - 2026-12-29
 
