@@ -24,8 +24,11 @@ mkdir -p "$root"/{bin,proc,sys,dev,tmp}
 chmod 755 "$root"
 cp "$(command -v busybox)" "$root/bin/busybox"
 cp "$tests" "$root/tests"
-# What the tests are linked with.
-ldd "$tests" | grep -oE '/[^ ]+' | while read -r library; do
+# What the tests are linked with, and what they start.
+{ ldd "$tests"; for tool in bash base64 echo unshare; do
+  install -D -m 755 "$(type -P "$tool")" "$root/usr/bin/$tool"
+  ldd "$root/usr/bin/$tool"
+done; } | grep -oE '/[^ ]+' | sort -u | while read -r library; do
   install -D -m 755 "$library" "$root$library"
 done
 cat > "$root/init" <<'INIT'
@@ -34,6 +37,7 @@ cat > "$root/init" <<'INIT'
 /bin/busybox mount -t sysfs sys /sys
 /bin/busybox mount -t devtmpfs dev /dev
 /bin/busybox mount -t tmpfs tmp /tmp
+/bin/busybox ln -s /proc/self/fd /dev/fd
 /bin/busybox ip link set lo up
 # They stand for other machines.
 for address in 192.0.2.1 192.0.2.2 10.99.0.1; do /bin/busybox ip addr add $address/32 dev lo; done

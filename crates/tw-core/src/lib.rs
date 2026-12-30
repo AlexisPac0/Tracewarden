@@ -22,6 +22,7 @@ mod keep;
 pub mod listener;
 pub mod logging;
 pub mod network;
+pub mod pasted;
 pub mod pauses;
 pub mod rules;
 pub mod socket;

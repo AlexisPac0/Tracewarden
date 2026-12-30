@@ -5,15 +5,17 @@
 //!
 //! - **It is loaded once, at the start, with rights given up right after** (see [`crate::rights`]).
 //! - **What repeats is told once every 10 minutes**: a build starts the same compiler ten thousand times. What is never
-//!   ordinary (root gained, no file, a connection as its input, a firewall turned off) is told each time.
+//!   ordinary (root gained, no file, a connection as its input, a program that was just fetched, a firewall turned off) is told each time.
 //! - **It decides nothing**: rules do, in `tw-core`.
 
+mod feeds;
 mod record;
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io;
+use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,6 +38,7 @@ use crate::client::EventSender;
 use crate::connect::Line;
 use crate::control;
 use crate::store::Store;
+use feeds::{Feeds, From, Seen};
 use record::Record;
 
 /// The `source` of every event of this module.
@@ -319,6 +322,9 @@ fn run(mut probes: Probes, mut teller: Teller, sender: &EventSender, stop: &Atom
             if let Some(event) = event {
                 sender.send(&event);
             }
+            for event in teller.late(Instant::now()) {
+                sender.send(&event);
+            }
         }
         if let Some(control) = &mut teller.control {
             control.tend(Instant::now());
@@ -355,6 +361,8 @@ struct Teller {
     programs: Programs,
     /// The number of the network of the machine, if it is known.
     network: Option<u32>,
+    /// Which command gives an interpreter its program.
+    feeds: Feeds,
     /// Tells those that let someone else control this machine.
     control: Option<control::Teller>,
 }
@@ -370,6 +378,7 @@ impl Teller {
             recent: Recent::default(),
             programs: Programs::default(),
             network: network_of_the_machine(),
+            feeds: Feeds::default(),
             control: None,
         })
     }
@@ -436,6 +445,25 @@ impl Teller {
             None => runs.clone(),
         };
         self.recent.add(started, runs);
+        let seen = Seen {
+            pid: record.pid,
+            ppid: record.ppid,
+            exe: exe.as_str(),
+            args: &record.args,
+            pipes: record.pipes,
+        };
+        let above = |pid: u32| Running::of(pid).map(|running| running.parent);
+        self.feeds.note(seen, above, now);
+        let open = |number: u32| pipe(record.pid, number);
+        let from = match record.script {
+            Some(_) => None,
+            None => self.feeds.of(seen, open, now),
+        };
+        let (input, waits_for) = match from {
+            Some(From::Known(input)) => (Some(input), None),
+            Some(From::Pipe(pipe)) => (None, Some(pipe)),
+            None => (None, None),
+        };
         let start = Start {
             uid: Some(record.uid),
             script,
@@ -447,7 +475,7 @@ impl Teller {
                     .is_some_and(|network| network != record.network),
             remote: record.remote.map(|(ip, port)| Remote::new(ip, Some(port))),
             work: mining::look(exe.as_str(), record.args.iter().map(String::as_str)),
-            input: None,
+            input,
         };
         let actor = Process {
             pid: record.pid,
@@ -458,11 +486,13 @@ impl Teller {
         let is_never_ordinary = start.gained_root
             || start.fileless
             || start.remote.is_some()
+            || start.input.is_some()
             || (!start.own_network && is_about_the_firewall(&record.args));
-        if !self.is_new(&actor, &exe, &start, &record.args, now) && !is_never_ordinary {
+        let is_told = self.is_new(&actor, &exe, &start, &record.args, now) || is_never_ordinary;
+        if !is_told && waits_for.is_none() {
             return None;
         }
-        Some(Event {
+        let event = Event {
             id: EventId::generate(),
             time: Timestamp::now(),
             host: self.host.clone(),
@@ -479,7 +509,28 @@ impl Teller {
             container: None,
             caused_by: None,
             seals: Vec::new(),
-        })
+        };
+        if let Some(pipe) = waits_for {
+            self.feeds.wait(pipe, event.clone(), now);
+        }
+        is_told.then_some(event)
+    }
+
+    /// The events of interpreters that started just before the command that gives them their program.
+    fn late(&mut self, now: Instant) -> Vec<Event> {
+        let ready = self.feeds.ready(now).into_iter();
+        let events = ready.map(|(mut event, feed)| {
+            event.id = EventId::generate();
+            if let Body::Act {
+                target: Target::Process(started),
+                ..
+            } = &mut event.body
+            {
+                started.start.input = Some(feed);
+            }
+            event
+        });
+        events.collect()
     }
 
     /// Whether this start was not told lately.
@@ -519,6 +570,13 @@ impl Teller {
 fn is_about_the_firewall(args: &[String]) -> bool {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     tw_os::firewall::change(&args).is_some()
+}
+
+/// The number of the pipe that `pid` has open under `number`: `pipe:[12345]`.
+fn pipe(pid: u32, number: u32) -> Option<NonZeroU32> {
+    let link = std::fs::read_link(format!("/proc/{pid}/fd/{number}")).ok()?;
+    let number = link.to_str()?.strip_prefix("pipe:[")?.strip_suffix(']')?;
+    number.parse().ok()
 }
 
 /// `net:[4026531840]`, as the first process sees it: ours is another one, which has nothing in it.

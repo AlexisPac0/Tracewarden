@@ -68,6 +68,7 @@ struct qstr {
 
 struct inode {
 	u16 i_mode;
+	unsigned long i_ino;
 };
 
 struct dentry {

@@ -55,6 +55,8 @@ struct record {
 	u16 remote_port;
 	/* The number of the network that it sees. A container has its own. */
 	u32 network;
+	/* The numbers of the pipes that are its input and its output; 0 for anything else. */
+	u32 pipes[2];
 	/* The names of the folders, the last first, each with a zero at its end. One more so that the last always fits. */
 	u8 path[PATH_BYTES + NAME_BYTES];
 	/* The file that was asked for, when an interpreter runs it. */
@@ -187,19 +189,36 @@ INLINE void write_args(struct record *record, struct mm_struct *mm)
 
 #define S_IFMT 0170000
 #define S_IFSOCK 0140000
+#define S_IFIFO 0010000
 #define AF_INET 2
 #define AF_INET6 10
 
-/* Says who is at the other end of the file number `fd`, if it is a connection of the network. */
-INLINE bool write_remote(struct record *record, struct task_struct *task, u32 fd)
+/* The file number `fd` of `task`, if it is open. */
+INLINE struct file *file_of(struct task_struct *task, u32 fd)
 {
 	struct fdtable *table = READ(READ(task, files), fdt);
 	struct file **files = READ(table, fd);
 	struct file *file = NULL;
 
-	if (fd >= READ(table, max_fds) || bpf_probe_read_kernel(&file, sizeof(file), &files[fd]) || !file)
+	if (fd >= READ(table, max_fds) || bpf_probe_read_kernel(&file, sizeof(file), &files[fd]))
+		return NULL;
+	return file;
+}
+
+/* The number of the pipe that `file` is; two programs that have the same one speak to each other. */
+INLINE u32 pipe_of(struct file *file)
+{
+	struct inode *inode = file ? READ(file, f_inode) : NULL;
+
+	if (!inode || (READ(inode, i_mode) & S_IFMT) != S_IFIFO)
 		return 0;
-	if ((READ(READ(file, f_inode), i_mode) & S_IFMT) != S_IFSOCK)
+	return READ(inode, i_ino);
+}
+
+/* Says who is at the other end of `file`, if it is a connection of the network. */
+INLINE bool write_remote(struct record *record, struct file *file)
+{
+	if (!file || (READ(READ(file, f_inode), i_mode) & S_IFMT) != S_IFSOCK)
 		return 0;
 	struct socket *socket = READ(file, private_data);
 	struct sock *sock = READ(socket, sk);
@@ -263,8 +282,12 @@ INLINE int on_exec(u64 *ctx)
 
 	write_path(record, READ(program, file));
 	write_args(record, READ(task, mm));
-	if (!write_remote(record, task, 0))
-		write_remote(record, task, 1);
+	struct file *input = file_of(task, 0);
+	struct file *output = file_of(task, 1);
+	record->pipes[0] = pipe_of(input);
+	record->pipes[1] = pipe_of(output);
+	if (!write_remote(record, input))
+		write_remote(record, output);
 	const char *asked = READ(program, filename);
 	record->script[0] = 0;
 	if (asked != READ(program, interp)) {

@@ -32,6 +32,7 @@ use crate::EventBus;
 use crate::auth::{self, AuthCounts};
 use crate::extensions;
 use crate::firewall;
+use crate::pasted;
 use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 use crate::web::{self, WebCounts};
 use crate::winlog;
@@ -491,6 +492,7 @@ fn read_frames(
                 let mut others = parsers.auth.parse(&event);
                 others.extend(parsers.winlog.openings_behind(&event));
                 others.extend(parsers.firewall.parse(&event, Instant::now()));
+                others.extend(pasted::parse(&event));
                 // The log event first: the others point back at it.
                 bus.publish(event);
                 others

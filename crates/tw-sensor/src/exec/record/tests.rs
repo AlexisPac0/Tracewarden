@@ -53,6 +53,7 @@ fn every_field_is_read_where_the_kernel_puts_it() {
         .put(64, &AF_INET.to_ne_bytes())
         .put(66, &4444_u16.to_be_bytes())
         .number(68, 4_026_531_840)
+        .number(72, 41)
         .read();
     assert_eq!(
         record,
@@ -71,6 +72,7 @@ fn every_field_is_read_where_the_kernel_puts_it() {
             args_total: 5000,
             remote: Some(("203.0.113.7".parse().unwrap(), 4444)),
             network: 4_026_531_840,
+            pipes: [NonZeroU32::new(41), None],
         }
     );
 }
