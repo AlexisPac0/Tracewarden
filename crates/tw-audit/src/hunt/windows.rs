@@ -56,6 +56,8 @@ trait Look {
     fn netstat(&self) -> Answer<String>;
     /// Who signed each of `files`, as `signed.ps1` says it. `done` counts them.
     fn signed(&self, files: &[String], done: &AtomicU64) -> Answer<String>;
+    /// Notes what stands between this machine and the web: only a real one says it.
+    fn detours(&self, _notes: &mut Notes) {}
 }
 
 /// Someone who has a session on this machine.
@@ -218,6 +220,7 @@ fn hunt_with(look: &dyn Look, done: &AtomicU64) -> Hunted {
     browsers(&place, &mut notes);
     running::look(&place, &said, &mut notes);
     judge::all(&place, begins, done, &mut notes);
+    look.detours(&mut notes);
     notes.finish()
 }
 

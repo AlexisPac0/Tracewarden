@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicU64;
 
 use tw_os::extensions::OF_LINUX;
 
-use super::{Hunted, Key, Kind, Notes, Start, extensions, key_shown, shell, shortened};
+use super::{Hunted, Key, Kind, Notes, Start, detour, extensions, key_shown, shell, shortened};
 use crate::machine::Machine;
 use crate::packages::{Owned, PackagesError};
 use crate::tree::Tree;
@@ -130,6 +130,7 @@ pub fn hunt(machine: &Machine, is_live: bool, done: &AtomicU64) -> Hunted {
     browsers(&place, &mut notes);
     files::look(&place, is_live, done, &mut notes);
     if is_live {
+        detour::look(machine.root(), &mut notes);
         running::look(&place, &mut notes);
         kernel::look(&place, &mut notes);
     }
