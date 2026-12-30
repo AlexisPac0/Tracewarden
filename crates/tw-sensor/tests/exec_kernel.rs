@@ -262,6 +262,29 @@ fn a_connection_as_input_or_output_is_told_with_its_other_end() {
 
 #[test]
 #[ignore = "loads programs into the kernel: cargo xtask vm-test"]
+fn what_gives_an_interpreter_its_program_is_told() {
+    let mut bench = Bench::new();
+    // It writes what it is asked, and goes nowhere.
+    let curl = bench.dir.path().join("curl");
+    fs::copy("/usr/bin/echo", &curl).unwrap();
+    let curl = format!("{} true https://example.com/i", curl.display());
+    for (line, expected) in [
+        ("echo dHJ1ZQ== | base64 -d | bash".to_owned(), "base64 -d"),
+        (format!("{curl} | bash -s -- nine"), curl.as_str()),
+        (format!("bash <({curl})"), &curl),
+    ] {
+        let status = Command::new("bash").args(["-c", &line]).status().unwrap();
+        assert!(status.success(), "{line}");
+        let (_, target) = bench.next(|target| target.start.input.is_some());
+        assert!(target.exe.as_str().ends_with("/bash"), "{target:?}");
+        let input = target.start.input.unwrap();
+        assert_eq!(input.text().as_str(), Some(expected), "{line}");
+    }
+    bench.stop();
+}
+
+#[test]
+#[ignore = "loads programs into the kernel: cargo xtask vm-test"]
 fn root_that_gives_its_rights_away_gains_nothing() {
     let mut bench = Bench::new();
     let program = bench.program("program");

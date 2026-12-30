@@ -2,11 +2,12 @@
 
 use std::ffi::OsStr;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::num::NonZeroU32;
 use std::os::unix::ffi::OsStrExt as _;
 
 use tw_program::readable;
 
-const PATH: usize = 72;
+const PATH: usize = 80;
 const SCRIPT: usize = PATH + 1024 + 256;
 const ARGS: usize = SCRIPT + 512;
 /// The size of a record.
@@ -44,6 +45,8 @@ pub(super) struct Record {
     pub(super) remote: Option<(IpAddr, u16)>,
     /// The number of the network that it sees; 0 if the kernel could not say.
     pub(super) network: u32,
+    /// The numbers of the pipes that are its input and its output.
+    pub(super) pipes: [Option<NonZeroU32>; 2],
 }
 
 impl Record {
@@ -96,6 +99,7 @@ impl Record {
             args_total: u32_at(44)?,
             remote: ip.map(|ip| (ip, port)),
             network: u32_at(68)?,
+            pipes: [NonZeroU32::new(u32_at(72)?), NonZeroU32::new(u32_at(76)?)],
         })
     }
 }

@@ -23,6 +23,7 @@ fn started(path: &str, args: &[&str]) -> Record {
         args_total: 0,
         remote: None,
         network: 0,
+        pipes: [None; 2],
     }
 }
 
