@@ -1,6 +1,7 @@
 //! System events (`tw.event/2`): something about the system itself was changed or tried, as its own log tells it (ADR 0032).
 //!
-//! `tw-core` builds them from the event log of Windows, and on Linux from the commands that turn the firewall off (ADR 0054) or run what they just fetched (ADR 0059). Who did it is only a name, and not always there: a log does not say which process
+//! `tw-core` builds them from the event log of Windows, and on Linux from the commands that turn the firewall off (ADR 0054) or run what they just fetched (ADR 0059). `tw-sensor` builds those about
+//! what stands between this machine and the web (ADR 0060). Who did it is only a name, and not always there: a log does not say which process
 //! asked, so there is no actor.
 
 use crate::wire::Version;
@@ -45,6 +46,14 @@ pub enum Trace {
     FirewallOff,
     /// The firewall was told to let everyone in.
     FirewallWeakened,
+    /// A certificate that can vouch for any site was added to those that the machine, or someone, trusts.
+    CertificateTrusted,
+    /// The web goes through another machine, or through a program of this one.
+    ProxySet,
+    /// A file was told where a site is, or that it is nowhere.
+    SiteDiverted,
+    /// Another machine was chosen to say where sites are.
+    DnsSet,
     /// The antivirus found something.
     MalwareFound,
     /// A log was emptied.
@@ -73,13 +82,17 @@ pub enum Trace {
 
 impl Trace {
     /// Every trace, the most serious first: a command with several has the first of them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 22] = [
         Self::PasswordsDumped,
         Self::BackupsDeleted,
         Self::AntivirusOff,
         Self::AntivirusWeakened,
         Self::FirewallOff,
         Self::FirewallWeakened,
+        Self::CertificateTrusted,
+        Self::ProxySet,
+        Self::SiteDiverted,
+        Self::DnsSet,
         Self::MalwareFound,
         Self::LogCleared,
         Self::PastedCommand,
@@ -97,7 +110,12 @@ impl Trace {
     /// The first version of the schema that has it.
     pub(crate) fn since(self) -> Version {
         match self {
-            Self::PastedCommand | Self::FetchedAndRun => Version::V4,
+            Self::PastedCommand
+            | Self::FetchedAndRun
+            | Self::CertificateTrusted
+            | Self::ProxySet
+            | Self::SiteDiverted
+            | Self::DnsSet => Version::V4,
             _ => Version::V2,
         }
     }
@@ -112,6 +130,10 @@ impl Trace {
             Self::AntivirusWeakened => "antivirus_weakened",
             Self::FirewallOff => "firewall_off",
             Self::FirewallWeakened => "firewall_weakened",
+            Self::CertificateTrusted => "certificate_trusted",
+            Self::ProxySet => "proxy_set",
+            Self::SiteDiverted => "site_diverted",
+            Self::DnsSet => "dns_set",
             Self::MalwareFound => "malware_found",
             Self::LogCleared => "log_cleared",
             Self::PastedCommand => "pasted_command",
