@@ -15,6 +15,7 @@ use tw_sensor::firewall::Firewall;
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::homes::Homes;
 use tw_sensor::store::Store;
+use tw_sensor::typed::Typed;
 
 use super::{Drops, TICK};
 
@@ -74,6 +75,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         extensions = options.extensions,
         firewall = options.firewall,
         work = options.work,
+        typed = options.typed,
         "tw-sensor started"
     );
     let homes = options
@@ -102,6 +104,10 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         .extensions
         .then(|| Extensions::start(PathBuf::from(r"C:\"), client.sender()))
         .transpose()?;
+    let typed = options
+        .typed
+        .then(|| Typed::start(PathBuf::from(r"C:\"), client.sender()))
+        .transpose()?;
     let mut drops = Drops::new();
     while !stop.asked() {
         drops.look(&client);
@@ -117,6 +123,9 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     }
     if let Some(extensions) = extensions {
         extensions.stop();
+    }
+    if let Some(typed) = typed {
+        typed.stop();
     }
     if let Some(eventlog) = eventlog {
         eventlog.stop();
