@@ -227,8 +227,8 @@ fn status_shows_the_sensor_the_counters_and_the_journal() {
 
     let sent = client.stats().sent;
     assert_eq!(status.sensor.connections.len(), 1);
-    // Windows does not say who connects (ADR 0031).
-    let pid = if cfg!(windows) { 0 } else { std::process::id() };
+    // By the kernel on Linux, and by the first heartbeat on Windows (ADR 0031).
+    let pid = std::process::id();
     assert_eq!(status.sensor.connections[0].pid, pid);
     assert!(status.sensor.connections[0].since >= status.started_at);
     assert_eq!(status.listener.accepted, 1);
