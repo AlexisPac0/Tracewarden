@@ -12,5 +12,6 @@ notes=$(awk -v title="## [$version]" '
     /^\[[^]]*\]: / { next }
     ours' CHANGELOG.md)
 [ -n "$notes" ] || { echo "CHANGELOG.md says nothing of $version" >&2; exit 1; }
-printf '%s\n\n' "$notes"
+# A page of a version has no files beside it: its links go to those of this version.
+printf '%s\n\n' "$notes" | sed "s#](docs/#](https://github.com/AlexisPac0/Tracewarden/blob/v$version/docs/#g"
 sed "s/@VERSION@/$version/g" packaging/release-notes.md
