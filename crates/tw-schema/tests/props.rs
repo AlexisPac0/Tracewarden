@@ -10,8 +10,9 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use tw_schema::{
     Action, Arg, Argv, AuthenticationTarget, Body, ConnectionTarget, Container, ContainerId, Event,
-    EventId, FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, PortTarget, Process,
-    ProcessTarget, Protocol, RawText, Remote, Source, Start, Target, Timestamp, UserName, Work,
+    EventId, Feed, FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, PortTarget,
+    Process, ProcessTarget, Protocol, RawText, Remote, Source, Start, Target, Timestamp, UserName,
+    Work,
 };
 
 /// Any text of at most `max` bytes: either any Unicode characters (control characters
@@ -76,9 +77,10 @@ fn start() -> impl Strategy<Value = Start> {
         any::<bool>(),
         remote,
         option::of(proptest::sample::select(Work::ALL.to_vec())),
+        option::of(proptest::collection::vec(any::<u8>(), 0..1100)),
     )
         .prop_map(
-            |(uid, script, fileless, gained_root, own_network, remote, work)| Start {
+            |(uid, script, fileless, gained_root, own_network, remote, work, input)| Start {
                 uid,
                 script,
                 fileless,
@@ -86,6 +88,7 @@ fn start() -> impl Strategy<Value = Start> {
                 own_network,
                 remote: remote.map(|(ip, port)| Remote::new(ip, port)),
                 work,
+                input: input.map(Feed::truncating),
             },
         )
 }

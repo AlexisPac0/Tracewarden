@@ -39,7 +39,8 @@ at the first release; any change after that is `tw.event/3`. Since 0.2.0, `tw.ev
 three more secrets: `keyboard`, `screen` and `clipboard` ([ADR 0048](0048-who-watches-you.md)), the script that opened a file (`target.script`), and the SHA-256 of
 the files that the owner approved (`seals`, [ADR 0049](0049-saying-that-something-is-normal.md)). Since 0.3.0, `tw.event/4` is the same with
 four more: `ai_token`, `wallet`, `session` ([ADR 0055](0055-what-thieves-take-today.md)) and `decoy` ([ADR 0056](0056-false-secrets.md)),
-and what a program uses the processor for (`target.work`, [ADR 0058](0058-mining.md)).
+what a program uses the processor for (`target.work`, [ADR 0058](0058-mining.md)),
+and what gave an interpreter its program (`target.input`, [ADR 0059](0059-pasted-commands.md)).
 
 ### The actor is absent only for log events, by type
 

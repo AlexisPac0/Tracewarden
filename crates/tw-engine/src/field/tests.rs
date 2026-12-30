@@ -35,6 +35,7 @@ fn samples() -> Vec<(Category, Event)> {
                 own_network: true,
                 remote: Some(Remote::new("203.0.113.7".parse().unwrap(), Some(4444))),
                 work: Some(Work::Busy),
+                input: None,
             },
         }),
         Target::File(FileTarget {

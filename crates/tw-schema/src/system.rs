@@ -1,8 +1,9 @@
 //! System events (`tw.event/2`): something about the system itself was changed or tried, as its own log tells it (ADR 0032).
 //!
-//! `tw-core` builds them from the event log of Windows, and on Linux from the commands that turn the firewall off (ADR 0054). Who did it is only a name, and not always there: a log does not say which process
+//! `tw-core` builds them from the event log of Windows, and on Linux from the commands that turn the firewall off (ADR 0054) or run what they just fetched (ADR 0059). Who did it is only a name, and not always there: a log does not say which process
 //! asked, so there is no actor.
 
+use crate::wire::Version;
 use crate::{CutText, FilePath, UserName};
 
 /// Something that was changed or tried on the system.
@@ -48,10 +49,14 @@ pub enum Trace {
     MalwareFound,
     /// A log was emptied.
     LogCleared,
+    /// Someone ran a command that hides what it does, or that asks to prove one is no robot: pages have people paste such commands.
+    PastedCommand,
     /// A program fetched something from the Internet and ran it at once.
     DownloadAndRun,
     /// A document opened a command line.
     ShellFromDocument,
+    /// Someone had a script fetched from the Internet and run at once, as many tools are installed.
+    FetchedAndRun,
     /// A command was hidden in a code.
     EncodedCommand,
     /// A service was installed: it starts with the machine.
@@ -68,7 +73,7 @@ pub enum Trace {
 
 impl Trace {
     /// Every trace, the most serious first: a command with several has the first of them.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::PasswordsDumped,
         Self::BackupsDeleted,
         Self::AntivirusOff,
@@ -77,8 +82,10 @@ impl Trace {
         Self::FirewallWeakened,
         Self::MalwareFound,
         Self::LogCleared,
+        Self::PastedCommand,
         Self::DownloadAndRun,
         Self::ShellFromDocument,
+        Self::FetchedAndRun,
         Self::EncodedCommand,
         Self::ServiceInstalled,
         Self::TaskCreated,
@@ -86,6 +93,14 @@ impl Trace {
         Self::AccountCreated,
         Self::AdministratorAdded,
     ];
+
+    /// The first version of the schema that has it.
+    pub(crate) fn since(self) -> Version {
+        match self {
+            Self::PastedCommand | Self::FetchedAndRun => Version::V4,
+            _ => Version::V2,
+        }
+    }
 
     /// Its name, as written in JSON.
     #[must_use]
@@ -99,8 +114,10 @@ impl Trace {
             Self::FirewallWeakened => "firewall_weakened",
             Self::MalwareFound => "malware_found",
             Self::LogCleared => "log_cleared",
+            Self::PastedCommand => "pasted_command",
             Self::DownloadAndRun => "download_and_run",
             Self::ShellFromDocument => "shell_from_document",
+            Self::FetchedAndRun => "fetched_and_run",
             Self::EncodedCommand => "encoded_command",
             Self::ServiceInstalled => "service_installed",
             Self::TaskCreated => "task_created",

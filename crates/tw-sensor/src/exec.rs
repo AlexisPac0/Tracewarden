@@ -447,6 +447,7 @@ impl Teller {
                     .is_some_and(|network| network != record.network),
             remote: record.remote.map(|(ip, port)| Remote::new(ip, Some(port))),
             work: mining::look(exe.as_str(), record.args.iter().map(String::as_str)),
+            input: None,
         };
         let actor = Process {
             pid: record.pid,

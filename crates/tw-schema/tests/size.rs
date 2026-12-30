@@ -8,7 +8,7 @@ use std::net::{IpAddr, Ipv6Addr};
 use tw_schema::alert::Sha256;
 use tw_schema::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Change, CommandLine, Container,
-    ContainerId, CutText, Device, DeviceId, DeviceKind, Event, EventId, FileChange, FileKind,
+    ContainerId, CutText, Device, DeviceId, DeviceKind, Event, EventId, Feed, FileChange, FileKind,
     FileMode, FilePath, FileState, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome,
     Privilege, Process, ProcessTarget, RawText, Remote, Sign, Source, Start, SystemChange,
     SystemName, Target, Timestamp, Trace, UserAgent, UserName, Verb, WebRequest, Work,
@@ -53,6 +53,7 @@ fn worst_event() -> Event {
                         Some(65535),
                     )),
                     work: Some(Work::MiningCommand),
+                    input: Some(Feed::truncating(worst(Feed::MAX_LEN + 1))),
                 },
             }),
         },
