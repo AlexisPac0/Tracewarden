@@ -78,8 +78,9 @@ pub(crate) struct Approve {
 struct Network {
     /// Before it is given back.
     give_back: String,
-    /// Before a program that was shut out goes there again.
+    /// Before a program that was shut out goes there again: one that read passwords, and one that its owner had stopped (ADR 0061).
     let_in: String,
+    let_in_named: String,
 }
 
 /// The rest.
@@ -138,12 +139,15 @@ impl Words {
         self.network.give_back.clone()
     }
 
-    /// Asks whether to let `program` go to the network again.
+    /// Asks whether to let `program` go to the network again, that its owner had stopped if it was `named`.
     #[must_use]
-    pub fn let_in(&self, program: &str) -> String {
-        self.network
-            .let_in
-            .replace("{program}", &status::escape(program))
+    pub fn let_in(&self, program: &str, named: bool) -> String {
+        let words = if named {
+            &self.network.let_in_named
+        } else {
+            &self.network.let_in
+        };
+        words.replace("{program}", &status::escape(program))
     }
 
     /// The words for this session.

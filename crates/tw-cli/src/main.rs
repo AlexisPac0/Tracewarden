@@ -15,7 +15,7 @@ use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
 use tw_cli::{
     approve, audit, bans, decoys, devices, internet, learn, pauses, ports, profile, projects,
-    session, status,
+    session, status, stop,
 };
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
@@ -89,6 +89,20 @@ enum Command {
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
     },
+    /// Stop the program that an alert is about, with all that it started: paused on Linux, and ended on Windows. No password is asked for a program of
+    /// yours; for another, run it as root.
+    Stop {
+        /// The number of the alert, as `tracewarden watch` shows it.
+        #[arg(value_name = "NUMBER")]
+        alert: u64,
+        /// End it, and do not only pause it: what it had not saved is lost.
+        #[cfg(unix)]
+        #[arg(long)]
+        end: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
     /// Let a program that was stopped go on. `tracewarden pauses` lists them.
     Resume {
         /// On Linux, the number of the process. On Windows, the path of the program that is kept out of the network.
@@ -98,8 +112,8 @@ enum Command {
         #[arg(long, hide = true)]
         window: bool,
     },
-    /// Show the programs stopped because they encrypted files, took passwords away or let someone control this machine, or that would have been, and how to
-    /// resume or end them.
+    /// Show the programs stopped because they encrypted files, took passwords away or let someone control this machine, or because you asked for it, or that
+    /// would have been, and how to resume or end them.
     Pauses {
         /// Print the list as JSON.
         #[arg(long)]
@@ -294,6 +308,7 @@ impl Command {
             | Self::Pauses { .. }
             | Self::Internet { .. }
             | Self::Resume { .. }
+            | Self::Stop { .. }
             | Self::Approve { .. }
             | Self::Capture { .. }
             | Self::Devices { .. }
@@ -421,6 +436,13 @@ fn main() -> ExitCode {
             Some(Switch::On) => after_a_yes(*window, system::asks_to_give_back, internet::give_back),
         };
         return conclude(done, *window);
+    }
+    if let Command::Stop { alert, socket, .. } = &cli.command {
+        #[cfg(unix)]
+        if matches!(cli.command, Command::Stop { end: true, .. }) {
+            return conclude(stop::end(socket, *alert).map(Some), false);
+        }
+        return conclude(stop::stop(socket, *alert).map(Some), false);
     }
     if let Command::Resume { what, window } = &cli.command {
         let done = after_a_yes(

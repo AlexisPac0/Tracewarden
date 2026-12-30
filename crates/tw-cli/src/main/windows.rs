@@ -22,8 +22,8 @@ pub(crate) fn asks_to_give_back() -> Result<bool, String> {
 
 /// Asks in a window whether to let the program `what` go to the network again.
 pub(crate) fn asks_to_let_in(what: &str) -> Result<bool, String> {
-    let program = pauses::shut_out(what)?;
-    ask(&words()?.let_in(program.as_str()))
+    let kept = pauses::shut_out(what)?;
+    ask(&words()?.let_in(kept.program.as_str(), kept.named))
 }
 
 /// The programs kept out of the network.
