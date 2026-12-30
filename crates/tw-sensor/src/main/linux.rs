@@ -11,6 +11,7 @@ use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::connect::Connections;
+use tw_sensor::detour::Detours;
 use tw_sensor::exec::{Exec, Probes, Recent};
 use tw_sensor::extensions::Extensions;
 use tw_sensor::files::{Files, FilesConfig};
@@ -93,6 +94,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         || options.privileged
         || options.web
         || options.firewall
+        || options.detour
         || probes.is_some())
     .then(|| Store::open(&options.state_dir))
     .transpose()?;
@@ -114,6 +116,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         privileged = options.privileged,
         extensions = options.extensions,
         firewall = options.firewall,
+        detour = options.detour,
         work = options.work,
         web = options.web,
         "tw-sensor started"
@@ -141,6 +144,11 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .filter(|_| options.firewall)
         .map(|store| Firewall::start(PathBuf::from("/"), store, client.sender()))
+        .transpose()?;
+    let detour = store
+        .clone()
+        .filter(|_| options.detour)
+        .map(|store| Detours::start(PathBuf::from("/"), store, client.sender()))
         .transpose()?;
     let web = store
         .clone()
@@ -253,6 +261,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(work) = work {
         work.stop();
+    }
+    if let Some(detour) = detour {
+        detour.stop();
     }
     super::stop(client);
     Ok(())

@@ -11,7 +11,7 @@ use crate::store::DEFAULT_STATE_DIR;
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-eventlog] [--no-homes]
                  [--no-ports] [--no-connections] [--no-listeners] [--no-extensions]
-                 [--no-firewall] [--no-work] [--no-typed]
+                 [--no-firewall] [--no-detour] [--no-work] [--no-typed]
                  [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
@@ -31,6 +31,8 @@ Options:
                        that is copied
   --no-extensions      do not look at which extensions the browsers have
   --no-firewall        do not look at whether the firewall is on
+  --no-detour          do not look at what stands before the web: certificates that can vouch for any
+                       site, proxies, servers of names, and the file that says where sites are
   --no-work            do not look at who keeps the processor busy, as a miner does
   --no-typed           do not look at what is typed in PowerShell. Only a line that fetches and
                        runs something, or that hides what it does, is ever told
@@ -60,6 +62,8 @@ pub struct Options {
     pub extensions: bool,
     /// Whether to look at whether the firewall is on.
     pub firewall: bool,
+    /// Whether to look at what stands before the web.
+    pub detour: bool,
     /// Whether to look at who keeps the processor busy.
     pub work: bool,
     /// Whether to look at what is typed in PowerShell.
@@ -80,6 +84,7 @@ impl Default for Options {
             listeners: true,
             extensions: true,
             firewall: true,
+            detour: true,
             work: true,
             typed: true,
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
@@ -106,6 +111,7 @@ impl Options {
             "--no-listeners" => self.listeners = false,
             "--no-extensions" => self.extensions = false,
             "--no-firewall" => self.firewall = false,
+            "--no-detour" => self.detour = false,
             "--no-work" => self.work = false,
             "--no-typed" => self.typed = false,
             _ => return Ok(false),

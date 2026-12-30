@@ -107,7 +107,7 @@ fn what_is_never_ordinary_is_told_each_time() {
 }
 
 #[test]
-fn a_firewall_that_is_turned_off_is_told_each_time() {
+fn a_firewall_that_is_turned_off_and_a_proxy_are_told_each_time() {
     let mut teller = teller();
     teller.network = Some(4_026_531_840);
     let now = Instant::now();
@@ -123,6 +123,19 @@ fn a_firewall_that_is_turned_off_is_told_each_time() {
         let (_, target) = parts(teller.event(stop(4_026_531_840), now).unwrap());
         assert!(!target.start.own_network);
     }
+    // And so is a proxy that is set, among what a desktop asks all day.
+    let set = |value: &str| {
+        let args = [
+            "gsettings",
+            "set",
+            "org.gnome.system.proxy",
+            "autoconfig-url",
+            value,
+        ];
+        started("/usr/bin/gsettings", &args)
+    };
+    assert!(teller.event(set("http://127.0.0.1/a.pac"), now).is_some());
+    assert!(teller.event(set("http://203.0.113.7/a.pac"), now).is_some());
     // In a container, it is a program like any other.
     let (_, target) = parts(teller.event(stop(4_026_532_290), now).unwrap());
     assert!(target.start.own_network);

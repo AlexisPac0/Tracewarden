@@ -9,6 +9,7 @@ use tw_os::service::{self, Way};
 use tw_os::stop::Stop;
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
+use tw_sensor::detour::Detours;
 use tw_sensor::eventlog::{EventLog, Wanted};
 use tw_sensor::extensions::Extensions;
 use tw_sensor::firewall::Firewall;
@@ -74,6 +75,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         listeners = options.listeners,
         extensions = options.extensions,
         firewall = options.firewall,
+        detour = options.detour,
         work = options.work,
         typed = options.typed,
         "tw-sensor started"
@@ -85,6 +87,10 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     let firewall = options
         .firewall
         .then(|| Firewall::start(PathBuf::from(r"C:\"), store.clone(), client.sender()))
+        .transpose()?;
+    let detour = options
+        .detour
+        .then(|| Detours::start(PathBuf::from(r"C:\"), store.clone(), client.sender()))
         .transpose()?;
     let eventlog = options
         .eventlog
@@ -123,6 +129,9 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     }
     if let Some(extensions) = extensions {
         extensions.stop();
+    }
+    if let Some(detour) = detour {
+        detour.stop();
     }
     if let Some(typed) = typed {
         typed.stop();
