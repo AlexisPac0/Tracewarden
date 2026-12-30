@@ -11,7 +11,7 @@ use crate::store::DEFAULT_STATE_DIR;
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-eventlog] [--no-homes]
                  [--no-ports] [--no-connections] [--no-listeners] [--no-extensions]
-                 [--no-firewall] [--no-work]
+                 [--no-firewall] [--no-work] [--no-typed]
                  [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
@@ -32,6 +32,8 @@ Options:
   --no-extensions      do not look at which extensions the browsers have
   --no-firewall        do not look at whether the firewall is on
   --no-work            do not look at who keeps the processor busy, as a miner does
+  --no-typed           do not look at what is typed in PowerShell. Only a line that fetches and
+                       runs something, or that hides what it does, is ever told
   --heartbeat-secs N   seconds between heartbeat events, 1 to 3600 (default 5)
   -h, --help           show this help
   -V, --version        show the version";
@@ -60,6 +62,8 @@ pub struct Options {
     pub firewall: bool,
     /// Whether to look at who keeps the processor busy.
     pub work: bool,
+    /// Whether to look at what is typed in PowerShell.
+    pub typed: bool,
     /// Interval between heartbeats.
     pub heartbeat: Duration,
 }
@@ -77,6 +81,7 @@ impl Default for Options {
             extensions: true,
             firewall: true,
             work: true,
+            typed: true,
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
         }
     }
@@ -102,6 +107,7 @@ impl Options {
             "--no-extensions" => self.extensions = false,
             "--no-firewall" => self.firewall = false,
             "--no-work" => self.work = false,
+            "--no-typed" => self.typed = false,
             _ => return Ok(false),
         }
         Ok(true)

@@ -52,6 +52,8 @@ pub mod store;
 mod teller;
 #[cfg(unix)]
 mod thread;
+#[cfg(any(windows, test))]
+pub mod typed;
 #[cfg(unix)]
 pub mod watchdog;
 #[cfg(unix)]
