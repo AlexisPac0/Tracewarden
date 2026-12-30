@@ -19,6 +19,7 @@ pub mod cli;
 pub mod client;
 pub mod connect;
 mod control;
+pub mod detour;
 #[cfg(windows)]
 pub mod eventlog;
 #[cfg(unix)]

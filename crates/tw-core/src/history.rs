@@ -216,7 +216,12 @@ impl Topic {
             Body::WebRequest(_) => Some(Self::Network),
             Body::Device(_) => Some(Self::Devices),
             Body::System(change) => match change.what {
-                Trace::FirewallOff | Trace::FirewallWeakened => Some(Self::Network),
+                Trace::FirewallOff
+                | Trace::FirewallWeakened
+                | Trace::CertificateTrusted
+                | Trace::ProxySet
+                | Trace::SiteDiverted
+                | Trace::DnsSet => Some(Self::Network),
                 _ => Some(Self::Programs),
             },
             Body::Extension(_) => Some(Self::Programs),

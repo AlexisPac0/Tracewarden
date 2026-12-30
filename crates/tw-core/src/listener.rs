@@ -30,6 +30,7 @@ use tw_schema::framing::{self, FrameError};
 
 use crate::EventBus;
 use crate::auth::{self, AuthCounts};
+use crate::detour;
 use crate::extensions;
 use crate::firewall;
 use crate::pasted;
@@ -106,6 +107,7 @@ struct Parsers {
     winlog: winlog::Parser,
     extensions: extensions::Parser,
     firewall: firewall::Parser,
+    detour: detour::Parser,
 }
 
 /// What the listener saw, since it started.
@@ -480,6 +482,7 @@ fn read_frames(
         if !parsers.firewall.settle(&mut event, Instant::now()) {
             continue;
         }
+        parsers.detour.complete(&mut event, Instant::now());
         let kept_elsewhere = parsers
             .extensions
             .parse(&event)
@@ -493,12 +496,15 @@ fn read_frames(
                 others.extend(parsers.winlog.openings_behind(&event));
                 others.extend(parsers.firewall.parse(&event, Instant::now()));
                 others.extend(pasted::parse(&event));
+                others.extend(parsers.detour.hear(&event, Instant::now()));
                 // The log event first: the others point back at it.
                 bus.publish(event);
                 others
             }
         };
         for mut event in parsed {
+            // Those that start on Windows: nothing of what they change is only known by their command.
+            let _ = parsers.detour.hear(&event, Instant::now());
             if parsers.firewall.settle(&mut event, Instant::now()) {
                 bus.publish(event);
             }

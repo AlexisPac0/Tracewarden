@@ -5,7 +5,8 @@
 //!
 //! - **It is loaded once, at the start, with rights given up right after** (see [`crate::rights`]).
 //! - **What repeats is told once every 10 minutes**: a build starts the same compiler ten thousand times. What is never
-//!   ordinary (root gained, no file, a connection as its input, a program that was just fetched, a firewall turned off) is told each time.
+//!   ordinary (root gained, no file, a connection as its input, a program that was just fetched, a firewall turned off,
+//!   a proxy that is set) is told each time.
 //! - **It decides nothing**: rules do, in `tw-core`.
 
 mod feeds;
@@ -487,7 +488,7 @@ impl Teller {
             || start.fileless
             || start.remote.is_some()
             || start.input.is_some()
-            || (!start.own_network && is_about_the_firewall(&record.args));
+            || (!start.own_network && changes_the_machine(&record.args));
         let is_told = self.is_new(&actor, &exe, &start, &record.args, now) || is_never_ordinary;
         if !is_told && waits_for.is_none() {
             return None;
@@ -566,10 +567,10 @@ impl Teller {
     }
 }
 
-/// Whether this command turns a firewall off, or opens it to everyone.
-fn is_about_the_firewall(args: &[String]) -> bool {
+/// Whether this command turns a firewall off or opens it to everyone, or changes what stands between this machine and the web. `tw-core` says who did it.
+fn changes_the_machine(args: &[String]) -> bool {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    tw_os::firewall::change(&args).is_some()
+    tw_os::firewall::change(&args).is_some() || tw_os::detour::asked(&args, None).is_some()
 }
 
 /// The number of the pipe that `pid` has open under `number`: `pipe:[12345]`.
