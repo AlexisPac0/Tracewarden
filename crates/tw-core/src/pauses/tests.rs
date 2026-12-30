@@ -78,7 +78,7 @@ impl Bench {
     pub(super) fn asked(&mut self) -> Vec<Ask> {
         let mut next = || match act::read(&mut self.actor).ok().flatten()? {
             Request::Stop(ask) => Some(ask),
-            Request::Network(_) => panic!("nobody asked about the network"),
+            Request::Network(_) | Request::Named(_) => panic!("nobody asked for it"),
         };
         std::iter::from_fn(&mut next).collect()
     }

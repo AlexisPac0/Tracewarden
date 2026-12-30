@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use tw_act::{Actor, link};
 use tw_schema::Timestamp;
-use tw_schema::act::{self, Ask, Outcome, PREAMBLE, Reply, Request, Role};
+use tw_schema::act::{self, Ask, AskNamed, Outcome, PREAMBLE, Reply, Request, Role};
 
 struct Sleeper(Child);
 
@@ -205,6 +205,95 @@ fn a_mistake_has_an_end() {
         .collect();
     assert_eq!(outcomes[..16], [Outcome::WouldPause; 16]);
     assert_eq!(outcomes[16..], [Outcome::TooMany; 2]);
+}
+
+fn named(pid: u32, asker: u32) -> AskNamed {
+    AskNamed {
+        id: 10,
+        pid,
+        seen: Timestamp::now(),
+        asker: Some(asker),
+    }
+}
+
+/// The letter of the state of each process below `pid`.
+fn states_below(pid: u32) -> Vec<char> {
+    let state = |pid: u32| {
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        stat.rsplit_once(") ")?.1.chars().next()
+    };
+    tw_os::family::below(pid)
+        .into_iter()
+        .filter_map(state)
+        .collect()
+}
+
+#[test]
+fn what_was_named_is_paused_with_all_that_it_started() {
+    let me = nix::unistd::getuid().as_raw();
+    let script = "sh -c 'sleep 60; :' & sleep 60; wait";
+    let shell = Sleeper(Command::new("sh").args(["-c", script]).spawn().unwrap());
+    let beside = Sleeper::new();
+    let pid = shell.0.id();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while states_below(pid) != ['S'; 3] {
+        assert!(Instant::now() < deadline, "{:?}", states_below(pid));
+        thread::sleep(Duration::from_millis(5));
+    }
+    let mut actor = actor();
+    let done = actor.answer_named(&named(pid, me));
+    assert_eq!((done.id, done.outcome), (10, Outcome::Paused));
+    assert_eq!((done.others, done.left, done.shut_out), (3, 0, false));
+    shell.wait_for('T');
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while states_below(pid) != ['T'; 3] {
+        assert!(Instant::now() < deadline, "{:?}", states_below(pid));
+        thread::sleep(Duration::from_millis(5));
+    }
+    beside.wait_for('S');
+    for pid in tw_os::family::below(pid) {
+        let _ = Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .status();
+    }
+}
+
+#[test]
+fn only_its_owner_and_root_have_a_program_stopped() {
+    let sleeper = Sleeper::new();
+    sleeper.wait_for('S');
+    let (pid, me) = (sleeper.0.id(), nix::unistd::getuid().as_raw());
+    let mut actor = actor();
+    let mut ask = |asker| {
+        let ask = AskNamed {
+            asker,
+            ..named(pid, 0)
+        };
+        actor.answer_named(&ask).outcome
+    };
+    assert_eq!(ask(Some(me + 1)), Outcome::NotYours);
+    // The kernel always says it here.
+    assert_eq!(ask(None), Outcome::NotYours);
+    assert_eq!(sleeper.state(), 'S');
+    assert_eq!(ask(Some(0)), Outcome::Paused);
+    sleeper.wait_for('T');
+}
+
+#[test]
+fn a_ransomware_does_not_use_up_the_clicks_of_its_victim() {
+    let sleeper = Sleeper::new();
+    sleeper.wait_for('S');
+    let (pid, me) = (sleeper.0.id(), nix::unistd::getuid().as_raw());
+    let mut actor = actor();
+    for _ in 0..17 {
+        actor.answer(&ask(pid, true));
+    }
+    assert_eq!(actor.answer(&ask(pid, true)).outcome, Outcome::TooMany);
+    let outcomes: Vec<Outcome> = (0..17)
+        .map(|_| actor.answer_named(&named(pid, me)).outcome)
+        .collect();
+    assert_eq!(outcomes[..16], [Outcome::Paused; 16]);
+    assert_eq!(outcomes[16], Outcome::TooMany);
 }
 
 #[test]

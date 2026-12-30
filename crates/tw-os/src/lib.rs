@@ -8,6 +8,7 @@
 //! - [`stop`]: being asked to stop;
 //! - [`service`]: running for as long as the machine does;
 //! - `access` (Windows only): who may read or write a folder, which Linux says with a mode;
+//! - `family` (Linux only): what a process started;
 //! - `registry` (Windows only): the settings of the system;
 //! - `tools` (Windows only): the programs of the system that we ask;
 //! - [`secrets`]: where passwords, keys and tokens are in a home of Windows;
@@ -46,6 +47,9 @@ pub mod secrets;
 pub mod service;
 pub mod stop;
 pub mod xml;
+
+#[cfg(unix)]
+pub mod family;
 
 #[cfg(windows)]
 pub mod access;

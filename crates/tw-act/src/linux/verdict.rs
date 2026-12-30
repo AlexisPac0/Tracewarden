@@ -1,4 +1,4 @@
-//! Who is never paused, whatever `tw-core` asks (ADR 0030, ADR 0052).
+//! Who is never paused, whatever `tw-core` asks (ADR 0030, ADR 0052, ADR 0061).
 
 use std::path::Path;
 
@@ -56,7 +56,7 @@ pub(crate) fn spares(facts: &Facts, ask: &Ask, sessions: &str) -> Option<Outcome
         return Some(Outcome::Vital);
     }
     // Those that are installed run as a service, which is what lets someone in. We know them by ourselves: nothing else in the system can be named here.
-    if ask.role == Role::Controller && facts.tool.is_some() {
+    if matches!(ask.role, Role::Controller | Role::Named) && facts.tool.is_some() {
         return None;
     }
     if !facts.group.starts_with(sessions) {
@@ -66,7 +66,9 @@ pub(crate) fn spares(facts: &Facts, ask: &Ask, sessions: &str) -> Option<Outcome
     match ask.role {
         // It wrote the noise itself. Were the desktop an excuse, opening the screen would be a way out.
         Role::Writer | Role::Sender => None,
-        Role::Parent | Role::Reader | Role::Controller => is_desktop.then_some(Outcome::Desktop),
+        Role::Parent | Role::Reader | Role::Controller | Role::Named => {
+            is_desktop.then_some(Outcome::Desktop)
+        }
     }
 }
 
@@ -173,9 +175,11 @@ mod tests {
         let asked = |facts: &Facts, role| spares(facts, &ask(role), "/user.slice/");
         let tool = facts("/usr/bin/anydesk", service);
         assert_eq!(asked(&tool, Role::Controller), None);
+        assert_eq!(asked(&tool, Role::Named), None);
         assert_eq!(asked(&tool, Role::Sender), Some(Outcome::System));
         let other = facts("/usr/sbin/nginx", service);
         assert_eq!(asked(&other, Role::Controller), Some(Outcome::System));
+        assert_eq!(asked(&other, Role::Named), Some(Outcome::System));
         let vital = facts("/usr/lib/systemd/anydesk", service);
         assert_eq!(asked(&vital, Role::Controller), Some(Outcome::Vital));
     }

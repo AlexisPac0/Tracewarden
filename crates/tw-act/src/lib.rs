@@ -5,6 +5,8 @@
 //! decides, and acts or says that it would have. The connections of a thief of passwords are closed too (ADR 0050), and those of a tool that lets someone
 //! elsewhere control this machine (ADR 0052).
 //!
+//! A person can have the process of an alert stopped: what it started is stopped with it (ADR 0061).
+//!
 //! It also cuts the network of this machine, when `tw-core` asks (ADR 0051). It does not give it back.
 //!
 //! It must stay small enough to be read line by line.
@@ -20,12 +22,17 @@ use std::io::ErrorKind;
 use std::time::{Duration, Instant};
 
 use tw_os::network;
-use tw_schema::act::{Answer, AnswerNetwork, Ask, Network, Outcome, Reply, Request};
+use tw_schema::act::{
+    Answer, AnswerNamed, AnswerNetwork, Ask, AskNamed, Network, Outcome, Reply, Request, Role, Seen,
+};
 
 use system::{Found, System};
 
-/// Most processes stopped in [`MINUTE`], simulated ones included: a mistake must have an end.
+/// Most processes stopped in [`MINUTE`], simulated ones included: a mistake must have an end. As many can be named by people, each with what it started.
 const MOST: usize = 16;
+
+/// Most processes stopped with the one that was named.
+const MOST_OTHERS: u32 = 64;
 
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -37,6 +44,9 @@ struct Stopped {
     closed: u32,
     /// Whether its program was shut out of the network.
     shut_out: bool,
+    /// How many of those that it started were stopped too, and how many are of someone else than who asks: for one that was named.
+    others: u32,
+    left: u32,
 }
 
 impl Stopped {
@@ -46,6 +56,8 @@ impl Stopped {
             outcome,
             closed: 0,
             shut_out: false,
+            others: 0,
+            left: 0,
         }
     }
 }
@@ -56,6 +68,8 @@ pub struct Actor {
     system: System,
     /// When the last ones were stopped.
     stopped: VecDeque<Instant>,
+    /// The same for those that people named: a ransomware must not use up their clicks.
+    named: VecDeque<Instant>,
 }
 
 impl Actor {
@@ -65,7 +79,7 @@ impl Actor {
     pub fn for_sessions(sessions: &str) -> Self {
         Self {
             system: System::for_sessions(sessions),
-            stopped: VecDeque::new(),
+            ..Self::default()
         }
     }
 
@@ -73,6 +87,7 @@ impl Actor {
     pub fn reply(&mut self, request: &Request) -> Reply {
         match request {
             Request::Stop(ask) => Reply::Stop(self.answer(ask)),
+            Request::Named(ask) => Reply::Named(self.answer_named(ask)),
             Request::Network(ask) => Reply::Network(AnswerNetwork {
                 id: ask.id,
                 network: network(ask.cut),
@@ -82,14 +97,40 @@ impl Actor {
 
     /// Does what is asked about a process, if nothing speaks against it.
     pub fn answer(&mut self, ask: &Ask) -> Answer {
-        let answer = |done: Stopped, process| Answer {
+        let (done, process) = self.stop(ask, &|_| true);
+        Answer {
             id: ask.id,
             outcome: done.outcome,
             process,
             closed: done.closed,
             shut_out: done.shut_out,
+        }
+    }
+
+    /// Stops a process because a person asked for it, and what it started, if nothing speaks against it (ADR 0061).
+    pub fn answer_named(&mut self, named: &AskNamed) -> AnswerNamed {
+        let ask = Ask {
+            id: named.id,
+            pid: named.pid,
+            seen: named.seen,
+            role: Role::Named,
+            simulate: false,
         };
-        let none = |outcome| answer(Stopped::only(outcome), None);
+        let (done, process) = self.stop(&ask, &|process| may_stop(named.asker, process.uid));
+        AnswerNamed {
+            id: named.id,
+            outcome: done.outcome,
+            process,
+            others: done.others,
+            left: done.left,
+            closed: done.closed,
+            shut_out: done.shut_out,
+        }
+    }
+
+    /// Looks at the process, and stops it unless something speaks against it, `may` included.
+    fn stop(&mut self, ask: &Ask, may: &dyn Fn(&Seen) -> bool) -> (Stopped, Option<Seen>) {
+        let none = |outcome| (Stopped::only(outcome), None);
         if ask.pid <= 1 {
             return none(Outcome::Vital);
         }
@@ -100,14 +141,17 @@ impl Actor {
             Found::Refused => return none(Outcome::Failed),
         };
         let process = held.process().clone();
+        let is_named = ask.role == Role::Named;
         let done = match self.system.spares(&held, ask) {
             Some(why) => Stopped::only(why),
-            None if !self.has_room() => Stopped::only(Outcome::TooMany),
+            None if !may(&process) => Stopped::only(Outcome::NotYours),
+            None if !has_room(self.last(is_named)) => Stopped::only(Outcome::TooMany),
             None if ask.simulate => held.would(ask.role),
+            None if is_named => held.stop_with_all(&mut self.system, may),
             None => held.stop(ask.role),
         };
         if done.outcome.is_done() {
-            self.stopped.push_back(Instant::now());
+            self.last(is_named).push_back(Instant::now());
         }
         tracing::warn!(
             pid = ask.pid,
@@ -117,20 +161,35 @@ impl Actor {
             outcome = done.outcome.reason(),
             closed = done.closed,
             shut_out = done.shut_out,
+            others = done.others,
             "asked to stop a process"
         );
-        answer(done, Some(process))
+        (done, Some(process))
     }
 
-    fn has_room(&mut self) -> bool {
-        while self
-            .stopped
-            .front()
-            .is_some_and(|at| at.elapsed() >= MINUTE)
-        {
-            self.stopped.pop_front();
+    fn last(&mut self, is_named: bool) -> &mut VecDeque<Instant> {
+        if is_named {
+            &mut self.named
+        } else {
+            &mut self.stopped
         }
-        self.stopped.len() < MOST
+    }
+}
+
+/// Whether one more can be stopped after the `last` ones.
+fn has_room(last: &mut VecDeque<Instant>) -> bool {
+    while last.front().is_some_and(|at| at.elapsed() >= MINUTE) {
+        last.pop_front();
+    }
+    last.len() < MOST
+}
+
+/// Whether `asker` may have a process of `owner` stopped: root may, and so may its owner. Windows does not say who asks: whoever is let in there is at the screen, or
+/// an administrator (ADR 0031).
+fn may_stop(asker: Option<u32>, owner: u32) -> bool {
+    match asker {
+        Some(asker) => asker == 0 || asker == owner,
+        None => cfg!(windows),
     }
 }
 

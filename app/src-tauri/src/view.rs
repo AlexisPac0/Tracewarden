@@ -16,9 +16,10 @@ use tw_cli::capture::{Now, User};
 use tw_cli::learn::{Language, Sheet};
 use tw_cli::status::StatusError;
 use tw_deception::{Decoy, Kind, Put};
+use tw_os::network;
 use tw_schema::alert::Value;
 use tw_schema::escape::escaped;
-use tw_schema::{FilePath, Timestamp, ToolName};
+use tw_schema::{FilePath, Timestamp};
 
 use crate::admin;
 
@@ -113,7 +114,7 @@ impl State {
         status: &Status,
         history: &History,
         is_paused: impl Fn(u32) -> bool,
-        kept_out: &[(FilePath, Option<ToolName>)],
+        kept_out: &[network::KeptOut],
     ) -> Self {
         Self {
             uptime_secs: status.uptime_secs,
@@ -136,9 +137,9 @@ impl State {
                 .collect(),
             kept_out: kept_out
                 .iter()
-                .map(|(program, tool)| KeptOut {
-                    program: safe(program.as_str()),
-                    tool: tool.as_ref().map(|tool| safe(tool.as_str())),
+                .map(|kept| KeptOut {
+                    program: safe(kept.program.as_str()),
+                    tool: kept.tool.as_ref().map(|tool| safe(tool.as_str())),
                 })
                 .collect(),
         }

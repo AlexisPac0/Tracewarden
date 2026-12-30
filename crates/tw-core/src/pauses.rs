@@ -381,6 +381,8 @@ impl Pauses {
                     closed: answer.closed,
                     shut_out: answer.shut_out,
                     tool: asked.tool,
+                    alert: None,
+                    others: 0,
                 });
             }
         }

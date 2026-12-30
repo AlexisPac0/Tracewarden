@@ -8,8 +8,11 @@ use std::fmt::{self, Write as _};
 use std::fs;
 
 use tw_api::{PauseStatus, PausesStatus};
+use tw_os::network::KeptOut;
 use tw_os::places::CONFIG;
-use tw_schema::{FilePath, ToolName};
+#[cfg(windows)]
+use tw_schema::FilePath;
+use tw_schema::ToolName;
 
 use crate::status::{escape, to_json};
 
@@ -34,7 +37,7 @@ pub fn render_json(pauses: &PausesStatus) -> String {
 pub fn render_text(
     pauses: &PausesStatus,
     is_paused: impl Fn(u32) -> bool,
-    shut_out: &[(FilePath, Option<ToolName>)],
+    shut_out: &[KeptOut],
 ) -> String {
     let mut out = String::new();
     // Writing to a `String` cannot fail.
@@ -43,7 +46,7 @@ pub fn render_text(
     out
 }
 
-fn write_shut_out(out: &mut String, programs: &[(FilePath, Option<ToolName>)]) -> fmt::Result {
+fn write_shut_out(out: &mut String, programs: &[KeptOut]) -> fmt::Result {
     if programs.is_empty() {
         return Ok(());
     }
@@ -51,9 +54,9 @@ fn write_shut_out(out: &mut String, programs: &[(FilePath, Option<ToolName>)]) -
         out,
         "\nKept out of the network, until an administrator lets them in with this command:"
     )?;
-    for (program, tool) in programs {
-        let path = escape(program.as_str());
-        let command = match tool {
+    for kept in programs {
+        let path = escape(kept.program.as_str());
+        let command = match &kept.tool {
             Some(tool) => format!("tracewarden approve --tool \"{tool}\""),
             None => format!("tracewarden resume \"{path}\""),
         };
@@ -106,9 +109,9 @@ pub fn let_go(tool: &ToolName) -> Result<String, String> {
 
     let failed = |error: std::io::Error| format!("it is approved, and cannot be let in: {error}");
     let mut said = String::new();
-    for (program, stopped) in network::shut_out_programs().map_err(failed)? {
-        if stopped.as_ref() == Some(tool) {
-            network::let_in(&program).map_err(failed)?;
+    for kept in network::shut_out_programs().map_err(failed)? {
+        if kept.tool.as_ref() == Some(tool) {
+            network::let_in(&kept.program).map_err(failed)?;
             "It was closed, and may go to the network again: start it.\n".clone_into(&mut said);
         }
     }
@@ -194,7 +197,7 @@ pub fn shut_out(what: &str) -> Result<FilePath, String> {
         .map_err(|error| format!("cannot see who was shut out: {error}"))?;
     programs
         .into_iter()
-        .map(|(program, _)| program)
+        .map(|kept| kept.program)
         .find(|program| program.as_str().eq_ignore_ascii_case(what))
         .ok_or_else(|| {
             format!(

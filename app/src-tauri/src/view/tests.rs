@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 use tw_audit::{Outcome, Score};
+use tw_schema::ToolName;
 use tw_schema::alert::Severity;
 
 use super::*;
@@ -178,10 +179,11 @@ fn the_page_gets_the_state_it_is_tested_with() {
 #[test]
 fn what_was_stopped_says_whether_it_still_is() {
     let path = FilePath::new(r"C:\Users\al\x.exe").unwrap();
-    let kept_out = [
-        (path.clone(), None),
-        (path.clone(), Some(ToolName::new("AnyDesk").unwrap())),
-    ];
+    let kept_out = [None, Some(ToolName::new("AnyDesk").unwrap())].map(|tool| network::KeptOut {
+        program: path.clone(),
+        tool,
+        named: false,
+    });
     let state = State::new(&status(), &history(), |_| false, &kept_out);
     assert!(state.stopped.iter().all(|one| !one.paused));
     let shown: Vec<_> = state

@@ -307,11 +307,14 @@ pub(crate) fn ban(host: &Hostname, time: Timestamp, ban: Ban) -> Option<Alert> {
 /// TW-RSP-005, TW-RSP-007 for a theft, or TW-RSP-009 for a tool that controls the machine: a process was paused or ended, or would have been.
 pub(crate) fn pause(host: &Hostname, time: Timestamp, pause: Pause) -> Option<Alert> {
     let is_controller = pause.role == Role::Controller;
+    let is_named = pause.role == Role::Named;
     let title = match (pause.role.is_theft(), pause.simulated, pause.ended) {
         _ if is_controller && pause.simulated => {
             "A tool to control this machine would have been stopped (simulation)"
         }
         _ if is_controller => "A tool to control this machine was stopped",
+        _ if is_named && pause.ended => "A program was ended because you asked for it",
+        _ if is_named => "A program was paused because you asked for it",
         (false, true, false) => "A program would have been paused (simulation)",
         (false, true, true) => "A program would have been ended (simulation)",
         (false, false, false) => "A program was paused",
@@ -323,6 +326,8 @@ pub(crate) fn pause(host: &Hostname, time: Timestamp, pause: Pause) -> Option<Al
     };
     let severity = match pause.simulated {
         true => Severity::Info,
+        // Whoever asked for it knows.
+        false if is_named => Severity::Info,
         // The alert that says why says all: a second one would only cover it.
         false if is_controller => Severity::Low,
         // Someone has to decide what comes next.
@@ -433,6 +438,7 @@ pub(crate) fn summary(alert: &Alert) -> String {
                 Role::Sender => "which went out after a secret was read,",
                 Role::Reader => "which read the secret,",
                 Role::Controller => "which lets someone control this machine,",
+                Role::Named => "and what it started, as its owner asked,",
             },
             body.by
         ),

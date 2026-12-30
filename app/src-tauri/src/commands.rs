@@ -10,7 +10,8 @@ use tw_audit::{Machine, Projects};
 use tw_cli::learn::Language;
 use tw_cli::{approve, capture, decoys, internet, learn, pauses, projects, status};
 use tw_os::control;
-use tw_schema::{EventId, FilePath, ToolName};
+use tw_os::network::KeptOut;
+use tw_schema::{EventId, ToolName};
 
 use crate::admin;
 use crate::view::{
@@ -151,14 +152,14 @@ fn no_pause(pid: u32) -> Failure {
 pub fn let_in(program: String) -> Result<(), Failure> {
     let program = kept_out()
         .into_iter()
-        .map(|(program, _)| program)
+        .map(|kept| kept.program)
         .find(|kept| view::is_shown_as(kept, &program))
         .ok_or_else(|| Failure::other("it is not kept out any more".to_owned()))?;
     Ok(admin::run("resume", &[program.as_str().to_owned()])?)
 }
 
-/// The programs that are kept out of the network, and the tool that each is, if it controls this machine. On Linux, only their connections are closed.
-fn kept_out() -> Vec<(FilePath, Option<ToolName>)> {
+/// The programs that are kept out of the network. On Linux, only their connections are closed.
+fn kept_out() -> Vec<KeptOut> {
     #[cfg(windows)]
     return tw_os::network::shut_out_programs().unwrap_or_default();
     #[cfg(unix)]

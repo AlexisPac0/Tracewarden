@@ -1,4 +1,4 @@
-//! The alert formats `tw.alert/1` (ADR 0013) and `tw.alert/2` (ADR 0050): every body round-trips, decoding is strict, every
+//! The alert formats `tw.alert/1` (ADR 0013) to `tw.alert/3` (ADR 0061): every body round-trips, decoding is strict, every
 //! limit is checked both ways, and the largest alert fits in `MAX_ALERT_JSON_BYTES`.
 
 // Clippy exempts `#[test]` functions but not their helpers; a panic here is a failed test.
@@ -210,6 +210,7 @@ fn every_body() -> Vec<Alert> {
         pause("TW-FIL-007"),
         theft(),
         remote_control(),
+        named(),
         network(),
     ]
 }
@@ -226,6 +227,8 @@ fn pause(by: &str) -> Alert {
         closed: 0,
         shut_out: false,
         tool: None,
+        alert: None,
+        others: 0,
     };
     alert("TW-RSP-005", false, Body::Pause(pause))
 }
@@ -242,6 +245,8 @@ fn theft() -> Alert {
         closed: 2,
         shut_out: false,
         tool: None,
+        alert: None,
+        others: 0,
     };
     alert("TW-RSP-007", false, Body::Pause(pause))
 }
@@ -258,8 +263,28 @@ fn remote_control() -> Alert {
         closed: 0,
         shut_out: true,
         tool: Some(ToolName::new("AnyDesk").unwrap()),
+        alert: None,
+        others: 0,
     };
     alert("TW-RSP-009", false, Body::Pause(pause))
+}
+
+fn named() -> Alert {
+    let pause = Pause {
+        pid: 4242,
+        uid: 1000,
+        exe: FilePath::new("/tmp/x").unwrap(),
+        role: Role::Named,
+        by: FeatureId::new("TW-EXE-013").unwrap(),
+        simulated: false,
+        ended: false,
+        closed: 1,
+        shut_out: false,
+        tool: None,
+        alert: Some(812),
+        others: 2,
+    };
+    alert("TW-RSP-010", false, Body::Pause(pause))
 }
 
 fn network() -> Alert {
@@ -292,6 +317,18 @@ fn what_is_new_is_only_in_the_new_format() {
     let mut old = json_of(&pause("TW-FIL-007"));
     old["schema"] = json!("tw.alert/2");
     refused(&old, &["tw.alert/1", "tw.alert/2"]);
+    let named = json_of(&named());
+    assert_eq!(named["schema"], "tw.alert/3");
+    assert_eq!(
+        (&named["pause"]["alert"], &named["pause"]["others"]),
+        (&json!(812), &json!(2))
+    );
+    let mut of_nothing = named.clone();
+    of_nothing["pause"].as_object_mut().unwrap().remove("alert");
+    refused(&of_nothing, &["pause.alert"]);
+    let mut by_itself = json_of(&pause("TW-FIL-007"));
+    by_itself["pause"]["others"] = json!(1);
+    refused(&by_itself, &["pause.alert"]);
     // A theft is told apart from a ransomware, by what the process did.
     let mut other = theft;
     other["feature"] = json!("TW-RSP-005");
@@ -362,7 +399,7 @@ fn every_body_round_trips_with_the_schema_first() {
         assert!(json.starts_with(r#"{"schema":"tw.alert/"#), "{json}");
         assert_eq!(Alert::from_json(json.as_bytes()).unwrap(), alert, "{json}");
     }
-    assert_eq!(ALERT_SCHEMAS, ["tw.alert/1", "tw.alert/2"]);
+    assert_eq!(ALERT_SCHEMAS, ["tw.alert/1", "tw.alert/2", "tw.alert/3"]);
 }
 
 #[test]
@@ -441,8 +478,8 @@ fn decoding_is_strict() {
         &["unknown field `note`"],
     );
     refused(
-        &with(&["schema"], json!("tw.alert/3")),
-        &["tw.alert/3", "tw.alert/1", "tw.alert/2"],
+        &with(&["schema"], json!("tw.alert/4")),
+        &["tw.alert/4", "tw.alert/1", "tw.alert/3"],
     );
     refused(
         &with(&["severity"], json!("urgent")),
