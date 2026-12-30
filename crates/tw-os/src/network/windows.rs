@@ -7,7 +7,7 @@ use std::io;
 
 use tw_schema::{FilePath, ToolName};
 
-use super::NO_FIREWALL;
+use super::{KeptOut, NO_FIREWALL};
 use crate::registry::Hive;
 use crate::tools;
 
@@ -24,12 +24,15 @@ const OUT: &str = "Tracewarden shut out ";
 /// What follows the name of a tool in the description of its rules. The script has it too.
 const CONTROLS: &str = " lets someone control this machine";
 
+/// How the description starts of those that the owner asked for. The script has it too.
+const NAMED: &str = "Its owner had it stopped.";
+
 /// What the script answers when no rule would do anything.
 const IS_OFF: i32 = 3;
 
 /// The functions of the scripts below. `Block` adds a rule for each way, about one program or about all. For the script of `tw-act` that holds a process,
 /// `ShutOut` followed by the path of a program keeps it out of the network, and says whether it could. The name of a tool that lets someone control this machine
-/// comes after, if it is one (ADR 0052): it is written in the rule.
+/// comes after, if it is one (ADR 0052), then whether its owner had it stopped (ADR 0061): it is written in the rule.
 pub const FUNCTIONS: &str = "\
 $ErrorActionPreference = 'Stop'
 $policy = [Activator]::CreateInstance([type]::GetTypeFromProgID('HNetCfg.FwPolicy2'))
@@ -54,9 +57,10 @@ function Block($name, $what, $program) {
         $policy.Rules.Add($rule)
     }
 }
-function ShutOut($program, $tool) {
+function ShutOut($program, $tool, $named) {
     if (IsOff) { return $false }
     $why = 'It read passwords. To let it in: tracewarden resume, as an administrator.'
+    if ($named) { $why = 'Its owner had it stopped. To let it in: tracewarden resume, as an administrator.' }
     if ($tool) { $why = $tool + ' lets someone control this machine. If it is yours: tracewarden approve, as an administrator.' }
     Block ('Tracewarden shut out ' + $program) $why $program
     return $true
@@ -127,23 +131,28 @@ pub fn let_in(program: &FilePath) -> io::Result<()> {
     tools::run(tools::powershell(&script).env("TW_PROGRAM", program.as_str())).map(|_| ())
 }
 
-/// The programs that are shut out of the network, each once, with the tool that it is if it lets someone control this machine.
+/// The programs that are shut out of the network, each once.
 ///
 /// # Errors
 ///
 /// Fails without the right to look.
-pub fn shut_out_programs() -> io::Result<Vec<(FilePath, Option<ToolName>)>> {
-    let mut programs: Vec<(FilePath, Option<ToolName>)> = Vec::new();
+pub fn shut_out_programs() -> io::Result<Vec<KeptOut>> {
+    let mut programs: Vec<KeptOut> = Vec::new();
     for (name, why) in rules()? {
         let program = name
             .strip_prefix(OUT)
             .and_then(|path| FilePath::new(path).ok());
-        if let Some(program) = program.filter(|new| programs.iter().all(|(known, _)| known != new))
+        if let Some(program) =
+            program.filter(|new| programs.iter().all(|known| known.program != *new))
         {
             let tool = why
                 .split_once(CONTROLS)
                 .and_then(|(tool, _)| ToolName::new(tool).ok());
-            programs.push((program, tool));
+            programs.push(KeptOut {
+                program,
+                tool,
+                named: why.starts_with(NAMED),
+            });
         }
     }
     Ok(programs)
@@ -198,6 +207,7 @@ mod tests {
             FUNCTIONS.contains(&format!("$tool + '{CONTROLS}.")),
             "the same words"
         );
+        assert!(FUNCTIONS.contains(&format!("'{NAMED} ")), "the same start");
     }
 
     #[test]

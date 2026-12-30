@@ -2,7 +2,7 @@
 //!
 //! One `powershell.exe` for each request holds the process, says what it is, and waits. We decide here, and it ends the process that it holds, or lets it
 //! go. The program of a thief is then shut out of the network, by the same script (ADR 0050), and so is a tool that lets someone elsewhere control this machine
-//! (ADR 0052): one that is a service is shut out only, since Windows would start it again.
+//! (ADR 0052): one that is a service is shut out only, since Windows would start it again. What a person names is ended with all that it started (ADR 0061).
 
 #[path = "windows/verdict.rs"]
 mod verdict;
@@ -15,11 +15,11 @@ use std::thread;
 use std::time::Duration;
 
 use tw_os::net::UnixStream;
-use tw_os::{access, accounts, control, network, tools};
-use tw_schema::FilePath;
+use tw_os::{access, accounts, control, network, script, tools};
 use tw_schema::act::{Ask, Outcome, Role, Seen};
+use tw_schema::{FilePath, Timestamp};
 
-use crate::Stopped;
+use crate::{MOST_OTHERS, Stopped};
 use verdict::Facts;
 
 const SCRIPT: &str = include_str!("windows/hold.ps1");
@@ -29,6 +29,9 @@ const CORE: &str = "TracewardenCore";
 
 /// Longest wait for a line of the script: PowerShell can take seconds to start on a machine that is busy encrypting.
 const PATIENCE: Duration = Duration::from_secs(20);
+
+/// How many times what a process started is asked for. Twice is nearly always enough: it is ended by then.
+const LOOKS: usize = 8;
 
 /// What finds and judges the processes.
 #[derive(Debug, Default)]
@@ -101,7 +104,8 @@ impl Held {
 
     /// Whether it goes on, without the network.
     fn is_left(&self, role: Role) -> bool {
-        role == Role::Controller && self.facts.is_service()
+        let can_be = matches!(role, Role::Controller | Role::Named);
+        can_be && self.facts.tool.is_some() && self.facts.is_service()
     }
 
     /// Ends it, then shuts its program out of the network if it has to be cut off, even if it was over before.
@@ -110,32 +114,13 @@ impl Held {
         let end = if is_left { "" } else { "end" };
         let out = if role.is_cut_off() { " out" } else { "" };
         // Whoever looks at the rules of the firewall sees why there is one.
-        let tool = self
-            .facts
-            .tool
-            .as_ref()
-            .filter(|_| role == Role::Controller);
+        let tool = self.facts.tool.as_ref().filter(|_| !role.is_theft());
         let tool = tool.map_or("", |tool| tool.as_str());
-        if let Err(error) = writeln!(self.script.input, "{end}{out} {tool}") {
-            tracing::error!(%error, "PowerShell does not listen");
+        if !self.script.say(&format!("{end}{out} {tool}")) {
             return Stopped::only(Outcome::Failed);
         }
-        let ended = (!is_left).then(|| match self.script.line().as_deref() {
-            Some("ended") => Outcome::Ended,
-            Some("gone") => Outcome::Gone,
-            said => {
-                tracing::error!(said, "cannot end this process");
-                Outcome::Failed
-            }
-        });
-        let shut_out = role.is_cut_off()
-            && match self.script.line().as_deref() {
-                Some("out") => true,
-                said => {
-                    tracing::error!(said, "cannot shut this program out of the network");
-                    false
-                }
-            };
+        let ended = (!is_left).then(|| self.script.ended());
+        let shut_out = role.is_cut_off() && self.script.is_out();
         let outcome = ended.unwrap_or(if shut_out {
             Outcome::ShutOut
         } else {
@@ -146,6 +131,108 @@ impl Held {
             ..Stopped::only(outcome)
         }
     }
+
+    /// Ends it, then what it started and `may` be stopped, each looked at as if it were alone, then shuts out of the network those programs that are nothing else than
+    /// themselves (ADR 0061).
+    pub(crate) fn stop_with_all(
+        mut self,
+        system: &mut System,
+        may: &dyn Fn(&Seen) -> bool,
+    ) -> Stopped {
+        // Ended, Windows would start it again.
+        if self.is_left(Role::Named) {
+            return self.stop(Role::Named);
+        }
+        if !self.script.say("all") {
+            return Stopped::only(Outcome::Failed);
+        }
+        let mut done = Stopped::only(self.script.ended());
+        if done.outcome == Outcome::Failed {
+            return done;
+        }
+        let mut all = vec![Some(self.facts)];
+        let mut ended = vec![0];
+        let mut looks = 0;
+        while let Some(found) = self.script.found() {
+            looks += 1;
+            let is_enough = looks > LOOKS || done.others >= MOST_OTHERS;
+            if found.is_empty() || is_enough {
+                if is_enough {
+                    tracing::warn!("it started too many others: some go on");
+                    self.script.say("enough");
+                }
+                break;
+            }
+            let first = all.len();
+            all.extend(found);
+            let mut places = Vec::new();
+            for (place, facts) in all.iter().enumerate().skip(first) {
+                let Some(facts) = facts.as_ref().filter(|facts| !facts.is_window()) else {
+                    continue;
+                };
+                if verdict::spares(facts, &from_now_on(), system.any_session).is_some() {
+                    continue;
+                }
+                if may(&facts.process) {
+                    places.push(place);
+                } else {
+                    done.left += 1;
+                }
+            }
+            if !self.script.say(&line_of(&places)) {
+                return done;
+            }
+            for place in places {
+                if self.script.ended() == Outcome::Ended {
+                    done.others += 1;
+                    ended.push(place);
+                }
+            }
+        }
+        // It was over by itself, and what it started was not.
+        if done.outcome == Outcome::Gone && done.others > 0 {
+            done.outcome = Outcome::Ended;
+        }
+        ended.retain(|place| {
+            let facts = all.get(*place).and_then(Option::as_ref);
+            facts.is_some_and(|facts| {
+                facts.tool.is_some() || is_only_itself(facts.process.exe.as_str())
+            })
+        });
+        done.shut_out =
+            self.script.say(&line_of(&ended)) && !ended.is_empty() && self.script.is_out();
+        done
+    }
+}
+
+/// What a process that was started by the one of an alert is judged by: it may have started since.
+fn from_now_on() -> Ask {
+    Ask {
+        id: 0,
+        pid: 0,
+        seen: Timestamp::now(),
+        role: Role::Named,
+        simulate: false,
+    }
+}
+
+/// `0 2 5`.
+fn line_of(places: &[usize]) -> String {
+    let places: Vec<String> = places.iter().map(usize::to_string).collect();
+    places.join(" ")
+}
+
+/// Folders whose programs others count on.
+const SHARED: [&str; 3] = [
+    r"c:\windows\",
+    r"c:\program files\",
+    r"c:\program files (x86)\",
+];
+
+/// Whether a program without the network is missed by nobody else: not a part of Windows, not what was installed for all, and not what runs the scripts of others.
+fn is_only_itself(exe: &str) -> bool {
+    let exe = exe.to_ascii_lowercase();
+    !SHARED.iter().any(|folder| exe.starts_with(folder)) && !script::is_interpreter(&exe)
 }
 
 /// `1 1797000000000000000 S-1-5-21-…-1001 C:\x.exe`, then what is written in the program: its first name and its product, `x.exe|X`.
@@ -204,6 +291,51 @@ impl Script {
     fn line(&self) -> Option<String> {
         self.lines.recv_timeout(PATIENCE).ok()
     }
+
+    /// Whether it could be told.
+    fn say(&mut self, line: &str) -> bool {
+        writeln!(self.input, "{line}")
+            .inspect_err(|error| tracing::error!(%error, "PowerShell does not listen"))
+            .is_ok()
+    }
+
+    /// What became of a process that it was to end.
+    fn ended(&self) -> Outcome {
+        match self.line().as_deref() {
+            Some("ended") => Outcome::Ended,
+            Some("gone") => Outcome::Gone,
+            said => {
+                tracing::error!(said, "cannot end this process");
+                Outcome::Failed
+            }
+        }
+    }
+
+    /// Whether the programs are out of the network.
+    fn is_out(&self) -> bool {
+        match self.line().as_deref() {
+            Some("out") => true,
+            said => {
+                tracing::error!(said, "cannot shut this program out of the network");
+                false
+            }
+        }
+    }
+
+    /// The processes that it found this time, those that cannot be read included: they have a place too. `None` if it stopped talking.
+    fn found(&self) -> Option<Vec<Option<Facts>>> {
+        let mut found = Vec::new();
+        loop {
+            match self.line().as_deref() {
+                Some("and" | "no more") => return Some(found),
+                Some(line) => found.push(facts(line, "")),
+                None => {
+                    tracing::error!("PowerShell does not say what this process started");
+                    return None;
+                }
+            }
+        }
+    }
 }
 
 impl Drop for Script {
@@ -236,6 +368,24 @@ mod tests {
     fn the_script_can_be_given_as_an_argument() {
         assert!(!SCRIPT.contains('"') && SCRIPT.is_ascii());
         assert_eq!(SCRIPT.matches("FIREWALL").count(), 1);
+    }
+
+    #[test]
+    fn what_others_count_on_keeps_the_network() {
+        for shared in [
+            r"C:\Windows\System32\cmd.exe",
+            r"C:\Program Files\Mozilla Firefox\firefox.exe",
+            r"C:\Program Files (x86)\Steam\steam.exe",
+            r"C:\Users\al\AppData\Local\Programs\Python\Python314\python.exe",
+            r"D:\tools\node.exe",
+        ] {
+            assert!(!is_only_itself(shared), "{shared}");
+        }
+        for alone in [r"C:\Users\al\AppData\Roaming\x.exe", r"D:\x\miner.exe"] {
+            assert!(is_only_itself(alone), "{alone}");
+        }
+        assert_eq!(line_of(&[0, 2, 5]), "0 2 5");
+        assert_eq!(line_of(&[]), "");
     }
 
     #[test]

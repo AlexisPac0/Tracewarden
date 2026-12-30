@@ -4,6 +4,7 @@
 
 use tw_api::{PauseStatus, PausesStatus};
 use tw_cli::pauses::{render_json, render_text};
+use tw_os::network::KeptOut;
 use tw_schema::{FilePath, Timestamp, ToolName};
 
 fn pause(pid: u32, exe: Option<&str>, role: &str, paused: bool, outcome: &str) -> PauseStatus {
@@ -161,12 +162,13 @@ fn the_kernel_says_what_is_paused() {
 
 #[test]
 fn who_is_kept_out_of_the_network_is_shown() {
-    let path = |path| FilePath::new(path).unwrap();
+    let kept = |path, tool| KeptOut {
+        program: FilePath::new(path).unwrap(),
+        tool,
+        named: false,
+    };
     let tool = ToolName::new("Quick Assist").unwrap();
-    let programs = [
-        (path("/x/thief.exe"), None),
-        (path("/x/qa.exe"), Some(tool)),
-    ];
+    let programs = [kept("/x/thief.exe", None), kept("/x/qa.exe", Some(tool))];
     let text = render_text(&pauses("off", Vec::new()), |_| false, &programs);
     let expected = "    /x/thief.exe
         tracewarden resume \"/x/thief.exe\"

@@ -8,6 +8,7 @@
 )]
 
 use std::io::Read as _;
+use std::os::windows::process::CommandExt as _;
 use std::process::{Child, Command, Stdio};
 use std::thread;
 
@@ -15,7 +16,7 @@ use tw_act::{Actor, link};
 use tw_os::access;
 use tw_os::net::UnixListener;
 use tw_schema::Timestamp;
-use tw_schema::act::{self, Ask, Outcome, PREAMBLE, Reply, Request, Role};
+use tw_schema::act::{self, Ask, AskNamed, Outcome, PREAMBLE, Reply, Request, Role};
 
 struct Sleeper(Child);
 
@@ -78,6 +79,66 @@ fn a_process_is_ended_and_not_in_a_simulation() {
         matches!(again.outcome, Outcome::Gone | Outcome::Failed),
         "{again:?}"
     );
+}
+
+#[ignore = "another test starts it, under another name"]
+#[test]
+fn a_program_that_waits() {
+    thread::sleep(std::time::Duration::from_secs(120));
+}
+
+/// How many programs with this name run.
+fn running(name: &str) -> usize {
+    let filter = format!("IMAGENAME eq {name}");
+    let list = Command::new(r"C:\Windows\System32\tasklist.exe")
+        .args(["/NH", "/FO", "CSV", "/FI", &filter])
+        .output()
+        .unwrap();
+    let list = String::from_utf8_lossy(&list.stdout).to_ascii_lowercase();
+    list.matches(&name.to_ascii_lowercase()).count()
+}
+
+#[test]
+fn what_was_named_is_ended_with_all_that_it_started() {
+    let dir = tempfile::tempdir().unwrap();
+    // This test itself, under a name of its own, to be counted.
+    let name = format!("tw-named-{}.exe", std::process::id());
+    let copy = dir.path().join(&name);
+    std::fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+    let waits = format!("{} --ignored --exact a_program_that_waits", copy.display());
+    // The second command line is started by the first one.
+    let line = format!("/c cmd /c {waits} & {waits}");
+    let mut top = Command::new(r"C:\Windows\System32\cmd.exe")
+        .raw_arg(&line)
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    while running(&name) == 0 {
+        assert!(start.elapsed().as_secs() < 20, "it did not start");
+        thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let named = AskNamed {
+        id: 10,
+        pid: top.id(),
+        seen: Timestamp::now(),
+        asker: None,
+    };
+    let done = actor().answer_named(&named);
+    assert_eq!((done.id, done.outcome), (10, Outcome::Ended));
+    // The other command line, and what it waits for.
+    assert_eq!((done.others, done.left), (2, 0), "{done:?}");
+    assert!(top.try_wait().unwrap().is_some());
+    assert_eq!(running(&name), 0);
+    if done.shut_out {
+        let kept = tw_os::network::shut_out_programs()
+            .unwrap()
+            .into_iter()
+            .find(|kept| kept.program.as_str().ends_with(&name))
+            .unwrap();
+        assert!(kept.named && kept.tool.is_none());
+        tw_os::network::let_in(&kept.program).unwrap();
+    }
 }
 
 #[test]

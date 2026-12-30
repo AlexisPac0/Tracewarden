@@ -5,8 +5,8 @@
 use std::io::Cursor;
 
 use tw_schema::act::{
-    Answer, AnswerNetwork, Ask, AskNetwork, MAX_BYTES, Network, Outcome, Reply, Request, Role,
-    Seen, read, write,
+    Answer, AnswerNamed, AnswerNetwork, Ask, AskNamed, AskNetwork, MAX_BYTES, Network, Outcome,
+    Reply, Request, Role, Seen, read, write,
 };
 use tw_schema::framing::{self, FrameError};
 use tw_schema::{FilePath, Timestamp};
@@ -36,10 +36,25 @@ fn messages_go_there_and_back() {
     };
     let requests = [
         Request::Stop(ask()),
+        Request::Named(AskNamed {
+            id: 9,
+            pid: 4242,
+            seen: ask().seen,
+            asker: Some(1000),
+        }),
         Request::Network(AskNetwork { id: 8, cut: true }),
     ];
     let replies = [
         Reply::Stop(answer),
+        Reply::Named(AnswerNamed {
+            id: 9,
+            outcome: Outcome::NotYours,
+            process: None,
+            others: 2,
+            left: 1,
+            closed: 3,
+            shut_out: false,
+        }),
         Reply::Network(AnswerNetwork {
             id: 8,
             network: Network::NoFirewall,
@@ -92,6 +107,9 @@ fn anything_else_is_refused() {
         json.replace("stop", "kill"),
         r#"{"network":{"id":7,"cut":true,"until":5}}"#.to_owned(),
         r#"{"network":{"id":7,"cut":"back"}}"#.to_owned(),
+        r#"{"named":{"id":7,"pid":4242,"seen":"2026-12-05T15:51:02Z","asker":0,"name":"x"}}"#
+            .to_owned(),
+        r#"{"named":{"id":7,"pid":4242,"asker":0}}"#.to_owned(),
         "{}".to_owned(),
     ] {
         let frame = framing::encode_payload(bad.as_bytes(), MAX_BYTES).unwrap();

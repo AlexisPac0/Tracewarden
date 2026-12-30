@@ -1,4 +1,4 @@
-//! Pausing a process on Linux: a `pidfd` holds it, and `SIGSTOP` pauses it. The connections of a thief, and of a tool that controls this machine, are
+//! Pausing a process on Linux: a `pidfd` holds it, and `SIGSTOP` pauses it. The connections of a thief, of a tool that controls this machine, and of what its owner names are
 //! closed too ([`sockets`]).
 
 #[path = "linux/look.rs"]
@@ -8,6 +8,7 @@ mod sockets;
 #[path = "linux/verdict.rs"]
 mod verdict;
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::os::fd::OwnedFd;
@@ -18,15 +19,20 @@ use nix::sys::socket::getsockopt;
 use nix::sys::socket::sockopt::PeerCredentials;
 use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
+use tw_os::family;
 use tw_os::net::UnixStream;
 use tw_program::Programs;
+use tw_schema::Timestamp;
 use tw_schema::act::{Ask, Outcome, Role, Seen};
 
-use crate::Stopped;
+use crate::{MOST_OTHERS, Stopped};
 use look::Facts;
 
 /// Where the control groups of the sessions of users are.
 const SESSIONS: &str = "/user.slice/";
+
+/// How many times we look for what a process started. Once is nearly always enough: it is paused by then.
+const LOOKS: usize = 8;
 
 /// What finds and judges the processes.
 #[derive(Debug)]
@@ -90,9 +96,8 @@ impl Held {
     pub(crate) fn would(&self, role: Role) -> Stopped {
         let connections = role.is_cut_off().then(|| sockets::of(self.pid));
         Stopped {
-            outcome: Outcome::WouldPause,
             closed: connections.map_or(0, |found| u32::try_from(found.len()).unwrap_or(0)),
-            shut_out: false,
+            ..Stopped::only(Outcome::WouldPause)
         }
     }
 
@@ -111,10 +116,59 @@ impl Held {
             _ => 0,
         };
         Stopped {
-            outcome,
             closed,
-            shut_out: false,
+            ..Stopped::only(outcome)
         }
+    }
+
+    /// Pauses it, then what it started and `may` be stopped, each looked at as if it were alone (ADR 0061). It goes first: paused, it starts nothing more.
+    pub(crate) fn stop_with_all(self, system: &mut System, may: &dyn Fn(&Seen) -> bool) -> Stopped {
+        let top = self.pid;
+        let mut done = self.stop(Role::Named);
+        if done.outcome != Outcome::Paused {
+            return done;
+        }
+        let mut known = HashSet::from([top]);
+        for _ in 0..LOOKS {
+            let new: Vec<u32> = family::below(top)
+                .into_iter()
+                .filter(|pid| !known.contains(pid))
+                .collect();
+            if new.is_empty() {
+                return done;
+            }
+            for pid in new {
+                if done.others >= MOST_OTHERS {
+                    tracing::warn!(top, "it started too many others: some go on");
+                    return done;
+                }
+                known.insert(pid);
+                let Found::Held(held) = system.hold(pid) else {
+                    continue;
+                };
+                // Read once it is held: before, its number could have been given to another.
+                let is_below = family::parent(pid).is_some_and(|parent| known.contains(&parent));
+                let ask = Ask {
+                    id: 0,
+                    pid,
+                    // It may have started since the alert.
+                    seen: Timestamp::now(),
+                    role: Role::Named,
+                    simulate: false,
+                };
+                if !is_below || system.spares(&held, &ask).is_some() {
+                    continue;
+                }
+                if !may(held.process()) {
+                    done.left += 1;
+                    continue;
+                }
+                let one = held.stop(Role::Named);
+                done.others += u32::from(one.outcome == Outcome::Paused);
+                done.closed = done.closed.saturating_add(one.closed);
+            }
+        }
+        done
     }
 }
 

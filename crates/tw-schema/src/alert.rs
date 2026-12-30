@@ -1,4 +1,4 @@
-//! The alert formats `tw.alert/1` (ADR 0013) and `tw.alert/2`: what `tw-core` stores in the journal when a rule
+//! The alert formats `tw.alert/1` (ADR 0013) to `tw.alert/3`: what `tw-core` stores in the journal when a rule
 //! fires, or when Tracewarden reports on itself.
 //!
 //! Every limit is checked both ways: [`Alert::to_json`] refuses to write an alert that
@@ -6,8 +6,8 @@
 //! be one of [`ALERT_SCHEMAS`], unknown fields and duplicate keys are refused, and an alert has
 //! exactly one body, which must match its `feature`.
 //!
-//! `tw.alert/2` adds what is done about a theft (ADR 0050) and the network that was cut (ADR 0051). An alert without any of it is
-//! still written in `tw.alert/1`.
+//! `tw.alert/2` adds what is done about a theft (ADR 0050) and the network that was cut (ADR 0051). `tw.alert/3` adds
+//! what was stopped because its owner asked for it (ADR 0061). An alert without any of it is still written in `tw.alert/1`.
 
 use std::fmt;
 use std::net::{IpAddr, Ipv6Addr};
@@ -23,7 +23,7 @@ use crate::{
 };
 
 /// The alert formats that this build reads. It writes the first one that can hold the alert.
-pub const ALERT_SCHEMAS: [&str; 2] = ["tw.alert/1", "tw.alert/2"];
+pub const ALERT_SCHEMAS: [&str; 3] = ["tw.alert/1", "tw.alert/2", "tw.alert/3"];
 
 /// Largest JSON encoding of a valid alert, in bytes; larger input is refused before decoding.
 /// The worst case fills every limit with control characters (see `tests/alert.rs`).
@@ -39,12 +39,13 @@ pub const MAX_FILE_BYTES: usize = 256;
 ///
 /// A new body with its own ID must be added here (ADR 0013); a test checks that
 /// this list holds exactly the IDs of [`Body::self_feature`].
-pub const SELF_FEATURES: [&str; 9] = [
+pub const SELF_FEATURES: [&str; 10] = [
     "TW-RSP-001",
     "TW-RSP-005",
     "TW-RSP-007",
     "TW-RSP-008",
     "TW-RSP-009",
+    "TW-RSP-010",
     "TW-SELF-006",
     "TW-SELF-008",
     "TW-SELF-009",
@@ -301,7 +302,7 @@ pub enum Body {
     JournalRestarted(JournalRestarted),
     /// TW-RSP-001: an address was banned, or would have been.
     Ban(Ban),
-    /// TW-RSP-005, TW-RSP-007 or TW-RSP-009: a process was paused, or would have been.
+    /// TW-RSP-005, TW-RSP-007, TW-RSP-009 or TW-RSP-010: a process was paused, or would have been.
     Pause(Pause),
     /// TW-RSP-008: the network was cut, or is back.
     Network(NetworkChange),
@@ -322,6 +323,7 @@ impl Body {
                 Role::Writer | Role::Parent => "TW-RSP-005",
                 Role::Sender | Role::Reader => "TW-RSP-007",
                 Role::Controller => "TW-RSP-009",
+                Role::Named => "TW-RSP-010",
             }),
             Self::Network(_) => Some("TW-RSP-008"),
         }
@@ -550,6 +552,12 @@ pub struct Pause {
     /// The tool that it is, if it lets someone elsewhere control this machine (ADR 0052). Since `tw.alert/2`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<ToolName>,
+    /// The number of the alert that its owner had it stopped from (ADR 0061). Since `tw.alert/3`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert: Option<u64>,
+    /// How many of those that it started were stopped with it. Since `tw.alert/3`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub others: u32,
 }
 
 /// The network of this machine was cut, or is back (ADR 0051). Since `tw.alert/2`.
@@ -601,7 +609,7 @@ impl Alert {
                     Body::AlertsNotWritten(_) => "an alerts_not_written body is for TW-SELF-010",
                     Body::Ban(_) => "a ban body is for TW-RSP-001",
                     Body::Pause(_) => {
-                        "a pause body is for TW-RSP-005, TW-RSP-007 about a theft, or TW-RSP-009 about a tool that controls the machine"
+                        "a pause body is for TW-RSP-005, TW-RSP-007 about a theft, TW-RSP-009 about a tool that controls the machine, or TW-RSP-010 about what its owner had stopped"
                     }
                     Body::Network(_) => "a network body is for TW-RSP-008",
                     _ => "a journal_restarted body is for TW-SELF-006",
@@ -621,7 +629,7 @@ impl Alert {
         if expected.is_none() && SELF_FEATURES.contains(&self.feature.as_str()) {
             return Err(invalid(
                 "feature",
-                "TW-SELF-006, 008, 009, 010, TW-RSP-001, 005, 007, 008 and 009 are for Tracewarden's own \
+                "TW-SELF-006, 008, 009, 010, TW-RSP-001, 005, 007, 008, 009 and 010 are for Tracewarden's own \
                  alerts, not a rule's",
             ));
         }
@@ -641,12 +649,15 @@ impl Alert {
 
     /// The first format that can hold it.
     fn schema(&self) -> &'static str {
-        let is_new = match &self.body {
-            Body::Network(_) => true,
-            Body::Pause(pause) => pause.role.is_cut_off() || pause.closed > 0 || pause.shut_out,
-            _ => false,
-        };
-        ALERT_SCHEMAS[usize::from(is_new)]
+        let [first, second, third] = ALERT_SCHEMAS;
+        match &self.body {
+            Body::Network(_) => second,
+            Body::Pause(pause) if pause.role == Role::Named => third,
+            Body::Pause(pause) if pause.role.is_cut_off() || pause.closed > 0 || pause.shut_out => {
+                second
+            }
+            _ => first,
+        }
     }
 }
 
@@ -781,6 +792,13 @@ impl Pause {
                 "a rule has something paused, not a report",
             ));
         }
+        let is_named = self.role == Role::Named;
+        if self.alert.is_some() != is_named || (self.others > 0 && !is_named) {
+            return Err(invalid(
+                "pause.alert",
+                "it goes with the role `named`, and `others` too",
+            ));
+        }
         Ok(())
     }
 }
@@ -896,9 +914,9 @@ impl TryFrom<WireAlert> for Alert {
 
     fn try_from(wire: WireAlert) -> Result<Self, Refusal> {
         if !ALERT_SCHEMAS.contains(&wire.schema.as_str()) {
-            let [first, last] = ALERT_SCHEMAS;
+            let [first, .., last] = ALERT_SCHEMAS;
             return Err(Refusal(format!(
-                "unsupported alert schema {}, this build reads \"{first}\" and \"{last}\"",
+                "unsupported alert schema {}, this build reads \"{first}\" to \"{last}\"",
                 preview(&wire.schema)
             )));
         }

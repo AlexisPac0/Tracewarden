@@ -31,7 +31,7 @@ impl Bench {
     fn asked(&mut self) -> AskNetwork {
         match act::read(&mut self.actor).unwrap().unwrap() {
             Request::Network(ask) => ask,
-            other @ Request::Stop(_) => panic!("{other:?}"),
+            other @ (Request::Stop(_) | Request::Named(_)) => panic!("{other:?}"),
         }
     }
 

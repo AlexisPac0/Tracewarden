@@ -136,6 +136,8 @@ impl Actors {
                         tracing::warn!("an answer of tw-act was dropped: too many wait");
                     }
                 }
+                // Nobody asks for it yet.
+                Reply::Named(_) => tracing::warn!("tw-act answered what was not asked"),
                 Reply::Network(answer) => self.network.answered(answer, Timestamp::now()),
             }
         }

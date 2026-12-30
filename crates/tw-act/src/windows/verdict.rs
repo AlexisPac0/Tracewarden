@@ -1,4 +1,4 @@
-//! Who is never ended, whatever `tw-core` asks (ADR 0035, ADR 0052).
+//! Who is never ended, whatever `tw-core` asks (ADR 0035, ADR 0052, ADR 0061).
 
 use tw_schema::ToolName;
 use tw_schema::act::{Ask, Outcome, Role, Seen};
@@ -55,6 +55,12 @@ impl Facts {
     pub(super) fn is_service(&self) -> bool {
         self.session == 0 || self.process.uid < FIRST_PERSON
     }
+
+    /// Whether it only draws the window of another program, and goes away with it.
+    pub(super) fn is_window(&self) -> bool {
+        let exe = self.process.exe.as_str().to_ascii_lowercase();
+        exe == r"c:\windows\system32\conhost.exe"
+    }
 }
 
 /// Why this process is not to be ended; `None` if it may be.
@@ -70,7 +76,7 @@ pub(super) fn spares(facts: &Facts, ask: &Ask, any_session: bool) -> Option<Outc
         return Some(Outcome::Vital);
     }
     // Those that are installed run as a service, which is what lets someone in. We know them by ourselves: nothing else of Windows can be named here.
-    if ask.role == Role::Controller && facts.tool.is_some() {
+    if matches!(ask.role, Role::Controller | Role::Named) && facts.tool.is_some() {
         return None;
     }
     if !any_session && facts.is_service() {
@@ -79,7 +85,7 @@ pub(super) fn spares(facts: &Facts, ask: &Ask, any_session: bool) -> Option<Outc
     match ask.role {
         // It wrote the noise itself. Windows starts its desktop again when it ends.
         Role::Writer | Role::Sender => None,
-        Role::Parent | Role::Reader | Role::Controller => {
+        Role::Parent | Role::Reader | Role::Controller | Role::Named => {
             DESKTOP.contains(&exe.as_str()).then_some(Outcome::Desktop)
         }
     }
@@ -172,9 +178,11 @@ mod tests {
         let system = Some(Outcome::System);
         let tool = r"C:\Program Files (x86)\AnyDesk\AnyDesk.exe";
         assert_eq!(asked(tool, Role::Controller), (None, true));
+        assert_eq!(asked(tool, Role::Named), (None, true));
         assert_eq!(asked(tool, Role::Reader), (system, true));
         let other = r"C:\Program Files\MySQL\mysqld.exe";
         assert_eq!(asked(other, Role::Controller), (system, true));
+        assert_eq!(asked(other, Role::Named), (system, true));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! What `tw-core` asks of `tw-act`, and what it answers (ADR 0030, ADR 0050, ADR 0051, ADR 0052).
+//! What `tw-core` asks of `tw-act`, and what it answers (ADR 0030, ADR 0050, ADR 0051, ADR 0052, ADR 0061).
 //!
 //! `tw-act` connects to a socket of `tw-core` and sends [`PREAMBLE`]. Then `tw-core` sends a [`Request`] in each frame, and `tw-act`
 //! one [`Reply`] to each, in the frames of [`crate::framing`].
@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use crate::framing::{self, FrameError};
 use crate::{FilePath, JsonError, Timestamp};
 
-/// First bytes of a connection: `TWACTOR` and the version of this protocol, 2.
-pub const PREAMBLE: [u8; 8] = *b"TWACTOR\x02";
+/// First bytes of a connection: `TWACTOR` and the version of this protocol, 3.
+pub const PREAMBLE: [u8; 8] = *b"TWACTOR\x03";
 
 /// Longest JSON of a message: a path of 4096 bytes, each written in six, and the rest.
 pub const MAX_BYTES: usize = 32 * 1024;
@@ -22,6 +22,8 @@ pub const MAX_BYTES: usize = 32 * 1024;
 pub enum Request {
     /// About a process.
     Stop(Ask),
+    /// About a process that its owner wants stopped, and what it started.
+    Named(AskNamed),
     /// About the network of this machine.
     Network(AskNetwork),
 }
@@ -32,6 +34,8 @@ pub enum Request {
 pub enum Reply {
     /// What was done to the process.
     Stop(Answer),
+    /// What was done to the process, and to what it started.
+    Named(AnswerNamed),
     /// How the network is now.
     Network(AnswerNetwork),
 }
@@ -66,6 +70,8 @@ pub enum Role {
     Reader,
     /// It lets someone elsewhere control this machine (ADR 0052).
     Controller,
+    /// An alert is about it, and its owner wants it stopped (ADR 0061).
+    Named,
 }
 
 impl Role {
@@ -78,6 +84,7 @@ impl Role {
             Self::Sender => "sender",
             Self::Reader => "reader",
             Self::Controller => "controller",
+            Self::Named => "named",
         }
     }
 
@@ -90,7 +97,7 @@ impl Role {
     /// Whether its connections are closed too, and on Windows its program shut out of the network.
     #[must_use]
     pub fn is_cut_off(self) -> bool {
-        self.is_theft() || self == Self::Controller
+        self.is_theft() || matches!(self, Self::Controller | Self::Named)
     }
 }
 
@@ -116,6 +123,40 @@ pub struct Answer {
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it")]
 pub(crate) fn is_zero(number: &u32) -> bool {
     *number == 0
+}
+
+/// A request of a person, about the process of an alert: pause it, or end it on Windows, and what it started (ADR 0061). There is no simulation of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AskNamed {
+    /// Given back in the answer.
+    pub id: u64,
+    /// The process.
+    pub pid: u32,
+    /// When it was seen at work: a process that started later is another one.
+    pub seen: Timestamp,
+    /// Who asks, as the kernel says it: only root has the processes of others stopped. `None` on Windows, which does not say it.
+    pub asker: Option<u32>,
+}
+
+/// The answer to an [`AskNamed`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnswerNamed {
+    /// The one of the request.
+    pub id: u64,
+    /// What was done to the process itself.
+    pub outcome: Outcome,
+    /// The process, if it was still there.
+    pub process: Option<Seen>,
+    /// How many of those that it started were stopped too.
+    pub others: u32,
+    /// How many of those that it started go on, as they belong to someone else than who asks.
+    pub left: u32,
+    /// How many of their connections were closed.
+    pub closed: u32,
+    /// Whether the program of one of them, or more, was shut out of the network: on Windows.
+    pub shut_out: bool,
 }
 
 /// A request about the network of this machine (ADR 0051). Nothing asks to give it back: only an administrator does, without us.
@@ -188,6 +229,8 @@ pub enum Outcome {
     Vital,
     /// Spared: it is part of the desktop, and wrote nothing itself.
     Desktop,
+    /// Spared: it belongs to someone else than who asks (ADR 0061).
+    NotYours,
     /// Spared: too many were stopped in the last minute.
     TooMany,
     /// The system refused.
@@ -222,6 +265,7 @@ impl Outcome {
             Self::System => "spared: a service of the system",
             Self::Vital => "spared: the session or Tracewarden lives by it",
             Self::Desktop => "spared: it is part of the desktop",
+            Self::NotYours => "spared: it belongs to someone else",
             Self::TooMany => "spared: too many in the last minute",
             Self::Failed => "the system refused",
         }
