@@ -37,6 +37,15 @@ impl Hive {
         self.value(key, |key| key.get_string(name))
     }
 
+    /// The bytes called `name` in `key`, whatever they are; `None` if there are none.
+    ///
+    /// # Errors
+    ///
+    /// Fails without the right to read it.
+    pub fn bytes(self, key: &str, name: &str) -> io::Result<Option<Vec<u8>>> {
+        self.value(key, |key| Ok(key.get_value(name)?.to_vec()))
+    }
+
     /// The names of the keys in `key`; `None` if there is no such key.
     ///
     /// # Errors
