@@ -25,7 +25,8 @@ function byTool(stopped: readonly One[]): [One, ...One[]][] {
   return rows;
 }
 
-/** The programs that encrypted files, took passwords away or controlled this machine, and what was done (ADR 0030, ADR 0050, ADR 0052). Nothing when there is none. */
+/** The programs that encrypted files, took passwords away or controlled this machine, or that their owner had stopped, and what was done (ADR 0030, ADR 0050, ADR 0052,
+ * ADR 0061). Nothing when there is none. */
 export function Stopped({ api, state: { stopped, kept_out }, done, now }: Props) {
   const text = useText();
   if (stopped.length === 0 && kept_out.length === 0) return null;
@@ -91,6 +92,7 @@ function Row({ all, api, done, now }: RowProps) {
         </td>
         <td>
           {text.outcomes(one.outcome)}
+          {one.others > 0 && `, ${text.withOthers(one.others)}`}
           {closed > 0 && `, ${text.closedConnections(closed)}`}
         </td>
         <td>
@@ -166,7 +168,7 @@ function Allow({ tool, program, api, done, cancel }: AllowProps) {
 
 type KeptOutProps = { kept: Kept; api: Acts; done: () => void };
 
-function KeptOut({ kept: { program, tool }, api, done }: KeptOutProps) {
+function KeptOut({ kept: { program, tool, named }, api, done }: KeptOutProps) {
   const text = useText();
   const [asks, setAsks] = useState(false);
   const { waiting, trouble, run } = useAct();
@@ -177,7 +179,7 @@ function KeptOut({ kept: { program, tool }, api, done }: KeptOutProps) {
         <th scope="row">
           <Program program={program} tool={tool} />
         </th>
-        <td>{tool === null ? text.roles.reader : text.roles.controller}</td>
+        <td>{tool !== null ? text.roles.controller : named ? text.roles.named : text.roles.reader}</td>
         <td>
           <strong>{text.isKeptOut}</strong>
         </td>

@@ -9,7 +9,8 @@ use std::path::Path;
 use serde::Serialize;
 use tw_api::{
     Activity, AlertStatus, ApprovalStatus, ApprovalsStatus, AskedStatus, DeviceStatus, History,
-    NetworkStatus, PauseStatus, ProfileStatus, SeverityStatus, ShownValue, Status,
+    NetworkStatus, PauseStatus, ProcessStatus, ProfileStatus, SeverityStatus, ShownValue, Status,
+    StoppedStatus,
 };
 use tw_audit::{Finding, OpenPort, Outcome, Projects, Report};
 use tw_cli::capture::{Now, User};
@@ -109,17 +110,23 @@ pub struct State {
 }
 
 impl State {
-    /// From the two answers of `tw-core`, and from this machine: whether a process is paused now, and the programs that are kept out of the network.
+    /// From the two answers of `tw-core`, and from this machine: whether a process is paused now, whether the one of an alert is still there, and the programs that are
+    /// kept out of the network.
     pub fn new(
         status: &Status,
         history: &History,
         is_paused: impl Fn(u32) -> bool,
+        is_there: impl Fn(&ProcessStatus) -> bool,
         kept_out: &[network::KeptOut],
     ) -> Self {
         Self {
             uptime_secs: status.uptime_secs,
             sensor: !status.sensor.connections.is_empty(),
-            alerts: history.alerts.iter().map(Alert::from).collect(),
+            alerts: history
+                .alerts
+                .iter()
+                .map(|alert| Alert::of(alert, &is_there))
+                .collect(),
             alerts_more: history.alerts_more,
             activity: history.activity.iter().map(Slice::from).collect(),
             slice_ms: Activity::SECONDS * 1000,
@@ -140,6 +147,7 @@ impl State {
                 .map(|kept| KeptOut {
                     program: safe(kept.program.as_str()),
                     tool: kept.tool.as_ref().map(|tool| safe(tool.as_str())),
+                    named: kept.named,
                 })
                 .collect(),
         }
@@ -152,6 +160,8 @@ struct KeptOut {
     program: String,
     /// The tool that it is, if it lets someone control this machine (ADR 0052).
     tool: Option<String>,
+    /// Whether its owner had it stopped (ADR 0061).
+    named: bool,
 }
 
 /// Whether the page shows `program` as `shown`.
@@ -176,7 +186,7 @@ impl From<&NetworkStatus> for Network {
     }
 }
 
-/// A process that was stopped, or would have been (ADR 0030, ADR 0050, ADR 0052).
+/// A process that was stopped, or would have been (ADR 0030, ADR 0050, ADR 0052, ADR 0061).
 #[derive(Debug, Serialize)]
 struct Stopped {
     time: i64,
@@ -192,6 +202,10 @@ struct Stopped {
     closed: u32,
     /// Whether it is paused now.
     paused: bool,
+    /// The alert that its owner had it stopped from.
+    alert: Option<u64>,
+    /// How many of those that it started were stopped with it.
+    others: u32,
 }
 
 impl Stopped {
@@ -205,6 +219,8 @@ impl Stopped {
             outcome: safe(&pause.outcome),
             closed: pause.closed,
             paused: pause.paused && is_paused(pause.pid),
+            alert: pause.alert,
+            others: pause.others,
         }
     }
 }
@@ -345,10 +361,12 @@ struct Alert {
     repeat: bool,
     note: String,
     normal: Option<Normal>,
+    /// The process that can be stopped from it.
+    process: Option<Process>,
 }
 
-impl From<&AlertStatus> for Alert {
-    fn from(alert: &AlertStatus) -> Self {
+impl Alert {
+    fn of(alert: &AlertStatus, is_there: impl Fn(&ProcessStatus) -> bool) -> Self {
         Self {
             seq: alert.seq,
             time: millis(alert.time),
@@ -366,6 +384,49 @@ impl From<&AlertStatus> for Alert {
             repeat: alert.repeat,
             note: safe(&alert.note),
             normal: alert.asked.as_ref().map(Normal::from),
+            process: alert.process.as_ref().map(|process| Process {
+                pid: process.pid,
+                program: process.program.as_ref().map(|path| safe(path.as_str())),
+                there: is_there(process),
+            }),
+        }
+    }
+}
+
+/// The process that an alert is about (ADR 0061).
+#[derive(Debug, Serialize)]
+struct Process {
+    pid: u32,
+    /// Its program, if its path can be shown.
+    program: Option<String>,
+    /// Whether it is still there. On Windows it is not looked at, and this is always so.
+    there: bool,
+}
+
+/// What was done about the process of an alert, or why nothing was.
+#[derive(Debug, Serialize)]
+pub struct StoppedNow {
+    /// As [`StoppedStatus::state`].
+    state: String,
+    pid: u32,
+    program: Option<String>,
+    others: u32,
+    /// How many of those that it started go on, as they belong to someone else.
+    left: u32,
+    closed: u32,
+    shut_out: bool,
+}
+
+impl From<&StoppedStatus> for StoppedNow {
+    fn from(done: &StoppedStatus) -> Self {
+        Self {
+            state: safe(&done.state),
+            pid: done.pid,
+            program: done.program.as_ref().map(|path| safe(path.as_str())),
+            others: done.others,
+            left: done.left,
+            closed: done.closed,
+            shut_out: done.shut_out,
         }
     }
 }

@@ -307,6 +307,20 @@ allow = ["RustDesk"]       # or mode = "simulate", to be told and nothing more
 
 SSH and Remote Desktop are not concerned. See `tracewarden learn remote-control`.
 
+## Stopping the program of an alert
+
+**Stop this program**, under an alert in the application, or with the number that `tracewarden watch` shows:
+
+```sh
+tracewarden stop 812
+```
+
+It stops with all that it started. On Linux it is paused: `tracewarden resume`, with the number that the command gives, lets it go on where it was, and `tracewarden stop 812 --end` ends it. On Windows it is ended, and may not go to the network any more
+unless other programs count on it: the application lets it in again.
+
+No password is asked for your own programs. For those of root or of someone else, on Linux, the application asks for the one of an administrator, and the command needs `sudo`. The desktop, what your session lives by and the services of the system are left alone.
+See `tracewarden learn stopped-programs`.
+
 ## Cutting the network
 
 Someone moves your mouse, or an alert is critical: one click in the application, or

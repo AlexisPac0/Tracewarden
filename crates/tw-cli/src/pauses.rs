@@ -138,11 +138,35 @@ pub fn end(what: &str) -> Result<String, String> {
     Ok(format!("The process {what} is ended{others}.\n"))
 }
 
+/// Whether the process `pid`, and all that it started and that is paused, are of whoever runs this.
+#[cfg(unix)]
+#[must_use]
+pub fn is_mine(pid: u32) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let me = tw_os::user_id();
+    let is_of_me = |pid: u32| fs::metadata(format!("/proc/{pid}")).is_ok_and(|it| it.uid() == me);
+    let below = tw_os::family::below(pid);
+    is_of_me(pid)
+        && below
+            .into_iter()
+            .all(|pid| !is_paused(pid) || is_of_me(pid))
+}
+
 /// Sends `sent` to the process `what`, then to those that it started and that are paused too. Gives how many they were, to say it.
 #[cfg(unix)]
 fn signal_all(what: &str, sent: nix::sys::signal::Signal) -> Result<String, String> {
     // Looked for first: once it is over, nothing says any more what it started.
-    let below = what.parse().map(tw_os::family::below).unwrap_or_default();
+    let below = match what.parse() {
+        Ok(pid) if is_mine(pid) || tw_os::is_admin() => tw_os::family::below(pid),
+        // A part of them would go on, and the rest could not be reached any more from here.
+        Ok(pid) if is_paused(pid) => {
+            return Err(format!(
+                "the process {pid}, or what it started, belongs to someone else: run this with sudo"
+            ));
+        }
+        _ => Vec::new(),
+    };
     signal(what, sent)?;
     let others = below
         .into_iter()

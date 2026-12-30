@@ -2,12 +2,10 @@
 
 use std::path::Path;
 
+use tw_os::family::SLACK;
 use tw_schema::act::{Ask, Outcome, Role};
 
 use super::look::Facts;
-
-/// How much later than it was seen a process may have started: the kernel counts in hundredths of a second.
-const SLACK: i128 = 200_000_000;
 
 /// Without them there is no session, or nobody to undo a mistake.
 const VITAL: &[&str] = &[
@@ -77,7 +75,7 @@ mod tests {
     use tw_schema::act::Seen;
     use tw_schema::{FilePath, Timestamp};
 
-    use super::super::look::{age, group};
+    use super::super::look::group;
     use super::*;
 
     const NOW: i128 = 1_797_000_000_000_000_000;
@@ -195,11 +193,7 @@ mod tests {
     }
 
     #[test]
-    fn age_and_group_are_read_whatever_the_name_of_the_process() {
-        let stat = "42 (a) b (c) 1 2) S 1 42 42 0 -1 4194304 100 0 0 0 1 2 0 0 20 0 1 0 5000 1000 200 18446744073709551615";
-        assert_eq!(age(stat, "60.25 100.00\n"), Some(10_250_000_000));
-        assert_eq!(age("42 (x", "60.25 1.0"), None);
-        assert_eq!(age(stat, "x"), None);
+    fn the_control_group_is_that_of_version_2() {
         assert_eq!(
             group("1:name=systemd:/x\n0::/user.slice/y\n"),
             Some("/user.slice/y")

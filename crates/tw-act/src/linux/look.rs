@@ -4,15 +4,10 @@
 use std::fs;
 use std::path::Path;
 
-use tw_os::control;
+use tw_os::{control, family};
 use tw_program::{Programs, Running, homes_of, machine};
 use tw_schema::act::Seen;
-use tw_schema::{FilePath, Timestamp, ToolName};
-
-/// How many times a second the kernel counts, for programs: the same on every machine we support.
-const TICKS: i128 = 100;
-
-const SECOND: i128 = 1_000_000_000;
+use tw_schema::{FilePath, ToolName};
 
 /// Most open files looked at.
 pub(crate) const MAX_FILES: usize = 4096;
@@ -36,7 +31,7 @@ pub(crate) fn look(pid: u32, programs: &mut Programs) -> Option<Facts> {
     let running = Running::of(pid)?;
     let exe = programs.path(&running, machine(), &homes_of(Path::new("/")));
     let read = |name: &str| fs::read_to_string(format!("/proc/{pid}/{name}")).ok();
-    let age = age(&read("stat")?, &fs::read_to_string("/proc/uptime").ok()?)?;
+    let started = family::started(pid)?;
     // An AppImage can have any name. What it holds has its own.
     let tool = control::tool_of(running.inside_image().unwrap_or(&exe), &[]);
     // Where its file is not known, the path inside is better than nothing.
@@ -48,21 +43,10 @@ pub(crate) fn look(pid: u32, programs: &mut Programs) -> Option<Facts> {
             uid: running.user,
             exe: FilePath::new(exe).ok()?,
         },
-        started: Timestamp::now().as_unix_nanos() - age,
+        started,
         group: group(&read("cgroup")?)?.to_owned(),
         draws: draws(pid),
     })
-}
-
-/// How long ago a process started, in nanoseconds, from its `stat` and from how long the machine is up.
-pub(crate) fn age(stat: &str, uptime: &str) -> Option<i128> {
-    // Its name comes before, in brackets, and may hold anything.
-    let (_, fields) = stat.rsplit_once(')')?;
-    let started: i128 = fields.split_ascii_whitespace().nth(19)?.parse().ok()?;
-    // `12345.67`: hundredths of a second, as many as the ticks.
-    let (seconds, hundredths) = uptime.split_ascii_whitespace().next()?.split_once('.')?;
-    let up = seconds.parse::<i128>().ok()? * TICKS + hundredths.parse::<i128>().ok()?;
-    Some((up - started) * (SECOND / TICKS))
 }
 
 /// The control group, from `cgroup`: the one of version 2, which systemd uses.

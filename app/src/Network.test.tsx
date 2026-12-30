@@ -107,7 +107,7 @@ it("has one row for a tool that controls this machine, and never lets it go on w
 });
 
 it("allows a tool that Windows keeps out", async () => {
-  const kept_out = [{ program: "C:\\Users\\al\\Downloads\\help.exe", tool: "AnyDesk" }];
+  const kept_out = [{ program: "C:\\Users\\al\\Downloads\\help.exe", tool: "AnyDesk", named: false }];
   const allowTool = vi.fn(async () => {});
   const { user, list } = await stopped({ ...withState({ stopped: [], kept_out }), allowTool });
   expect(list.getByText("Kept out of the network")).toBeTruthy();
@@ -121,7 +121,7 @@ it("lets a program in that was kept out", async () => {
   const letIn = vi.fn(async () => {});
   const program = "C:\\Users\\al\\x.exe";
   const { user, list } = await stopped({
-    ...withState({ stopped: [], kept_out: [{ program, tool: null }] }),
+    ...withState({ stopped: [], kept_out: [{ program, tool: null, named: false }] }),
     letIn,
   });
   await user.click(list.getByRole("button", { name: "Let it in again" }));

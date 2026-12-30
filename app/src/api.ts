@@ -17,6 +17,30 @@ export type Alert = {
   repeat: boolean;
   note: string;
   normal: Normal | null;
+  process: Process | null;
+};
+
+/** The process that an alert is about, which can be stopped from it (ADR 0061). */
+export type Process = {
+  pid: number;
+  /** `null` if its path cannot be shown. */
+  program: string | null;
+  /** Whether it is still there. On Windows this is not known before it is asked for. */
+  there: boolean;
+};
+
+/** What was done about it, or why nothing was. */
+export type StoppedNow = {
+  /** `paused`, `ended` or `shut_out`; or why not, in one word. */
+  state: string;
+  pid: number;
+  program: string | null;
+  /** How many of those that it started were stopped with it, and how many go on, as they belong to someone else. */
+  others: number;
+  left: number;
+  closed: number;
+  /** Whether its program may not go to the network any more, on Windows. */
+  shut_out: boolean;
 };
 
 /** What can be said to be normal in an alert (ADR 0049). */
@@ -82,9 +106,14 @@ export type State = {
 };
 
 /** A program that may not go to the network, and the tool that it is if it lets someone control this machine. */
-export type KeptOut = { program: string; tool: string | null };
+export type KeptOut = {
+  program: string;
+  tool: string | null;
+  /** Whether its owner had it stopped. */
+  named: boolean;
+};
 
-/** A process that was stopped, or would have been (ADR 0030, ADR 0050, ADR 0052). */
+/** A process that was stopped, or would have been (ADR 0030, ADR 0050, ADR 0052, ADR 0061). */
 export type Stopped = {
   time: number;
   pid: number;
@@ -98,6 +127,10 @@ export type Stopped = {
   closed: number;
   /** Whether it is paused now. */
   paused: boolean;
+  /** The alert that its owner had it stopped from. */
+  alert: number | null;
+  /** How many of those that it started were stopped with it. */
+  others: number;
 };
 
 export type Failure = { kind: "not_running" | "not_allowed" | "declined" | "other"; message: string };
@@ -217,7 +250,9 @@ export type Api = {
   cutNetwork(): Promise<void>;
   /** Gives it back, once an administrator agrees. */
   giveNetworkBack(): Promise<void>;
-  /** Lets a process that is paused go on. */
+  /** Stops the program of this alert, with what it started. A password is only asked for a program of someone else. */
+  stop(seq: number): Promise<StoppedNow>;
+  /** Lets a process that is paused go on, with what it started. */
   resume(pid: number): Promise<void>;
   /** Ends it. */
   end(pid: number): Promise<void>;
@@ -245,6 +280,7 @@ export const tauri: Api = {
   takeBack: (id) => invoke("take_back", { id }),
   cutNetwork: () => invoke("cut_network"),
   giveNetworkBack: () => invoke("give_network_back"),
+  stop: (seq) => invoke("stop", { seq }),
   resume: (pid) => invoke("resume", { pid }),
   end: (pid) => invoke("end", { pid }),
   letIn: (program) => invoke("let_in", { program }),

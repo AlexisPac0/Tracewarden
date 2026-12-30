@@ -56,7 +56,7 @@ fn history() -> History {
         "A way to become root was left on this machine",
         &json!([fact("target.path", &json!({ "text": "/var/tmp/.x" }))]),
     );
-    let port = alert(
+    let mut port = alert(
         120,
         "2026-12-23T10:06:00Z",
         "TW-NET-002",
@@ -79,6 +79,11 @@ fn history() -> History {
         "right": "input", "program": "/usr/bin/python3.14", "script": "/home/alice/keys.py", "refused": null,
         "changed": false,
     });
+    keys["process"] = json!({
+        "pid": 4100, "seen": "2026-12-23T12:31:00Z", "program": "/usr/bin/python3.14",
+    });
+    // This one is over.
+    port["process"] = json!({ "pid": 6100, "seen": "2026-12-23T10:06:00Z" });
     let slice = |from: &str, logins, programs, files, network, devices| {
         json!({
             "from": from, "logins": logins, "programs": programs, "files": files, "network": network,
@@ -146,8 +151,11 @@ fn status() -> Status {
         },
         "network": { "state": "open", "since": null, "uid": null },
         "pauses": {
-            "mode": "simulate", "theft": "pause", "control": "pause", "connected": true, "total": 4,
+            "mode": "simulate", "theft": "pause", "control": "pause", "connected": true, "total": 5,
             "latest": [{
+                "time": "2026-12-23T14:25:00Z", "pid": 7700, "uid": 1000, "exe": "/home/alice/.cache/kworker", "role": "named",
+                "rule": "TW-EXE-013", "paused": true, "outcome": "paused", "closed": 1, "alert": 135, "others": 2,
+            }, {
                 "time": "2026-12-23T14:20:07Z", "pid": 5120, "uid": 1000, "exe": "/home/alice/Downloads/anydesk", "role": "controller",
                 "tool": "AnyDesk", "rule": "TW-NET-026", "paused": true, "outcome": "paused", "closed": 1,
             }, {
@@ -167,7 +175,13 @@ fn status() -> Status {
 
 #[test]
 fn the_page_gets_the_state_it_is_tested_with() {
-    let state = State::new(&status(), &history(), |pid| pid != 3100, &[]);
+    let state = State::new(
+        &status(),
+        &history(),
+        |pid| pid != 3100,
+        |process| process.pid != 6100,
+        &[],
+    );
     assert_fixture("state", &state);
 
     // The character that turns text around is shown; the rest is only text to the page.
@@ -184,7 +198,7 @@ fn what_was_stopped_says_whether_it_still_is() {
         tool,
         named: false,
     });
-    let state = State::new(&status(), &history(), |_| false, &kept_out);
+    let state = State::new(&status(), &history(), |_| false, |_| true, &kept_out);
     assert!(state.stopped.iter().all(|one| !one.paused));
     let shown: Vec<_> = state
         .kept_out

@@ -92,13 +92,15 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
     if (!state.data) return <main className="home quiet">{text.loading}</main>;
     if (screen === "alerts") {
       const props = { groups, waiting, sheets, seen, setSeen: mark, picked, pick: look, read, now };
-      const { alerts_more, approvals } = state.data;
+      const { alerts_more, approvals, stopped } = state.data;
       return (
         <Alerts
           older={alerts_more}
           approvals={approvals.list}
           approve={api.approve}
           approved={approved}
+          acts={api}
+          stopped={stopped}
           {...props}
         />
       );
