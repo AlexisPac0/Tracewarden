@@ -24,8 +24,11 @@
 
 pub mod accounts;
 pub mod approvals;
+pub mod base64;
+pub mod certificate;
 pub mod command;
 pub mod control;
+pub mod detour;
 pub mod extensions;
 pub mod firewall;
 pub mod held;

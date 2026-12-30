@@ -6,6 +6,7 @@
 use tw_schema::Trace;
 
 use super::words;
+use crate::base64;
 use crate::pasted::{self, Found};
 
 /// Longest part of a command that is looked at.
@@ -443,24 +444,7 @@ fn encoded(line: &str) -> Option<String> {
 
 /// Text in UTF-16 written in base 64.
 fn decode(code: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(code.len() / 4 * 3);
-    let (mut held, mut bits) = (0_u32, 0_u32);
-    for byte in code.trim_end_matches('=').bytes() {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        held = (held << 6 | u32::from(value)) & 0xf_ffff;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            bytes.push(u8::try_from(held >> bits & 0xff).ok()?);
-        }
-    }
+    let bytes = base64::decode(code)?;
     if bytes.len() < 2 {
         return None;
     }
@@ -902,20 +886,8 @@ mod tests {
     #[test]
     fn a_command_in_a_code_is_decoded_and_judged_by_what_it_does() {
         let code = |text: &str| {
-            const LETTERS: &[u8] =
-                b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
             let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
-            let mut out = String::new();
-            for part in bytes.chunks(3) {
-                let mut three = [0; 3];
-                three[..part.len()].copy_from_slice(part);
-                let all = u32::from_be_bytes([0, three[0], three[1], three[2]]);
-                for at in 0..4 {
-                    let letter = LETTERS[(all >> (18 - 6 * at) & 63) as usize];
-                    out.push(if at > part.len() { '=' } else { letter as char });
-                }
-            }
-            out
+            base64::encode(&bytes)
         };
         for option in ["-EncodedCommand", "-enc", "-e", "/ec", "-eNCo"] {
             let line = format!("powershell -NoP {option} {}", code("Write-Output 'é'"));
