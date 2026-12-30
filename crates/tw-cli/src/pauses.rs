@@ -1,5 +1,5 @@
-//! `tracewarden pauses` (TW-RSP-005, TW-RSP-007, TW-RSP-009): the programs that were paused because they encrypted files, took passwords away or let someone
-//! elsewhere control this machine, or would have been, and what to do with them.
+//! `tracewarden pauses` (TW-RSP-005, TW-RSP-007, TW-RSP-009, TW-RSP-010): the programs that were paused because they encrypted files, took passwords away or let someone
+//! elsewhere control this machine, or because their owner asked for it, or that would have been, and what to do with them.
 //!
 //! It reads the status, as `tracewarden status` does. Whether a process is still paused is asked to the kernel, here: whoever may end or
 //! resume it needs nothing from `tw-core`.
@@ -10,8 +10,6 @@ use std::fs;
 use tw_api::{PauseStatus, PausesStatus};
 use tw_os::network::KeptOut;
 use tw_os::places::CONFIG;
-#[cfg(windows)]
-use tw_schema::FilePath;
 use tw_schema::ToolName;
 
 use crate::status::{escape, to_json};
@@ -19,7 +17,7 @@ use crate::status::{escape, to_json};
 /// What is done here, the mode that does it, and how to look at who does it. Windows cannot pause (ADR 0035).
 const STOPPED: &str = if cfg!(windows) { "ended" } else { "paused" };
 const MODE: &str = if cfg!(windows) { "end" } else { "pause" };
-const SERVICE: &str = if cfg!(windows) {
+pub(crate) const SERVICE: &str = if cfg!(windows) {
     "Get-Service TracewardenAct"
 } else {
     "systemctl status tw-act"
@@ -118,15 +116,15 @@ pub fn let_go(tool: &ToolName) -> Result<String, String> {
     Ok(said)
 }
 
-/// Lets what was stopped go on: `what` is the number of a process that is paused. Gives what to print.
+/// Lets what was stopped go on: `what` is the number of a process that is paused. What it started, and that is paused too, goes on with it. Gives what to print.
 ///
 /// # Errors
 ///
 /// Fails if it is not paused, or if it belongs to someone else.
 #[cfg(unix)]
 pub fn resume(what: &str) -> Result<String, String> {
-    signal(what, nix::sys::signal::Signal::SIGCONT)?;
-    Ok(format!("The process {what} goes on.\n"))
+    let others = signal_all(what, nix::sys::signal::Signal::SIGCONT)?;
+    Ok(format!("The process {what} goes on{others}.\n"))
 }
 
 /// Ends what was stopped, as [`resume`] lets it go on.
@@ -136,8 +134,25 @@ pub fn resume(what: &str) -> Result<String, String> {
 /// As [`resume`].
 #[cfg(unix)]
 pub fn end(what: &str) -> Result<String, String> {
-    signal(what, nix::sys::signal::Signal::SIGKILL)?;
-    Ok(format!("The process {what} is ended.\n"))
+    let others = signal_all(what, nix::sys::signal::Signal::SIGKILL)?;
+    Ok(format!("The process {what} is ended{others}.\n"))
+}
+
+/// Sends `sent` to the process `what`, then to those that it started and that are paused too. Gives how many they were, to say it.
+#[cfg(unix)]
+fn signal_all(what: &str, sent: nix::sys::signal::Signal) -> Result<String, String> {
+    // Looked for first: once it is over, nothing says any more what it started.
+    let below = what.parse().map(tw_os::family::below).unwrap_or_default();
+    signal(what, sent)?;
+    let others = below
+        .into_iter()
+        .filter(|pid| is_paused(*pid) && signal(&pid.to_string(), sent).is_ok())
+        .count();
+    Ok(match others {
+        0 => String::new(),
+        1 => ", with 1 that it started".to_owned(),
+        others => format!(", with {others} that it started"),
+    })
 }
 
 #[cfg(unix)]
@@ -175,7 +190,7 @@ fn signal(what: &str, signal: nix::sys::signal::Signal) -> Result<(), String> {
 pub fn resume(what: &str) -> Result<String, String> {
     use tw_os::network;
 
-    let program = shut_out(what)?;
+    let KeptOut { program, .. } = shut_out(what)?;
     if !tw_os::is_admin() {
         return Err("only an administrator lets a program in again: run this as one".to_owned());
     }
@@ -192,13 +207,12 @@ pub fn resume(what: &str) -> Result<String, String> {
 ///
 /// Fails if there is none.
 #[cfg(windows)]
-pub fn shut_out(what: &str) -> Result<FilePath, String> {
+pub fn shut_out(what: &str) -> Result<KeptOut, String> {
     let programs = tw_os::network::shut_out_programs()
         .map_err(|error| format!("cannot see who was shut out: {error}"))?;
     programs
         .into_iter()
-        .map(|kept| kept.program)
-        .find(|program| program.as_str().eq_ignore_ascii_case(what))
+        .find(|kept| kept.program.as_str().eq_ignore_ascii_case(what))
         .ok_or_else(|| {
             format!(
                 "{} was not shut out of the network: see `tracewarden pauses`",
@@ -287,7 +301,9 @@ fn write_text(
             "For real: `mode = \"{MODE}\"` under [ransomware], [theft] or [control] in {CONFIG}."
         )?;
     }
-    if !modes.iter().any(|(_, mode)| is_on(mode)) {
+    let is_on = modes.iter().any(|(_, mode)| is_on(mode));
+    // What its owner had stopped is told whatever the modes are.
+    if !is_on && pauses.latest.is_empty() {
         return Ok(());
     }
     if !pauses.connected {
@@ -329,6 +345,7 @@ fn write_pause(
         "sender" => "went to the Internet after passwords were read",
         "reader" => "read passwords",
         "controller" => "lets someone elsewhere control this machine",
+        "named" => "you had it stopped",
         _ => "encrypted files",
     };
     let connections = match pause.closed {
@@ -336,7 +353,20 @@ fn write_pause(
         1 => ", and 1 connection closed".to_owned(),
         number => format!(", and {number} connections closed"),
     };
-    writeln!(out, "    {role}: {}{connections}", escape(&pause.outcome))?;
+    let from = pause
+        .alert
+        .map(|alert| format!(" from the alert {alert}"))
+        .unwrap_or_default();
+    let others = match pause.others {
+        0 => String::new(),
+        1 => ", with 1 program that it started".to_owned(),
+        number => format!(", with {number} programs that it started"),
+    };
+    writeln!(
+        out,
+        "    {role}{from}: {}{others}{connections}",
+        escape(&pause.outcome)
+    )?;
     if let Some(tool) = pause.tool.as_ref().filter(|_| pause.shut_out) {
         return writeln!(
             out,
@@ -354,7 +384,13 @@ fn write_pause(
             None => format!("tracewarden resume {pid}"),
         };
         writeln!(out, "    STILL PAUSED. If it was you: {command}")?;
-        writeln!(out, "    If it was not:           kill -KILL {pid}")
+        match pause.alert {
+            Some(alert) => writeln!(
+                out,
+                "    If it was not:           tracewarden stop {alert} --end"
+            ),
+            None => writeln!(out, "    If it was not:           kill -KILL {pid}"),
+        }
     } else {
         writeln!(out, "    not paused any more")
     }

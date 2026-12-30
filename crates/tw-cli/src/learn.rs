@@ -60,6 +60,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("ssh-bruteforce": "TW-IDN-001", "TW-IDN-002", "TW-IDN-013"),
     sheet!("ssh-keys": "TW-IDN-004", "TW-IDN-014"),
     sheet!("stolen-secrets": "TW-FIL-004", "TW-FIL-014", "TW-FIL-015"),
+    sheet!("stopped-programs": "TW-RSP-010"),
     sheet!("suspicious-programs": "TW-EXE-002", "TW-EXE-003", "TW-EXE-004", "TW-EXE-005", "TW-EXE-011"),
     sheet!("usb-devices": "TW-PHY-001", "TW-PHY-013", "TW-PHY-014"),
     sheet!("wallets-sessions": "TW-FIL-021", "TW-FIL-022"),

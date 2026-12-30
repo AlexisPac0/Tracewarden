@@ -676,6 +676,14 @@
       "what": "This tool lets someone elsewhere see and use this PC, and nobody allowed it here. On Linux, it is paused and its connections are closed. On Windows, it is closed and kept out of the network. In a simulation, it was only named.",
       "you": "If so, allow it, under What was stopped in My PC now. If not, hang up if someone is on the phone, and remove it."
     },
+    "TW-RSP-010": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "To let it go on or to end it: Tracewarden, My PC now.",
+      "what": "Someone had this program stopped from its alert, with all that it had started. On Linux it is paused: it does nothing more, and loses nothing. On Windows it is ended.",
+      "you": "If so, there is nothing to do. To let it go on, or to end it for good: What was stopped, in My PC now. If nobody here did, look at the alerts that came before."
+    },
     "TW-SELF-006": {
       "facts": [],
       "tip": "Someone may have wanted to hide something. Look at what came just before.",
@@ -910,7 +918,8 @@
   },
   "network": {
     "give_back": "Give the network back to this PC?\n\nA program that you do not know could again send what it took. Look at the alerts first.",
-    "let_in": "{program}\n\nIt read the passwords of your browser, and was closed. It may then go to the Internet again.\n\nIs it yours?"
+    "let_in": "{program}\n\nIt read the passwords of your browser, and was closed. It may then go to the Internet again.\n\nIs it yours?",
+    "let_in_named": "{program}\n\nIt was stopped from an alert, and kept out of the network. It may then go to the Internet again.\n\nIs it yours?"
   },
   "notice": {
     "actions": {

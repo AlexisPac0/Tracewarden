@@ -22,6 +22,7 @@ pub mod projects;
 pub mod screen;
 pub mod session;
 pub mod status;
+pub mod stop;
 #[cfg(unix)]
 pub mod verify;
 pub mod watch;

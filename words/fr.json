@@ -744,6 +744,14 @@
       "what": "Cet outil permet à quelqu’un, ailleurs, de voir ce PC et de s’en servir, et personne ne l’a autorisé ici. Sous Linux, il est mis en pause et ses connexions sont fermées. Sous Windows, il est fermé et interdit d’Internet. En simulation, il a seulement été nommé.",
       "you": "Si oui, autorise-le, sous Ce qui a été arrêté dans Mon PC en ce moment. Sinon, raccroche si quelqu’un est au téléphone, et désinstalle-le."
     },
+    "TW-RSP-010": {
+      "facts": [
+        "{path:actor.exe}"
+      ],
+      "tip": "Pour le laisser continuer ou le fermer : Tracewarden, Mon PC en ce moment.",
+      "what": "Quelqu’un a fait arrêter ce programme depuis son alerte, avec tout ce qu’il avait lancé. Sous Linux, il est mis en pause : il ne fait plus rien, et ne perd rien. Sous Windows, il est fermé.",
+      "you": "Si oui, il n’y a rien à faire. Pour le laisser continuer, ou le fermer pour de bon : Ce qui a été arrêté, dans Mon PC en ce moment. Si ce n’est personne d’ici, regarde les alertes d’avant."
+    },
     "TW-SELF-006": {
       "title": "Le journal a été modifié : la suite a été mise de côté et recommencée",
       "facts": [],
@@ -983,6 +991,8 @@
     "A program would have been paused (simulation)": "Un programme aurait été mis en pause (simulation)",
     "A program was ended": "Un programme a été fermé",
     "A program would have been ended (simulation)": "Un programme aurait été fermé (simulation)",
+    "A program was paused because you asked for it": "Tu as fait mettre un programme en pause",
+    "A program was ended because you asked for it": "Tu as fait fermer un programme",
     "A tool to control this machine was stopped": "Un outil qui contrôle ce PC a été arrêté",
     "A tool to control this machine would have been stopped (simulation)": "Un outil qui contrôle ce PC aurait été arrêté (simulation)",
     "A program that took passwords was paused": "Un programme qui prenait des mots de passe a été mis en pause",
@@ -1019,7 +1029,8 @@
   },
   "network": {
     "give_back": "Remettre le réseau sur ce PC ?\n\nUn programme que tu ne connais pas pourrait à nouveau envoyer ce qu’il a pris. Regarde d’abord les alertes.",
-    "let_in": "{program}\n\nIl a lu les mots de passe de ton navigateur, et a été fermé. Il pourra à nouveau aller sur Internet.\n\nC’est à toi ?"
+    "let_in": "{program}\n\nIl a lu les mots de passe de ton navigateur, et a été fermé. Il pourra à nouveau aller sur Internet.\n\nC’est à toi ?",
+    "let_in_named": "{program}\n\nIl a été arrêté depuis une alerte, et interdit de réseau. Il pourra à nouveau aller sur Internet.\n\nC’est à toi ?"
   },
   "notice": {
     "actions": {

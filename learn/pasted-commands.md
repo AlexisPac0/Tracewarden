@@ -13,7 +13,7 @@ A command fetched a program and ran it at once, or hides what it runs.
 
 **Did a page ask you to?** To prove that you are human, to repair the sound of a meeting, to open a document: no honest page asks to open a terminal, Win+R or the bar of a folder, and to paste. Then act now, **from another device**:
 
-1. Cut the network of this machine, with the button of the application or with `tracewarden internet off`: `tracewarden learn network-cut`.
+1. Cut the network of this machine, with the button of the application or with `tracewarden internet off`: `tracewarden learn network-cut`. If the command still runs, **Stop this program**, under the alert, stops it with what it started.
 2. **Change your passwords**, the one of your mail first, then your bank. Log out everywhere: a thief that has your cookies needs no password. `tracewarden learn stolen-secrets` has the whole list.
 3. Look for what stays: `sudo tracewarden hunt` shows what starts by itself.
 4. If you have a backup from before, installing the system again is the surest way.
@@ -39,7 +39,7 @@ A command fetched a program and ran it at once, or hides what it runs.
 **What Tracewarden does:** on Linux, it sees which command gives a shell its program, whatever `sudo` or `tee` is in between. On Windows, it reads the commands that the desktop or a browser starts, and what is typed in PowerShell. People type passwords there, so only a line that fetches and runs something, or that hides what it does, is ever kept.
 About thirty well-known tools, such as Rust, Docker, uv or Homebrew, raise no alert.
 
-**What it does not see:** `eval "$(curl …)"`, which the open shell runs by itself, and a command written in a way that is not known here. The alert comes once the command runs: it tells you to act, and prevents nothing.
+**What it does not see:** `eval "$(curl …)"`, which the open shell runs by itself, and a command written in a way that is not known here. The alert comes once the command runs: it tells you to act, and prevents nothing. A line typed in PowerShell cannot be stopped from its alert: close the window.
 
 ## Try it in a lab
 

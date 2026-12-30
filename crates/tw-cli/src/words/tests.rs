@@ -485,3 +485,15 @@ fn whoever_films_is_told_as_an_alert_is() {
         "{told:?}"
     );
 }
+
+#[test]
+fn what_is_let_in_says_why_it_was_not() {
+    for language in [Language::English, Language::French] {
+        let words = Words::new(language, "").unwrap();
+        let [thief, named] = [false, true].map(|named| words.let_in("/tmp/x", named));
+        for words in [&thief, &named] {
+            assert!(words.starts_with("/tmp/x\n\n"), "{words:?}");
+        }
+        assert_ne!(thief, named);
+    }
+}

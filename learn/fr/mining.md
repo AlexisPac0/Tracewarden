@@ -20,7 +20,7 @@ allow = ["/home/alice/miners"]
 
 **Si ce n'est pas toi :**
 
-1. **Ferme-le.** Sur Linux, `sudo pkill -9 -f` avec le chemin que donne l'alerte. Sur Windows, dans le gestionnaire des tâches, onglet *Détails* : un clic droit, puis *Arrêter l'arborescence des processus*.
+1. **Arrête-le** : **Arrêter ce programme** sous l'alerte, ou `tracewarden stop` avec son numéro. Sur Linux, il est seulement mis en pause, donc rien ne le relance pendant que tu cherches le reste : `tracewarden learn stopped-programs`.
 2. **Cherche ce qui le relance.** Un mineur vient toujours avec quelque chose qui le fait : `sudo tracewarden hunt` montre ce qui démarre tout seul et ce qui y est étrange. Supprime ça d'abord, puis le fichier.
 3. **Regarde les alertes juste avant.** Un mineur vient rarement seul : les mêmes personnes laissent un voleur de mots de passe à côté. Si une alerte dit qu'un mot de passe a été lu, `tracewarden learn stolen-secrets` dit quoi faire.
 4. **Trouve par où il est entré.** Sur un PC : un jeu piraté, une fausse mise à jour, une commande copiée depuis une page. Sur un serveur : un service ouvert à tous, un mot de passe SSH faible, une faille qu'une mise à jour corrige.
@@ -43,8 +43,8 @@ allow = ["/home/alice/miners"]
 - **Ne coupe pas l'antivirus** parce qu'une page le demande : Windows Defender connaît la plupart des mineurs.
 - Un ventilateur qui ne s'arrête jamais alors que rien n'est ouvert mérite un coup d'œil, même sans alerte.
 
-**Ce que fait Tracewarden :** il regarde la commande et le nom de chaque programme qui démarre et, chaque minute, qui prend le processeur. Sur Linux, il regarde aussi la forme de la mémoire de ceux qui en prennent beaucoup, jamais ce qu'il y a dedans. Sur Windows, il reconnaît un mineur dont le fichier a été renommé grâce à ce que son éditeur a écrit dedans. Rien n'est arrêté : c'est à
-toi de décider.
+**Ce que fait Tracewarden :** il regarde la commande et le nom de chaque programme qui démarre et, chaque minute, qui prend le processeur. Sur Linux, il regarde aussi la forme de la mémoire de ceux qui en prennent beaucoup, jamais ce qu'il y a dedans. Sur Windows, il reconnaît un mineur dont le fichier a été renommé grâce à ce que son éditeur a écrit dedans. Rien n'est arrêté
+tant que tu ne le demandes pas.
 
 **Ce qu'il ne voit pas :** un mineur dans une page de ton navigateur, un mineur qui n'utilise que la carte graphique et n'en dit rien, et celui qui prend moins d'un quart du processeur depuis un endroit ordinaire, sur Windows.
 

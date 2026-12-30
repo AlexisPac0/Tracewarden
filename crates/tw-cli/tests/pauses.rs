@@ -162,6 +162,78 @@ fn the_kernel_says_what_is_paused() {
     assert!(!is_paused(u32::MAX));
 }
 
+#[cfg(unix)]
+#[test]
+fn what_it_started_goes_on_and_ends_with_it() {
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+    use tw_cli::pauses::{end, is_paused, resume};
+
+    let script = "sleep 60 & sleep 60; wait";
+    let mut shell = Command::new("sh").args(["-c", script]).spawn().unwrap();
+    let top = shell.id();
+    let all = || {
+        let mut all = tw_os::family::below(top);
+        all.push(top);
+        all
+    };
+    let wait = |what: &str, done: &dyn Fn() -> bool| {
+        let start = Instant::now();
+        while !done() {
+            assert!(start.elapsed() < Duration::from_secs(10), "{what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let pause = || {
+        for pid in all() {
+            let status = Command::new("kill")
+                .args(["-STOP", &pid.to_string()])
+                .status();
+            assert!(status.unwrap().success());
+        }
+        wait("not paused", &|| all().into_iter().all(is_paused));
+    };
+    wait("it did not start", &|| all().len() == 3);
+    pause();
+    let text = resume(&top.to_string()).unwrap();
+    assert!(
+        text.ends_with(" goes on, with 2 that it started.\n"),
+        "{text}"
+    );
+    wait("still paused", &|| !all().into_iter().any(is_paused));
+    pause();
+    let below = tw_os::family::below(top);
+    let text = end(&top.to_string()).unwrap();
+    assert!(
+        text.ends_with(" is ended, with 2 that it started.\n"),
+        "{text}"
+    );
+    shell.wait().unwrap();
+    // Whoever takes them in may leave them there for a moment, as zombies.
+    let is_over = |pid: &u32| {
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| {
+            stat.rsplit_once(") ").unwrap().1.starts_with('Z')
+        })
+    };
+    wait("not ended", &|| below.iter().all(is_over));
+}
+
+#[test]
+fn what_its_owner_had_stopped_is_shown_whatever_the_modes_are() {
+    let mut one = pause(42, Some("/x/miner"), "named", true, "paused");
+    one.alert = Some(812);
+    one.others = 2;
+    one.closed = 1;
+    let shown = pauses("off", vec![one]);
+    let text = render_text(&shown, |_| true, &[]);
+    let expected = "/x/miner (process 42 of user 1000)
+    you had it stopped from the alert 812: paused, with 2 programs that it started, and 1 connection closed
+    STILL PAUSED. If it was you: tracewarden resume 42
+    If it was not:           tracewarden stop 812 --end
+";
+    assert!(text.ends_with(expected), "{text}");
+}
+
 #[test]
 fn who_is_kept_out_of_the_network_is_shown() {
     let kept = |path, tool| KeptOut {

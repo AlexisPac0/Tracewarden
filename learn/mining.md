@@ -20,7 +20,7 @@ allow = ["/home/alice/miners"]
 
 **If you do not:**
 
-1. **Close it.** On Linux, `sudo pkill -9 -f` with the path that the alert gives. On Windows, in the task manager, tab *Details*: a right click, then *End process tree*.
+1. **Stop it**: **Stop this program** under the alert, or `tracewarden stop` with its number. On Linux it is only paused, so nothing starts it again while you look for the rest: `tracewarden learn stopped-programs`.
 2. **See what starts it again.** A miner always comes with something that does: `sudo tracewarden hunt` shows what starts by itself and what is odd in it. Remove that first, then the file.
 3. **Look at the alerts just before.** Miners rarely come alone: the same people leave a thief of passwords beside them. If an alert says that one was read, `tracewarden learn stolen-secrets` says what to do.
 4. **Find how it came in.** On a PC: a cracked game, a false update, a command copied from a page. On a server: a service that is open to all, a weak password of SSH, a hole that an update closes.
@@ -43,8 +43,8 @@ allow = ["/home/alice/miners"]
 - **Do not turn the antivirus off** because a page asks for it: Windows Defender knows most miners.
 - A fan that never stops when nothing is open is worth a look, even without an alert.
 
-**What Tracewarden does:** it looks at the command and the name of each program that starts and, every minute, at who takes the processor. On Linux it also looks at the shape of the memory of those that take a lot, never at what is in it. On Windows it knows a miner whose file was renamed by what its maker wrote in it. Nothing is stopped: it is
-up to you.
+**What Tracewarden does:** it looks at the command and the name of each program that starts and, every minute, at who takes the processor. On Linux it also looks at the shape of the memory of those that take a lot, never at what is in it. On Windows it knows a miner whose file was renamed by what its maker wrote in it. Nothing is stopped
+until you ask for it.
 
 **What it does not see:** a miner in a page of your browser, one that only uses the graphics card and says nothing of it, and one that takes less than a quarter of the processor from an ordinary place, on Windows.
 

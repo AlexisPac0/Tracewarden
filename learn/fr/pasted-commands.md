@@ -13,7 +13,7 @@ Une commande a pris un programme sur Internet et l'a lancé aussitôt, ou cache 
 
 **Une page te l'a demandé ?** Pour prouver que tu es humain, réparer le son d'une réunion, ouvrir un document : aucune page honnête ne demande d'ouvrir un terminal, Win+R ou la barre d'un dossier, et d'y coller quelque chose. Alors agis tout de suite, **depuis un autre appareil** :
 
-1. Coupe Internet sur cette machine, avec le bouton de l'application ou avec `tracewarden internet off` : `tracewarden learn network-cut`.
+1. Coupe Internet sur cette machine, avec le bouton de l'application ou avec `tracewarden internet off` : `tracewarden learn network-cut`. Si la commande tourne encore, **Arrêter ce programme**, sous l'alerte, l'arrête avec ce qu'elle a lancé.
 2. **Change tes mots de passe**, celui de ta boîte mail d'abord, puis ta banque. Déconnecte-toi partout : un voleur qui a tes cookies n'a pas besoin de mot de passe. `tracewarden learn stolen-secrets` a la liste complète.
 3. Cherche ce qui reste : `sudo tracewarden hunt` montre ce qui démarre tout seul.
 4. Si tu as une sauvegarde d'avant, réinstaller le système est le plus sûr.
@@ -39,7 +39,7 @@ Une commande a pris un programme sur Internet et l'a lancé aussitôt, ou cache 
 **Ce que fait Tracewarden :** sur Linux, il voit quelle commande donne son programme à un shell, même si `sudo` ou `tee` est entre les deux. Sur Windows, il lit les commandes que lancent le bureau ou un navigateur, et ce qui est tapé dans PowerShell. On y tape des mots de passe, donc seule une ligne qui prend et lance quelque chose, ou qui cache ce qu'elle fait, est gardée.
 Une trentaine d'outils connus, comme Rust, Docker, uv ou Homebrew, ne déclenchent pas d'alerte.
 
-**Ce qu'il ne voit pas :** `eval "$(curl …)"`, que le shell ouvert lance lui-même, et une commande écrite d'une façon qui n'est pas connue ici. L'alerte arrive quand la commande tourne : elle te dit d'agir, et n'empêche rien.
+**Ce qu'il ne voit pas :** `eval "$(curl …)"`, que le shell ouvert lance lui-même, et une commande écrite d'une façon qui n'est pas connue ici. L'alerte arrive quand la commande tourne : elle te dit d'agir, et n'empêche rien. Une ligne tapée dans PowerShell ne peut pas être arrêtée depuis son alerte : ferme la fenêtre.
 
 ## Essayer chez soi
 

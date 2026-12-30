@@ -16,7 +16,7 @@ use std::time::Duration;
 use tw_api::{
     AlertStatus, AlertsStatus, ApiError, History, LastOpen, ListenerStatus, LoginsStatus,
     ProfileStatus, Request, Response, RuleStatus, RulesStatus, SensorConnection, ShownValue,
-    Status, WebStatus,
+    Status, StoppedStatus, WebStatus,
 };
 use tw_os::held;
 use tw_os::net::UnixStream;
@@ -28,6 +28,9 @@ pub const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The same for cutting the network: `tw-core` waits for `tw-act`, and on Windows that one starts a PowerShell.
 const CUT_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// The same for stopping a program, whose family is looked for too.
+const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Why no status could be shown. Every message is one line, safe to print.
 #[derive(Debug)]
@@ -157,6 +160,18 @@ pub fn fetch_history(socket: &Path) -> Result<History, StatusError> {
 pub fn cut_network(socket: &Path) -> Result<String, StatusError> {
     match ask_for(socket, &Request::CutNetwork, CUT_TIMEOUT)? {
         Response::Network(state) => Ok(state),
+        _ => Err(unknown_answer()),
+    }
+}
+
+/// Has `tw-core` at `socket` stop the program that the alert `alert` is about, with what it started, and gives what was done (ADR 0061).
+///
+/// # Errors
+///
+/// See [`StatusError`].
+pub fn stop(socket: &Path, alert: u64) -> Result<StoppedStatus, StatusError> {
+    match ask_for(socket, &Request::Stop(alert), STOP_TIMEOUT)? {
+        Response::Stopped(done) => Ok(done),
         _ => Err(unknown_answer()),
     }
 }
