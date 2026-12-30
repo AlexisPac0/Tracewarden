@@ -25,7 +25,7 @@ use aya::maps::{Array, Map, MapData, RingBuf};
 use aya::programs::BtfTracePoint;
 use aya::{Btf, Ebpf};
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
-use tw_os::{control as tools, script};
+use tw_os::{control as tools, mining, script};
 use tw_program::{Programs, Running, homes_of, images, machine, readable};
 use tw_schema::{
     Action, Argv, ArgvTruncation, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget,
@@ -446,7 +446,7 @@ impl Teller {
                     .network
                     .is_some_and(|network| network != record.network),
             remote: record.remote.map(|(ip, port)| Remote::new(ip, Some(port))),
-            work: None,
+            work: mining::look(exe.as_str(), record.args.iter().map(String::as_str)),
         };
         let actor = Process {
             pid: record.pid,

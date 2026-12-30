@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use tw_os::command::{odd, words};
 use tw_os::pairs::Pairs;
-use tw_os::{accounts, script, secrets};
+use tw_os::{accounts, mining, script, secrets};
 use tw_schema::approval::Seal;
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, FileTarget,
@@ -410,6 +410,7 @@ fn started(record: &Record) -> Built {
     // As it was typed: nothing says from which folder.
     let script = script::typed_on_windows(exe.as_str(), &args);
     let script = script.and_then(|path| FilePath::new(path).ok());
+    let work = mining::look(exe.as_str(), args.iter().map(String::as_str));
     let mut found = Vec::new();
     if let Some(parent_exe) = &parent {
         let process = Body::Act {
@@ -425,6 +426,7 @@ fn started(record: &Record) -> Built {
                 start: Start {
                     uid: Some(target.unwrap_or(uid)),
                     script,
+                    work,
                     ..Start::default()
                 },
             }),

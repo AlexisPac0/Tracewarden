@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Read as _;
 
+use tw_os::mining;
 use tw_program::sockets;
 use tw_schema::alert::Severity;
 
@@ -180,11 +181,7 @@ fn judge(process: &Process, is_owned: &dyn Fn(&str) -> bool, notes: &mut Notes) 
     if let Some(far) = process.far.as_ref().filter(|_| SHELLS.contains(&base)) {
         notes.sign(&SHELL_FROM_AFAR, format!("{shown}, connected to {far}"));
     }
-    let args = process.args.to_ascii_lowercase();
-    if ["stratum+tcp:", "stratum+ssl:", "--donate-level", "xmrig"]
-        .iter()
-        .any(|sign| args.contains(sign))
-    {
+    if mining::look(&process.exe, process.args.split(' ')).is_some() {
         notes.sign(&MINES, shown.clone());
     }
     if process.exe.is_empty() || process.is_apart {

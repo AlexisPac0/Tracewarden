@@ -29,6 +29,7 @@ pub mod control;
 pub mod extensions;
 pub mod firewall;
 pub mod held;
+pub mod mining;
 pub mod net;
 pub mod network;
 pub mod pairs;
