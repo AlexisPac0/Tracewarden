@@ -36,8 +36,8 @@ const APART: Letters = Letters {
 
 /// What an option of an interpreter leads to.
 enum Leads {
-    /// The program itself, or one that is not a file.
-    Inline,
+    /// The program itself, or one that is not a file: by this letter.
+    Inline(char),
     /// The next argument is for this option.
     OneMore,
     /// Nothing.
@@ -50,7 +50,7 @@ impl Letters {
         let mut letters = arg[1..].chars();
         while let Some(letter) = letters.next() {
             if self.inline.contains(letter) {
-                return Leads::Inline;
+                return Leads::Inline(letter);
             }
             if self.takes_one.contains(letter) && letters.as_str().is_empty() {
                 return Leads::OneMore;
@@ -244,7 +244,7 @@ pub fn typed<'a>(exe: &str, args: &'a [String]) -> Option<&'a str> {
             // Another option.
         } else if arg.starts_with('-') && arg.len() > 1 {
             match habits.letters.lead(arg) {
-                Leads::Inline => return None,
+                Leads::Inline(_) => return None,
                 Leads::OneMore => {
                     rest.next();
                 }
@@ -259,6 +259,72 @@ pub fn typed<'a>(exe: &str, args: &'a [String]) -> Option<&'a str> {
         }
     }
     None
+}
+
+/// Where an interpreter takes its program from, when it is no file of a folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fed<'a> {
+    /// What comes on its input: `curl … | sh`.
+    Input,
+    /// A file that is open already, by its number: `sh <(curl …)` is `sh /dev/fd/63`.
+    Open(u32),
+    /// The text that it was given: `sh -c "$(curl …)"`.
+    Text(&'a str),
+}
+
+/// Where the interpreter `exe` of Linux takes its program from, by its arguments; `None` if from a file, or if it is no interpreter.
+#[must_use]
+pub fn fed<'a>(exe: &str, args: &'a [String]) -> Option<Fed<'a>> {
+    let name = name(exe);
+    let habits = habits(&name).filter(|habits| habits.leads.is_empty())?;
+    let is_shell = std::ptr::eq(habits, &SHELL);
+    let mut rest = args.iter().skip(1).map(String::as_str);
+    let inline = |letter: char, next: Option<&'a str>| match letter {
+        's' if is_shell => Some(Fed::Input),
+        // A module, or a folder to serve.
+        'm' | 'S' => None,
+        _ => next.map(Fed::Text),
+    };
+    while let Some(arg) = rest.next() {
+        if habits.inline.contains(&arg) {
+            let letter = arg.trim_start_matches('-').chars().next()?;
+            return inline(letter, rest.next());
+        }
+        if habits.takes_one.contains(&arg) {
+            rest.next();
+        } else if arg == "-" || arg == "--" {
+            // For a shell, only that no option follows.
+            return match rest.next() {
+                Some(file) if is_shell || arg == "--" => open(file),
+                _ => Some(Fed::Input),
+            };
+        } else if arg.starts_with('-') && !arg.starts_with("--") {
+            match habits.letters.lead(arg) {
+                Leads::Inline(letter) => return inline(letter, rest.next()),
+                Leads::OneMore => {
+                    rest.next();
+                }
+                Leads::Nowhere => {}
+            }
+        } else if !arg.starts_with("--") && !arg.starts_with('+') {
+            return open(arg);
+        }
+    }
+    Some(Fed::Input)
+}
+
+/// `/dev/fd/63`; `None` for a file of a folder.
+fn open(file: &str) -> Option<Fed<'static>> {
+    if file == "/dev/stdin" {
+        return Some(Fed::Input);
+    }
+    let number = ["/dev/fd/", "/proc/self/fd/"]
+        .iter()
+        .find_map(|folder| file.strip_prefix(folder))?;
+    match number.parse().ok()? {
+        0 => Some(Fed::Input),
+        number => Some(Fed::Open(number)),
+    }
 }
 
 /// Whether it is the address of a page, or the page itself, as `mshta` takes both: `https://…`, `javascript:…`.
@@ -628,6 +694,56 @@ mod tests {
         );
         assert!(!is_interpreter("/usr/bin/keyd"));
         assert!(is_interpreter("/usr/bin/node-22") && !is_interpreter("/usr/bin/node-"));
+    }
+
+    #[test]
+    fn what_feeds_an_interpreter_is_known() {
+        let fed = |line: &str| {
+            let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
+            let args = Box::leak(args.into_boxed_slice());
+            fed(&format!("/usr/bin/{}", args[0]), args)
+        };
+        for line in [
+            "bash",
+            "sh -s",
+            "bash -s -- --yes",
+            "bash -",
+            "bash -e -x",
+            "bash /dev/stdin --yes",
+            "python3 -",
+            "python3.15",
+            "node -",
+            "perl",
+            "bash -ls x",
+            "bash -o pipefail",
+        ] {
+            assert_eq!(fed(line), Some(Fed::Input), "{line}");
+        }
+        for line in ["bash /dev/fd/63", "zsh -e /proc/self/fd/63 --yes"] {
+            assert_eq!(fed(line), Some(Fed::Open(63)), "{line}");
+        }
+        for line in [
+            "bash -c x y",
+            "sh -lc x",
+            "python3 -c x",
+            "node --eval x",
+            "perl -ne x",
+        ] {
+            assert_eq!(fed(line), Some(Fed::Text("x")), "{line}");
+        }
+        for line in [
+            "bash x.sh",
+            "bash - x.sh",
+            "bash -- x.sh",
+            "python3 -m http.server",
+            "python3 -W ignore x.py",
+            "php -S localhost:8000",
+            "java -version",
+            "ls",
+            "bash -c",
+        ] {
+            assert_eq!(fed(line), None, "{line}");
+        }
     }
 
     #[cfg(unix)]
