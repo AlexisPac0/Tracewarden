@@ -90,7 +90,7 @@ What is above exists. This is where it goes. The [catalogue](docs/FEATURES.md) h
 | PW Windows | Audit, logins, programs, services, passwords, ransomware, webcam, USB, ports, notifications and application: done. Then ETW, no kernel driver | – |
 | P5 Research | Hypervisor introspection, graph neural networks, hardware attacks | – |
 
-Versions 0.1 and 0.2 come before the gate of P1: two weeks on real machines are what they are for.
+Versions 0.1 to 0.3 come before the gate of P1: two weeks on real machines are what they are for.
 
 ## Building from source
 

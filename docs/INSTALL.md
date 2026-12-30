@@ -18,6 +18,14 @@ it, [check it](#check-what-you-downloaded).
 
 The same way updates it. To remove it: the settings of Windows, Apps, Tracewarden.
 
+### If Defender stops it
+
+Microsoft Defender takes two programs of 0.3.0, `tw-core.exe` and `tw-sensor.exe`, for a thief: `Trojan:Win32/Cryware.B` (seen on 30 December 2026, with the signatures 1.469.41.0). It finds 0.1.0 and 0.2.1 clean. These two hold the list of the wallets that
+thieves look for, because that is what they guard (TW-FIL-021). Nothing is hidden or changed to get past Defender, and the installation never asks it to look away.
+
+**Do not turn Defender off for Tracewarden.** Remove it in the settings of Windows, Apps, then install [0.2.1](https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.2.1): your settings are kept. Then [tell us](https://github.com/AlexisPac0/Tracewarden/issues), with the version of the signatures, that Windows Security shows under
+*Virus & threat protection*.
+
 ### From the sources
 
 With [rustup](https://rustup.rs) and [Git](https://git-scm.com), in a terminal of an administrator:
@@ -57,11 +65,6 @@ of your home or changes about 200 of your files, which get an audit rule
 
 **It also asks the firewall of Windows to write which program goes to which address**, in `C:\ProgramData\Tracewarden\firewall`: 1 MB at most, that only administrators read
 ([ADR 0040](adr/0040-who-goes-to-the-internet-on-windows.md)). If the firewall is off, or replaced by the one of another antivirus, this is not watched, and `sensor-state\tw-sensor.log` says so.
-
-**Defender takes the version 0.3.0 in preparation for a thief.** It calls `tw-core.exe` and `tw-sensor.exe` `Trojan:Win32/Cryware.B` (signatures 1.469.20.0, on
-Windows Server 2025). Versions 0.1.0 and 0.2.1 are found clean. The first build that it dislikes is the one that added the folders of the wallets to watch (TW-FIL-021): the programs
-hold a list of what thieves look for, because that is what they guard. Nothing is hidden or changed to get past it, and the installation never asks Defender to look away. It is to be
-reported to Microsoft as a mistake before 0.3.0 is published.
 
 `install.ps1 -Remove` removes the programs and the services, and Windows and its firewall write what they did before. The configuration and the journal stay in
 `C:\ProgramData\Tracewarden`.

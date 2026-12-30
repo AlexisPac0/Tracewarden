@@ -3,10 +3,18 @@
 What changes for those who use Tracewarden. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/): before 1.0, the second number changes when
 something that you wrote or script against does.
 
-## [0.3.0] - not published yet
+## [0.3.0] - 2026-12-30
+
+This version is about how thieves come in today: a command that a page has you paste, a project that runs something as soon as an editor opens it, a false certificate. And when an alert is about a program, a button now stops it.
+
+It was tried on Fedora 45, Windows 11 and Windows Server 2025, in virtual machines, with programs of ours that do what a thief does without taking anything. Expect a false alarm now and then, and please [tell us](https://github.com/AlexisPac0/Tracewarden/issues).
+
+**From 0.1.0 or 0.2.1**, install this version over it: what it knew and your settings are kept. If one of our rules that you had changed is replaced, yours goes to `rules.old`, beside.
 
 ### Added
 
+- **Stop this program**, on Linux and Windows: a button under an alert, or `tracewarden stop NUMBER`, stops the program that it is about with all that it started. On Linux it is paused and its connections are closed: nothing is lost, and it can go on. On Windows
+  it is ended, and may not go to the network any more, so the application asks first. A program of someone else takes the password of an administrator, and what the system or the desktop lives by is refused.
 - **What thieves take today**, on Linux and Windows: the login of a coding assistant (Claude Code, Codex, Gemini, Copilot, Cursor and others), the wallets of cryptocurrency (Bitcoin Core, Electrum, Exodus, Monero and others, and extensions such as MetaMask), and
   what keeps you logged in to Discord, Telegram, Steam, Signal or Slack. An alert says which program read one, and a critical one if it then goes to the Internet.
 - **Decoys**, on Linux and Windows: `tracewarden decoys put` writes three false secrets in your home, that open nothing. A program that opens one is searching for yours: an alert says which, and a critical one if it then goes to the Internet. Nothing is put
@@ -21,8 +29,6 @@ something that you wrote or script against does.
 - More ways to bring something in are known on Windows: `finger`, `nslookup`, `msiexec` from the web, and shared folders reached through the web.
 - **Mining on your machine**, on Linux and Windows: a high alert when a program mines cryptocurrency, by its command or its name. On Linux, also by the memory that Monero needs, which it cannot hide. A medium one when a program in a cache, settings or a
   temporary folder takes a quarter of the processor for ten minutes while connected to the Internet. If you mine yourself, **It is normal** or `[mining] allow` says so.
-- **Stop this program**, on Linux and Windows: a button under an alert, or `tracewarden stop NUMBER`, stops the program that it is about with all that it started. On Linux it is paused and its connections are closed: nothing is lost, and it can go on. On Windows
-  it is ended, and may not go to the network any more, so the application asks first. A program of someone else takes the password of an administrator, and what the system or the desktop lives by is refused.
 - For whoever writes rules: `tw.rule/3`, where a condition can name the folder that a file is right in (`folder`), or the kind of file (`extension`). Events are now `tw.event/4`: `target.work` says that a program mines or keeps the processor busy, and `target.what` has six more values, such as
   `pasted_command` and `certificate_trusted`.
 - The files of extensions that keep passwords, such as Bitwarden, are watched as the passwords of the browser are.
@@ -35,6 +41,13 @@ something that you wrote or script against does.
 - An alert no longer takes a command for the name of a script, as in `bash -lc "…"` or `perl -ne "…"`, and finds the script after `bash -eo pipefail`.
 - On Windows, a script that Git Bash runs has the path that Windows gives it: `C:\Users\al\x.sh`, and not `/c/Users/al/x.sh`.
 - On Windows, `tracewarden status` says the number of the sensor, and no longer `pid 0`.
+
+### Known limits
+
+- **On Windows, Microsoft Defender may take this version for a thief**, because it holds the list of what thieves look for, to guard it. If it does, do not turn Defender off: [stay on 0.2.1](docs/INSTALL.md#if-defender-stops-it).
+- **Stop this program** can do nothing for what is already over, nor for a line typed in a window of PowerShell: close the window. It does not remove what would start the program again: `tracewarden learn stopped-programs`.
+- Bans of addresses are still simulated, and do not exist on Windows yet.
+- What it does not see of each attack is at the end of its sheet: `tracewarden learn`, or *Sheets to learn* in the application.
 
 ## [0.2.1] - 2026-12-29
 
@@ -131,5 +144,6 @@ The first version. Tracewarden watches a PC with Linux or Windows, says in plain
 - No package for Debian, Ubuntu or Arch yet: they build it from the sources.
 - The packages are for processors of Intel and AMD, 64 bits.
 
+[0.3.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.3.0
 [0.2.1]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.2.1
 [0.1.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.1.0
