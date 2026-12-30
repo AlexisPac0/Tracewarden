@@ -21,7 +21,8 @@ something that you wrote or script against does.
 - More ways to bring something in are known on Windows: `finger`, `nslookup`, `msiexec` from the web, and shared folders reached through the web.
 - **Mining on your machine**, on Linux and Windows: a high alert when a program mines cryptocurrency, by its command or its name. On Linux, also by the memory that Monero needs, which it cannot hide. A medium one when a program in a cache, settings or a
   temporary folder takes a quarter of the processor for ten minutes while connected to the Internet. If you mine yourself, **It is normal** or `[mining] allow` says so.
-- For whoever writes rules: `tw.rule/3`, where a condition can name the folder that a file is right in (`folder`), or the kind of file (`extension`).
+- For whoever writes rules: `tw.rule/3`, where a condition can name the folder that a file is right in (`folder`), or the kind of file (`extension`). Events are now `tw.event/4`: `target.work` says that a program mines or keeps the processor busy, and `target.what` has six more values, such as
+  `pasted_command` and `certificate_trusted`.
 - The files of extensions that keep passwords, such as Bitwarden, are watched as the passwords of the browser are.
 - **It is normal** for a wallet or a chat only lets it read wallets, or sessions, and not your passwords.
 - On Windows, an alert about a secret that Python or Node.js read names the script, and **It is normal** works for it, as on Linux.
