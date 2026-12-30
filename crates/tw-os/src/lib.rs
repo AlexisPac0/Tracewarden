@@ -33,6 +33,7 @@ pub mod mining;
 pub mod net;
 pub mod network;
 pub mod pairs;
+pub mod pasted;
 pub mod places;
 pub mod script;
 #[cfg(any(windows, test))]

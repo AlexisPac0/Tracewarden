@@ -12,6 +12,7 @@ mod linux;
 use std::io;
 use std::net::IpAddr;
 
+use tw_os::pasted;
 use tw_schema::{
     Action, Argv, Body, Event, EventId, FilePath, Hostname, Process, ProcessTarget, Source, Start,
     Target, Timestamp, Work,
@@ -97,26 +98,7 @@ impl Teller {
 
 /// Whether `ip` is on the Internet, and not on this machine or in the same house.
 pub(crate) fn is_far(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(ip) => {
-            let [a, b, ..] = ip.octets();
-            let is_shared = a == 100 && (64..128).contains(&b);
-            !(ip.is_loopback()
-                || ip.is_private()
-                || ip.is_link_local()
-                || ip.is_unspecified()
-                || ip.is_multicast()
-                || is_shared)
-        }
-        IpAddr::V6(ip) => {
-            let first = ip.segments()[0];
-            !(ip.is_loopback()
-                || ip.is_unspecified()
-                || ip.is_multicast()
-                || first & 0xfe00 == 0xfc00
-                || first & 0xffc0 == 0xfe80)
-        }
-    }
+    !pasted::is_near(ip)
 }
 
 #[cfg(test)]
