@@ -579,6 +579,46 @@
       "what": "Un script placé directement dans les réglages d’un projet n’a aucune raison de sortir. Les vers de 2026 le faisaient pour envoyer les clés de celui qui ouvrait le projet. Coupe Internet, puis regarde dans les alertes voisines quels jetons il a lus.",
       "you": "Peut-être, si toi ou ton équipe avez mis ce script là pour lancer ou déboguer le projet."
     },
+    "TW-NET-032": {
+      "title": "Un nouveau certificat peut se porter garant de n’importe quel site",
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Normal si tu viens d’installer un antivirus ou un bloqueur de pub de ce nom. Sinon, retire-le vite.",
+      "what": "Cette machine croit maintenant tout ce que ce certificat garantit. Qui a sa clé peut se faire passer pour ta banque, avec le cadenas dans le navigateur, et lire ce que tu y tapes. Le nom est celui qu’il se donne lui-même.",
+      "you": "Probablement, si tu viens d’installer un antivirus, un bloqueur de pub, ou un outil comme mkcert ou Fiddler."
+    },
+    "TW-NET-033": {
+      "title": "Le web passe maintenant par une autre machine",
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Éteins ce proxy dans les réglages réseau, sauf si tu l’as choisi toi-même.",
+      "what": "Ce que ton navigateur demande va d’abord à cette machine. Elle voit chaque site que tu visites, et plus encore si un de ses certificats est accepté ici. Les voleurs mettent les deux.",
+      "you": "Peut-être, si tu as choisi un proxy toi-même, pour ton travail ou pour ta vie privée."
+    },
+    "TW-NET-034": {
+      "title": "Un serveur inconnu dit maintenant où sont les sites",
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Remets le DNS en automatique dans les réglages réseau, sauf si tu connais cette adresse.",
+      "what": "Le DNS dit à quelle adresse se trouve chaque site. Celui-ci n’est pas parmi ceux que les gens choisissent. Il peut te mener à un faux site, sous le bon nom.",
+      "you": "Peut-être, si toi ou ton fournisseur avez choisi cette adresse, ou si un VPN l’a fait."
+    },
+    "TW-NET-035": {
+      "title": "Un site a été envoyé ailleurs, ou mis hors d’atteinte",
+      "facts": [
+        "{text:target.name}",
+        "{text:target.command}"
+      ],
+      "tip": "Enlève cette ligne du fichier hosts, sauf si tu l’as écrite. D’ici là, ne te connecte pas à ce site.",
+      "what": "Le fichier hosts est consulté avant tout le reste pour savoir où est un site. Il envoie maintenant celui-ci vers une autre machine, ou te coupe de ce qui te protège. C’est ainsi qu’une fausse banque s’ouvre sous le bon nom.",
+      "you": "Probablement, si tu fais un site et que tu as écrit cette ligne toi-même."
+    },
     "TW-PHY-001": {
       "title": "Un nouvel appareil a été branché",
       "facts": [

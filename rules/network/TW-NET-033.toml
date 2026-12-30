@@ -1,0 +1,17 @@
+# Only one that is on the Internet: antiviruses, VPNs and companies have one on this machine or in the house. ADR 0060.
+format = "tw.rule/3"
+id = "TW-NET-033"
+title = "The web now goes through another machine"
+severity = "high"
+attack = ["T1557", "T1090"]   # Adversary-in-the-Middle; Proxy
+learn = "diverted-web"
+category = "system"
+about = ["target.name", "target.command", "target.user"]
+
+[[match]]
+field = "target.what"
+equals = "proxy_set"
+
+[[match]]
+field = "target.suspicious"
+present = true

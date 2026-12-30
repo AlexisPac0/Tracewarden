@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDT00000000000000000008B","time":"2026-12-30T03:00:00Z","host":"pc","source":"scan.detour","category":"system","action":"system","target":{"what":"site_diverted","name":"www.bank.example.org","exe":"/usr/bin/bash","command":"203.0.113.7 www.bank.example.org","suspicious":true},"container":null,"caused_by":null}

@@ -32,6 +32,7 @@ everything stays on the machine.
 | A command that a false page had you paste, to "prove that you are human" | ✓, in a terminal | ✓, in Win+R or PowerShell |
 | A program that mines cryptocurrency on your electricity | ✓, even one that hides it | ✓ |
 | The firewall that is turned off, or told to let anyone in | ✓ | ✓ |
+| What has your bank open elsewhere: a false root certificate, a proxy, a DNS, the file `hosts` | ✓ | ✓ |
 | Suspicious programs: a shell given to someone else, a hidden command | ✓ | ✓ |
 | A program that becomes root without the right to | ✓ | |
 | What starts by itself, new accounts, changed settings | ✓ | ✓ |

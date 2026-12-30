@@ -1,0 +1,1 @@
+{"schema":"tw.event/4","id":"01KDT00000000000000000008C","time":"2026-12-30T03:00:00Z","host":"pc","source":"scan.detour","category":"system","action":"system","target":{"what":"site_diverted","name":"definitionupdates.microsoft.com","command":"0.0.0.0 definitionupdates.microsoft.com","suspicious":true},"container":null,"caused_by":null}
