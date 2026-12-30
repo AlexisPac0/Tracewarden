@@ -21,6 +21,8 @@ something that you wrote or script against does.
 - More ways to bring something in are known on Windows: `finger`, `nslookup`, `msiexec` from the web, and shared folders reached through the web.
 - **Mining on your machine**, on Linux and Windows: a high alert when a program mines cryptocurrency, by its command or its name. On Linux, also by the memory that Monero needs, which it cannot hide. A medium one when a program in a cache, settings or a
   temporary folder takes a quarter of the processor for ten minutes while connected to the Internet. If you mine yourself, **It is normal** or `[mining] allow` says so.
+- **Stop this program**, on Linux and Windows: a button under an alert, or `tracewarden stop NUMBER`, stops the program that it is about with all that it started. On Linux it is paused and its connections are closed: nothing is lost, and it can go on. On Windows
+  it is ended, and may not go to the network any more, so the application asks first. A program of someone else takes the password of an administrator, and what the system or the desktop lives by is refused.
 - For whoever writes rules: `tw.rule/3`, where a condition can name the folder that a file is right in (`folder`), or the kind of file (`extension`). Events are now `tw.event/4`: `target.work` says that a program mines or keeps the processor busy, and `target.what` has six more values, such as
   `pasted_command` and `certificate_trusted`.
 - The files of extensions that keep passwords, such as Bitwarden, are watched as the passwords of the browser are.
