@@ -468,6 +468,7 @@ mod tests {
             values_more: 0,
             note: String::new(),
             asked,
+            process: None,
         }
     }
 

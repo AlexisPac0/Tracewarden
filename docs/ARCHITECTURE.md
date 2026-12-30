@@ -148,13 +148,14 @@ from file to file as they are renamed, and sends their new lines by the block
 
 ## Asking `tw-act`
 
-`tw-act` connects to a socket of `tw-core`, and answers what comes through it, one request at a time. There are two:
+`tw-act` connects to a socket of `tw-core`, and answers what comes through it, one request at a time. There are three:
 
 - **stop a process**, given by its number and the time it started, with what it did and its part in it: it wrote files, it read a secret, it went out. The answer says whether it was paused or ended, how many of its connections were closed, and
   whether its program was shut out of the network;
 - **the network**: is it cut, or cut it. There is no request to give it back.
+- **the process of an alert**, which its owner wants stopped, and who asks: it is stopped with what it started, unless it belongs to someone else.
 
-Both ends say version 2 of the format when they meet, and an older one is refused: packages update them together.
+Both ends say version 3 of the format when they meet, and an older one is refused: packages update them together.
 
 ## Local API
 
@@ -164,7 +165,8 @@ by `tw-core` and the CLI, which does not link the daemon. A connection carries t
 `TWLOCAL1`, one request frame and one response frame, on the same frames as the sensor socket,
 with the length checked before allocation: 4 KiB for a request, 64 KiB for a response. Requests
 are decoded strictly; responses accept unknown fields, so an older CLI reads a newer `tw-core`.
-There are three requests. `status` and `history` only read. `cut_network` cuts the network, and nothing here gives it back ([ADR 0051](adr/0051-cutting-the-network.md)).
+There are four requests. `status` and `history` only read. `cut_network` cuts the network, and nothing here gives it back ([ADR 0051](adr/0051-cutting-the-network.md)). `stop` has the number of
+an alert, and stops the program that it is about, with what this one started ([ADR 0061](adr/0061-stopping-a-program-from-its-alert.md)): no process can be named.
 
 `history` gives the last alerts, the latest first, and how many events of each kind came in each 10 minutes of the last two days
 ([ADR 0026](adr/0026-a-desktop-application.md)). The storage thread keeps them in `history.json` next to the journal, so they outlive

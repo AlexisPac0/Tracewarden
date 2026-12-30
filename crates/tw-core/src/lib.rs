@@ -22,6 +22,7 @@ pub mod journal;
 mod keep;
 pub mod listener;
 pub mod logging;
+pub mod named;
 pub mod network;
 pub mod pasted;
 pub mod pauses;

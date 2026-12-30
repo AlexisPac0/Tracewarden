@@ -23,6 +23,7 @@ use tw_schema::alert::{FeatureId, Pause};
 use tw_schema::{Body, Event, FilePath, Target, Timestamp, ToolName};
 
 use crate::actor::ActorLink;
+use crate::named::Named;
 pub use control::ControlSection;
 use control::Controllers;
 use theft::Thieves;
@@ -389,6 +390,51 @@ impl Pauses {
         paused
     }
 
+    /// Takes in what was done because its owner asked for it (ADR 0061), and gives what to tell of it, if something was.
+    pub(crate) fn named(&mut self, named: Named, now: Timestamp) -> Option<Pause> {
+        let Named { about, answer } = named;
+        let outcome = answer.outcome;
+        let process = answer.process?;
+        show(
+            &mut self.latest,
+            PauseStatus {
+                time: now,
+                pid: about.pid,
+                uid: process.uid,
+                exe: Some(process.exe.clone()),
+                role: Role::Named.as_str().to_owned(),
+                rule: about.by.to_string(),
+                paused: outcome == Outcome::Paused,
+                closed: answer.closed,
+                shut_out: answer.shut_out,
+                outcome: outcome.reason().to_owned(),
+                tool: None,
+                alert: Some(about.alert),
+                others: answer.others,
+            },
+        );
+        if !outcome.is_done() {
+            return None;
+        }
+        self.total += 1;
+        // Nothing more is to be done about it, if it is a thief too.
+        self.thieves.stopped(about.pid);
+        Some(Pause {
+            pid: about.pid,
+            uid: process.uid,
+            exe: process.exe,
+            role: Role::Named,
+            by: about.by,
+            simulated: false,
+            ended: outcome == Outcome::Ended,
+            closed: answer.closed,
+            shut_out: answer.shut_out,
+            tool: None,
+            alert: Some(about.alert),
+            others: answer.others,
+        })
+    }
+
     /// What status shows, the latest first.
     pub(crate) fn status(&self) -> PausesStatus {
         PausesStatus {
@@ -451,6 +497,8 @@ fn status(asked: &Waiting, now: Timestamp, exe: Option<&FilePath>, outcome: &str
         shut_out: false,
         outcome: outcome.to_owned(),
         tool: asked.tool.as_ref().map(ToString::to_string),
+        alert: None,
+        others: 0,
     }
 }
 

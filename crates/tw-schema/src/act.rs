@@ -250,6 +250,27 @@ impl Outcome {
         matches!(self, Self::WouldPause | Self::WouldEnd | Self::WouldShutOut)
     }
 
+    /// Its name, as in JSON.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Paused => "paused",
+            Self::WouldPause => "would_pause",
+            Self::Ended => "ended",
+            Self::WouldEnd => "would_end",
+            Self::ShutOut => "shut_out",
+            Self::WouldShutOut => "would_shut_out",
+            Self::Gone => "gone",
+            Self::Another => "another",
+            Self::System => "system",
+            Self::Vital => "vital",
+            Self::Desktop => "desktop",
+            Self::NotYours => "not_yours",
+            Self::TooMany => "too_many",
+            Self::Failed => "failed",
+        }
+    }
+
     /// In a few words, for people.
     #[must_use]
     pub fn reason(self) -> &'static str {

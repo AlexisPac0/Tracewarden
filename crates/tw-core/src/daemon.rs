@@ -45,12 +45,12 @@ use crate::extensions;
 use crate::history::HistoryKeeper;
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
-use crate::network;
 use crate::pauses::Pauses;
 use crate::rules;
 use crate::socket::check_directory;
 use crate::status::{self, ProfileView, Refused, StatusSource};
 use crate::storage::{self, StorageError, StorageHandle, StorageReport};
+use crate::{named, network};
 
 /// Events the storage thread can lag behind the bus before new ones are dropped and counted.
 const STORAGE_QUEUE: NonZeroUsize = match NonZeroUsize::new(4096) {
@@ -164,6 +164,7 @@ impl Daemon {
             }
         };
         let network = actor.as_ref().map(ActorSocket::network).unwrap_or_default();
+        let stopper = actor.as_ref().map(ActorSocket::stopper).unwrap_or_default();
         let refused = Refused::of(&rules, &config.rules.dir);
         let setup = EngineSetup {
             rules,
@@ -181,6 +182,7 @@ impl Daemon {
                 link,
             ),
             network: network.clone(),
+            stopper: stopper.clone(),
             allowed: config.allowed(),
             approvals: config.approvals.file.clone(),
         };
@@ -233,6 +235,9 @@ impl Daemon {
                     Request::CutNetwork => {
                         let after = network.cut(asker);
                         Response::Network(network::state(Some(after)).to_owned())
+                    }
+                    Request::Stop(alert) => {
+                        Response::Stopped(named::stop(&stopper, &history_view, alert, asker))
                     }
                     // One that `tw-api` knows and this daemon does not serve yet.
                     _ => Response::Error("unsupported request".to_owned()),

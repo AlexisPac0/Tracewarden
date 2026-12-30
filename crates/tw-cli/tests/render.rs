@@ -162,6 +162,7 @@ fn detection() -> AlertStatus {
         values_more: 3,
         note: String::new(),
         asked: None,
+        process: None,
     }
 }
 

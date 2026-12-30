@@ -19,6 +19,7 @@ use tw_core::EventBus;
 use tw_core::actor::ActorSocket;
 use tw_core::bans::{Bans, BansConfig};
 use tw_core::engine::{self, EngineSetup};
+use tw_core::named::Stopper;
 use tw_core::network::NetworkWatch;
 use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::RulesLoad;
@@ -150,6 +151,7 @@ fn watch(
         bans: Bans::without_memory(&BansConfig::default()),
         pauses: Pauses::new(ransomware, theft, PauseMode::Off, Some((link, answers))),
         network: NetworkWatch::default(),
+        stopper: Stopper::default(),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),
     };

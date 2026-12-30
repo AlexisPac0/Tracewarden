@@ -111,11 +111,13 @@ pub enum Request {
     Status,
     /// The alerts and the activity of the last days (ADR 0026).
     History,
-    /// To cut the network of this machine, now. The only one that changes something: nothing here gives it back (ADR 0051).
+    /// To cut the network of this machine, now. Nothing here gives it back (ADR 0051).
     CutNetwork,
+    /// To stop the process that an alert is about, and what it started: the number of the alert, which is all that can be named (ADR 0061).
+    Stop(u64),
 }
 
-/// The JSON form of a request: `{"request":"status"}`, `{"request":"history"}` or `{"request":"cut_network"}`, nothing else.
+/// The JSON form of a request: `{"request":"status"}`, `{"request":"history"}`, `{"request":"cut_network"}` or `{"request":{"stop":812}}`, nothing else.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RequestEnvelope {
@@ -128,9 +130,10 @@ enum RequestKind {
     Status,
     History,
     CutNetwork,
+    Stop(u64),
 }
 
-/// What `tw-core` answers: `{"status":{...}}`, `{"history":{...}}`, `{"network":"cut"}` or `{"error":"..."}`.
+/// What `tw-core` answers: `{"status":{...}}`, `{"history":{...}}`, `{"network":"cut"}`, `{"stopped":{...}}` or `{"error":"..."}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -141,6 +144,8 @@ pub enum Response {
     History(History),
     /// The answer to [`Request::CutNetwork`]: how the network is after it, as in [`NetworkStatus::state`].
     Network(String),
+    /// The answer to [`Request::Stop`]: what was done.
+    Stopped(StoppedStatus),
     /// The request was understood but could not be served.
     Error(String),
 }
@@ -351,6 +356,61 @@ pub struct AlertStatus {
     /// What the owner can say is normal, if the alert is about something that can be (ADR 0049). Absent from older `tw-core` versions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<AskedStatus>,
+    /// The process that it is about, when one can be stopped from it (ADR 0061). Absent from older `tw-core` versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<ProcessStatus>,
+}
+
+/// The process that an alert is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProcessStatus {
+    /// Its number, which may be that of another one since.
+    pub pid: u32,
+    /// When it was seen: one that started later is another one.
+    pub seen: Timestamp,
+    /// Its program, if its path can be shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<FilePath>,
+}
+
+/// What was done about the process of an alert (ADR 0061).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoppedStatus {
+    /// `paused`; `ended`, on Windows; `shut_out`: it goes on without the network, as it is a service that lets someone control this machine. Or why nothing was done:
+    /// `not_yours`, root can; `gone` or `another`: it is over; `system`, `vital` or `desktop`: it is spared; `too_many`; `failed`; `no_actor`: `tw-act` is not there;
+    /// `no_alert`: there is none with this number; `no_process`: it is about none that is known.
+    pub state: String,
+    /// The process; 0 if there is none.
+    pub pid: u32,
+    /// Its program, if it is known.
+    #[serde(default)]
+    pub program: Option<FilePath>,
+    /// How many of those that it started were stopped too.
+    #[serde(default)]
+    pub others: u32,
+    /// How many of those go on, as they belong to someone else: root can stop them.
+    #[serde(default)]
+    pub left: u32,
+    /// How many connections were closed.
+    #[serde(default)]
+    pub closed: u32,
+    /// Whether one or more of their programs were shut out of the network, on Windows.
+    #[serde(default)]
+    pub shut_out: bool,
+}
+
+impl StoppedStatus {
+    /// Whether something was stopped.
+    #[must_use]
+    pub fn is_done(&self) -> bool {
+        matches!(&*self.state, "paused" | "ended" | "shut_out")
+    }
+
+    /// Whether an administrator could do more.
+    #[must_use]
+    pub fn needs_admin(&self) -> bool {
+        self.state == "not_yours" || self.left > 0
+    }
 }
 
 /// What an alert is about, for whoever says that it is normal.
@@ -519,7 +579,7 @@ pub struct PauseStatus {
     /// Its program, if it was still there.
     pub exe: Option<FilePath>,
     /// `writer`: it turned files to noise; `parent`: it started what did; `sender`: it went to the Internet once a secret was read; `reader`: it read
-    /// the secret; `controller`: it lets someone elsewhere control this machine.
+    /// the secret; `controller`: it lets someone elsewhere control this machine; `named`: its owner had it stopped, from an alert.
     pub role: String,
     /// The rule that fired.
     pub rule: String,
@@ -536,6 +596,12 @@ pub struct PauseStatus {
     /// The name of the tool, if it lets someone elsewhere control this machine.
     #[serde(default)]
     pub tool: Option<String>,
+    /// The alert that its owner had it stopped from (ADR 0061).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert: Option<u64>,
+    /// How many of those that it started were stopped with it.
+    #[serde(default)]
+    pub others: u32,
 }
 
 /// Whether the network of this machine is cut (ADR 0051).
@@ -732,6 +798,7 @@ pub fn write_request(writer: &mut impl Write, request: &Request) -> Result<(), A
             Request::Status => RequestKind::Status,
             Request::History => RequestKind::History,
             Request::CutNetwork => RequestKind::CutNetwork,
+            Request::Stop(alert) => RequestKind::Stop(*alert),
         },
     };
     let json = serde_json::to_vec(&envelope).map_err(|error| ApiError::Invalid(error.into()))?;
@@ -755,6 +822,7 @@ pub fn read_request(reader: &mut impl Read) -> Result<Request, ApiError> {
         RequestKind::Status => Request::Status,
         RequestKind::History => Request::History,
         RequestKind::CutNetwork => Request::CutNetwork,
+        RequestKind::Stop(alert) => Request::Stop(alert),
     })
 }
 

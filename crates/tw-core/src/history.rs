@@ -67,6 +67,13 @@ impl HistoryView {
             activity: kept.activity.iter().copied().collect(),
         }
     }
+
+    /// The alert `seq`, even if it is too old for an answer.
+    #[must_use]
+    pub fn alert(&self, seq: u64) -> Option<AlertStatus> {
+        let kept = self.lock();
+        kept.alerts.iter().find(|alert| alert.seq == seq).cloned()
+    }
 }
 
 /// Keeps the history, in memory and in its file.

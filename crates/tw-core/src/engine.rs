@@ -8,7 +8,7 @@
 //! - A firing that names an address may have it banned ([`crate::bans`]), for now in words only: a
 //!   `ban` alert follows the one that says why.
 //! - A firing of TW-FIL-007 or of TW-NET-024 may have a process paused ([`crate::pauses`]): a `pause` alert follows once `tw-act` answered.
-//! - The network that was cut or given back is told too ([`crate::network`]).
+//! - The network that was cut or given back is told too ([`crate::network`]), and so is a program that its owner had stopped ([`crate::named`]).
 //! - Rules that follow others (ADR 0047) are told of every firing of those, whatever the limits say.
 //! - Refused rule files raise TW-SELF-009 at start; a rule that drops keys, and events the bus
 //!   dropped for the engine (checked every second, reported at most once an hour, and when the
@@ -27,6 +27,7 @@ pub(crate) mod alerts;
 mod approvals;
 mod drops;
 mod limits;
+mod process;
 mod sample;
 mod view;
 
@@ -36,7 +37,7 @@ use std::sync::mpsc::SyncSender;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use tw_api::{AskedStatus, RuleStatus};
+use tw_api::{AskedStatus, ProcessStatus, RuleStatus};
 use tw_engine::approve::Verdict as Judged;
 use tw_engine::{RuleId, RuleState, Signal};
 use tw_schema::alert::{Alert, Ban, Body, EventsDropped, JournalRestarted};
@@ -45,6 +46,7 @@ use tw_schema::{Event, Hostname, Timestamp};
 use crate::bans::{Bans, BansView};
 use crate::bus::{Recv, Subscriber};
 use crate::config::Allowed;
+use crate::named::Stopper;
 use crate::network::NetworkWatch;
 use crate::pauses::{Pauses, PausesView};
 use crate::rules::RulesLoad;
@@ -75,6 +77,8 @@ pub struct EngineSetup {
     pub pauses: Pauses,
     /// Whether the network is cut.
     pub network: NetworkWatch,
+    /// What people have stopped.
+    pub stopper: Stopper,
     /// Who may open secrets, the webcam and the microphone, besides those the rules know.
     pub allowed: Allowed,
     /// The file of what the owner said is normal.
@@ -88,11 +92,17 @@ pub struct Raised {
     pub alert: Alert,
     /// What the owner can say is normal, for the applications: the journal has the event.
     pub asked: Option<AskedStatus>,
+    /// The process that can be stopped from it.
+    pub process: Option<ProcessStatus>,
 }
 
 impl From<Alert> for Raised {
     fn from(alert: Alert) -> Self {
-        Self { alert, asked: None }
+        Self {
+            alert,
+            asked: None,
+            process: None,
+        }
     }
 }
 
@@ -259,6 +269,10 @@ fn run(
         }
         engine.report_pauses(clock.wall());
         engine.report_network(clock.wall());
+        if engine.report_named(clock.wall()) {
+            // Whoever asked for it looks at once.
+            shown_pauses.show(engine.pauses.status());
+        }
         let now = clock.monotonic();
         engine.approved.look(now);
         if let Some(approvals) = engine.approved.news() {
@@ -316,6 +330,7 @@ struct Engine {
     bans: Bans,
     pauses: Pauses,
     network: NetworkWatch,
+    stopper: Stopper,
     allowed: Allowed,
     approved: Approved,
     alerts: SyncSender<Raised>,
@@ -332,6 +347,7 @@ impl Engine {
             bans,
             pauses,
             network,
+            stopper,
             allowed,
             approvals,
         } = setup;
@@ -361,6 +377,7 @@ impl Engine {
             bans,
             pauses,
             network,
+            stopper,
             allowed,
             approved: Approved::new(approvals),
             alerts,
@@ -411,11 +428,15 @@ impl Engine {
             }
         }
         for (follows, alert) in said.raised {
-            let asked = alert
-                .as_ref()
-                .filter(|alert| matches!(alert.body, Body::Detection(_)))
-                .and_then(|_| approvals::asked(event, verdict, follows));
-            self.raise_about(alert, asked);
+            let Some(alert) = alert else {
+                continue;
+            };
+            let mut raised = Raised::from(alert);
+            if matches!(raised.alert.body, Body::Detection(_)) {
+                raised.asked = approvals::asked(event, verdict, follows);
+                raised.process = process::of(event);
+            }
+            self.hand_over(raised);
         }
         // After the alert that says why.
         for ban in said.banned {
@@ -536,6 +557,19 @@ impl Engine {
         }
     }
 
+    /// Raises an alert for each program that its owner had stopped, and takes note of those that were spared. Returns whether there was one.
+    fn report_named(&mut self, wall: Timestamp) -> bool {
+        let news = self.stopper.news();
+        let is_any = !news.is_empty();
+        for named in news {
+            if let Some(pause) = self.pauses.named(named, wall) {
+                let alert = alerts::pause(&self.host, wall, pause);
+                self.raise(alert);
+            }
+        }
+        is_any
+    }
+
     /// Raises a suppression alert for each count of alerts held back.
     fn report_held(&mut self, held: Vec<Held>, wall: Timestamp) {
         for held in held {
@@ -550,17 +584,15 @@ impl Engine {
 
     /// Logs the alert, then hands it to storage.
     fn raise(&mut self, alert: Option<Alert>) {
-        self.raise_about(alert, None);
+        if let Some(alert) = alert {
+            self.hand_over(alert.into());
+        }
     }
 
-    /// The same, with what can be said to be normal.
-    fn raise_about(&mut self, alert: Option<Alert>, asked: Option<AskedStatus>) {
-        let Some(alert) = alert else {
-            return;
-        };
+    fn hand_over(&mut self, raised: Raised) {
         self.report.alerts += 1;
-        alerts::log(&alert);
-        if self.alerts.send(Raised { alert, asked }).is_err() {
+        alerts::log(&raised.alert);
+        if self.alerts.send(raised).is_err() {
             self.report.not_handed_over += 1;
             if self.report.not_handed_over.is_power_of_two() {
                 tracing::error!(

@@ -1,6 +1,6 @@
 //! The socket `tw-act` connects to (trust boundary 3, ADR 0030).
 //!
-//! `tw-core` asks, `tw-act` answers: about processes to the engine, about the network to [`NetworkWatch`]. There is one connection at a time, from the only user allowed: root. If `tw-act` is not there, nothing
+//! `tw-core` asks, `tw-act` answers: about processes to the engine, about the network to [`NetworkWatch`], about what people have stopped to [`Stopper`]. There is one connection at a time, from the only user allowed: root. If `tw-act` is not there, nothing
 //! is paused, and [`ActorLink::ask`] says so at once: the engine never waits for it.
 
 use std::io::{self, BufReader};
@@ -14,6 +14,7 @@ use tw_schema::Timestamp;
 use tw_schema::act::{self, Answer, PREAMBLE, Reply, Request};
 use tw_schema::framing::{self, FrameError};
 
+use crate::named::Stopper;
 use crate::network::NetworkWatch;
 use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 
@@ -69,6 +70,7 @@ impl ActorLink {
 pub struct ActorSocket {
     server: Server,
     network: NetworkWatch,
+    stopper: Stopper,
 }
 
 impl ActorSocket {
@@ -85,11 +87,13 @@ impl ActorSocket {
         let link = ActorLink::default();
         let (sender, answers) = mpsc::sync_channel(ANSWERS);
         let network = NetworkWatch::new(link.clone());
+        let stopper = Stopper::new(link.clone());
         let service = Arc::new(Actors {
             allowed_uid,
             link: link.clone(),
             sender,
             network: network.clone(),
+            stopper: stopper.clone(),
         });
         let server =
             Server::start(socket, service, 1, "tw-act").map_err(|source| SocketError::Io {
@@ -97,13 +101,24 @@ impl ActorSocket {
                 path: path.to_path_buf(),
                 source,
             })?;
-        Ok((Self { server, network }, link, answers))
+        let socket = Self {
+            server,
+            network,
+            stopper,
+        };
+        Ok((socket, link, answers))
     }
 
     /// What it says of the network, and the way to cut it.
     #[must_use]
     pub fn network(&self) -> NetworkWatch {
         self.network.clone()
+    }
+
+    /// The way to have a program stopped.
+    #[must_use]
+    pub fn stopper(&self) -> Stopper {
+        self.stopper.clone()
     }
 
     /// Stops waiting, and closes the connection.
@@ -117,6 +132,7 @@ struct Actors {
     link: ActorLink,
     sender: SyncSender<Answer>,
     network: NetworkWatch,
+    stopper: Stopper,
 }
 
 impl Actors {
@@ -136,8 +152,7 @@ impl Actors {
                         tracing::warn!("an answer of tw-act was dropped: too many wait");
                     }
                 }
-                // Nobody asks for it yet.
-                Reply::Named(_) => tracing::warn!("tw-act answered what was not asked"),
+                Reply::Named(answer) => self.stopper.answered(answer),
                 Reply::Network(answer) => self.network.answered(answer, Timestamp::now()),
             }
         }
@@ -174,6 +189,7 @@ impl Service for Actors {
         let ended = self.listen(&stream);
         self.link.set(None);
         self.network.left();
+        self.stopper.left();
         match ended {
             Ok(()) => tracing::info!("tw-act left"),
             Err(error) => tracing::warn!(%error, "closed the connection of tw-act"),
