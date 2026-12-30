@@ -56,5 +56,6 @@ mod thread;
 pub mod watchdog;
 #[cfg(unix)]
 pub mod web;
+pub mod work;
 #[cfg(unix)]
 pub mod writes;

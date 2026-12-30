@@ -1,7 +1,8 @@
 # Writes each new record of the logs that are watched, one per line: the number of the log, that of the record, then the record.
 # Also asks Windows to write there who opens or changes the files of a list, and what is added to the keys that start with a session (ADR 0034).
 # Also says which programs wait on a port (ADR 0037), which go to other machines (ADR 0040), which processes read a file of the list (ADR 0047), and who listens to
-# the keyboard, records the screen or reads what is copied (ADR 0048). And what the maker of each program that runs wrote in it (ADR 0052).
+# the keyboard, records the screen or reads what is copied (ADR 0048). And what the maker of each program that runs wrote in it (ADR 0052), and who keeps the
+# processor busy (ADR 0058).
 # Started by tw-sensor, which puts values in place of the words in capitals below. No quote other than ' can be used here,
 # and no command of a module.
 $ErrorActionPreference = 'Stop'
@@ -67,14 +68,14 @@ function Started($record) {
     # For the one who started it, unless it says for whom.
     if ($user -eq 'S-1-0-0') { $user = $said[0].Value }
     Remember ([int]$said[4].Value) $record.TimeCreated (About $said[7].Value $user $said[5].Value $said[8].Value)
-    if ($control) { Runs $said[4].Value $said[7].Value $user (Long $said[5].Value) }
+    if ($control) { Runs $said[4].Value $said[7].Value $user (Long $said[5].Value) $(if ($said.Count -gt 13) { $said[13].Value }) }
 }
 
-# What each program says that it is: a tool that lets someone control this machine can have any name.
+# What each program says that it is: a tool that lets someone control this machine can have any name, and so can a miner.
 $makers = @{}
 $ofWindows = '^C:\\Windows\\(System32|SysWOW64|WinSxS|servicing|SystemApps|Microsoft\.NET)\\'
 
-function Runs($id, $from, $user, $path) {
+function Runs($id, $from, $user, $path, $by) {
     if ($path -notlike '?:\*' -or ($path -match $ofWindows -and $path -notmatch '\\(msra|quickassist|rserver3)\.exe$')) { return }
     $text = '|'
     try {
@@ -89,18 +90,22 @@ function Runs($id, $from, $user, $path) {
         }
         $text = $one.Text
     } catch { }
-    $out.WriteLine('& {0} {1} {2} {3}|{4}', $id, $from, $user, $path, $text)
+    if (-not $by) { $by = 'unknown' }
+    $out.WriteLine('& {0} {1} {2} {3}|{4}|{5}', $id, $from, $user, $path, $text, $by)
 }
 
 # Those that run already.
 function RunNow {
     $search = [Management.ManagementObjectSearcher]::new('SELECT Handle, ProcessId, ParentProcessId, ExecutablePath FROM Win32_Process')
-    foreach ($one in $search.Get()) {
+    $all = @($search.Get())
+    $paths = @{}
+    foreach ($one in $all) { $paths[$one.ProcessId] = $one.ExecutablePath }
+    foreach ($one in $all) {
         $path = $one.ExecutablePath
         if (-not $path -or $path -match $ofWindows) { continue }
         $user = '-'
         try { $user = $one.GetOwnerSid().Sid } catch { }
-        Runs $one.ProcessId $one.ParentProcessId $user $path
+        Runs $one.ProcessId $one.ParentProcessId $user $path $paths[$one.ParentProcessId]
     }
 }
 
@@ -412,6 +417,49 @@ function LookAtConnections {
     }
 }
 
+# How long each process had the processor at the last look, and for how many looks in a row it took about a quarter of it, or nearly a whole one of those there are.
+$works = @{}
+$worksAt = [long]0
+
+# Says who does it for ten minutes, with the machines that it is connected to.
+function Works($id) {
+    $search = [Management.ManagementObjectSearcher]::new('root\StandardCimv2', 'SELECT RemoteAddress FROM MSFT_NetTCPConnection WHERE State = 5 AND OwningProcess = ' + $id)
+    $to = @(foreach ($way in $search.Get()) { $way.RemoteAddress -replace '%.*' })
+    if ($to.Count -eq 0) { return }
+    $process = [wmi]('Win32_Process.Handle=''' + $id + '''')
+    if (-not $process.ExecutablePath) { return }
+    $by = 'unknown'
+    try {
+        $above = [wmi]('Win32_Process.Handle=''' + $process.ParentProcessId + '''')
+        # Its number may be that of another by now.
+        if ($above.ExecutablePath -and $above.CreationDate -le $process.CreationDate) { $by = $above.ExecutablePath }
+    } catch { }
+    $who = About $process.ParentProcessId $process.GetOwnerSid().Sid $process.ExecutablePath $process.CommandLine
+    $out.WriteLine('% {0} {1} {2}|{3}', ($to[0..19] -join ','), $id, $who, $by)
+}
+
+function LookAtWork {
+    $now = [Diagnostics.Stopwatch]::GetTimestamp()
+    $much = [Math]::Max(0.8, [Environment]::ProcessorCount * 0.22) * ($now - $worksAt) / [Diagnostics.Stopwatch]::Frequency
+    $before = $works
+    $script:works = @{}
+    $script:worksAt = $now
+    foreach ($one in [Diagnostics.Process]::GetProcesses()) {
+        try {
+            $id = $one.Id
+            if ($id -le 4) { continue }
+            $used = $one.TotalProcessorTime.TotalSeconds
+            $last = $before[$id]
+            $times = if ($null -ne $last -and $used - $last.Used -ge $much) { $last.Times + 1 } else { 0 }
+            $script:works[$id] = @{ Used = $used; Times = $times }
+            if ($times -gt 0 -and $times % 10 -eq 0) { Works $id }
+        }
+        catch [IO.IOException] { throw }
+        catch { }
+        finally { $one.Dispose() }
+    }
+}
+
 # Who listens to the keyboard, records the screen or reads what is copied: Windows says it to whoever asks two of its sources, in a file. No key and nothing that
 # is copied is in it. A file that is full gives way to the other one: Number says which. Read is how many of its records were, and Size how long it was.
 $trace = @{ Number = 0; File = ''; Read = 0; Size = [long]0; Next = 6; Copied = [DateTime]::MinValue; By = 0 }
@@ -523,6 +571,7 @@ $connections = CONNECTIONS
 $listeners = LISTENERS
 $control = CONTROL
 $ports = PORTS
+$working = WORK
 $deaf = 0
 $blind = $false
 $listed = $null
@@ -574,6 +623,9 @@ while (-not $parent.HasExited) {
             if ($tells -ne $false) { $out.WriteLine('> !') }
             $tells = $false
         }
+    }
+    if ($working -and $turn % 120 -eq 60) {
+        try { LookAtWork } catch [IO.IOException] { exit 3 } catch { }
     }
     if ($listeners -and $turn -ge $trace.Next) {
         try { LookAtListeners; $deaf = 0 }
