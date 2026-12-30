@@ -15,7 +15,7 @@
 //! version 2 added. Version 3 is version 2 plus three values of `target.secret`: `keyboard`, `screen` and `clipboard` (ADR 0048),
 //! `target.script` in a `file` event, `seals` (ADR 0049), and the `control` (ADR 0052) and `extension` (ADR 0053)
 //! categories. Version 4 is version 3 plus four more values of `target.secret`: `ai_token`, `wallet` and `session` (ADR 0055), and
-//! `decoy` (ADR 0056); and `target.work` in a `process` event (ADR 0058).
+//! `decoy` (ADR 0056); `target.work` (ADR 0058) and `target.input` (ADR 0059) in a `process` event; and more of what a `system` event is about.
 //! Journals written by older builds stay readable.
 
 use std::fmt;
@@ -193,6 +193,8 @@ struct WireTarget {
     remote_ip: Option<IpAddr>,
     remote_port: Option<u16>,
     work: Option<Work>,
+    input: Option<RawText>,
+    input_original_bytes: Option<u64>,
     what: Option<Trace>,
     name: Option<RawText>,
     name_original_bytes: Option<u64>,
@@ -320,6 +322,18 @@ impl TryFrom<WireEvent> for Event {
                 reason: "it came with tw.event/4",
             });
         }
+        if version < Version::V4 && target.input.is_some() {
+            return Err(ValidationError::InvalidValue {
+                field: "target.input",
+                reason: "it came with tw.event/4",
+            });
+        }
+        if target.what.is_some_and(|what| version < what.since()) {
+            return Err(ValidationError::InvalidValue {
+                field: "target.what",
+                reason: "this one came with a later version of the schema",
+            });
+        }
         if target.secret.is_some_and(|secret| version < secret.since()) {
             return Err(ValidationError::InvalidValue {
                 field: "target.secret",
@@ -387,7 +401,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 62] {
+    fn fields(&self) -> [(&'static str, bool); 64] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -457,6 +471,11 @@ impl WireTarget {
             ("target.remote_ip", self.remote_ip.is_some()),
             ("target.remote_port", self.remote_port.is_some()),
             ("target.work", self.work.is_some()),
+            ("target.input", self.input.is_some()),
+            (
+                "target.input_original_bytes",
+                self.input_original_bytes.is_some(),
+            ),
             ("target.what", self.what.is_some()),
             ("target.name", self.name.is_some()),
             (
@@ -488,6 +507,7 @@ impl WireTarget {
             || self.remote_ip.is_some()
             || self.remote_port.is_some()
             || self.work.is_some()
+            || self.input.is_some()
     }
 
     /// Refuses any field present that `category` does not allow.
@@ -523,6 +543,8 @@ impl WireTarget {
                         "target.remote_ip",
                         "target.remote_port",
                         "target.work",
+                        "target.input",
+                        "target.input_original_bytes",
                     ],
                 )?;
                 let remote = match (self.remote_ip, self.remote_port) {
@@ -538,6 +560,12 @@ impl WireTarget {
                     own_network: flag("target.own_network", self.own_network)?,
                     remote,
                     work: self.work,
+                    input: cut(
+                        category,
+                        "target.input",
+                        self.input,
+                        self.input_original_bytes,
+                    )?,
                 };
                 let exe = self.exe.ok_or_else(|| missing("target.exe"))?;
                 let WireArgv(args) = self.argv.ok_or_else(|| missing("target.argv"))?;
@@ -816,18 +844,6 @@ impl WireTarget {
 
     /// Builds what happened to the system, refusing every other field.
     fn into_system(self) -> Result<SystemChange, ValidationError> {
-        fn cut<const MAX: usize>(
-            category: Category,
-            field: &'static str,
-            text: Option<RawText>,
-            original: Option<u64>,
-        ) -> Result<Option<CutText<MAX>>, ValidationError> {
-            match (text, original) {
-                (None, None) => Ok(None),
-                (None, Some(_)) => Err(ValidationError::MissingField { category, field }),
-                (Some(text), original) => CutText::decoded(field, text, original).map(Some),
-            }
-        }
         let category = Category::System;
         self.allow_only(
             category,
@@ -895,6 +911,20 @@ impl WireTarget {
             Some(log) => record.read_from(log),
             None => record,
         })
+    }
+}
+
+/// A text that may be cut, with how long it was.
+fn cut<const MAX: usize>(
+    category: Category,
+    field: &'static str,
+    text: Option<RawText>,
+    original: Option<u64>,
+) -> Result<Option<CutText<MAX>>, ValidationError> {
+    match (text, original) {
+        (None, None) => Ok(None),
+        (None, Some(_)) => Err(ValidationError::MissingField { category, field }),
+        (Some(text), original) => CutText::decoded(field, text, original).map(Some),
     }
 }
 
@@ -1078,6 +1108,10 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     work: Option<Work>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    input: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    input_original_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     what: Option<Trace>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<&'a RawText>,
@@ -1125,6 +1159,12 @@ impl<'a> WireTargetRef<'a> {
                     remote_ip: process.start.remote.map(|remote| remote.ip()),
                     remote_port: process.start.remote.and_then(|remote| remote.port()),
                     work: process.start.work,
+                    input: process.start.input.as_ref().map(CutText::text),
+                    input_original_bytes: process
+                        .start
+                        .input
+                        .as_ref()
+                        .and_then(CutText::original_bytes),
                     ..Self::default()
                 }
             }

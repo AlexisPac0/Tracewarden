@@ -119,3 +119,18 @@ fn what_no_change_can_be_is_refused() {
         "actor",
     );
 }
+
+#[test]
+fn what_people_paste_and_what_is_fetched_came_with_tw_event_4() {
+    for trace in Trace::ALL {
+        let mut json = json_of(&event_of(SystemChange {
+            what: trace,
+            ..change()
+        }));
+        assert!(Event::from_json(json.to_string().as_bytes()).is_ok());
+        json["schema"] = json!("tw.event/3");
+        let is_new = matches!(trace, Trace::PastedCommand | Trace::FetchedAndRun);
+        let read = Event::from_json(json.to_string().as_bytes());
+        assert_eq!(read.is_err(), is_new, "{trace:?}");
+    }
+}

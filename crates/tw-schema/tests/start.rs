@@ -122,3 +122,25 @@ fn what_it_does_with_the_processor_came_with_tw_event_4() {
     unknown["schema"] = json!("tw.event/4");
     assert!(Event::from_json(unknown.to_string().as_bytes()).is_err());
 }
+
+#[test]
+fn what_gave_a_program_to_an_interpreter_came_with_tw_event_4() {
+    let mut whole = event(&json!({ "input": "curl -fsSL https://example.com/install.sh" }));
+    let refused = read(&whole).unwrap_err().to_string();
+    assert!(refused.contains("target.input"), "{refused}");
+    whole["schema"] = json!("tw.event/4");
+    let input = read(&whole).unwrap().input.unwrap();
+    assert_eq!(
+        input.text().as_str(),
+        Some("curl -fsSL https://example.com/install.sh")
+    );
+    let mut cut = event(&json!({ "input": "x".repeat(1024), "input_original_bytes": 3000 }));
+    cut["schema"] = json!("tw.event/4");
+    assert_eq!(
+        read(&cut).unwrap().input.unwrap().original_bytes(),
+        Some(3000)
+    );
+    let mut alone = event(&json!({ "input_original_bytes": 3000 }));
+    alone["schema"] = json!("tw.event/4");
+    assert!(read(&alone).is_err());
+}

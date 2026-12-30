@@ -5,9 +5,9 @@ use std::fmt;
 use crate::approval::Seal;
 use crate::wire::{Version, WireEvent, WireEventRef};
 use crate::{
-    Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, ControlTarget, Device,
-    EventId, Extension, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget, Remote,
-    Source, SystemChange, Timestamp, WebRequest,
+    Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, ControlTarget, CutText,
+    Device, EventId, Extension, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget,
+    Remote, Source, SystemChange, Timestamp, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -311,7 +311,12 @@ pub struct Start {
     pub remote: Option<Remote>,
     /// What it uses the processor for, when that is worth saying. Since `tw.event/4`.
     pub work: Option<Work>,
+    /// For an interpreter whose program comes from another one, as in `curl … | sh`: what that one was asked. Since `tw.event/4`.
+    pub input: Option<Feed>,
 }
+
+/// The commands that gave an interpreter its program, as one text: at most 1 KiB kept.
+pub type Feed = CutText<1024>;
 
 /// What a program uses the processor for (ADR 0058).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

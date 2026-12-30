@@ -63,5 +63,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0056](0056-false-secrets.md) | False secrets that nobody has a reason to open | Accepted |
 | [0057](0057-booby-trapped-projects.md) | Projects that run something when they are opened | Accepted |
 | [0058](0058-mining.md) | Miners of cryptocurrency | Accepted |
+| [0059](0059-pasted-commands.md) | Commands that pages have people paste | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
