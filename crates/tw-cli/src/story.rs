@@ -14,6 +14,9 @@ use crate::language::Language;
 use crate::status::{self, escape, plural};
 use crate::words::{Tale, Words};
 
+/// Why an alert has no story.
+pub(crate) const NO_STORY: &str = "there is no story for this alert: either no alert has this number, or it is about no program that Tracewarden saw, or it is too old";
+
 /// A story as it is told: one thing after the other.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Told {
@@ -164,7 +167,7 @@ fn names(programs: &[StoryProgram]) -> HashMap<u32, String> {
 pub fn show(socket: &Path, alert: u64, json: bool) -> Result<String, String> {
     let story = status::story(socket, alert).map_err(|error| error.to_string())?;
     let Some(story) = story else {
-        return Err("there is no story for this alert: either no alert has this number, or it is about no program that Tracewarden saw, or it is too old".to_owned());
+        return Err(NO_STORY.to_owned());
     };
     if json {
         return serde_json::to_string_pretty(&story)

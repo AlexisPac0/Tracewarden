@@ -21,6 +21,7 @@ path = "src/notify_main.rs"
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tw-api.workspace = true
 tw-audit.workspace = true
 tw-deception.workspace = true

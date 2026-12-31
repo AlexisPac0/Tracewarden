@@ -3504,6 +3504,7 @@ dependencies = [
  "nix",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tw-api",
  "tw-audit",
  "tw-deception",

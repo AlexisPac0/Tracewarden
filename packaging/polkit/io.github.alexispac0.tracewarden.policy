@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
-<!-- What the desktop says when the application asks for a password (ADR 0049, ADR 0051). It is asked each time, and the whole command is shown. -->
+<!-- What the desktop says when the application asks for a password (ADR 0049, ADR 0051, ADR 0063). It is asked each time, and the whole command is shown. -->
 <policyconfig>
   <vendor>Tracewarden</vendor>
   <vendor_url>https://github.com/AlexisPac0/Tracewarden</vendor_url>
@@ -31,5 +31,19 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tracewarden</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">internet</annotate>
+  </action>
+  <!-- Only for what is of the system: what is in a home is set aside by its owner, without a password (ADR 0063). -->
+  <action id="io.github.alexispac0.tracewarden.clean">
+    <description>Set aside what starts a program again</description>
+    <description xml:lang="fr">Mettre de côté ce qui relance un programme</description>
+    <message>To set aside what the system starts, or to put it back, the password of an administrator is needed: $(command_line)</message>
+    <message xml:lang="fr">Pour mettre de côté ce que le système démarre, ou le remettre, il faut le mot de passe d’un administrateur : $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/tracewarden</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">clean</annotate>
   </action>
 </policyconfig>
