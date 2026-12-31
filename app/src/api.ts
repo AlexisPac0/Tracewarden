@@ -298,6 +298,23 @@ export type Aside = {
   of_system: boolean;
 };
 
+/** The packages that are installed, compared with the list of those that are malicious (ADR 0065). */
+export type Packages = {
+  bad: {
+    registry: "npm" | "pypi";
+    name: string;
+    version: string;
+    folder: string;
+    /** An honest package that someone took over for a while. */
+    only_this_version: boolean;
+  }[];
+  looked_at: number;
+  is_cut: boolean;
+  list_made: number;
+  list_names: number;
+  is_old: boolean;
+};
+
 /** What a notification that was clicked is about. */
 export type Asked = { screen: "home" | "alerts" | "machine"; alert: number | null };
 
@@ -347,6 +364,10 @@ export type Api = {
   aside(): Promise<Aside[]>;
   /** Puts one back where it was. */
   putBack(id: string): Promise<void>;
+  /** Compares the packages with the list, or `null` if it was never downloaded. It opens no connection. */
+  packages(): Promise<Packages | null>;
+  /** Downloads the list. Nothing about this machine is sent. */
+  updatePackages(): Promise<void>;
 };
 
 export const tauri: Api = {
@@ -374,6 +395,8 @@ export const tauri: Api = {
   setAside: (seq, ids) => invoke("set_aside", { seq, ids }),
   aside: () => invoke("aside"),
   putBack: (id) => invoke("put_back", { id }),
+  packages: () => invoke("packages"),
+  updatePackages: () => invoke("update_packages"),
 };
 
 /** What went wrong, whatever was thrown. */

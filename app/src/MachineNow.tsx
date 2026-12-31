@@ -15,6 +15,7 @@ import {
 import { Decoys } from "./Decoys";
 import { Words } from "./Markdown";
 import { Approvals, ItIsNormal } from "./Normal";
+import { Packages } from "./Packages";
 import { Projects } from "./Projects";
 import { Command, Level } from "./parts";
 import { Stopped } from "./Stopped";
@@ -37,9 +38,13 @@ type Props = {
     | "projects"
     | "aside"
     | "putBack"
+    | "packages"
+    | "updatePackages"
   >;
   /** Once something was approved, taken back, or let go on. */
   approved: () => void;
+  /** Opens a sheet. */
+  read: (topic: string) => void;
   state: State;
   machine: Machine | undefined;
   score: Score | undefined;
@@ -47,7 +52,7 @@ type Props = {
 };
 
 /** What the machine does now, and how well it is closed. */
-export function MachineNow({ api, approved, state, machine, score, now }: Props) {
+export function MachineNow({ api, approved, read, state, machine, score, now }: Props) {
   const text = useText();
   return (
     <main className="home">
@@ -59,6 +64,7 @@ export function MachineNow({ api, approved, state, machine, score, now }: Props)
       <Devices state={state} now={now} />
       <Decoys api={api} />
       <Projects api={api} />
+      <Packages api={api} read={read} now={now} />
       <Approvals approvals={state.approvals} takeBack={api.takeBack} done={approved} now={now} />
       {score && <Security score={score} />}
       {state.profile.name && <WhatItIs profile={state.profile} />}
