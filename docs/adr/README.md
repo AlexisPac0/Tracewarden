@@ -68,5 +68,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0061](0061-stopping-a-program-from-its-alert.md) | Stopping a program from its alert | Accepted |
 | [0062](0062-the-story-of-an-alert.md) | The story of an alert | Accepted |
 | [0063](0063-setting-aside.md) | Setting aside what starts a program again | Accepted |
+| [0064](0064-downloaded-programs.md) | The first run of a downloaded program | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).
