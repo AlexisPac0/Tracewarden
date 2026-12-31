@@ -37,6 +37,7 @@ mod id;
 mod log_record;
 mod port;
 mod raw;
+pub mod stopping;
 mod system;
 mod text;
 mod timestamp;

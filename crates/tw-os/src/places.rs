@@ -11,6 +11,8 @@ mod here {
     pub const CONFIG: &str = "/etc/tracewarden/config.toml";
     /// What the owner said is normal (ADR 0049).
     pub const APPROVALS: &str = "/etc/tracewarden/approvals.json";
+    /// What is stopped for real (ADR 0066).
+    pub const STOPPING: &str = "/etc/tracewarden/stopping.json";
     /// The detection rules.
     pub const RULES: &str = "/etc/tracewarden/rules";
     /// The journal of events.
@@ -43,6 +45,8 @@ mod here {
     pub const CONFIG: &str = r"C:\ProgramData\Tracewarden\config.toml";
     /// What the owner said is normal (ADR 0049).
     pub const APPROVALS: &str = r"C:\ProgramData\Tracewarden\approvals.json";
+    /// What is stopped for real (ADR 0066).
+    pub const STOPPING: &str = r"C:\ProgramData\Tracewarden\stopping.json";
     /// The detection rules.
     pub const RULES: &str = r"C:\Program Files\Tracewarden\rules";
     /// The journal of events.
@@ -71,7 +75,7 @@ mod here {
 
 pub use here::{
     ACT_LOG, ACT_SOCKET, API_SOCKET, APPROVALS, ASIDE, BANS, CONFIG, CORE_LOG, DEVICES, EXTENSIONS,
-    JOURNAL, RULES, SENSOR_SOCKET, SENSOR_STATE,
+    JOURNAL, RULES, SENSOR_SOCKET, SENSOR_STATE, STOPPING,
 };
 
 /// The local socket of the window that this user has open; `None` if there is no folder that is theirs alone.

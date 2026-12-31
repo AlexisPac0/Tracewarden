@@ -50,6 +50,7 @@ pub mod seal;
 pub mod secrets;
 pub mod service;
 pub mod stop;
+mod stopping;
 pub mod xml;
 
 #[cfg(unix)]

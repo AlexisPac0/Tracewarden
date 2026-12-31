@@ -347,11 +347,11 @@ fn ransomware_is_simulated_until_the_owner_says_otherwise() {
     let dir = tempfile::tempdir().unwrap();
     let load = |text: &str| CoreConfig::load(&write(dir.path(), text));
     let default = load("").unwrap().ransomware;
-    assert_eq!(default.mode, PauseMode::Simulate);
+    assert_eq!(default.mode, None, "what the owner chose, or a simulation");
     assert_eq!(default.allowed_uid, 0);
     for (text, mode) in [("pause", PauseMode::Pause), ("off", PauseMode::Off)] {
         let read = load(&format!("[ransomware]\nmode = \"{text}\"\n")).unwrap();
-        assert_eq!(read.ransomware.mode, mode);
+        assert_eq!(read.ransomware.mode, Some(mode));
     }
     for bad in [
         "mode = \"kill\"",
@@ -369,14 +369,10 @@ fn ransomware_is_simulated_until_the_owner_says_otherwise() {
 fn a_theft_is_simulated_until_the_owner_says_otherwise() {
     let dir = tempfile::tempdir().unwrap();
     let load = |text: &str| CoreConfig::load(&write(dir.path(), text));
-    assert_eq!(load("").unwrap().theft.mode, PauseMode::Simulate);
+    assert_eq!(load("").unwrap().theft.mode, None);
     let read = load("[theft]\nmode = \"pause\"\n").unwrap();
-    assert_eq!(read.theft.mode, PauseMode::Pause);
-    assert_eq!(
-        read.ransomware.mode,
-        PauseMode::Simulate,
-        "each has its own"
-    );
+    assert_eq!(read.theft.mode, Some(PauseMode::Pause));
+    assert_eq!(read.ransomware.mode, None, "each has its own");
     for bad in ["mode = \"end\"", "mode = \"cut\"", "socket = \"/x\""] {
         assert!(load(&format!("[theft]\n{bad}\n")).is_err(), "{bad}");
     }

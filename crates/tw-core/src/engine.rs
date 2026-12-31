@@ -261,6 +261,7 @@ fn run(
 ) -> EngineReport {
     let mut next_check = clock.monotonic();
     let mut engine = Engine::new(setup, alerts, next_check, clock.wall());
+    engine.pauses.look(next_check, clock.wall());
     shown.show(engine.status());
     shown_bans.show(engine.bans.status(clock.wall()));
     shown_pauses.show(engine.pauses.status());
@@ -277,6 +278,7 @@ fn run(
             shown_pauses.show(engine.pauses.status());
         }
         let now = clock.monotonic();
+        engine.pauses.look(now, clock.wall());
         engine.approved.look(now);
         if let Some(approvals) = engine.approved.news() {
             shown_approvals.show(approvals);
