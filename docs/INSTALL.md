@@ -20,7 +20,7 @@ The same way updates it. To remove it: the settings of Windows, Apps, Tracewarde
 
 ### If Defender stops it
 
-Microsoft Defender takes two programs of 0.3.0, `tw-core.exe` and `tw-sensor.exe`, for a thief: `Trojan:Win32/Cryware.B` (seen on 30 December 2026, with the signatures 1.469.41.0). It finds 0.1.0 and 0.2.1 clean. These two hold the list of the wallets that
+Microsoft Defender takes two programs of 0.3.0 and 0.4.0, `tw-core.exe` and `tw-sensor.exe`, for a thief: `Trojan:Win32/Cryware.B` (seen on 31 December 2026, on Windows 11). It finds 0.1.0 and 0.2.1 clean. These two hold the list of the wallets that
 thieves look for, because that is what they guard (TW-FIL-021). Nothing is hidden or changed to get past Defender, and the installation never asks it to look away.
 
 **Do not turn Defender off for Tracewarden.** Remove it in the settings of Windows, Apps, then install [0.2.1](https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.2.1): your settings are kept. Then [tell us](https://github.com/AlexisPac0/Tracewarden/issues), with the version of the signatures, that Windows Security shows under
