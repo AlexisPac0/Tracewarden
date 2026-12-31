@@ -56,7 +56,7 @@ And when you ask:
 | `tracewarden story NUMBER` | What happened around an alert: what started its program, and what each did. The application shows it too |
 | `tracewarden stop NUMBER` | Stop the program of an alert, with all that it started. Also a button of the application |
 | `tracewarden clean NUMBER` | What would start the program of an alert again, and set it aside. Nothing is deleted. Also a button of the application |
-| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 38 sheets, in English and in French |
+| `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 39 sheets, in English and in French |
 
 ## Why Tracewarden
 

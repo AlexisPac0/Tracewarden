@@ -1,0 +1,17 @@
+# The sensor tells it once for each file: ADR 0064. On Windows, one whose maker is known to it is left out: it has a name to answer for.
+format = "tw.rule/2"
+id = "TW-EXE-026"
+title = "A downloaded program runs for the first time"
+severity = "medium"
+attack = ["T1204.002"]                  # User Execution: Malicious File
+learn = "downloaded-programs"
+category = "process"
+about = ["target.downloaded_from", "target.script", "target.exe", "actor.exe"]
+
+[[match]]
+field = "target.downloaded_from"
+present = true
+
+[[match]]
+field = "target.signed_by"
+present = false

@@ -265,6 +265,8 @@ const en = {
     "target.script": "Script",
     "target.name": "Name, or started by",
     "target.command": "Command",
+    "target.downloaded_from": "Comes from",
+    "target.signed_by": "Signed by",
   } as Record<string, string>,
   values: {
     create: "created",
@@ -291,6 +293,7 @@ const en = {
     folder: "a folder of this machine",
     policy: "a rule for the browsers of this machine",
     program: "another program",
+    unknown: "a site that the browser did not write down",
   } as Record<string, string>,
   startedBy: "Started by",
   count: "How many",
@@ -722,6 +725,8 @@ const fr: Text = {
     "target.script": "Script",
     "target.name": "Nom, ou lancé par",
     "target.command": "Commande",
+    "target.downloaded_from": "Vient de",
+    "target.signed_by": "Signé par",
   },
   values: {
     create: "créé",
@@ -748,6 +753,7 @@ const fr: Text = {
     folder: "un dossier de cette machine",
     policy: "une règle pour les navigateurs de cette machine",
     program: "un autre programme",
+    unknown: "un site que le navigateur n’a pas noté",
   },
   startedBy: "Lancé par",
   count: "Combien",
