@@ -115,9 +115,20 @@ impl Memory {
                     Some(self.started(actor, target, at))
                 }
                 Target::Process(target) => {
-                    let work = target.start.work?;
-                    let number = self.of(actor, None);
-                    self.add(number, did(at, "works", work.as_str()))
+                    let start = &target.start;
+                    let what = match (start.work, &start.downloaded_from) {
+                        (Some(work), _) => did(at, "works", work.as_str()),
+                        (None, Some(from)) => did(at, "came", &raw(from)),
+                        (None, None) => return None,
+                    };
+                    // The actor is what ran there before, or its parent: the program is the target.
+                    let runs = Process {
+                        pid: start.pid.unwrap_or(actor.pid),
+                        exe: target.exe.clone(),
+                        ..actor.clone()
+                    };
+                    let number = self.of(&runs, start.script.as_ref().map(FilePath::as_str));
+                    self.add(number, what)
                 }
                 Target::File(file) => {
                     let script = file.script.as_ref().map(FilePath::as_str);

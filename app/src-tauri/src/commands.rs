@@ -57,7 +57,7 @@ pub fn machine() -> MachineView {
 /// What happened around the alert `seq`, if it is still known (ADR 0062).
 #[tauri::command(async)]
 pub fn story(seq: u64) -> Result<Option<story::Told>, Failure> {
-    let story = status::story(Path::new(tw_api::DEFAULT_SOCKET), seq)?;
+    let story = story::of(Path::new(tw_api::DEFAULT_SOCKET), seq)?;
     Ok(story.as_ref().map(story::tell))
 }
 

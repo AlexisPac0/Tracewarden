@@ -963,6 +963,10 @@
       "starts": {
         "_": "starts"
       },
+      "came": {
+        "_": "comes from {which}",
+        "unknown": "was downloaded: its browser did not write from where"
+      },
       "read": {
         "_": "reads a secret",
         "browser": "reads the passwords of the browser",
