@@ -8,7 +8,7 @@
 ///
 /// Bump the number on any breaking change and record the change in an ADR. Decoding also
 /// reads every earlier version, each with its own rules, so old journals stay readable.
-pub const SCHEMA_VERSION: &str = "tw.event/4";
+pub const SCHEMA_VERSION: &str = "tw.event/5";
 
 /// Largest JSON encoding of a valid event, in bytes.
 ///
@@ -50,8 +50,8 @@ pub use control::ControlTarget;
 pub use device::{Device, DeviceId, DeviceKind, DeviceKinds};
 pub use error::{JsonError, ValidationError};
 pub use event::{
-    Body, Category, Container, Event, Feed, FileTarget, KNOWN_START, Process, ProcessTarget,
-    Secret, Start, Target, Work,
+    Body, Category, Container, Event, Feed, FileTarget, KNOWN_START, MAX_ADDRESS, Process,
+    ProcessTarget, Secret, Start, Target, UNKNOWN_ADDRESS, Work,
 };
 pub use extension::{Extension, Origin};
 pub use file_change::{Change, FileChange, FileKind, FileMode, FileState, Privilege};

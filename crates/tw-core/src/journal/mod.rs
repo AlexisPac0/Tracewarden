@@ -234,7 +234,7 @@ pub enum Entry {
 ///
 /// The chain is checked as entries are read: the iterator yields an error and stops at the
 /// first break. Events are decoded with the strict event decoder, which reads `tw.event/1` to
-/// `tw.event/4`, and alerts with the strict `tw.alert/1` decoder.
+/// `tw.event/5`, and alerts with the strict `tw.alert/1` decoder.
 ///
 /// # Errors
 ///

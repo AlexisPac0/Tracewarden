@@ -495,6 +495,7 @@ impl Teller {
             remote: record.remote.map(|(ip, port)| Remote::new(ip, Some(port))),
             work: mining::look(exe.as_str(), record.args.iter().map(String::as_str)),
             input,
+            ..Start::default()
         };
         let actor = Process {
             pid: record.pid,

@@ -116,6 +116,7 @@ fn what_it_does_with_the_processor_came_with_tw_event_4() {
         };
         assert_eq!(process.start.work, Some(work));
         let again: Value = serde_json::from_str(&read.to_json().unwrap()).unwrap();
+        whole["schema"] = json!("tw.event/5");
         assert_eq!(again, whole);
     }
     let mut unknown = event(&json!({ "work": "sleeping" }));
@@ -157,4 +158,29 @@ fn the_number_of_what_another_process_started_came_with_tw_event_4() {
     assert_eq!(again["target"], whole["target"]);
     whole["target"]["pid"] = json!(0);
     assert!(read(&whole).unwrap_err().contains("target.pid"));
+}
+
+#[test]
+fn where_a_program_was_downloaded_from_came_with_tw_event_5() {
+    let address = "https://github.com/x/y/releases/download/v1/y.exe";
+    let mut whole = event(&json!({ "downloaded_from": address, "signed_by": "Example, Inc." }));
+    whole["schema"] = json!("tw.event/4");
+    let refused = read(&whole).unwrap_err();
+    assert!(refused.contains("target.downloaded_from"), "{refused}");
+    whole["schema"] = json!("tw.event/5");
+    let start = read(&whole).unwrap();
+    assert_eq!(start.downloaded_from.unwrap().as_str(), Some(address));
+    assert_eq!(start.signed_by.unwrap().as_str(), Some("Example, Inc."));
+    let again = Event::from_json(whole.to_string().as_bytes()).unwrap();
+    let again: Value = serde_json::from_str(&again.to_json().unwrap()).unwrap();
+    assert_eq!(again["target"], whole["target"]);
+    for odd in [
+        json!({ "signed_by": "Example, Inc." }),
+        json!({ "downloaded_from": "" }),
+        json!({ "downloaded_from": "x".repeat(513) }),
+    ] {
+        let mut odd = event(&odd);
+        odd["schema"] = json!("tw.event/5");
+        assert!(read(&odd).is_err(), "{odd}");
+    }
 }

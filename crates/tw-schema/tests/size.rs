@@ -9,8 +9,8 @@ use tw_schema::alert::Sha256;
 use tw_schema::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, Change, CommandLine, Container,
     ContainerId, CutText, Device, DeviceId, DeviceKind, Event, EventId, Feed, FileChange, FileKind,
-    FileMode, FilePath, FileState, Hostname, Keyword, LogRecord, MAX_EVENT_JSON_BYTES, Outcome,
-    Privilege, Process, ProcessTarget, RawText, Remote, Sign, Source, Start, SystemChange,
+    FileMode, FilePath, FileState, Hostname, Keyword, LogRecord, MAX_ADDRESS, MAX_EVENT_JSON_BYTES,
+    Outcome, Privilege, Process, ProcessTarget, RawText, Remote, Sign, Source, Start, SystemChange,
     SystemName, Target, Timestamp, Trace, UserAgent, UserName, Verb, WebRequest, Work,
 };
 
@@ -55,6 +55,8 @@ fn worst_event() -> Event {
                     )),
                     work: Some(Work::MiningCommand),
                     input: Some(Feed::truncating(worst(Feed::MAX_LEN + 1))),
+                    downloaded_from: Some(RawText::new(worst(MAX_ADDRESS)).unwrap()),
+                    signed_by: Some(RawText::new(worst(MAX_ADDRESS)).unwrap()),
                 },
             }),
         },

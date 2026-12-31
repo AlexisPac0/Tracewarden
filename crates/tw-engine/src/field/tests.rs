@@ -37,6 +37,8 @@ fn samples() -> Vec<(Category, Event)> {
                 remote: Some(Remote::new("203.0.113.7".parse().unwrap(), Some(4444))),
                 work: Some(Work::Busy),
                 input: None,
+                downloaded_from: Some(RawText::new("https://a.example/x").unwrap()),
+                signed_by: Some(RawText::new("Example, Inc.").unwrap()),
             },
         }),
         Target::File(FileTarget {
