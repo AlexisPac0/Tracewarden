@@ -168,6 +168,15 @@ fn status() -> Status {
                 "time": "2026-12-22T21:15:00Z", "pid": 3100, "uid": 1000, "exe": "/usr/bin/bash", "role": "parent",
                 "rule": "TW-FIL-007", "paused": false, "outcome": "would have been paused",
             }],
+            "threats": [{
+                "threat": "ransomware", "is_written": false, "real_since": null,
+                "trial": {
+                    "since": "2026-12-08T09:00:00Z", "quiet_days": 1, "advised": 14, "would": 1,
+                    "last": { "time": "2026-12-22T21:15:00Z", "exe": "/usr/bin/bash" },
+                },
+            }, {
+                "threat": "theft", "is_written": false, "real_since": "2026-12-22T18:00:00Z", "trial": null,
+            }],
         },
     }))
     .unwrap()

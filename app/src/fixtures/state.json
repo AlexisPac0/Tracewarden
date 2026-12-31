@@ -275,5 +275,33 @@
       "others": 0
     }
   ],
-  "kept_out": []
+  "kept_out": [],
+  "stopping": {
+    "threats": [
+      {
+        "threat": "ransomware",
+        "mode": "simulate",
+        "is_written": false,
+        "real_since": null,
+        "trial": {
+          "quiet_days": 1,
+          "advised": 14,
+          "would": 1,
+          "last": {
+            "time": 1797974100000,
+            "program": "/usr/bin/bash"
+          }
+        }
+      },
+      {
+        "threat": "theft",
+        "mode": "pause",
+        "is_written": false,
+        "real_since": 1797962400000,
+        "trial": null
+      }
+    ],
+    "connected": true,
+    "trouble": ""
+  }
 }

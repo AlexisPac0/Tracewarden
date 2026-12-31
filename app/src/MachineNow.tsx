@@ -19,6 +19,7 @@ import { Packages } from "./Packages";
 import { Projects } from "./Projects";
 import { Command, Level } from "./parts";
 import { Stopped } from "./Stopped";
+import { Stopping } from "./Stopping";
 import { commands, fileName, onWindows } from "./system";
 import { useText } from "./text";
 import { when } from "./time";
@@ -40,6 +41,7 @@ type Props = {
     | "putBack"
     | "packages"
     | "updatePackages"
+    | "chooseStopping"
   >;
   /** Once something was approved, taken back, or let go on. */
   approved: () => void;
@@ -59,6 +61,7 @@ export function MachineNow({ api, approved, read, state, machine, score, now }: 
       <h1>{text.machine}</h1>
       <Stopped api={api} state={state} done={approved} now={now} />
       <Aside api={api} now={now} />
+      <Stopping api={api} stopping={state.stopping} done={approved} now={now} />
       {machine && <Capture machine={machine} approve={api.approveUser} approved={approved} />}
       {machine && <Ports ports={machine.ports} />}
       <Devices state={state} now={now} />

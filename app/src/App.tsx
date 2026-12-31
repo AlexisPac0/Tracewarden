@@ -117,6 +117,7 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
         score={score.data}
         waiting={waiting}
         look={look}
+        choose={() => setScreen("machine")}
         now={now}
       />
     );

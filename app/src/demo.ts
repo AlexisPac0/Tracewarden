@@ -31,6 +31,17 @@ export function stateAt(now: number): State {
     alerts: given.alerts.map((alert) => ({ ...alert, time: alert.time + moved })),
     activity: given.activity.map((slice) => ({ ...slice, at: slice.at + moved })),
     stopped: given.stopped.map((one) => ({ ...one, time: one.time + moved })),
+    stopping: {
+      ...given.stopping,
+      threats: given.stopping.threats.map((one) => ({
+        ...one,
+        real_since: one.real_since && one.real_since + moved,
+        trial: one.trial && {
+          ...one.trial,
+          last: one.trial.last && { ...one.trial.last, time: one.trial.last.time + moved },
+        },
+      })),
+    },
     devices: given.devices.map((device) => ({ ...device, since: device.since && device.since + moved })),
   };
 }
@@ -74,12 +85,27 @@ const those = async (list: Decoy[]) => {
 
 let aside: Aside[] = [];
 
+/** What is stopped for real there. */
+let real: Record<string, boolean> = {};
+
+function chosen(state: State): State {
+  const threats = state.stopping.threats.map((one) => {
+    const is = real[one.threat];
+    if (is === undefined) return one;
+    const trial = { quiet_days: 0, advised: 14, would: 0, last: null };
+    return is
+      ? { ...one, mode: "pause", real_since: Date.now(), trial: null }
+      : { ...one, mode: "simulate", real_since: null, trial };
+  });
+  return { ...state, stopping: { ...state.stopping, threats } };
+}
+
 /** Whether the list of packages was downloaded there. */
 let hasList = false;
 
 export const demo: Api = {
   follow: async () => {},
-  state: async () => stateAt(opened),
+  state: async () => chosen(stateAt(opened)),
   machine: async () => machine as Machine,
   score: async () => score as Score,
   sheets: async () => sheets,
@@ -114,6 +140,9 @@ export const demo: Api = {
   packages: async () => (hasList ? { ...(packages as Packages), list_made: Date.now() } : null),
   updatePackages: async () => {
     hasList = true;
+  },
+  chooseStopping: async (threats, is) => {
+    real = { ...real, ...Object.fromEntries(threats.map((one) => [one, is])) };
   },
   clean: async (seq) => ({ ...(clean as Looked), alert: seq }),
   setAside: async (seq, ids) => {

@@ -14,6 +14,7 @@ use tw_cli::{
 };
 use tw_os::control;
 use tw_os::network::KeptOut;
+use tw_schema::stopping::Threat;
 use tw_schema::{EventId, ToolName};
 
 use crate::admin;
@@ -238,6 +239,20 @@ pub fn let_in(program: String) -> Result<(), Failure> {
         .find(|kept| view::is_shown_as(kept, &program))
         .ok_or_else(|| Failure::other("it is not kept out any more".to_owned()))?;
     Ok(admin::run("resume", &[program.as_str().to_owned()])?)
+}
+
+/// Chooses whether `threats` are stopped for real, or only told, once an administrator agrees (ADR 0066).
+#[tauri::command(async)]
+pub fn choose_stopping(threats: Vec<String>, real: bool) -> Result<(), Failure> {
+    let known = Threat::ALL.map(Threat::as_str);
+    let mut args = vec![if real { "on" } else { "simulate" }.to_owned()];
+    match &*threats {
+        [one] if known.contains(&&**one) => args.push(one.clone()),
+        // Without a name, it is all of them.
+        all if known.iter().all(|name| all.iter().any(|one| one == name)) => {}
+        _ => return Err(Failure::other("nothing to choose about".to_owned())),
+    }
+    Ok(admin::run("stopping", &args)?)
 }
 
 /// The programs that are kept out of the network. On Linux, only their connections are closed.

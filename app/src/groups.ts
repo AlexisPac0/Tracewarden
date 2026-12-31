@@ -101,7 +101,7 @@ export function laneOf(feature: string): Lane | undefined {
     return "programs";
   if (/^TW-(NET|SVC)-/.test(feature)) return "network";
   if (feature.startsWith("TW-PHY-")) return "devices";
-  if (/^TW-(FIL|IDN|EXE)-/.test(feature) || /^TW-SELF-01[12]$/.test(feature)) return "files";
+  if (/^TW-(FIL|IDN|EXE)-/.test(feature) || /^TW-SELF-01[123]$/.test(feature)) return "files";
   return undefined;
 }
 
