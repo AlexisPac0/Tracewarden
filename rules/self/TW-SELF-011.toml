@@ -18,7 +18,12 @@ under = "/etc/tracewarden"
 field = "action"
 in = ["create", "modify", "attributes", "delete"]
 
-# TW-SELF-012 tells it. The second one is there for an instant, while the first is written.
+# TW-SELF-012 and TW-SELF-013 tell them. Those in `.new` are there for an instant, while the others are written.
 [[except]]
 field = "target.path"
-in = ["/etc/tracewarden/approvals.json", "/etc/tracewarden/approvals.new"]
+in = [
+    "/etc/tracewarden/approvals.json",
+    "/etc/tracewarden/approvals.new",
+    "/etc/tracewarden/stopping.json",
+    "/etc/tracewarden/stopping.new",
+]

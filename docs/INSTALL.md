@@ -261,13 +261,15 @@ On Windows, in a terminal of an administrator, without `sudo`.
 An alert says when photos, documents or text files turn to noise, five in a minute. It comes too late for those five:
 `tracewarden learn ransomware` says what to do, and is worth reading before it happens.
 
-Tracewarden can also pause the program, and with it the damage. At first it only says what it would have paused: `tracewarden pauses`. After two
-weeks without a mistake:
+Tracewarden can also pause the program, and with it the damage. **At first it only says what it would have paused.** It counts the days without a mistake, and after fourteen the application proposes to stop them for real. You can choose before:
 
-```toml
-[ransomware]
-mode = "pause"
+```sh
+tracewarden stopping                    # how the simulation goes
+sudo tracewarden stopping on            # ransomware and thieves of passwords are stopped, from now on
+sudo tracewarden stopping simulate      # back to being told
 ```
+
+If a program of yours is named, say that it is normal rather than wait: `sudo tracewarden approve NUMBER`. `mode` under `[ransomware]` in the configuration comes first, for whoever writes it there. See [ADR 0066](adr/0066-stopping-for-real.md).
 
 For a backup that encrypts file by file:
 
@@ -278,12 +280,7 @@ allow = ["/usr/bin/gpg"]
 
 ## Thieves of passwords
 
-An alert says when a program reads the passwords of your browser and goes to the Internet. Tracewarden can also stop it on the way. As above, it only says what it would have done at first. After two weeks without a mistake:
-
-```toml
-[theft]
-mode = "pause"             # "end" on Windows
-```
+An alert says when a program reads the passwords of your browser and goes to the Internet. Tracewarden can also stop it on the way. As above, it only says what it would have done at first, and `sudo tracewarden stopping on theft` stops it for real.
 
 - **On Linux**, the program is paused when it goes out, and its connections are closed. If it was you: `tracewarden resume NUMBER`, or a button of the application.
 - **On Windows**, which cannot pause, it is ended as soon as it reads, **and what it had not saved is lost**. Its program is then kept out of the network: `tracewarden resume PATH` as an administrator, or the same button. A script is kept out

@@ -14,6 +14,7 @@ use tw_api::{AlertStatus, AskedStatus, ShownValue};
 use tw_schema::ToolName;
 use tw_schema::alert::Value;
 use tw_schema::escape::is_printable;
+use tw_schema::stopping::Threat;
 
 use crate::capture::Spotted;
 use crate::language::Language;
@@ -38,6 +39,7 @@ pub struct Words {
     pub(crate) notice: Notice,
     pub(crate) story: Tale,
     clean: Clean,
+    stopping: Choosing,
     /// The home of whoever reads, in which a file is theirs.
     #[serde(skip)]
     home: String,
@@ -83,6 +85,16 @@ struct Network {
     /// Before a program that was shut out goes there again: one that read passwords, and one that its owner had stopped (ADR 0061).
     let_in: String,
     let_in_named: String,
+}
+
+/// What is asked in a window about what is stopped for real (ADR 0066).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Choosing {
+    on: String,
+    simulate: String,
+    /// The programs that each threat is about.
+    who: BTreeMap<String, String>,
 }
 
 /// The rest.
@@ -197,6 +209,19 @@ impl Words {
     #[must_use]
     pub fn put_back(&self, place: &str) -> String {
         self.clean.back.replace("{place}", place)
+    }
+
+    /// Asks whether to stop `threats` for real from now on, or only to say it.
+    #[must_use]
+    pub fn stopping(&self, threats: &[Threat], is_real: bool) -> String {
+        let said = &self.stopping;
+        let who = threats.iter().map(|threat| {
+            let name = threat.as_str();
+            said.who.get(name).map_or(name, String::as_str)
+        });
+        let who = who.collect::<Vec<_>>().join("\n");
+        let question = if is_real { &said.on } else { &said.simulate };
+        question.replace("{who}", &who)
     }
 
     /// The words for this session.

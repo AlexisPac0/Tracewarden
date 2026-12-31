@@ -808,6 +808,15 @@
       "what": "Quelque chose a été déclaré normal, ou ne l’est plus : ce qu’il fait ne lève plus d’alerte, ou en lève à nouveau.",
       "you": "Oui, si tu viens de le faire. La liste est dans Mon PC en ce moment, sous Ce que tu as déclaré normal."
     },
+    "TW-SELF-013": {
+      "title": "Ce qui est arrêté pour de vrai a changé",
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Normal si tu viens de choisir ce qui est arrêté pour de vrai, ou de changer d’avis.",
+      "what": "Ce que Tracewarden arrête tout seul a été choisi à nouveau : les ransomwares et les voleurs de mots de passe sont arrêtés pour de vrai, ou seulement signalés.",
+      "you": "Oui, si tu viens de le faire. Ce qu’il en est maintenant est dans Mon PC en ce moment, sous Ce qui est arrêté tout seul."
+    },
     "TW-SVC-001": {
       "title": "Plusieurs attaques web depuis une adresse",
       "facts": [
@@ -1167,5 +1176,13 @@
   "clean": {
     "aside": "Tracewarden va mettre ceci de côté, pour que ça ne démarre plus tout seul :\n\n{places}\n\nRien n’est supprimé, et tout peut être remis.\n\nContinuer ?",
     "back": "Ceci démarrera de nouveau tout seul :\n\n{place}\n\nNe le remets que si tu sais ce que c’est. Continuer ?"
+  },
+  "stopping": {
+    "on": "À partir de maintenant, ces programmes seront fermés tout seuls :\n\n{who}\n\nWindows ne sait pas mettre un programme en pause : ce qu’il n’avait pas enregistré est perdu quand il est fermé.\n\nContinuer ?",
+    "simulate": "À partir de maintenant, Tracewarden te préviendra seulement, et ne fermera plus ces programmes :\n\n{who}\n\nSi ce n’est pas toi qui l’as demandé, dis non.\n\nContinuer ?",
+    "who": {
+      "ransomware": "- ceux qui chiffrent tes fichiers",
+      "theft": "- ceux qui lisent tes mots de passe pour les emporter"
+    }
   }
 }

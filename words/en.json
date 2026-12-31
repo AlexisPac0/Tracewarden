@@ -734,6 +734,14 @@
       "what": "Something was said to be normal, or no longer is: what it does raises no alert, or raises some again.",
       "you": "Yes, if you just did it. The list is in My PC now, under What you said is normal."
     },
+    "TW-SELF-013": {
+      "facts": [
+        "{path:target.path} {action}"
+      ],
+      "tip": "Fine if you just chose what is stopped for real, or changed your mind.",
+      "what": "What Tracewarden stops by itself was chosen again: ransomware and thieves of passwords are stopped for real, or only told.",
+      "you": "Yes, if you just did it. How it is now is in My PC now, under What is stopped by itself."
+    },
     "TW-SVC-001": {
       "facts": [
         "From {text:target.source_ip}",
@@ -1055,5 +1063,13 @@
   "clean": {
     "aside": "Tracewarden will set this aside, so that it does not start by itself any more:\n\n{places}\n\nNothing is deleted, and it can be put back.\n\nGo on?",
     "back": "This will start by itself again:\n\n{place}\n\nPut it back only if you know what it is. Go on?"
+  },
+  "stopping": {
+    "on": "From now on, these programs will be closed by themselves:\n\n{who}\n\nWindows cannot pause a program: what one had not saved is lost when it is closed.\n\nGo on?",
+    "simulate": "From now on, Tracewarden will only tell you, and will not close these programs any more:\n\n{who}\n\nIf you did not ask for this, say no.\n\nGo on?",
+    "who": {
+      "ransomware": "- those that encrypt your files",
+      "theft": "- those that read your passwords to take them away"
+    }
   }
 }

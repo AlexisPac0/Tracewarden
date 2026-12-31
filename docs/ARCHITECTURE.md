@@ -24,7 +24,7 @@ reuses the engine and the checks in a single process, without any daemon.
 3. `tw-sensor` leaves out what repeats, and writes the rest as an event.
 4. `tw-core` appends it to the journal, updates the provenance graph and evaluates the rules.
 5. An alert is correlated with earlier ones and gets a confidence score, its ATT&CK technique and its learning sheet.
-6. If a response is configured, `tw-core` asks `tw-act`, or only simulates it. Bans are simulated ([ADR 0019](adr/0019-bans-simulated-first.md)): `tw_core::bans` decides whom to ban, and `tracewarden bans` shows it. Ransomware and thieves of passwords are stopped if the owner asked for it: `tw_core::pauses` decides, and `tw-act` checks.
+6. If a response is configured, `tw-core` asks `tw-act`, or only simulates it. Bans are simulated ([ADR 0019](adr/0019-bans-simulated-first.md)): `tw_core::bans` decides whom to ban, and `tracewarden bans` shows it. Ransomware and thieves of passwords are stopped if the owner asked for it ([ADR 0066](adr/0066-stopping-for-real.md)): `tw_core::pauses` decides, and `tw-act` checks.
 7. The notification goes out and the alert shows in the interfaces.
 
 ## Event schema

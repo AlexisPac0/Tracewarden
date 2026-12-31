@@ -1,6 +1,6 @@
 # Réglages du système
 
-Pour les alertes TW-FIL-001, TW-IDN-009, TW-SELF-011 et TW-SELF-012.
+Pour les alertes TW-FIL-001, TW-IDN-009, TW-SELF-011, TW-SELF-012 et TW-SELF-013.
 
 ## Ce qui s'est passé
 
@@ -12,6 +12,7 @@ Un fichier qui décide comment la machine se défend n'est plus comme avant.
 | TW-IDN-009 | PAM ou `nsswitch.conf` : ce qu'est un bon mot de passe, et d'où viennent les comptes | Une mise à jour, `authselect` ou `pam-auth-update` le fait. Si aucun n'a tourné, c'est grave |
 | TW-SELF-011 | `/etc/tracewarden` : les réglages et les règles | Une mise à jour de Tracewarden, ou toi. Sinon quelqu'un l'aveugle |
 | TW-SELF-012 | `/etc/tracewarden/approvals.json` : ce qui a été déclaré normal | Toi, avec `tracewarden approve` ou le bouton de l'application. Sinon, `tracewarden approve` montre ce qui a été ajouté, et le retire |
+| TW-SELF-013 | `/etc/tracewarden/stopping.json` : ce qui est arrêté pour de vrai | Toi, avec `tracewarden stopping` ou le bouton de l'application. Sinon, `tracewarden stopping` montre ce qu'il en est, et choisit à nouveau |
 
 D'abord, y a-t-il eu une mise à jour à ce moment-là ? `dnf history` sur Fedora, `/var/log/apt/history.log` sur Debian et Ubuntu. Sinon :
 

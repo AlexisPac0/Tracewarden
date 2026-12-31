@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use tw_cli::{hunt, verify};
 use tw_engine::approve::Asked;
 use tw_os::network::KeptOut;
+use tw_schema::stopping::Threat;
 
 use crate::print;
 
@@ -29,6 +30,10 @@ pub(crate) fn asks_to_set_aside(_: &[&str]) -> Result<bool, String> {
 }
 
 pub(crate) fn asks_to_put_back(_: &str) -> Result<bool, String> {
+    Err(NO_WINDOW.to_owned())
+}
+
+pub(crate) fn asks_to_choose(_: &[Threat], _: bool) -> Result<bool, String> {
     Err(NO_WINDOW.to_owned())
 }
 
