@@ -44,6 +44,7 @@ On Windows, the first three are the event log, whose records are attacker-contro
 | A program makes a certificate to have `tw-sensor` or `tw-core` fail when they read it | The sensor does not read it: it sends its first 3 KB. `tw-core`, without rights, only looks for its name and one limit, in safe Rust, whatever the bytes are (ADR 0060) |
 | A false root certificate takes the name of a known antivirus | Its name is shown as the one it gives itself, with the command that added it. Nothing is verified (ADR 0060) |
 | People type passwords in PowerShell, and `tw-sensor` looks at what is typed there | Only a line that fetches and runs something, or that hides what it does, leaves it. The others are in no event, no log and no journal (ADR 0059). `--no-typed` turns it off |
+| Someone puts a false list of malicious packages in place of ours | It is only compared: nothing is removed because of it. It comes over `https`, and one that was cut or emptied is refused. Whoever controls this repository could change Tracewarden itself (ADR 0065) |
 | A thief comes as a false copy of a known program, that its victim downloads | Told the first time that it runs, with the site that it comes from (ADR 0064). Not whether it is bad: its owner knows whether they wanted it. On Windows, one that has a valid signature is not told, and thieves buy some |
 | A pasted command is written in a way that is not known, or runs inside the open shell | Not told. What it brings in is, by what it does: who reads passwords, who sends them, what starts by itself (ADR 0059) |
 | A miner hides its name, its settings and how much it takes | On Linux, the memory that Monero needs is told whatever the name, as soon as it takes one processor for three minutes. One that takes less, or that stops when somebody looks, is not told (ADR 0058) |
@@ -108,5 +109,5 @@ On Windows, the first three are the event log, whose records are attacker-contro
   comment. What runs in the kernel is in C, and the kernel refuses to load it if it could read or write out of bounds
   (ADR 0027).
 - No `unwrap()` or `expect()` outside tests.
-- No outbound network request without an explicit configuration option.
+- No outbound network request without an explicit option. There is one: `tracewarden packages --update` (ADR 0065).
 - Vulnerabilities are reported privately, see [SECURITY.md](../SECURITY.md).

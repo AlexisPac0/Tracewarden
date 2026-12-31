@@ -16,6 +16,7 @@ pub mod internet;
 pub mod language;
 pub mod learn;
 pub mod notify;
+pub mod packages;
 pub mod pauses;
 pub mod ports;
 pub mod profile;

@@ -346,6 +346,16 @@ sudo tracewarden clean 812 --all   # the same for what is of the system
 
 Nothing is deleted. `tracewarden clean` lists what was set aside, and `tracewarden clean --back` puts one back where it was, as **Put it back** does in *My PC now*. The programs themselves are shown, and left there unless you choose them.
 
+## Comparing your packages with the list of malicious ones
+
+```sh
+tracewarden packages --update   # downloads the list of today, about 2 MB, then compares
+tracewarden packages            # compares, and opens no connection
+```
+
+It is the only command that opens a connection, and only with `--update`. The list comes from the page of this project on GitHub, that makes it each night from the public data of [OSV](https://osv.dev). **Nothing about your machine is sent**: the comparison is made on it. The application has the same in *My PC now*.
+See `tracewarden learn malicious-packages`.
+
 ## Cutting the network
 
 Someone moves your mouse, or an alert is critical: one click in the application, or
