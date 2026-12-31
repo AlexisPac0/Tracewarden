@@ -26,6 +26,16 @@ pub(crate) fn asks_to_let_in(what: &str) -> Result<bool, String> {
     ask(&words()?.let_in(kept.program.as_str(), kept.named))
 }
 
+/// Asks in a window whether to set `places` aside.
+pub(crate) fn asks_to_set_aside(places: &[&str]) -> Result<bool, String> {
+    ask(&words()?.set_aside(places))
+}
+
+/// Asks in a window whether to put what was at `place` back.
+pub(crate) fn asks_to_put_back(place: &str) -> Result<bool, String> {
+    ask(&words()?.put_back(place))
+}
+
 /// The programs kept out of the network.
 pub(crate) fn shut_out() -> Vec<KeptOut> {
     tw_os::network::shut_out_programs().unwrap_or_else(|error| {

@@ -334,6 +334,18 @@ unless other programs count on it: the application lets it in again.
 No password is asked for your own programs. For those of root or of someone else, on Linux, the application asks for the one of an administrator, and the command needs `sudo`. The desktop, what your session lives by and the services of the system are left alone.
 See `tracewarden learn stopped-programs`.
 
+## Setting aside what starts it again
+
+**Look for what would start it again**, under an alert in the application, or:
+
+```sh
+tracewarden clean 812          # looks, and changes nothing
+tracewarden clean 812 --all    # sets aside what it found and what is yours
+sudo tracewarden clean 812 --all   # the same for what is of the system
+```
+
+Nothing is deleted. `tracewarden clean` lists what was set aside, and `tracewarden clean --back` puts one back where it was, as **Put it back** does in *My PC now*. The programs themselves are shown, and left there unless you choose them.
+
 ## Cutting the network
 
 Someone moves your mouse, or an alert is critical: one click in the application, or

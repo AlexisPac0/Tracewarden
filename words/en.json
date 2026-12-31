@@ -1037,5 +1037,9 @@
         "_": "Tracewarden stops it"
       }
     }
+  },
+  "clean": {
+    "aside": "Tracewarden will set this aside, so that it does not start by itself any more:\n\n{places}\n\nNothing is deleted, and it can be put back.\n\nGo on?",
+    "back": "This will start by itself again:\n\n{place}\n\nPut it back only if you know what it is. Go on?"
   }
 }

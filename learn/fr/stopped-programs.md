@@ -1,6 +1,6 @@
 # Un programme que tu as fait arrêter
 
-Pour l'alerte TW-RSP-010, et pour `tracewarden stop`.
+Pour l'alerte TW-RSP-010, pour `tracewarden stop` et pour `tracewarden clean`.
 
 ## Ce qui s'est passé
 
@@ -20,7 +20,8 @@ Sur Windows, relance-le. S'il est interdit de réseau, laisse-le passer au même
 **Ce n'en était pas une ?** L'arrêter n'est que la première étape :
 
 1. **Ferme-le pour de bon**, sur Linux : le bouton à côté de l'autre, ou `tracewarden stop 812 --end` avec le numéro de l'alerte.
-2. **Cherche ce qui le relance** : `sudo tracewarden hunt` montre ce qui démarre tout seul, et ce qui y est bizarre. Enlève ça d'abord, puis le fichier.
+2. **Cherche ce qui le relancerait** : le bouton sous l'alerte, ou `tracewarden clean 812`. Il montre ce qui lance ce programme tout seul, et le met de côté si tu le dis. Rien n'est supprimé : **Ce qui a été mis de côté**, dans *Mon PC en ce moment*, le remet. S'il ne trouve rien et que le programme revient,
+   `sudo tracewarden hunt` montre tout ce qui démarre tout seul.
 3. **Regarde les alertes d'avant**, et leurs fiches. Si quelque chose a été lu, change-le depuis un autre appareil.
 
 Ce n'est pas toi ? Demande à ceux qui utilisent cette machine. Si ce n'est personne, regarde les alertes d'avant.
@@ -47,6 +48,8 @@ C'est pour ça que Tracewarden le met en pause sur Linux : ce qui est en pause 
 **Ce que fait Tracewarden :** il arrête d'abord le programme de l'alerte, puis ce qu'il a lancé, et ce que ceux-là ont lancé, jusqu'à ne plus rien trouver de nouveau. Chacun est regardé : le bureau, ce dont ta session a besoin et les services du système restent. Aucun mot de passe n'est demandé pour tes propres programmes, car chaque seconde compte.
 Pour ceux de quelqu'un d'autre, celui d'un administrateur l'est.
 
+**Ce qu'il cherche ensuite :** ce qui lance tout seul un programme de l'alerte, ou lance la même commande, ou est apparu moins de deux minutes après ce qu'ils ont fait. Un fichier qui contient beaucoup de choses, comme `.bashrc`, perd seulement les lignes qui nomment le programme.
+
 **Ce qu'il ne fait pas :** arrêter ce qui est déjà fini. Une commande collée dure souvent une seconde, et ce qu'elle a laissé derrière elle n'a plus de lien avec elle : ça a ses propres alertes dès que ça fait quelque chose. Une ligne tapée dans une fenêtre de PowerShell n'a pas de bouton : ferme la fenêtre.
 
 ## Essayer chez soi
@@ -65,3 +68,4 @@ Sur Windows, pareil avec `python`.
 - [Kinsing sur Windows, par Akamai](https://www.akamai.com/blog/security/kinsing-evolves-adds-windows-to-attack-list) (en anglais)
 - [MITRE ATT&CK, comment les programmes restent](https://attack.mitre.org/tactics/TA0003/) (en anglais)
 - `docs/adr/0061-stopping-a-program-from-its-alert.md` : ce qui peut être arrêté, et qui peut le demander
+- `docs/adr/0063-setting-aside.md` : ce qui peut être mis de côté, et comment le remettre

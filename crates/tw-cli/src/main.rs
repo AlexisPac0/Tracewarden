@@ -14,8 +14,8 @@ use tw_audit::Machine;
 use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
 use tw_cli::{
-    approve, audit, bans, decoys, devices, internet, learn, pauses, ports, profile, projects,
-    session, status, stop, story,
+    approve, audit, bans, clean, decoys, devices, internet, learn, pauses, ports, profile,
+    projects, session, status, stop, story,
 };
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
@@ -111,6 +111,30 @@ enum Command {
         /// Print it as JSON.
         #[arg(long)]
         json: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
+    /// Show what would start the programs of an alert again, and set it aside. Nothing is deleted. Without a number, list what was set aside.
+    Clean {
+        /// The number of the alert, as `tracewarden watch` shows it.
+        #[arg(value_name = "NUMBER")]
+        alert: Option<u64>,
+        /// Set aside what has these numbers.
+        #[arg(long, value_name = "ID", num_args = 1.., requires = "alert", conflicts_with = "all")]
+        set_aside: Vec<String>,
+        /// Set aside all that starts by itself, as far as you may.
+        #[arg(long, requires = "alert")]
+        all: bool,
+        /// Put back what was set aside under this number.
+        #[arg(long, value_name = "ID", conflicts_with = "alert")]
+        back: Option<String>,
+        /// Print it as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Ask, and say what went wrong, in a window. For the application on Windows.
+        #[arg(long, hide = true)]
+        window: bool,
         /// The socket of tw-core's local API.
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
@@ -322,6 +346,7 @@ impl Command {
             | Self::Resume { .. }
             | Self::Stop { .. }
             | Self::Story { .. }
+            | Self::Clean { .. }
             | Self::Approve { .. }
             | Self::Capture { .. }
             | Self::Devices { .. }
@@ -465,6 +490,9 @@ fn main() -> ExitCode {
     {
         return conclude(story::show(socket, *alert, *json).map(Some), false);
     }
+    if let Command::Clean { window, .. } = &cli.command {
+        return conclude(clean_or_list(&cli.command), *window);
+    }
     if let Command::Resume { what, window } = &cli.command {
         let done = after_a_yes(
             *window,
@@ -606,6 +634,60 @@ fn conclude(done: Result<Option<String>, String>, window: bool) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Runs `tracewarden clean`, and gives what to print; `None` if the answer was no.
+fn clean_or_list(command: &Command) -> Result<Option<String>, String> {
+    let Command::Clean {
+        alert,
+        set_aside,
+        all,
+        back,
+        json,
+        window,
+        socket,
+    } = command
+    else {
+        return Ok(None);
+    };
+    if let Some(id) = back {
+        let asks = || {
+            let found = clean::list()?.into_iter().find(|aside| aside.id == *id);
+            found.map_or(Ok(true), |aside| system::asks_to_put_back(&aside.place))
+        };
+        return after_a_yes(*window, asks, || {
+            clean::put_back(id).map(|aside| format!("Back where it was: {}\n", aside.place))
+        });
+    }
+    let Some(alert) = alert else {
+        let all = clean::list()?;
+        return Ok(Some(if *json {
+            clean::to_json(&all)
+        } else {
+            clean::render_aside(&all)
+        }));
+    };
+    let looked = clean::of_alert(socket, *alert)?;
+    if !all && set_aside.is_empty() {
+        return Ok(Some(if *json {
+            clean::to_json(&looked)
+        } else {
+            clean::render_looked(&looked, tw_os::is_admin())
+        }));
+    }
+    let asks = || {
+        let places = looked.items.iter();
+        let places = places.filter(|item| set_aside.contains(&item.id));
+        system::asks_to_set_aside(&places.map(|item| &*item.place).collect::<Vec<_>>())
+    };
+    after_a_yes(*window, asks, || {
+        let done = clean::render_done(&clean::set_aside(&looked, set_aside)?)?;
+        let left = match all {
+            true => clean::render_left(&looked, tw_os::is_admin()),
+            false => String::new(),
+        };
+        Ok(done + &left)
+    })
 }
 
 /// Runs `tracewarden approve`, and gives what to print; `None` if the answer was no.

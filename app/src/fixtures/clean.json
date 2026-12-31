@@ -1,0 +1,37 @@
+{
+  "alert": 130,
+  "items": [
+    {
+      "id": "78e58f25",
+      "kind": "file",
+      "place": "/home/alice/.config/autostart/keys.desktop",
+      "runs": "python3 /home/alice/keys.py --quiet",
+      "why": "runs",
+      "who": "mine",
+      "is_chosen": true
+    },
+    {
+      "id": "8d560b8a",
+      "kind": "unit",
+      "place": "/etc/systemd/system/keys.service",
+      "runs": "/usr/bin/python3 /home/alice/keys.py",
+      "why": "runs",
+      "who": "system",
+      "is_chosen": true
+    },
+    {
+      "id": "2fec8f49",
+      "kind": "program",
+      "place": "/home/alice/keys.py",
+      "runs": "/home/alice/keys.py",
+      "why": "itself",
+      "who": "mine",
+      "is_chosen": false
+    }
+  ],
+  "changed": [
+    "/home/alice/.bashrc"
+  ],
+  "looked_at": 3,
+  "unknown": []
+}
