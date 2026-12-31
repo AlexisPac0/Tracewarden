@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
@@ -9,10 +10,10 @@ use tw_os::pairs::Pairs;
 use tw_os::places;
 use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::Options;
-use tw_sensor::client::{Client, ClientConfig};
+use tw_sensor::client::{Before, Client, ClientConfig};
 use tw_sensor::connect::Connections;
 use tw_sensor::detour::Detours;
-use tw_sensor::exec::{Exec, Probes, Recent};
+use tw_sensor::exec::{Exec, Probes, Recent, Tale};
 use tw_sensor::extensions::Extensions;
 use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::firewall::Firewall;
@@ -121,34 +122,44 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         web = options.web,
         "tw-sensor started"
     );
+    let recent = Recent::default();
+    // From here on, who did each thing is told before it.
+    let tale: Option<Arc<dyn Before>> = match probes.is_some() {
+        true => Some(Arc::new(Tale::new(recent.clone())?)),
+        false => None,
+    };
+    let sender = || match &tale {
+        Some(tale) => client.sender().after(Arc::clone(tale)),
+        None => client.sender(),
+    };
     let files = store
         .clone()
         .filter(|_| options.files)
-        .map(|store| Files::start(FilesConfig::default(), store, client.sender()))
+        .map(|store| Files::start(FilesConfig::default(), store, sender()))
         .transpose()?;
     let ports = store
         .clone()
         .filter(|_| options.ports)
-        .map(|store| Ports::start(PortsConfig::default(), store, client.sender()))
+        .map(|store| Ports::start(PortsConfig::default(), store, sender()))
         .transpose()?;
     let privileged = store
         .clone()
         .filter(|_| options.privileged)
-        .map(|store| Privileged::start(PrivilegedConfig::default(), store, client.sender()))
+        .map(|store| Privileged::start(PrivilegedConfig::default(), store, sender()))
         .transpose()?;
     let extensions = options
         .extensions
-        .then(|| Extensions::start(PathBuf::from("/"), client.sender()))
+        .then(|| Extensions::start(PathBuf::from("/"), sender()))
         .transpose()?;
     let firewall = store
         .clone()
         .filter(|_| options.firewall)
-        .map(|store| Firewall::start(PathBuf::from("/"), store, client.sender()))
+        .map(|store| Firewall::start(PathBuf::from("/"), store, sender()))
         .transpose()?;
     let detour = store
         .clone()
         .filter(|_| options.detour)
-        .map(|store| Detours::start(PathBuf::from("/"), store, client.sender()))
+        .map(|store| Detours::start(PathBuf::from("/"), store, sender()))
         .transpose()?;
     let web = store
         .clone()
@@ -156,46 +167,40 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .map(|store| {
             let mut config = WebConfig::default();
             config.logs = options.web_logs;
-            Web::start(config, store, client.sender())
+            Web::start(config, store, sender())
         })
         .transpose()?;
-    let work = options
-        .work
-        .then(|| Worked::start(client.sender()))
-        .transpose()?;
-    let recent = Recent::default();
+    let work = options.work.then(|| Worked::start(sender())).transpose()?;
     // Who opens a secret and goes to the Internet.
     let pairs = Pairs::default();
     let secrets = gate
         .map(|gate| {
             let mut config = SecretsConfig::default();
             config.recent = recent.clone();
-            Secrets::start(config, gate, client.sender(), pairs.clone())
+            Secrets::start(config, gate, sender(), pairs.clone())
         })
         .transpose()?;
     let capture = lines
         .map(|lines| {
             let mut config = CaptureConfig::default();
             config.recent = recent.clone();
-            Capture::start(config, lines, client.sender())
+            Capture::start(config, lines, sender())
         })
         .transpose()?;
     let exec = probes
-        .map(|probes| Exec::start(probes, store.clone(), client.sender(), recent.clone()))
+        .map(|probes| Exec::start(probes, store.clone(), sender(), recent.clone()))
         .transpose()?;
     let connections = store
         .clone()
         .zip(line)
-        .map(|(store, line)| {
-            Connections::start(line, recent.clone(), store, client.sender(), pairs)
-        })
+        .map(|(store, line)| Connections::start(line, recent.clone(), store, sender(), pairs))
         .transpose()?;
     let writes = closings
-        .map(|closings| Writes::start(WritesConfig::default(), closings, recent, client.sender()))
+        .map(|closings| Writes::start(WritesConfig::default(), closings, recent, sender()))
         .transpose()?;
     let journald = store
         .filter(|_| options.journald)
-        .map(|store| Journald::start(JournaldConfig::default(), store, client.sender()))
+        .map(|store| Journald::start(JournaldConfig::default(), store, sender()))
         .transpose()?;
 
     let mut drops = Drops::new();
