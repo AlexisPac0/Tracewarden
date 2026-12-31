@@ -1074,6 +1074,10 @@
       "starts": {
         "_": "démarre"
       },
+      "came": {
+        "_": "vient de {which}",
+        "unknown": "a été téléchargé : son navigateur n’a pas écrit d’où"
+      },
       "read": {
         "_": "lit un secret",
         "browser": "lit les mots de passe du navigateur",

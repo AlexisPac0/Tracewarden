@@ -476,7 +476,7 @@ pub struct StoryStep {
     /// Which program, by its number in the story. `None` if nobody saw who: it happened at the same time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<u32>,
-    /// `read`: a secret; `used`: the webcam, the keyboard or the like; `encrypted`: files; `went`: to another machine; `waits`: for others; `controls`: this
+    /// `came`: from where it was downloaded; `read`: a secret; `used`: the webcam, the keyboard or the like; `encrypted`: files; `went`: to another machine; `waits`: for others; `controls`: this
     /// machine, for someone elsewhere; `changed`: the system; `file`: one that matters; `extension`: of a browser; `device`: something was plugged in;
     /// `alert`: Tracewarden told it; `stopped`: Tracewarden stopped it.
     pub what: String,

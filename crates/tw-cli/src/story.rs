@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde::Serialize;
 use tw_api::{Story, StoryProgram};
-use tw_schema::Timestamp;
+use tw_schema::{Timestamp, UNKNOWN_ADDRESS};
 
 use crate::language::Language;
 use crate::status::{self, escape, plural};
@@ -159,13 +159,70 @@ fn names(programs: &[StoryProgram]) -> HashMap<u32, String> {
     named.collect()
 }
 
+/// The story of the alert `alert`, that the `tw-core` behind `socket` has, with what only the session of its user knows: where Firefox took a file (ADR 0064).
+///
+/// # Errors
+///
+/// As [`status::story`].
+pub fn of(socket: &Path, alert: u64) -> Result<Option<Story>, status::StatusError> {
+    let mut story = status::story(socket, alert)?;
+    if let Some(story) = &mut story {
+        complete(story, asked_of_the_desktop);
+    }
+    Ok(story)
+}
+
+/// Asks `address` where each file came from that nobody knows it of.
+fn complete(story: &mut Story, address: impl Fn(&str) -> Option<String>) {
+    for step in &mut story.steps {
+        if step.what != "came" || step.which != UNKNOWN_ADDRESS {
+            continue;
+        }
+        let program = story
+            .programs
+            .iter()
+            .find(|program| Some(program.id) == step.by);
+        let path = program.map(|program| program.script.as_ref().unwrap_or(&program.program));
+        if let Some(address) = path.and_then(|path| address(path)) {
+            step.which = address;
+        }
+    }
+}
+
+/// Where the desktop says that the file at `path` was downloaded from. Its owner can change it: it is no proof.
+#[cfg(unix)]
+fn asked_of_the_desktop(path: &str) -> Option<String> {
+    const ATTRIBUTE: &str = "metadata::download-uri";
+    // Only for a file of this user: `gio` would ask the session of root for nothing.
+    if tw_os::is_admin() || !path.starts_with('/') {
+        return None;
+    }
+    let out = std::process::Command::new("/usr/bin/gio")
+        .args(["info", "-a", ATTRIBUTE, "--", path])
+        .env("LC_ALL", "C")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let line = text
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(ATTRIBUTE)?.strip_prefix(':'))?;
+    tw_os::downloads::address(None, Some(line.trim().as_bytes()))
+}
+
+/// Windows writes it beside the file, where the sensor reads it.
+#[cfg(windows)]
+fn asked_of_the_desktop(_: &str) -> Option<String> {
+    None
+}
+
 /// Asks the `tw-core` behind `socket` for the story of the alert `alert`. Gives what to print.
 ///
 /// # Errors
 ///
 /// Fails if it cannot be asked, or has none.
 pub fn show(socket: &Path, alert: u64, json: bool) -> Result<String, String> {
-    let story = status::story(socket, alert).map_err(|error| error.to_string())?;
+    let story = of(socket, alert).map_err(|error| error.to_string())?;
     let Some(story) = story else {
         return Err(NO_STORY.to_owned());
     };
@@ -357,6 +414,32 @@ It was opened from a terminal (/usr/bin/ptyxis), then a terminal (/usr/bin/bash)
     }
 
     #[test]
+    fn the_desktop_is_asked_where_a_file_came_from_if_nobody_knows() {
+        let mut told = story();
+        told.steps = vec![
+            step(4, Some(4), "came", UNKNOWN_ADDRESS, None),
+            step(5, Some(2), "came", "https://a.example/npm", None),
+        ];
+        complete(&mut told, |path| {
+            assert_eq!(path, "/home/al/app/setup.js");
+            Some("https://b.example/setup.js".to_owned())
+        });
+        let text = render(&told, &words(Language::English).story);
+        assert!(
+            text.contains("setup.js comes from https://b.example/setup.js\n"),
+            "{text}"
+        );
+        assert!(text.contains("npm comes from https://a.example/npm\n"));
+        told.steps[0].which = UNKNOWN_ADDRESS.to_owned();
+        complete(&mut told, |_| None);
+        let text = render(&told, &words(Language::English).story);
+        assert!(
+            text.contains("setup.js was downloaded: its browser"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn two_programs_of_the_same_name_are_told_apart_and_nothing_hostile_is_printed() {
         let mut told = story();
         told.programs[3].program = "/tmp/npm".to_owned();
@@ -388,6 +471,7 @@ It was opened from a terminal (/usr/bin/ptyxis), then a terminal (/usr/bin/bash)
             let any = |what: &str| words.story.step(what, "?");
             for what in [
                 "starts",
+                "came",
                 "read",
                 "used",
                 "encrypted",
