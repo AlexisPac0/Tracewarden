@@ -206,12 +206,41 @@ pub struct EventSender {
     max_bytes: usize,
     /// `None` if nothing is sealed.
     sealing: Option<Arc<Mutex<Sealing>>>,
+    /// Tells what comes before each event.
+    before: Option<Arc<dyn Before>>,
+}
+
+/// What has to be told before an event.
+pub trait Before: Send + Sync + std::fmt::Debug {
+    /// The events that `tw-core` needs to understand `event`, if they were not told with this `connection`: it forgets when it starts again.
+    fn before(&self, event: &Event, connection: u64) -> Vec<Event>;
 }
 
 impl EventSender {
+    /// The same, that tells first what `before` says.
+    #[must_use]
+    pub fn after(self, before: Arc<dyn Before>) -> Self {
+        Self {
+            before: Some(before),
+            ..self
+        }
+    }
+
+    /// Tells what comes before `event`. What does not fit is no loss for a rule.
+    fn tell_before(&self, event: &Event) {
+        let Some(before) = &self.before else {
+            return;
+        };
+        let connection = self.shared.connects.load(Ordering::Relaxed);
+        for known in before.before(event, connection) {
+            self.queue(&known, None);
+        }
+    }
+
     /// Queues `event` for `tw-core`; returns `false` if it was dropped (and counted) because the
     /// queue is full or the client stopped.
     pub fn send(&self, event: &Event) -> bool {
+        self.tell_before(event);
         let queued = self.queue(&self.sealed(event), None) == Offer::Queued;
         if !queued {
             bump(&self.shared.dropped);
@@ -222,6 +251,7 @@ impl EventSender {
     /// Queues `event` for `tw-core`, and has `settled` count it once it leaves the queue. An
     /// event that is not queued is not counted as dropped: the source still has it.
     pub fn offer(&self, event: &Event, settled: &Settled) -> Offer {
+        self.tell_before(event);
         self.queue(&self.sealed(event), Some(settled.clone()))
     }
 
@@ -298,6 +328,7 @@ impl Client {
                 .approvals
                 .clone()
                 .map(|path| Arc::new(Mutex::new(Sealing::new(path)))),
+            before: None,
         };
         let writer = Writer {
             config,

@@ -9,6 +9,7 @@
 //!   a proxy that is set) is told each time.
 //! - **It decides nothing**: rules do, in `tw-core`.
 
+mod before;
 mod feeds;
 mod record;
 
@@ -39,6 +40,8 @@ use crate::client::EventSender;
 use crate::connect::Line;
 use crate::control;
 use crate::store::Store;
+use before::Entry;
+pub use before::Tale;
 use feeds::{Feeds, From, Seen};
 use record::Record;
 
@@ -199,11 +202,25 @@ pub struct Recent(Arc<Mutex<Started>>);
 #[derive(Debug, Default)]
 struct Started {
     /// What each process runs, and the script if it is an interpreter.
-    programs: HashMap<u32, (Process, Option<FilePath>)>,
+    programs: HashMap<u32, Entry>,
     /// In the order they started.
     order: VecDeque<u32>,
     /// The path of each program that started, by the number the kernel gives it.
     paths: HashMap<u64, FilePath>,
+}
+
+impl Started {
+    fn add(&mut self, entry: Entry) {
+        let pid = entry.process.pid;
+        if self.programs.insert(pid, entry).is_none() {
+            self.order.push_back(pid);
+        }
+        if self.order.len() > MAX_RECENT {
+            if let Some(oldest) = self.order.pop_front() {
+                self.programs.remove(&oldest);
+            }
+        }
+    }
 }
 
 impl Recent {
@@ -215,7 +232,9 @@ impl Recent {
 
     /// The same, with the script that it interprets.
     pub(crate) fn running(&self, pid: u32) -> Option<(Process, Option<FilePath>)> {
-        self.lock().programs.get(&pid).cloned()
+        let started = self.lock();
+        let entry = started.programs.get(&pid)?;
+        Some((entry.process.clone(), entry.script.clone()))
     }
 
     /// Where the program that the kernel numbers so was, when it started.
@@ -237,17 +256,14 @@ impl Recent {
         self.lock().order.is_empty()
     }
 
-    fn add(&self, process: Process, script: Option<FilePath>) {
-        let mut started = self.lock();
-        let pid = process.pid;
-        if started.programs.insert(pid, (process, script)).is_none() {
-            started.order.push_back(pid);
-        }
-        if started.order.len() > MAX_RECENT {
-            if let Some(oldest) = started.order.pop_front() {
-                started.programs.remove(&oldest);
-            }
-        }
+    fn add(&self, process: Process, script: Option<FilePath>, args: &[String]) {
+        self.lock().add(Entry {
+            process,
+            script,
+            args: before::cut(args),
+            at: Timestamp::now(),
+            told: None,
+        });
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Started> {
@@ -445,7 +461,7 @@ impl Teller {
             Some(_) => script,
             None => runs.clone(),
         };
-        self.recent.add(started, runs);
+        self.recent.add(started, runs, &record.args);
         let seen = Seen {
             pid: record.pid,
             ppid: record.ppid,
