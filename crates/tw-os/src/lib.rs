@@ -35,6 +35,7 @@ pub mod downloads;
 pub mod extensions;
 pub mod firewall;
 pub mod held;
+pub mod kept;
 pub mod mining;
 pub mod net;
 pub mod network;
