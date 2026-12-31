@@ -354,6 +354,26 @@ const en = {
   },
   isYours: (path: string) => `${path} is a file of yours, and was left alone.`,
   neverWrite: "Do not write in them. If you open one, the alert is about you: it is a way to try.",
+  packages: {
+    title: "Packages of npm and Python",
+    note: "Are those that are installed on the public list of malicious packages?",
+    means:
+      "Thieves publish packages whose name is nearly the right one, and take over honest ones for a few hours. What they do is done when you install them.",
+    needsList:
+      "To compare, the list has to be downloaded: about 2 MB, from the page of Tracewarden on GitHub. Nothing about this PC is sent: the comparison is made here.",
+    download: "Download the list",
+    downloading: "Downloading…",
+    check: "Check my packages",
+    none: "None is on the list.",
+    some: (n: number) => (n === 1 ? "One is malicious." : `${n} are malicious.`),
+    compared: (n: number, names: string, day: string) =>
+      `${n} packages compared with the ${names} names of the list, made ${day}.`,
+    old: "The list is a few days old, and new packages come every day.",
+    update: "Download the one of today",
+    done: "What this PC could read when it was installed is no secret any more. The sheet says what to change, and in which order.",
+    oneVersion: "this version only",
+    next: "What to do",
+  },
   projects: "Projects",
   projectsNote: "What they would run by themselves, as soon as an editor or a coding assistant opens them.",
   projectsMeans:
@@ -814,6 +834,25 @@ const fr: Text = {
   },
   isYours: (path) => `${path} est un fichier à toi : il n’a pas été touché.`,
   neverWrite: "N’écris rien dedans. Si tu en ouvres un, l’alerte parle de toi : c’est une façon d’essayer.",
+  packages: {
+    title: "Paquets npm et Python",
+    note: "Ceux qui sont installés sont-ils sur la liste publique des paquets piégés ?",
+    means:
+      "Des voleurs publient des paquets dont le nom est presque le bon, et prennent la main sur des paquets honnêtes pendant quelques heures. Le mal est fait dès que tu les installes.",
+    needsList:
+      "Pour comparer, il faut télécharger la liste : environ 2 Mo, depuis la page de Tracewarden sur GitHub. Rien sur ton PC n’est envoyé : la comparaison se fait ici.",
+    download: "Télécharger la liste",
+    downloading: "Je télécharge…",
+    check: "Vérifier mes paquets",
+    none: "Aucun n’est sur la liste.",
+    some: (n) => (n === 1 ? "Un paquet est piégé." : `${n} paquets sont piégés.`),
+    compared: (n, names, day) => `${n} paquets comparés aux ${names} noms de la liste, faite ${day}.`,
+    old: "La liste a quelques jours, et de nouveaux paquets arrivent tous les jours.",
+    update: "Télécharger celle d’aujourd’hui",
+    done: "Ce que ce PC pouvait lire quand il a été installé n’est plus secret. La fiche dit quoi changer, et dans quel ordre.",
+    oneVersion: "cette version seulement",
+    next: "Que faire",
+  },
   projects: "Projets",
   projectsNote: "Ce qu’ils lanceraient tout seuls, dès qu’un éditeur ou un assistant de code les ouvre.",
   projectsMeans:

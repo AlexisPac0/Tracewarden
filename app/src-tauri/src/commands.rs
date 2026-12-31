@@ -9,7 +9,9 @@ use tauri::ipc::Channel;
 use tw_api::{ProcessStatus, StoppedStatus};
 use tw_audit::{Machine, Projects};
 use tw_cli::learn::Language;
-use tw_cli::{approve, capture, clean, decoys, internet, learn, pauses, projects, status, story};
+use tw_cli::{
+    approve, capture, clean, decoys, internet, learn, packages, pauses, projects, status, story,
+};
 use tw_os::control;
 use tw_os::network::KeptOut;
 use tw_schema::{EventId, ToolName};
@@ -343,4 +345,20 @@ pub fn put_back(id: String) -> Result<(), Failure> {
         return Ok(admin::run("clean", &["--back".to_owned(), id])?);
     }
     clean::put_back(&id).map(drop).map_err(Failure::other)
+}
+
+/// Compares the packages of npm and of Python with the list of those that are malicious; `None` if there is no list yet (ADR 0065). It opens no connection.
+#[tauri::command(async)]
+pub fn packages() -> Result<Option<view::PackagesView>, Failure> {
+    match packages::check(None, None) {
+        Ok(checked) => Ok(Some(checked.into())),
+        Err(packages::Trouble::NoList) => Ok(None),
+        Err(packages::Trouble::Failed(why)) => Err(Failure::other(why)),
+    }
+}
+
+/// Downloads that list, as the user asked. Nothing about this machine is sent.
+#[tauri::command(async)]
+pub fn update_packages() -> Result<(), Failure> {
+    packages::update().map(drop).map_err(Failure::other)
 }

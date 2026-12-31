@@ -351,6 +351,46 @@ fn what_happened_around_an_alert_is_told_in_order() {
     assert_fixture("story", &tw_cli::story::tell(&story));
 }
 
+#[test]
+fn the_packages_on_the_list_are_shown_with_where_they_are() {
+    use tw_audit::installed::{Installed, Registry};
+    use tw_cli::packages::{Bad, Checked};
+
+    let bad = |registry, name: &str, version: &str, folder: &str, only_this_version| Bad {
+        package: Installed {
+            registry,
+            name: name.to_owned(),
+            version: version.to_owned(),
+            folder: folder.to_owned(),
+        },
+        only_this_version,
+    };
+    let view = PackagesView::from(Checked {
+        bad: vec![
+            bad(
+                Registry::Npm,
+                "chalk",
+                "5.6.1",
+                "/home/alice/app/node_modules/chalk",
+                true,
+            ),
+            bad(
+                Registry::Pypi,
+                "requessts",
+                "1.0.0",
+                "/home/alice/v/lib/python3.14/site-packages",
+                false,
+            ),
+        ],
+        looked_at: 1843,
+        is_cut: false,
+        list_made: serde_json::from_value(json!("2026-12-23T04:17:00Z")).unwrap(),
+        list_names: 252_000,
+        is_old: false,
+    });
+    assert_fixture("packages", &view);
+}
+
 /// So that the page has each of them in every language.
 #[test]
 fn the_page_knows_every_check() {

@@ -811,3 +811,45 @@ impl From<tw_cli::clean::Aside> for AsideView {
         }
     }
 }
+
+/// The packages that are installed, compared with the list of those that are malicious (ADR 0065).
+#[derive(Debug, Serialize)]
+pub struct PackagesView {
+    bad: Vec<BadPackage>,
+    looked_at: usize,
+    is_cut: bool,
+    /// When the list was made, in thousandths of a second since 1970.
+    list_made: i64,
+    list_names: usize,
+    is_old: bool,
+}
+
+/// One that is on the list. Its text is escaped.
+#[derive(Debug, Serialize)]
+struct BadPackage {
+    registry: tw_audit::installed::Registry,
+    name: String,
+    version: String,
+    folder: String,
+    only_this_version: bool,
+}
+
+impl From<tw_cli::packages::Checked> for PackagesView {
+    fn from(checked: tw_cli::packages::Checked) -> Self {
+        let bad = checked.bad.iter().map(|bad| BadPackage {
+            registry: bad.package.registry,
+            name: safe(&bad.package.name),
+            version: safe(&bad.package.version),
+            folder: safe(&bad.package.folder),
+            only_this_version: bad.only_this_version,
+        });
+        Self {
+            bad: bad.collect(),
+            looked_at: checked.looked_at,
+            is_cut: checked.is_cut,
+            list_made: millis(checked.list_made),
+            list_names: checked.list_names,
+            is_old: checked.is_old,
+        }
+    }
+}

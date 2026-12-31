@@ -108,7 +108,7 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
     }
     if (screen === "machine") {
       const props = { state: state.data, machine: machine.data, score: score.data, now };
-      return <MachineNow api={api} approved={approved} {...props} />;
+      return <MachineNow api={api} approved={approved} read={read} {...props} />;
     }
     return (
       <Home
