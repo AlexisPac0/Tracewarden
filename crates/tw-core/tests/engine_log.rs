@@ -20,6 +20,7 @@ use tw_core::named::Stopper;
 use tw_core::network::NetworkWatch;
 use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::RulesLoad;
+use tw_core::story::Stories;
 use tw_engine::{LoadedRule, Rule};
 use tw_schema::alert::Sha256;
 use tw_schema::{
@@ -77,6 +78,7 @@ fn each_alert_is_one_escaped_warn_line() {
         stopper: Stopper::default(),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),
+        stories: Stories::default(),
     };
     let engine = engine::spawn(events, setup, sender).unwrap();
 

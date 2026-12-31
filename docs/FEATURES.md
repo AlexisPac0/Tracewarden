@@ -43,7 +43,7 @@ An attacker gets in, acts, then hides. Ten domains watch a specific layer; the o
 
 | ID | Feature | Why it matters |
 | --- | --- | --- |
-| TW-ENG-007 | Provenance graph | An alert arrives with the full story of the attack |
+| TW-ENG-007 | Provenance graph | An alert arrives with the full story of the attack: [ADR 0062](adr/0062-the-story-of-an-alert.md) |
 | TW-EXE-002 | Generic privilege escalation | Catches unknown kernel exploits by their effect |
 | TW-VIRT-006 | Hypervisor-level monitoring | Sees what a rootkit inside a VM hides |
 | TW-LRN-001 to 008 | Learning mode | Explains every alert, measures real coverage |

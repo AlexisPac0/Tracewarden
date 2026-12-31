@@ -50,6 +50,7 @@ use crate::rules;
 use crate::socket::check_directory;
 use crate::status::{self, ProfileView, Refused, StatusSource};
 use crate::storage::{self, StorageError, StorageHandle, StorageReport};
+use crate::story::Stories;
 use crate::{named, network};
 
 /// Events the storage thread can lag behind the bus before new ones are dropped and counted.
@@ -144,7 +145,9 @@ impl Daemon {
         };
         let (alerts, alerts_in) = mpsc::sync_channel(ALERT_QUEUE);
         // Next to the journal, which is the reference.
-        let history = HistoryKeeper::open(config.journal.dir.with_file_name("history.json"));
+        let stories = Stories::open(config.journal.dir.with_file_name("stories.json"));
+        let history = HistoryKeeper::open(config.journal.dir.with_file_name("history.json"))
+            .with(stories.clone());
         let history_view = history.view();
         let storage = storage::spawn(storage_events, journal, alerts_in, host.clone(), history);
         let storage = match storage {
@@ -185,6 +188,7 @@ impl Daemon {
             stopper: stopper.clone(),
             allowed: config.allowed(),
             approvals: config.approvals.file.clone(),
+            stories: stories.clone(),
         };
         let engine = match engine::spawn(engine_events, setup, alerts) {
             Ok(engine) => engine,
@@ -239,6 +243,7 @@ impl Daemon {
                     Request::Stop(alert) => {
                         Response::Stopped(named::stop(&stopper, &history_view, alert, asker))
                     }
+                    Request::Story(alert) => Response::Story(stories.read(alert).map(Box::new)),
                     // One that `tw-api` knows and this daemon does not serve yet.
                     _ => Response::Error("unsupported request".to_owned()),
                 }
