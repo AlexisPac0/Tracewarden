@@ -46,6 +46,7 @@ fn main() -> tauri::Result<()> {
             commands::machine,
             commands::score,
             commands::sheets,
+            commands::story,
             commands::approve,
             commands::approve_user,
             commands::allow_tool,

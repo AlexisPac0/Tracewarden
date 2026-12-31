@@ -7,6 +7,8 @@ something that you wrote or script against does.
 
 ### Added
 
+- **The story of an alert**, on Linux and Windows: under each alert that is about a program, the application shows where it was opened from, what started it, and what each of them read, started and went to, in order. It goes on after the alert. In a terminal: `tracewarden story NUMBER`.
+
 ## [0.3.0] - 2026-12-30
 
 This version is about how thieves come in today: a command that a page has you paste, a project that runs something as soon as an editor opens it, a false certificate. And when an alert is about a program, a button now stops it.

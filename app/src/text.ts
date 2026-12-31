@@ -172,7 +172,23 @@ const en = {
   readSheet: "Read the whole sheet",
   again: "again",
   times: (n: number) => `${n} times`,
+  /** Before what explains. */
+  colon: ":",
   sameTime: "And at the same time",
+  story: "What happened",
+  openedFrom: (what: string) => `Opened from ${what}`,
+  before: "before",
+  startedByOne: (who: string) => `is started by ${who}`,
+  nobodySaw: "nobody saw who did it",
+  thisOne: "the alert is about this one",
+  wholeStory: "Show everything that happened",
+  storyMore: (programs: number, steps: number) =>
+    [
+      programs > 0 && (programs === 1 ? "1 more program started" : `${programs} more programs started`),
+      steps > 0 && (steps === 1 ? "1 more thing happened" : `${steps} more things happened`),
+    ]
+      .filter(Boolean)
+      .join(", "),
   absent: "none",
   fields: {
     "target.path": "File",
@@ -567,7 +583,23 @@ const fr: Text = {
   readSheet: "Lire la fiche entière",
   again: "encore",
   times: (n) => `${n} fois`,
+  colon: "\u00a0:",
   sameTime: "Et au même moment",
+  story: "Ce qui s’est passé",
+  openedFrom: (what) => `Ouvert depuis ${what}`,
+  before: "avant",
+  startedByOne: (who) => `est démarré par ${who}`,
+  nobodySaw: "personne n’a vu qui l’a fait",
+  thisOne: "l’alerte parle de celui‑ci",
+  wholeStory: "Montrer tout ce qui s’est passé",
+  storyMore: (programs, steps) =>
+    [
+      programs > 0 &&
+        (programs === 1 ? "1 autre programme a démarré" : `${programs} autres programmes ont démarré`),
+      steps > 0 && (steps === 1 ? "1 autre chose s’est passée" : `${steps} autres choses se sont passées`),
+    ]
+      .filter(Boolean)
+      .join(", "),
   absent: "aucun",
   fields: {
     "target.path": "Fichier",

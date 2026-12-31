@@ -326,6 +326,31 @@ fn each_trouble_has_the_advice_that_solves_it() {
     assert_eq!(kind(StatusError::TimedOut), Trouble::Other);
 }
 
+#[test]
+fn what_happened_around_an_alert_is_told_in_order() {
+    let at = |time: &str| -> Json { json!(format!("2026-12-23T12:{time}Z")) };
+    let story: tw_api::Story = serde_json::from_value(json!({
+        "alert": 130,
+        "programs": [
+            {"id": 0, "pid": 2100, "program": "/usr/bin/ptyxis", "opener": "terminal"},
+            {"id": 1, "by": 0, "pid": 2150, "program": "/usr/bin/bash", "opener": "terminal"},
+            {"id": 2, "by": 1, "pid": 4090, "at": at("30:12"), "uid": 1000, "program": "/usr/bin/python3.14",
+             "script": "/home/alice/Downloads/keys/setup.py", "command": "setup.py"},
+            {"id": 3, "by": 2, "pid": 4100, "at": at("30:15"), "uid": 1000, "program": "/usr/bin/python3.14",
+             "script": "/home/alice/keys.py", "command": "/home/alice/keys.py --quiet", "is_alerted": true},
+        ],
+        "steps": [
+            {"at": at("30:14"), "by": 2, "what": "went", "which": "203.0.113.7:443", "times": 2},
+            {"at": at("31:00"), "by": 3, "what": "used", "which": "keyboard"},
+            {"at": at("31:00"), "by": 3, "what": "alert", "which": "TW-PHY-015", "name": "A program listens to the keyboard"},
+            {"at": at("31:04"), "what": "file", "which": "created", "name": "/etc/cron.d/keys"},
+        ],
+        "steps_more": 1,
+    }))
+    .unwrap();
+    assert_fixture("story", &tw_cli::story::tell(&story));
+}
+
 /// So that the page has each of them in every language.
 #[test]
 fn the_page_knows_every_check() {

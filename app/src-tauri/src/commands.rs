@@ -1,4 +1,4 @@
-//! What the page may ask. Each command runs away from the thread that draws. The first five only read. The four that follow say what is normal (ADR 0049, ADR 0052),
+//! What the page may ask. Each command runs away from the thread that draws. The first six only read. The four that follow say what is normal (ADR 0049, ADR 0052),
 //! those after stop something, or let it go on (ADR 0050, ADR 0051, ADR 0061), and the last ones are about the decoys in the home of the user (ADR 0056) and
 //! the projects that are there (ADR 0057).
 
@@ -9,7 +9,7 @@ use tauri::ipc::Channel;
 use tw_api::{ProcessStatus, StoppedStatus};
 use tw_audit::{Machine, Projects};
 use tw_cli::learn::Language;
-use tw_cli::{approve, capture, decoys, internet, learn, pauses, projects, status};
+use tw_cli::{approve, capture, decoys, internet, learn, pauses, projects, status, story};
 use tw_os::control;
 use tw_os::network::KeptOut;
 use tw_schema::{EventId, ToolName};
@@ -52,6 +52,13 @@ pub fn machine() -> MachineView {
         ports: tw_audit::open_ports(&Machine::this())
             .map(|ports| ports.iter().map(Port::from).collect()),
     }
+}
+
+/// What happened around the alert `seq`, if it is still known (ADR 0062).
+#[tauri::command(async)]
+pub fn story(seq: u64) -> Result<Option<story::Told>, Failure> {
+    let story = status::story(Path::new(tw_api::DEFAULT_SOCKET), seq)?;
+    Ok(story.as_ref().map(story::tell))
 }
 
 /// The security score, and what to fix.

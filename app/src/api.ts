@@ -227,6 +227,35 @@ export type Projects = {
   is_cut: boolean;
 };
 
+/** Something that happened around an alert. */
+export type StoryLine = {
+  /** `null` for a program that was there before Tracewarden looked. */
+  at: number | null;
+  /** Which program, by its short name. `null` if nobody saw who. */
+  who: string | null;
+  /** Where it is, on the line where it starts, and which one started it. */
+  program: string | null;
+  by: string | null;
+  /** What it did, and about which kind of thing: `words/` says it. */
+  what: string;
+  which: string;
+  /** What it is called: a file, what a program was asked, the title of an alert. */
+  name: string | null;
+  times: number;
+  /** Whether it is the program of the alert. */
+  is_alerted: boolean;
+};
+
+/** What happened around an alert, in the order it happened (ADR 0062). */
+export type Story = {
+  /** Where the first program was opened from, the nearest last. */
+  from: { kind: string; program: string }[];
+  lines: StoryLine[];
+  /** How much is not told. */
+  programs_more: number;
+  steps_more: number;
+};
+
 /** What a notification that was clicked is about. */
 export type Asked = { screen: "home" | "alerts" | "machine"; alert: number | null };
 
@@ -238,6 +267,8 @@ export type Api = {
   machine(): Promise<Machine>;
   score(): Promise<Score>;
   sheets(): Promise<Sheet[]>;
+  /** What happened around this alert, or `null` if it is not known. */
+  story(seq: number): Promise<Story | null>;
   /** Says that what this alert is about is normal. The desktop asks for the password of an administrator: these four wait for it, and change nothing without it. */
   approve(seq: number): Promise<void>;
   /** The same for a program that uses the webcam, the microphone or the screen now. */
@@ -274,6 +305,7 @@ export const tauri: Api = {
   machine: () => invoke("machine"),
   score: () => invoke("score"),
   sheets: () => invoke("sheets"),
+  story: (seq) => invoke("story", { seq }),
   approve: (seq) => invoke("approve", { seq }),
   approveUser: ({ device, program, script }) => invoke("approve_user", { device, program, script }),
   allowTool: (tool) => invoke("allow_tool", { tool }),

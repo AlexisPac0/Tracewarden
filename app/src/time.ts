@@ -14,6 +14,21 @@ export function lasting(seconds: number, text: Text): string {
 export const clock = (time: number, lang: Language) =>
   new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(time);
 
+/** The same, to the second. */
+const second = (time: number, lang: Language) =>
+  new Intl.DateTimeFormat(lang, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(time);
+
+/** When something of a story happened: to the second on the day of the alert, at `alert`. */
+export const inStory = (time: number, alert: number, now: number, text: Text & { lang: Language }) =>
+  new Date(time).toDateString() === new Date(alert).toDateString()
+    ? second(time, text.lang)
+    : when(time, now, text);
+
 /** The day and the hour of `time`, as someone would say them at `now`. */
 export function when(time: number, now: number, text: Text & { lang: Language }): string {
   const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
