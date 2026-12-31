@@ -3,7 +3,13 @@
 What changes for those who use Tracewarden. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/): before 1.0, the second number changes when
 something that you wrote or script against does.
 
-## [0.4.0] - not published yet
+## [0.4.0] - 2026-12-31
+
+This version is about what comes after an alert: understand what happened, stop it, and make sure that it does not come back. It also looks at what thieves use to come in: false copies of programs, and malicious packages.
+
+It was tried on Fedora 45, Windows 11 and Windows Server 2025, in virtual machines, with programs of ours that do what a thief does without taking anything. Expect a false alarm now and then, and please [tell us](https://github.com/AlexisPac0/Tracewarden/issues).
+
+**From an earlier version**, install this one over it: what it knew and your settings are kept. If one of our rules that you had changed is replaced, yours goes to `rules.old`, beside.
 
 ### Added
 
@@ -17,6 +23,21 @@ something that you wrote or script against does.
 - **Stop them for real**, on Linux and Windows: until now, ransomware and thieves of passwords were only told unless you edited a file. Tracewarden now counts the days without a mistake, and after fourteen the application proposes to stop them. One click and the password of an administrator, or
   `sudo tracewarden stopping on`. `tracewarden stopping` says how the simulation goes. What you wrote in `config.toml` comes first, and nothing is turned on by itself.
 - For whoever writes rules: events are now `tw.event/5`, with `target.downloaded_from` and `target.signed_by`.
+
+### Fixed
+
+- On Windows, a thief of passwords that was ended and started again within ten minutes is ended again.
+- In the list of alerts, one about files that are encrypted no longer begins with the number of the user.
+
+### Known limits
+
+- **On Windows, Microsoft Defender may take this version for a thief**, as 0.3.0, because it holds the list of what thieves look for, to guard it. If it does, do not turn Defender off: [go back to 0.2.1](docs/INSTALL.md#if-defender-stops-it).
+- On Windows, a thief of passwords is ended one or two seconds after it reads them: a quick one may have sent something before. On Linux, it is paused before it sends anything, unless it was already connected.
+- The days without a mistake are counted from this version on, even if you had another one before.
+- **Check my packages** only knows those that someone reported, and a package does its harm when it is installed: `tracewarden learn malicious-packages` says what to do then.
+- On Linux, most browsers do not write down where a file comes from: the alert then only says that the program was downloaded.
+- Bans of addresses are still simulated, and do not exist on Windows yet.
+- What it does not see of each attack is at the end of its sheet: `tracewarden learn`, or *Sheets to learn* in the application.
 
 ## [0.3.0] - 2026-12-30
 
@@ -159,6 +180,7 @@ The first version. Tracewarden watches a PC with Linux or Windows, says in plain
 - No package for Debian, Ubuntu or Arch yet: they build it from the sources.
 - The packages are for processors of Intel and AMD, 64 bits.
 
+[0.4.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.4.0
 [0.3.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.3.0
 [0.2.1]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.2.1
 [0.1.0]: https://github.com/AlexisPac0/Tracewarden/releases/tag/v0.1.0
