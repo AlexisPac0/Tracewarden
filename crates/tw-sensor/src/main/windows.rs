@@ -77,6 +77,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         firewall = options.firewall,
         detour = options.detour,
         work = options.work,
+        downloads = options.downloads,
         typed = options.typed,
         "tw-sensor started"
     );
@@ -102,6 +103,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
                 listeners: options.listeners,
                 control: true,
                 work: options.work,
+                downloads: options.downloads,
             };
             EventLog::start(store, wanted, client.sender())
         })

@@ -20,6 +20,7 @@ pub mod client;
 pub mod connect;
 mod control;
 pub mod detour;
+pub mod downloads;
 #[cfg(windows)]
 pub mod eventlog;
 #[cfg(unix)]

@@ -2,7 +2,7 @@
 # Also asks Windows to write there who opens or changes the files of a list, and what is added to the keys that start with a session (ADR 0034).
 # Also says which programs wait on a port (ADR 0037), which go to other machines (ADR 0040), which processes read a file of the list (ADR 0047), and who listens to
 # the keyboard, records the screen or reads what is copied (ADR 0048). And what the maker of each program that runs wrote in it (ADR 0052), and who keeps the
-# processor busy (ADR 0058).
+# processor busy (ADR 0058), and which script or installer a program of Windows opens (ADR 0064).
 # Started by tw-sensor, which puts values in place of the words in capitals below. No quote other than ' can be used here,
 # and no command of a module.
 $ErrorActionPreference = 'Stop'
@@ -68,7 +68,21 @@ function Started($record) {
     # For the one who started it, unless it says for whom.
     if ($user -eq 'S-1-0-0') { $user = $said[0].Value }
     Remember ([int]$said[4].Value) $record.TimeCreated (About $said[7].Value $user $said[5].Value $said[8].Value)
-    if ($control) { Runs $said[4].Value $said[7].Value $user (Long $said[5].Value) $(if ($said.Count -gt 13) { $said[13].Value }) }
+    $by = if ($said.Count -gt 13) { $said[13].Value }
+    if ($control) { Runs $said[4].Value $said[7].Value $user (Long $said[5].Value) $by }
+    if ($downloads) { Reads $said[4].Value $said[7].Value $user (Long $said[5].Value) $by ([string]$said[8].Value) }
+}
+
+# What a program of Windows that opens scripts and installers is given, when its whole path is in the command.
+$openers = '\\(wscript|cscript|mshta|msiexec|powershell|pwsh|cmd)\.exe$'
+$given = [regex]::new('[a-z]:\\[^' + [char]34 + '<>|?*]+?\.(jse?|vb[se]|wsf|hta|ps1|bat|cmd|msi)(?=[' + [char]34 + '\s]|$)', 'IgnoreCase')
+
+function Reads($id, $from, $user, $path, $by, $command) {
+    if ($path -notmatch $openers) { return }
+    $file = $given.Match($command)
+    if (-not $file.Success) { return }
+    if (-not $by) { $by = 'unknown' }
+    $out.WriteLine('^ {0} {1} {2} {3}|{4}|{5}', $id, $from, $user, $path, $by, $file.Value)
 }
 
 # What each program says that it is: a tool that lets someone control this machine can have any name, and so can a miner.
@@ -157,7 +171,7 @@ function Look($number, $log, $reader) {
             if ($record.RecordId -gt $log.At) {
                 if ($log.Ids -contains $record.Id -and (IsWanted $record)) { Send $number $record }
                 if ($number -eq 0) {
-                    if ($record.Id -eq 4688 -and ($connections -or $listeners -or $control)) { Started $record }
+                    if ($record.Id -eq 4688 -and ($connections -or $listeners -or $control -or $downloads)) { Started $record }
                     if ($record.Id -eq 4663 -and $connections) { Opened $record }
                 }
                 $log.At = $record.RecordId
@@ -570,6 +584,7 @@ function LookAtListeners {
 $connections = CONNECTIONS
 $listeners = LISTENERS
 $control = CONTROL
+$downloads = DOWNLOADS
 $ports = PORTS
 $working = WORK
 $deaf = 0

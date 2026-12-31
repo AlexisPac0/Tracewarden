@@ -119,6 +119,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         firewall = options.firewall,
         detour = options.detour,
         work = options.work,
+        downloads = options.downloads,
         web = options.web,
         "tw-sensor started"
     );
@@ -188,7 +189,15 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         })
         .transpose()?;
     let exec = probes
-        .map(|probes| Exec::start(probes, store.clone(), sender(), recent.clone()))
+        .map(|probes| {
+            Exec::start(
+                probes,
+                store.clone(),
+                options.downloads,
+                sender(),
+                recent.clone(),
+            )
+        })
         .transpose()?;
     let connections = store
         .clone()

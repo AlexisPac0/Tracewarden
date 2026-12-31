@@ -34,13 +34,14 @@ use tw_schema::{
 use crate::client::EventSender;
 use crate::connect;
 use crate::control;
+use crate::downloads;
 use crate::forward::Forwarder;
 use crate::homes;
 use crate::lines::{CHUNK, Lines, Next};
 use crate::ports::{self, FIRST_PICKED};
 use crate::store::Store;
 use crate::work::{self, Worker};
-use said::{Said, number, said};
+use said::{Running, Said, number, said};
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "tw-sensor.eventlog";
@@ -92,6 +93,8 @@ pub struct Wanted {
     pub control: bool,
     /// Who keeps the processor busy, as a miner does.
     pub work: bool,
+    /// The first run of a downloaded program.
+    pub downloads: bool,
 }
 
 /// The running source. Stop it with [`EventLog::stop`]; dropping it stops it too.
@@ -120,6 +123,7 @@ impl EventLog {
                 connections: wanted.connections,
                 control: wanted.control,
                 work: wanted.work,
+                downloads: wanted.downloads,
             },
             unwatched: 0,
             ports: wanted
@@ -138,6 +142,11 @@ impl EventLog {
                     )
                 })
                 .transpose()?,
+            downloads: wanted
+                .downloads
+                .then(|| downloads::Teller::new(store.clone(), sender.clone()))
+                .transpose()?,
+            has_listed: false,
             control: wanted
                 .control
                 .then(|| control::Teller::new(store.clone(), sender.clone()))
@@ -261,6 +270,7 @@ struct Asks {
     connections: bool,
     control: bool,
     work: bool,
+    downloads: bool,
 }
 
 /// The script, with where to start and what it is asked. Without its comments: the command that starts a program cannot be longer than 32 KiB.
@@ -280,7 +290,8 @@ fn script(places: Places, asks: &Asks) -> String {
         .replace("PORTS", as_said(asks.ports))
         .replace("CONNECTIONS", as_said(asks.connections))
         .replace("LISTENERS", as_said(asks.trace.is_some()))
-        .replace("CONTROL", as_said(asks.control))
+        .replace("CONTROL", as_said(asks.control || asks.downloads))
+        .replace("DOWNLOADS", as_said(asks.downloads))
         .replace("WORK", as_said(asks.work))
         .replace("PICKED", &FIRST_PICKED.to_string())
         .replace("'TRACE", &format!("'{}", path(&asks.trace)))
@@ -317,6 +328,10 @@ struct Follower {
     connections: Option<connect::Teller>,
     /// `None` if nobody wants to know which tools let someone else control this machine.
     control: Option<control::Teller>,
+    /// `None` if nobody wants to know which programs were downloaded.
+    downloads: Option<downloads::Teller>,
+    /// Whether what ran when the script started was said.
+    has_listed: bool,
     /// `None` if nobody wants to know who keeps the processor busy.
     work: Option<work::Teller>,
     /// Those that were told: the script says them again every ten minutes.
@@ -424,10 +439,10 @@ impl Follower {
                                 listeners.tell(kind, copy, (actor, script), Instant::now());
                             }
                         }
-                        Some(Said::Runs(runs)) => {
-                            if let (Some(control), Some((tool, actor))) = (&mut self.control, runs)
-                            {
-                                control.runs(tool, actor, Instant::now());
+                        Some(Said::Runs(running)) => self.runs(*running),
+                        Some(Said::Reads(worker)) => {
+                            if let Some(downloads) = &self.downloads {
+                                downloads.starts(*worker, false);
                             }
                         }
                         Some(Said::Works(works)) => {
@@ -436,6 +451,7 @@ impl Follower {
                             }
                         }
                         Some(Said::Ran) => {
+                            self.has_listed = true;
                             if let Some(control) = &mut self.control {
                                 control.all_was_said();
                             }
@@ -487,6 +503,30 @@ impl Follower {
         let at_first = !self.ports_looked;
         let told = |ports: &mut ports::Teller| ports.tell(protocol, on, actor, at_first);
         self.ports.as_mut().is_none_or(told)
+    }
+
+    /// A process runs: whoever wants to know what it is looks at it.
+    fn runs(&mut self, running: Running) {
+        let Running {
+            worker,
+            tool,
+            is_miner,
+        } = running;
+        if let Some(downloads) = &self.downloads {
+            // What the script finds when it starts was there before.
+            downloads.starts(worker.clone(), !self.has_listed);
+        }
+        match (tool, &mut self.control) {
+            (Some(tool), Some(control)) => {
+                let actor = Process {
+                    exe: worker.exe,
+                    ..worker.actor
+                };
+                control.runs(tool, actor, Instant::now());
+            }
+            _ if is_miner => self.works(Work::MiningName, worker),
+            _ => {}
+        }
     }
 
     /// Tells once who keeps the processor busy, and each miner.
@@ -651,6 +691,7 @@ mod tests {
             connections: true,
             control: true,
             work: true,
+            downloads: true,
             parent: 7,
         };
         let script = script(Places([Some(12), None, Some(3), Some(4)]), &asks);
