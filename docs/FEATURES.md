@@ -142,13 +142,14 @@ Entries the code needed before the detailed tables were imported.
 | TW-RSP-001 | Bans | P1 | Shuts out the address of an attacker, longer each time. Simulated for now: `tracewarden bans` (ADR 0019) |
 | TW-RSP-002 | Addresses never banned | P1 | This machine, private networks, those the owner allows, and where a key logs in from |
 | TW-RSP-004 | Simulation | P1 | What would have been blocked, and who would have been locked out, before anything is |
-| TW-RSP-005 | Ransomware is paused | P1 | The program that encrypts files gets `SIGSTOP`: it keeps its memory, and a mistake is undone by one command. Windows cannot pause: there it is ended, and what it had not saved is lost (ADR 0035). Simulated until the owner says otherwise: `tracewarden pauses` (ADR 0030) |
+| TW-RSP-005 | Ransomware is paused | P1 | The program that encrypts files gets `SIGSTOP`: it keeps its memory, and a mistake is undone by one command. Windows cannot pause: there it is ended, and what it had not saved is lost (ADR 0035). Simulated until the owner says otherwise (TW-RSP-013): `tracewarden pauses` (ADR 0030) |
 | TW-RSP-006 | It is normal | P1 | The owner approves one program or one script, for one thing, with the password of an administrator: `tracewarden approve`, or a button of the application. The alert comes back if the file changes (ADR 0049) |
-| TW-RSP-007 | Thieves of passwords are stopped | P2 | The program that read passwords and goes out is paused, and its connections closed. On Windows it is ended when it reads, and kept out of the network. Simulated until the owner says otherwise (ADR 0050) |
+| TW-RSP-007 | Thieves of passwords are stopped | P2 | The program that read passwords and goes out is paused, and its connections closed. On Windows it is ended when it reads, and kept out of the network. Simulated until the owner says otherwise, with TW-RSP-013 (ADR 0050) |
 | TW-RSP-008 | Cut the network | P1 | One click, or `tracewarden internet off`, without a password. A restart gives it back, or the password of an administrator (ADR 0051) |
 | TW-RSP-009 | Remote control waits for a yes | P2 | Such a tool is paused, or closed and kept out of the network on Windows, until its owner allows it with the password of an administrator. From the first day: there is nothing to learn from a simulation (ADR 0052) |
 | TW-RSP-010 | Stop this program | P1 | A button under an alert, or `tracewarden stop NUMBER`: the program that it is about is paused, or ended on Windows, with all that it started. No password for one's own programs, the one of an administrator for the others (ADR 0061) |
 | TW-RSP-011 | Set aside what starts it again | P1 | Under an alert, or `tracewarden clean NUMBER`: units, `crontab`, shortcuts, lines of a shell, the registry, planned tasks and services that would start its programs again. Nothing is deleted, and each can be put back (ADR 0063) |
+| TW-RSP-013 | Stop for real | P1 | One click, or `tracewarden stopping on`, with the password of an administrator: ransomware and thieves of passwords are stopped, and no longer only told. Tracewarden counts the days without a mistake, and proposes it after fourteen (ADR 0066) |
 | TW-WIN-001 | Protections of Windows | PW | Antivirus, tamper protection, account control, SmartScreen, in `tracewarden audit` (ADR 0031); an alert when the antivirus is turned off or told to look away |
 | TW-WIN-002 | New account or administrator | PW | How an intruder comes back with a password of their own |
 | TW-WIN-003 | Something suspicious that starts by itself | PW | A service, a task, a `Run` key or the Startup folder, with a command line, a script or a temporary file. `tracewarden hunt` looks at what was there before, and in rarer places: WMI, the login screen, hidden tasks |
@@ -167,6 +168,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-SELF-010 | Alerts not written | P1 | An alert the journal could not take is kept, retried and, if lost, reported (ADR 0013) |
 | TW-SELF-011 | Settings of Tracewarden changed | P1 | Removing a rule is simpler than hiding from it |
 | TW-SELF-012 | List of what is normal changed | P1 | No approval goes unseen (ADR 0049) |
+| TW-SELF-013 | What is stopped for real changed | P1 | Nobody goes back to the simulation unseen (ADR 0066) |
 | TW-AUD-005 | Is someone already inside? | P2 | `tracewarden hunt`: what starts by itself, who can come in, what hides, what was replaced. Each sign says when it is honest (ADR 0041). On Windows, who signed each program takes the place of packages (ADR 0042) |
 | TW-UI-006 | Desktop application | P1 | A window for whoever does not live in a terminal: what is to look at, what it means, what to do. It opens no port (ADR 0026) |
 | TW-PRF-001 | Profiles | P1 | A PC, a server or a lab: how serious each alert is there, with the reason. No protection is turned off (ADR 0043) |

@@ -1,6 +1,6 @@
 # Ransomware
 
-For the alerts TW-FIL-007 and TW-RSP-005.
+For the alerts TW-FIL-007 and TW-RSP-005, and for `tracewarden stopping`, TW-RSP-013.
 
 ## What happened
 
@@ -60,29 +60,19 @@ For a backup that encrypts files one by one each night, in `/etc/tracewarden/con
 allow = ["/usr/bin/gpg"]
 ```
 
-**Have the program paused.** At first Tracewarden only says what it would have paused: `tracewarden pauses`. Leave it so for two weeks. If it named nothing of
-yours, in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`:
+**Have the program stopped.** At first Tracewarden only says what it would have stopped. It counts the days without a mistake, and proposes to stop for real after fourteen: **Stop them for real** in the application, or
 
-```toml
-[ransomware]
-mode = "pause"
+```sh
+sudo tracewarden stopping on ransomware
 ```
+
+`tracewarden stopping` says how the simulation goes, and `simulate` in place of `on` goes back to it.
 
 A paused program keeps all it has in memory, the key too. Nothing is lost if it was a mistake: `tracewarden resume PID` makes it go on, `kill -KILL PID` ends it.
 
-**On Windows**, a program cannot be paused: it is ended, and **what it had not saved is lost**. So give the two weeks of simulation their time. Then, in
-`C:\ProgramData\Tracewarden\config.toml`, as an administrator:
+**On Windows**, a program cannot be paused: it is ended, and **what it had not saved is lost**. So give the two weeks of simulation their time. The command is the same, in a terminal of an administrator, without `sudo`.
 
-```toml
-[ransomware]
-mode = "end"
-```
-
-```powershell
-Restart-Service TracewardenCore
-```
-
-If it ends a program of yours, put `mode = "simulate"` back before you start it again. Windows can also refuse the first write by itself, but not until you ask: in Windows Security, Virus & threat protection, Manage
+If it ends a program of yours, go back to the simulation before you start it again. Windows can also refuse the first write by itself, but not until you ask: in Windows Security, Virus & threat protection, Manage
 ransomware protection, turn on **Controlled folder access**. A program that Windows does not know cannot change your documents any more, and you allow those you trust.
 `tracewarden audit` says if it is on. To end the program that a simulation names, in a terminal of an administrator, with the number that `tracewarden pauses` gives:
 
@@ -112,7 +102,7 @@ On your own machine, with files made for this:
    ```
 
    TW-FIL-007 at once. Nothing was encrypted: noise is all it takes.
-3. `tracewarden pauses`: it would have paused your own shell, which started `head` five times. With `mode = "pause"`, this terminal freezes: from another, `tracewarden resume` and the
+3. `tracewarden pauses`: it would have paused your own shell, which started `head` five times. If you had it stopped for real, this terminal freezes: from another, `tracewarden resume` and the
    number shown.
 4. `cd && rm -r ~/tw-test`.
 
@@ -130,3 +120,4 @@ $folder = New-Item -ItemType Directory "$HOME\Documents\tw-test"
 - [How Qlocker made 350 000 dollars in a month](https://www.bleepingcomputer.com/news/security/qlocker-ransomware-shuts-down-after-extorting-hundreds-of-qnap-users/)
 - `docs/adr/0029-files-turned-to-noise.md`: how noise is measured, and how to get around it
 - `docs/adr/0030-pausing-ransomware.md`: who is paused, and who never is
+- `docs/adr/0066-stopping-for-real.md`: when to stop for real

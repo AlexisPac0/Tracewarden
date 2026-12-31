@@ -15,13 +15,14 @@ use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
 use tw_cli::{
     approve, audit, bans, clean, decoys, devices, internet, learn, packages, pauses, ports,
-    profile, projects, session, status, stop, story,
+    profile, projects, session, status, stop, stopping, story,
 };
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
 use tw_os::control;
 use tw_schema::alert::Severity;
 use tw_schema::approval::Right;
+use tw_schema::stopping::Threat;
 use tw_schema::{EventId, FilePath, Timestamp, ToolName};
 
 /// What only one system has.
@@ -154,6 +155,27 @@ enum Command {
         /// Print the list as JSON.
         #[arg(long)]
         json: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
+    /// Show whether programs that encrypt your files or take your passwords away are stopped for real or only told, how the simulation goes, and choose.
+    Stopping {
+        /// `on` stops them for real, `simulate` only says what would be stopped. Run it as root, or as an administrator.
+        #[arg(value_enum, conflicts_with = "json")]
+        want: Option<WantOfStopping>,
+        /// Only for one of them.
+        #[arg(value_enum, requires = "want")]
+        threat: Option<WhichThreat>,
+        /// Ask for a confirmation, and say what went wrong, in a window. Windows only, for the application.
+        #[arg(long, hide = true, requires = "want")]
+        window: bool,
+        /// Print it as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Where the choice is, as tw-core reads it.
+        #[arg(long, value_name = "PATH", default_value = tw_os::places::STOPPING)]
+        file: PathBuf,
         /// The socket of tw-core's local API.
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
@@ -340,6 +362,24 @@ enum WantOfDecoys {
     Remove,
 }
 
+/// What is wanted of what is stopped by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum WantOfStopping {
+    /// Stop them for real
+    On,
+    /// Only say what would be stopped
+    Simulate,
+}
+
+/// What is stopped by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum WhichThreat {
+    /// Programs that encrypt your files
+    Ransomware,
+    /// Programs that read your passwords and take them away
+    Theft,
+}
+
 /// The languages of the sheets.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 enum Lang {
@@ -357,6 +397,7 @@ impl Command {
             Self::Audit { .. }
             | Self::Bans { .. }
             | Self::Pauses { .. }
+            | Self::Stopping { .. }
             | Self::Internet { .. }
             | Self::Resume { .. }
             | Self::Stop { .. }
@@ -462,6 +503,9 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    if let Command::Stopping { window, .. } = &cli.command {
+        return conclude(stopping_or_how(&cli.command), *window);
     }
     if let Command::Approve { window, .. } = &cli.command {
         return conclude(approve_or_list(&cli.command), *window);
@@ -752,6 +796,42 @@ fn clean_or_list(command: &Command) -> Result<Option<String>, String> {
             false => String::new(),
         };
         Ok(done + &left)
+    })
+}
+
+/// Runs `tracewarden stopping`, and gives what to print; `None` if the answer was no.
+fn stopping_or_how(command: &Command) -> Result<Option<String>, String> {
+    let Command::Stopping {
+        want,
+        threat,
+        window,
+        json,
+        file,
+        socket,
+    } = command
+    else {
+        return Ok(None);
+    };
+    let ask = || status::fetch(socket).map(|found| found.pauses);
+    let Some(want) = want else {
+        let pauses = ask().map_err(|error| error.to_string())?;
+        return Ok(Some(if *json {
+            stopping::render_json(&pauses)
+        } else {
+            stopping::render_text(&pauses)
+        }));
+    };
+    let threats = match threat {
+        Some(WhichThreat::Ransomware) => vec![Threat::Ransomware],
+        Some(WhichThreat::Theft) => vec![Threat::Theft],
+        None => Threat::ALL.to_vec(),
+    };
+    let is_real = *want == WantOfStopping::On;
+    let asks = || system::asks_to_choose(&threats, is_real);
+    after_a_yes(*window, asks, || {
+        let said = stopping::choose(file, &threats, is_real, ask().ok().as_ref())?;
+        stopping::wait_for(&threats, is_real, || ask().ok());
+        Ok(said)
     })
 }
 

@@ -103,8 +103,7 @@ $noise | Stop-Process -Force
 # Then for real, on new files.
 Remove-Item "$home_\Pictures\2026\*", "$home_\Documents\work\*"
 New-Files
-"[ransomware]`nmode = `"end`"" | Set-Content -Encoding ascii "$data\config.toml"
-Restart-Service TracewardenCore
+& $cli stopping on ransomware
 Restart-Service TracewardenSensor
 Start-Sleep 20
 $noise = Start-Process powershell '-NoProfile -File packaging\windows\noise.ps1' -PassThru
@@ -116,7 +115,8 @@ Start-Sleep 3
 $said = (& $cli pauses) -join "`n"
 $said
 if ($said -notmatch 'encrypted files: ended') { throw 'it was not Tracewarden that ended it' }
-Remove-Item "$data\config.toml"
+& $cli stopping simulate
+if (((& $cli pauses) -join "`n") -notmatch 'encrypt your files: SIMULATION') { throw 'it is still for real' }
 Restart-Service TracewardenCore
 
 # There is none on this machine, and it says so, once it has started again.

@@ -56,6 +56,7 @@ And when you ask:
 | `tracewarden story NUMBER` | What happened around an alert: what started its program, and what each did. The application shows it too |
 | `tracewarden stop NUMBER` | Stop the program of an alert, with all that it started. Also a button of the application |
 | `tracewarden clean NUMBER` | What would start the program of an alert again, and set it aside. Nothing is deleted. Also a button of the application |
+| `tracewarden stopping` | Are ransomware and thieves of passwords stopped, or only told? `on` stops them, and the application proposes it after two weeks without a mistake |
 | `tracewarden packages` | Is one of my npm or Python packages known to be malicious? The list is downloaded only when you ask, and nothing is sent |
 | `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 40 sheets, in English and in French |
 

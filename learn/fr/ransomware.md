@@ -1,6 +1,6 @@
 # Rançongiciels
 
-Pour les alertes TW-FIL-007 et TW-RSP-005.
+Pour les alertes TW-FIL-007 et TW-RSP-005, et pour `tracewarden stopping`, TW-RSP-013.
 
 ## Ce qui s'est passé
 
@@ -60,29 +60,19 @@ Pour une sauvegarde qui chiffre les fichiers un par un chaque nuit, dans `/etc/t
 allow = ["/usr/bin/gpg"]
 ```
 
-**Fais mettre le programme en pause.** Au début, Tracewarden dit seulement ce qu'il aurait mis en pause : `tracewarden pauses`. Laisse-le ainsi deux semaines. S'il n'a rien nommé qui
-soit à toi, dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core` :
+**Fais arrêter le programme.** Au début, Tracewarden dit seulement ce qu'il aurait arrêté. Il compte les jours sans erreur, et propose d'arrêter pour de vrai au bout de quatorze : **Les arrêter pour de vrai** dans l'application, ou
 
-```toml
-[ransomware]
-mode = "pause"
+```sh
+sudo tracewarden stopping on ransomware
 ```
+
+`tracewarden stopping` dit où en est la simulation, et `simulate` à la place de `on` y revient.
 
 Un programme en pause garde tout ce qu'il a en mémoire, la clé aussi. Rien n'est perdu si c'était une erreur : `tracewarden resume PID` le fait continuer, `kill -KILL PID` y met fin.
 
-**Sur Windows**, un programme ne peut pas être mis en pause : il est fermé, et **ce qu'il n'avait pas enregistré est perdu**. Laisse donc passer les deux semaines de simulation. Ensuite, dans
-`C:\ProgramData\Tracewarden\config.toml`, en administrateur :
+**Sur Windows**, un programme ne peut pas être mis en pause : il est fermé, et **ce qu'il n'avait pas enregistré est perdu**. Laisse donc passer les deux semaines de simulation. La commande est la même, dans un terminal d'administrateur, sans `sudo`.
 
-```toml
-[ransomware]
-mode = "end"
-```
-
-```powershell
-Restart-Service TracewardenCore
-```
-
-S'il ferme un de tes programmes, remets `mode = "simulate"` avant de le relancer. Windows peut aussi refuser la première écriture tout seul, mais il faut le lui demander : dans Sécurité Windows, Protection contre les virus et menaces, Gérer la
+S'il ferme un de tes programmes, reviens à la simulation avant de le relancer. Windows peut aussi refuser la première écriture tout seul, mais il faut le lui demander : dans Sécurité Windows, Protection contre les virus et menaces, Gérer la
 protection contre les ransomwares, active le **Dispositif d'accès contrôlé aux dossiers**. Un programme que Windows ne connaît pas ne peut plus changer tes documents, et tu autorises ceux en qui tu as confiance.
 `tracewarden audit` dit s'il est actif. Pour arrêter le programme que nomme une simulation, dans un terminal d'administrateur, avec le numéro que donne `tracewarden pauses` :
 
@@ -112,7 +102,7 @@ Sur ta propre machine, avec des fichiers faits pour ça :
    ```
 
    TW-FIL-007 tout de suite. Rien n'a été chiffré : du bruit suffit.
-3. `tracewarden pauses` : il aurait mis en pause ton propre shell, qui a lancé `head` cinq fois. Avec `mode = "pause"`, ce terminal se fige : depuis un autre, `tracewarden resume` et le
+3. `tracewarden pauses` : il aurait mis en pause ton propre shell, qui a lancé `head` cinq fois. Si tu le fais arrêter pour de vrai, ce terminal se fige : depuis un autre, `tracewarden resume` et le
    numéro affiché.
 4. `cd && rm -r ~/tw-test`.
 
@@ -130,3 +120,4 @@ $folder = New-Item -ItemType Directory "$HOME\Documents\tw-test"
 - [Comment Qlocker a gagné 350 000 dollars en un mois](https://www.bleepingcomputer.com/news/security/qlocker-ransomware-shuts-down-after-extorting-hundreds-of-qnap-users/)
 - `docs/adr/0029-files-turned-to-noise.md` : comment le bruit est mesuré, et comment le contourner
 - `docs/adr/0030-pausing-ransomware.md` : qui est mis en pause, et qui ne l'est jamais
+- `docs/adr/0066-stopping-for-real.md` : quand arrêter pour de vrai

@@ -79,6 +79,9 @@ fn every_rule_and_what_tw_core_bans_lead_to_a_sheet_and_nothing_else_does() {
     features.insert("TW-RSP-010");
     let named = learn::find("TW-RSP-010").unwrap();
     assert_eq!(named.topic, "stopped-programs");
+    // Whether they are stopped for real.
+    features.insert("TW-RSP-013");
+    assert_eq!(learn::find("TW-RSP-013").unwrap().topic, "ransomware");
     // What `tracewarden verify` finds.
     features.insert("TW-FIL-002");
     // What `tracewarden packages` finds.

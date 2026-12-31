@@ -61,27 +61,19 @@ The address says little: it is often the one of an honest site. The program says
 - Sign out of what matters when you are done: a cookie that no longer works is worth nothing.
 - Try what you do not trust in a virtual machine, without your home in it.
 
-**Have the program stopped.** At first, Tracewarden only says what it would have stopped: `tracewarden pauses`. Leave it like this for two weeks. If it named nothing of yours, in `/etc/tracewarden/config.toml`, then `sudo systemctl restart tw-core`:
+**Have the program stopped.** At first, Tracewarden only says what it would have stopped. It counts the days without a mistake, and proposes to stop for real after fourteen: **Stop them for real** in the application, or
 
-```toml
-[theft]
-mode = "pause"
+```sh
+sudo tracewarden stopping on theft
 ```
+
+`tracewarden stopping` says how the simulation goes, and `simulate` in place of `on` goes back to it.
 
 On Linux, the program that read passwords is paused when it asks for a connection, and what it had open is closed. A server on the Internet takes longer to answer than Tracewarden: in our tests, a program that connects once it has read sent nothing at all. One that
 was connected before it read sent 13 KB. To a machine of your own network, a part can leave. It loses nothing if it was a mistake.
 
 **On Windows**, a program cannot be paused, and who goes out is known too late. So a program that reads the passwords of a browser, and is not one, is ended within a second or two, **with what it had not saved**. It is then kept out of the network, even if it is started
-again. A backup of your whole home does this: let it read first, in `[secrets] allow`. Then, in `C:\ProgramData\Tracewarden\config.toml`, as an administrator:
-
-```toml
-[theft]
-mode = "end"
-```
-
-```powershell
-Restart-Service TracewardenCore
-```
+again. A backup of your whole home does this: let it read first, in `[secrets] allow`. The command is the same, in a terminal of an administrator, without `sudo`.
 
 **What Tracewarden does:** it remembers for an hour which process opened a secret and which one went to the Internet, whichever came first, and what this process started. Programs that have a
 reason to read are left out: the browser for its own passwords, `git` for its token. TW-NET-025 stops nothing: too many honest tools do that. On Windows, the firewall says who goes out up to half a minute later, and so does the alert.
