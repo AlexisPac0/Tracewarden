@@ -7,6 +7,7 @@ use tw_cli::words::Words;
 use tw_cli::{approve, dialog, hunt, pauses};
 use tw_engine::approve::Asked;
 use tw_os::network::KeptOut;
+use tw_schema::stopping::Threat;
 
 use crate::print;
 
@@ -34,6 +35,11 @@ pub(crate) fn asks_to_set_aside(places: &[&str]) -> Result<bool, String> {
 /// Asks in a window whether to put what was at `place` back.
 pub(crate) fn asks_to_put_back(place: &str) -> Result<bool, String> {
     ask(&words()?.put_back(place))
+}
+
+/// Asks in a window whether to stop `threats` for real, or only to say it.
+pub(crate) fn asks_to_choose(threats: &[Threat], is_real: bool) -> Result<bool, String> {
+    ask(&words()?.stopping(threats, is_real))
 }
 
 /// The programs kept out of the network.

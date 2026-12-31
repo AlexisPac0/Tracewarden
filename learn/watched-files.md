@@ -1,6 +1,6 @@
 # System settings
 
-For the alerts TW-FIL-001, TW-IDN-009, TW-SELF-011 and TW-SELF-012.
+For the alerts TW-FIL-001, TW-IDN-009, TW-SELF-011, TW-SELF-012 and TW-SELF-013.
 
 ## What happened
 
@@ -12,6 +12,7 @@ A file that decides how the machine defends itself is not as it was.
 | TW-IDN-009 | PAM or `nsswitch.conf`: what a right password is, and where accounts come from | An update, `authselect` or `pam-auth-update` does it. If none ran, it is serious |
 | TW-SELF-011 | `/etc/tracewarden`: the settings and the rules | An update of Tracewarden, or you. Otherwise someone is blinding it |
 | TW-SELF-012 | `/etc/tracewarden/approvals.json`: what was said to be normal | You, with `tracewarden approve` or the button of the application. Otherwise `tracewarden approve` shows what was added, and takes it back |
+| TW-SELF-013 | `/etc/tracewarden/stopping.json`: what is stopped for real | You, with `tracewarden stopping` or the button of the application. Otherwise `tracewarden stopping` shows how it is, and chooses again |
 
 First, was there an update at that time? `dnf history` on Fedora, `/var/log/apt/history.log` on Debian and
 Ubuntu. If not:

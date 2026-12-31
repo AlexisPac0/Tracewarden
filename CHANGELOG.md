@@ -14,6 +14,8 @@ something that you wrote or script against does.
   Linux, it is about the folder of your downloads.
 - **Check my packages**, on Linux and Windows: `tracewarden packages`, or a button of the application, compares the packages of npm and Python that are installed with the public list of those that are malicious, about 250,000 names. The list is downloaded only when you ask for it, with
   `--update` or **Download the list**, and nothing about your machine is sent.
+- **Stop them for real**, on Linux and Windows: until now, ransomware and thieves of passwords were only told unless you edited a file. Tracewarden now counts the days without a mistake, and after fourteen the application proposes to stop them. One click and the password of an administrator, or
+  `sudo tracewarden stopping on`. `tracewarden stopping` says how the simulation goes. What you wrote in `config.toml` comes first, and nothing is turned on by itself.
 - For whoever writes rules: events are now `tw.event/5`, with `target.downloaded_from` and `target.signed_by`.
 
 ## [0.3.0] - 2026-12-30

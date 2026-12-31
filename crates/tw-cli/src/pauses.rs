@@ -319,10 +319,19 @@ fn write_text(
         };
         writeln!(out, "{what}: {how}.")?;
     }
-    if modes.iter().any(|(_, mode)| *mode == "simulate") {
+    if [&pauses.mode, &pauses.theft]
+        .iter()
+        .any(|mode| *mode == "simulate")
+    {
         writeln!(
             out,
-            "For real: `mode = \"{MODE}\"` under [ransomware], [theft] or [control] in {CONFIG}."
+            "How the simulation goes, and to stop them for real: tracewarden stopping"
+        )?;
+    }
+    if pauses.control == "simulate" {
+        writeln!(
+            out,
+            "For real: `mode = \"{MODE}\"` under [control] in {CONFIG}."
         )?;
     }
     let is_on = modes.iter().any(|(_, mode)| is_on(mode));

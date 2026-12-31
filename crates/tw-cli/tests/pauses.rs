@@ -77,7 +77,7 @@ fn a_simulation_says_that_it_is_one() {
     let text = render_text(&pauses("simulate", vec![would]), |_| true, &[]);
     let said = format!("Programs that encrypt your files: SIMULATION, nothing is {STOPPED}.\n");
     assert!(text.starts_with(&said), "{text}");
-    assert!(text.contains("For real: `mode = "), "{text}");
+    assert!(text.contains("tracewarden stopping"), "{text}");
     assert!(text.contains("would have been paused"), "{text}");
     assert!(!text.contains("kill"), "nothing to undo: {text}");
 }

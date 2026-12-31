@@ -61,27 +61,19 @@ L'adresse dit peu de chose : c'est souvent celle d'un site honnête. Le program
 - Déconnecte-toi de ce qui compte quand tu as fini : un cookie qui ne marche plus ne vaut rien.
 - Essaie ce en quoi tu n'as pas confiance dans une machine virtuelle, sans ton dossier personnel dedans.
 
-**Fais arrêter le programme.** Au début, Tracewarden dit seulement ce qu'il aurait arrêté : `tracewarden pauses`. Laisse-le ainsi deux semaines. S'il n'a rien nommé qui soit à toi, dans `/etc/tracewarden/config.toml`, puis `sudo systemctl restart tw-core` :
+**Fais arrêter le programme.** Au début, Tracewarden dit seulement ce qu'il aurait arrêté. Il compte les jours sans erreur, et propose d'arrêter pour de vrai au bout de quatorze : **Les arrêter pour de vrai** dans l'application, ou
 
-```toml
-[theft]
-mode = "pause"
+```sh
+sudo tracewarden stopping on theft
 ```
+
+`tracewarden stopping` dit où en est la simulation, et `simulate` à la place de `on` y revient.
 
 Sous Linux, le programme qui a lu des mots de passe est mis en pause quand il demande une connexion, et ce qu'il avait d'ouvert est fermé. Un serveur sur Internet met plus de temps à répondre que Tracewarden : dans nos essais, un programme qui se connecte après avoir lu n'a rien envoyé du
 tout. Un programme connecté avant de lire a envoyé 13 Ko. Vers une machine de ton propre réseau, une partie peut sortir. Il ne perd rien si c'était une erreur.
 
 **Sur Windows**, un programme ne peut pas être mis en pause, et on sait trop tard qui sort. Donc un programme qui lit les mots de passe d'un navigateur, et n'en est pas un, est fermé en une seconde ou deux, **avec ce qu'il n'avait pas enregistré**. Il est ensuite interdit de réseau, même si on
-le relance. Une sauvegarde de tout ton dossier personnel fait cela : autorise-la d'abord à lire, dans `[secrets] allow`. Ensuite, dans `C:\ProgramData\Tracewarden\config.toml`, en administrateur :
-
-```toml
-[theft]
-mode = "end"
-```
-
-```powershell
-Restart-Service TracewardenCore
-```
+le relance. Une sauvegarde de tout ton dossier personnel fait cela : autorise-la d'abord à lire, dans `[secrets] allow`. La commande est la même, dans un terminal d'administrateur, sans `sudo`.
 
 **Ce que fait Tracewarden :** il retient pendant une heure quel processus a ouvert un secret et lequel est allé sur Internet, dans n'importe quel ordre, ainsi que ce que ce processus a lancé. Les programmes qui
 ont une raison de lire sont laissés de côté : le navigateur pour ses propres mots de passe, `git` pour son jeton. TW-NET-025 n'arrête rien : trop d'outils honnêtes font cela. Sur Windows, le pare-feu dit qui sort jusqu'à une demi-minute plus tard, et l'alerte aussi.
