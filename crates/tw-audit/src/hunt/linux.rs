@@ -10,7 +10,10 @@ use std::sync::atomic::AtomicU64;
 
 use tw_os::extensions::OF_LINUX;
 
-use super::{Hunted, Key, Kind, Notes, Start, detour, extensions, key_shown, shell, shortened};
+use super::{
+    At, Begin, Beginnings, Hunted, Key, Kind, Notes, Start, detour, extensions, key_shown, shell,
+    shortened,
+};
 use crate::machine::Machine;
 use crate::packages::{Owned, PackagesError};
 use crate::tree::Tree;
@@ -27,7 +30,16 @@ struct Place<'a> {
     homes: Vec<String>,
 }
 
-impl Place<'_> {
+impl<'a> Place<'a> {
+    fn new(machine: &'a Machine, tree: &'a Tree, owned: Option<&'a Owned>) -> Self {
+        Self {
+            machine,
+            tree,
+            owned,
+            homes: tw_program::homes_of(machine.root()),
+        }
+    }
+
     /// Whether a package installed the file at `path`, once every link is followed. If nothing says it, what is in the folders of packages
     /// passes for theirs: not knowing is not a sign.
     fn is_owned(&self, path: &str) -> bool {
@@ -101,30 +113,11 @@ fn cannot_read(path: &str, error: &std::io::Error) -> String {
 #[must_use]
 pub fn hunt(machine: &Machine, is_live: bool, done: &AtomicU64) -> Hunted {
     let mut notes = Notes::default();
-    let tree = match Tree::open(machine.root()) {
-        Ok(tree) => tree,
-        Err(error) => {
-            notes.unknown(cannot_read("/", &error));
-            return notes.finish();
-        }
+    let Some(tree) = open(machine, &mut notes) else {
+        return notes.finish();
     };
-    let owned = match Owned::of(&tree) {
-        Ok(owned) => Some(owned),
-        Err(PackagesError::NoDatabase) => {
-            notes.unknown("which files are from packages: only RPM and dpkg are known".to_owned());
-            None
-        }
-        Err(error) => {
-            notes.unknown(format!("which files are from packages: {error}"));
-            None
-        }
-    };
-    let place = Place {
-        machine,
-        tree: &tree,
-        owned: owned.as_ref(),
-        homes: tw_program::homes_of(machine.root()),
-    };
+    let owned = owned(&tree, &mut notes);
+    let place = Place::new(machine, &tree, owned.as_ref());
     startup::look(&place, &mut notes);
     doors::look(&place, &mut notes);
     browsers(&place, &mut notes);
@@ -135,6 +128,41 @@ pub fn hunt(machine: &Machine, is_live: bool, done: &AtomicU64) -> Hunted {
         kernel::look(&place, &mut notes);
     }
     notes.finish()
+}
+
+/// What starts by itself on `machine`, and that no package installed (ADR 0063). It runs nothing, as [`hunt`].
+#[must_use]
+pub fn begins(machine: &Machine) -> Beginnings {
+    let mut notes = Notes::default();
+    if let Some(tree) = open(machine, &mut notes) {
+        let owned = owned(&tree, &mut notes);
+        startup::look(&Place::new(machine, &tree, owned.as_ref()), &mut notes);
+    }
+    Beginnings {
+        found: notes.begins,
+        unknown: notes.done.unknown,
+    }
+}
+
+fn open(machine: &Machine, notes: &mut Notes) -> Option<Tree> {
+    Tree::open(machine.root())
+        .map_err(|error| notes.unknown(cannot_read("/", &error)))
+        .ok()
+}
+
+/// Which files packages installed.
+fn owned(tree: &Tree, notes: &mut Notes) -> Option<Owned> {
+    match Owned::of(tree) {
+        Ok(owned) => Some(owned),
+        Err(PackagesError::NoDatabase) => {
+            notes.unknown("which files are from packages: only RPM and dpkg are known".to_owned());
+            None
+        }
+        Err(error) => {
+            notes.unknown(format!("which files are from packages: {error}"));
+            None
+        }
+    }
 }
 
 /// The extensions of the browsers of each person.

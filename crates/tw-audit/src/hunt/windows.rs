@@ -20,9 +20,11 @@ use std::sync::atomic::AtomicU64;
 
 use tw_os::extensions::OF_WINDOWS;
 
-use super::{Hunted, Key, Kind, Maker, Notes, Start, extensions, key_shown, shortened};
+use super::{
+    At, Begin, Beginnings, Hunted, Key, Kind, Maker, Notes, Start, extensions, key_shown, shortened,
+};
 #[cfg(windows)]
-pub use this::hunt;
+pub use this::{begins, hunt};
 
 /// The settings of Windows itself.
 const WINDOWS_NT: &str = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
@@ -222,6 +224,30 @@ fn hunt_with(look: &dyn Look, done: &AtomicU64) -> Hunted {
     judge::all(&place, begins, done, &mut notes);
     look.detours(&mut notes);
     notes.finish()
+}
+
+/// What starts by itself, whoever made it. What is a part of Windows, or takes its place, is left out: it cannot be set aside without harm.
+fn begins_with(look: &dyn Look) -> Beginnings {
+    let mut notes = Notes::default();
+    let place = Place {
+        look,
+        people: people(look, &mut notes),
+    };
+    let mut begins = Vec::new();
+    registry::look(&place, &mut begins, &mut notes);
+    startup::look(&place, &mut begins, &mut notes);
+    let begins = begins.into_iter().map(|begins| Begin {
+        // What a class or a part of the login is can only be told.
+        at: match begins.role {
+            judge::Role::Plain => begins.at,
+            _ => At::Other(begins.place),
+        },
+        runs: judge::expanded(&begins.command, begins.home.as_deref()),
+    });
+    Beginnings {
+        found: begins.collect(),
+        unknown: notes.done.unknown,
+    }
 }
 
 /// The extensions of the browsers of each person.

@@ -4,7 +4,7 @@ use tw_os::xml;
 
 use super::judge::{Begins, Role, expanded, home_of};
 use super::registry::file_of_class;
-use super::{Notes, Person, Place, link, text};
+use super::{At, Notes, Person, Place, link, text};
 
 /// Where Windows keeps its planned tasks, one file each.
 const TASKS: &str = r"C:\Windows\System32\Tasks";
@@ -99,6 +99,7 @@ fn task(place: &Place<'_>, shown: &str, text: &str, begins: &mut Vec<Begins>, no
     let mut begins = |command: String| {
         begins.push(Begins {
             place: shown.to_owned(),
+            at: At::Task(shown.trim_start_matches("task ").to_owned()),
             command,
             home: home_of(person),
             role: Role::Plain,
@@ -147,6 +148,7 @@ fn folder(
         };
         begins.push(Begins {
             command: command.unwrap_or_else(|| format!("\"{path}\"")),
+            at: At::File(path.clone()),
             place: path,
             home: home_of(person),
             role: Role::Plain,
@@ -168,6 +170,7 @@ fn profiles(
         {
             begins.push(Begins {
                 place: "each PowerShell".to_owned(),
+                at: At::Other(format!(r"{folder}\{}", item.name)),
                 command: format!("\"{folder}\\{}\"", item.name),
                 home: home_of(person),
                 role: Role::Plain,

@@ -6,7 +6,7 @@
 use tw_schema::alert::Severity;
 
 use super::shell::{self, Odd};
-use super::{Kind, Notes, Place, Start};
+use super::{At, Begin, Kind, Notes, Place, Start};
 
 const FEATURE: &str = "TW-EXE-009";
 
@@ -173,6 +173,9 @@ const FOLDERS_OF_SETTINGS_OF_A_HOME: &[&str] = &[
     ".config/autostart-scripts",
 ];
 
+/// The libraries that every program loads.
+const PRELOADED: &str = "/etc/ld.so.preload";
+
 pub(super) fn look(place: &Place<'_>, notes: &mut Notes) {
     for folder in UNITS {
         units(place, folder, notes);
@@ -198,6 +201,9 @@ pub(super) fn look(place: &Place<'_>, notes: &mut Notes) {
     udev(place, notes);
     hooks(place, notes);
     settings(place, notes);
+    if let Some(text) = place.text(PRELOADED, notes) {
+        lines(PRELOADED, &text, notes);
+    }
 }
 
 /// The files in `folder` whose name ends with one of these.
@@ -247,7 +253,7 @@ fn units(place: &Place<'_>, folder: &str, notes: &mut Notes) {
                 judge(&path, &value, false, notes);
             }
             if key.starts_with("Exec") && !value.is_empty() {
-                command(place, &path, &value, is_mine, notes);
+                command(place, At::Unit(path.clone()), &value, is_mine, notes);
             }
         }
     }
@@ -282,7 +288,7 @@ fn tables(place: &Place<'_>, notes: &mut Notes) {
                 continue;
             }
             match scheduled(line, has_user, path == "/etc/anacrontab") {
-                Some(what) => command(place, &path, what, is_mine, notes),
+                Some(what) => command(place, line_of(&path, line), what, is_mine, notes),
                 None => judge(&path, line, false, notes),
             }
         }
@@ -328,6 +334,10 @@ fn script(place: &Place<'_>, path: &str, notes: &mut Notes) {
             runs: "itself".to_owned(),
             made_by: None,
         });
+        notes.begins.push(Begin {
+            at: At::File(path.to_owned()),
+            runs: path.to_owned(),
+        });
     }
     inside(place, path, path, notes);
 }
@@ -358,7 +368,7 @@ fn desktop(place: &Place<'_>, notes: &mut Notes) {
             }
             let is_mine = !place.is_owned(&path);
             for (_, what) in values.iter().filter(|(key, _)| key == "Exec") {
-                command(place, &path, what, is_mine, notes);
+                command(place, At::File(path.clone()), what, is_mine, notes);
             }
         }
     }
@@ -397,7 +407,7 @@ fn udev(place: &Place<'_>, notes: &mut Notes) {
                     else {
                         continue;
                     };
-                    command(place, &path, what, is_mine, notes);
+                    command(place, At::File(path.clone()), what, is_mine, notes);
                 }
             }
         }
@@ -418,7 +428,7 @@ fn hooks(place: &Place<'_>, notes: &mut Notes) {
         {
             let what: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
             for what in what {
-                command(place, &path, what, is_mine, notes);
+                command(place, At::File(path.clone()), what, is_mine, notes);
             }
         }
     }
@@ -459,6 +469,7 @@ fn settings(place: &Place<'_>, notes: &mut Notes) {
             continue;
         };
         notes.done.start_files += 1;
+        lines(&path, &text, notes);
         judge(&path, &text, true, notes);
         for line in shell::fakes(&text) {
             notes.sign(&FAKE, format!("{path}: {line}"));
@@ -466,10 +477,33 @@ fn settings(place: &Place<'_>, notes: &mut Notes) {
     }
 }
 
-/// What the file at `path` runs: a line of shell, or nearly.
-fn command(place: &Place<'_>, path: &str, what: &str, is_mine: bool, notes: &mut Notes) {
+/// Each line that does something, of a file that a person fills too: which are theirs cannot be told.
+fn lines(path: &str, text: &str, notes: &mut Notes) {
+    let lines = text.lines().map(str::trim);
+    for line in lines.filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        notes.begins.push(Begin {
+            at: line_of(path, line),
+            runs: line.to_owned(),
+        });
+    }
+}
+
+fn line_of(file: &str, line: &str) -> At {
+    At::Line {
+        file: file.to_owned(),
+        line: line.to_owned(),
+    }
+}
+
+/// What the file of `at` runs: a line of shell, or nearly.
+fn command(place: &Place<'_>, at: At, what: &str, is_mine: bool, notes: &mut Notes) {
+    let path = &*at.file().unwrap_or_default().to_owned();
     let is_of_snap = what.starts_with("/usr/bin/snap run ");
     if is_mine && !is_of_snap {
+        notes.begins.push(Begin {
+            at,
+            runs: what.to_owned(),
+        });
         notes.done.starts.push(Start {
             place: path.to_owned(),
             runs: super::shortened(what),

@@ -11,7 +11,7 @@ use tw_os::registry::Hive;
 use tw_os::tools::{self, run};
 
 use super::super::{Hunted, Notes, detour};
-use super::{Answer, Item, Look, Values, hunt_with, is_here};
+use super::{Answer, Beginnings, Item, Look, Values, begins_with, hunt_with, is_here};
 use crate::Machine;
 
 /// What each part of the hunt that needs PowerShell asks.
@@ -33,6 +33,12 @@ const NOT_ADMIN: &str = "what only an administrator can read: run it as an admin
 #[must_use]
 pub fn hunt(machine: &Machine, done: &AtomicU64) -> Hunted {
     hunt_with(machine, done)
+}
+
+/// What starts by itself on this machine (ADR 0063). It runs nothing, not even PowerShell.
+#[must_use]
+pub fn begins(machine: &Machine) -> Beginnings {
+    begins_with(machine)
 }
 
 /// Makes an error a sentence. That something is not there is an answer.

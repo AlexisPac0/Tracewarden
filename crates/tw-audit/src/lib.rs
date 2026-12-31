@@ -35,7 +35,7 @@ mod windows;
 use serde::Serialize;
 use tw_schema::alert::Severity;
 
-pub use hunt::{Hunted, Key, Maker, Sign, Start, hunt};
+pub use hunt::{At, Begin, Beginnings, Hunted, Key, Maker, Sign, Start, begins, hunt};
 #[cfg(unix)]
 pub use machine::Machine;
 pub use open_port::{OpenPort, Program};

@@ -565,3 +565,32 @@ fn a_session_that_is_closed_is_said_and_ssh_keys_are_listed() {
         ["the settings of bo, whose session is closed: open it, then look again"]
     );
 }
+
+#[test]
+fn where_each_thing_starts_is_said_exactly() {
+    let mut fake = Fake::honest();
+    fake.task("up", "<Exec><Command>%APPDATA%\\up.exe</Command></Exec>");
+    let begins = begins_with(&fake);
+    let runs = |at: At| {
+        let found = begins.found.iter().find(|begin| begin.at == at);
+        found.map(|begin| begin.runs.as_str())
+    };
+    let discord = At::Value {
+        key: format!(r"HKU\{AL}\{VERSION}\Run"),
+        name: "Discord".to_owned(),
+    };
+    assert!(
+        runs(discord)
+            .unwrap()
+            .ends_with("--processStart Discord.exe")
+    );
+    assert_eq!(
+        runs(At::Task(r"\up".to_owned())),
+        Some(r#""C:\Users\al\AppData\Roaming\up.exe""#)
+    );
+    assert_eq!(
+        runs(At::File(LINK.to_owned())),
+        Some(r#""C:\Program Files\Signal\Signal.exe" --start"#)
+    );
+    assert!(runs(At::Service("Steam".to_owned())).is_some());
+}

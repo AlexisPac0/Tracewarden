@@ -315,3 +315,48 @@ fn without_packages_the_rest_is_looked_at_and_it_is_said() {
         ["which files are from packages: only RPM and dpkg are known"]
     );
 }
+
+#[test]
+fn where_each_thing_starts_is_said_exactly() {
+    let fake = Fake::honest();
+    fake.write(
+        "/home/al/.config/systemd/user/up.service",
+        "[Service]\nExecStart=%h/.local/bin/up \\\n --quiet\n",
+    );
+    fake.write("/etc/crontab", "# m h\n*/5 * * * * root /opt/x.sh\n");
+    fake.write("/etc/cron.daily/mine", "#!/bin/sh\n");
+    fake.write("/etc/ld.so.preload", "/tmp/x.so\n");
+    let begins = begins(&Machine::at(fake.0.path()));
+    let runs = |at: &At| {
+        let found = begins.found.iter().find(|begin| begin.at == *at);
+        found.map(|begin| begin.runs.as_str())
+    };
+    let line = |file: &str, line: &str| At::Line {
+        file: file.to_owned(),
+        line: line.to_owned(),
+    };
+    let unit = At::Unit("/home/al/.config/systemd/user/up.service".to_owned());
+    assert_eq!(runs(&unit), Some("%h/.local/bin/up   --quiet"));
+    assert_eq!(
+        runs(&line("/etc/crontab", "*/5 * * * * root /opt/x.sh")),
+        Some("/opt/x.sh")
+    );
+    let script = "/etc/cron.daily/mine".to_owned();
+    assert_eq!(runs(&At::File(script.clone())), Some(&*script));
+    let shortcut = "/home/al/.config/autostart/app.desktop".to_owned();
+    assert_eq!(
+        runs(&At::File(shortcut)),
+        Some("/usr/bin/flatpak run org.example.App")
+    );
+    let starship = "eval \"$(starship init bash)\"";
+    assert_eq!(runs(&line("/home/al/.bashrc", starship)), Some(starship));
+    assert!(runs(&line("/etc/ld.so.preload", "/tmp/x.so")).is_some());
+    // What a package put there is not in it, nor what is turned off.
+    let has = |path: &str| {
+        begins
+            .found
+            .iter()
+            .any(|begin| begin.at.file() == Some(path))
+    };
+    assert!(!has("/etc/cron.d/base") && !has("/home/al/.config/autostart/off.desktop"));
+}
