@@ -310,6 +310,16 @@ allow = ["RustDesk"]       # or mode = "simulate", to be told and nothing more
 
 SSH and Remote Desktop are not concerned. See `tracewarden learn remote-control`.
 
+## What happened around an alert
+
+The application shows it under each alert that is about a program: where it was opened from, what started it, and what each of them did, in order. In a terminal, with the number that `tracewarden watch` shows:
+
+```sh
+tracewarden story 812
+```
+
+It is kept for the last 100 alerts.
+
 ## Stopping the program of an alert
 
 **Stop this program**, under an alert in the application, or with the number that `tracewarden watch` shows:

@@ -1058,5 +1058,95 @@
     "refused_body": "Ce compte n’a pas le droit de les voir. Pour savoir quoi faire : tracewarden status",
     "back": "Tracewarden surveille à nouveau",
     "open": "Ouvrir"
+  },
+  "story": {
+    "openers": {
+      "system": "le système lui-même",
+      "desktop": "le bureau",
+      "terminal": "un terminal",
+      "browser": "le navigateur",
+      "files": "le gestionnaire de fichiers",
+      "editor": "l’éditeur",
+      "office": "un document",
+      "messages": "les mails ou les messages"
+    },
+    "steps": {
+      "starts": {
+        "_": "démarre"
+      },
+      "read": {
+        "_": "lit un secret",
+        "browser": "lit les mots de passe du navigateur",
+        "ssh_key": "lit une clé SSH",
+        "keyring": "lit le trousseau, où sont les mots de passe",
+        "gpg_key": "lit une clé GPG",
+        "package_token": "lit le jeton d’un gestionnaire de paquets",
+        "git_token": "lit un jeton Git",
+        "server_key": "lit la clé d’un serveur",
+        "ai_token": "lit le jeton d’un assistant",
+        "wallet": "lit un portefeuille de cryptomonnaie",
+        "session": "lit une session ouverte",
+        "decoy": "ouvre un faux secret"
+      },
+      "used": {
+        "_": "utilise un appareil",
+        "camera": "filme avec la webcam",
+        "microphone": "écoute le micro",
+        "keyboard": "écoute le clavier",
+        "screen": "enregistre l’écran",
+        "clipboard": "lit ce qui est copié"
+      },
+      "encrypted": {
+        "_": "chiffre des fichiers"
+      },
+      "went": {
+        "_": "va sur {which}"
+      },
+      "waits": {
+        "_": "attend des connexions sur le port {which}"
+      },
+      "controls": {
+        "_": "laisse quelqu’un d’ailleurs utiliser ce PC, avec {which}"
+      },
+      "works": {
+        "_": "mine de la cryptomonnaie",
+        "busy": "occupe le processeur depuis longtemps"
+      },
+      "file": {
+        "_": "un fichier du système a changé",
+        "created": "un fichier est apparu",
+        "deleted": "un fichier a disparu",
+        "modified": "un fichier a changé"
+      },
+      "extension": {
+        "_": "une extension a été ajoutée au navigateur"
+      },
+      "changed": {
+        "_": "le système a été changé",
+        "passwords_dumped": "les mots de passe de ce PC ont été copiés",
+        "backups_deleted": "les sauvegardes de Windows ont été supprimées",
+        "antivirus_off": "l’antivirus a été éteint",
+        "antivirus_weakened": "l’antivirus a reçu l’ordre de regarder ailleurs",
+        "firewall_off": "le pare-feu a été éteint",
+        "firewall_weakened": "le pare-feu a reçu l’ordre de laisser entrer tout le monde",
+        "certificate_trusted": "un nouveau certificat peut se porter garant de n’importe quel site",
+        "proxy_set": "le web passe par une autre machine",
+        "site_diverted": "un site a été envoyé ailleurs",
+        "dns_set": "un autre serveur dit où sont les sites",
+        "malware_found": "l’antivirus a trouvé quelque chose",
+        "log_cleared": "un journal a été vidé",
+        "service_installed": "un service a été installé",
+        "task_created": "une tâche planifiée a été créée",
+        "starts_at_login": "quelque chose a été ajouté à ce qui démarre avec la session",
+        "account_created": "un compte a été créé",
+        "administrator_added": "un compte est devenu administrateur"
+      },
+      "alert": {
+        "_": "Tracewarden te prévient"
+      },
+      "stopped": {
+        "_": "Tracewarden l’arrête"
+      }
+    }
   }
 }

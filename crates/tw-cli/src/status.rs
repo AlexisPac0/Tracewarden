@@ -16,7 +16,7 @@ use std::time::Duration;
 use tw_api::{
     AlertStatus, AlertsStatus, ApiError, History, LastOpen, ListenerStatus, LoginsStatus,
     ProfileStatus, Request, Response, RuleStatus, RulesStatus, SensorConnection, ShownValue,
-    Status, StoppedStatus, WebStatus,
+    Status, StoppedStatus, Story, WebStatus,
 };
 use tw_os::held;
 use tw_os::net::UnixStream;
@@ -172,6 +172,18 @@ pub fn cut_network(socket: &Path) -> Result<String, StatusError> {
 pub fn stop(socket: &Path, alert: u64) -> Result<StoppedStatus, StatusError> {
     match ask_for(socket, &Request::Stop(alert), STOP_TIMEOUT)? {
         Response::Stopped(done) => Ok(done),
+        _ => Err(unknown_answer()),
+    }
+}
+
+/// Asks the `tw-core` behind `socket` for the story of the alert `alert`: `None` if it has none (any more).
+///
+/// # Errors
+///
+/// As [`fetch`].
+pub fn story(socket: &Path, alert: u64) -> Result<Option<Story>, StatusError> {
+    match ask(socket, &Request::Story(alert))? {
+        Response::Story(story) => Ok(story.map(|story| *story)),
         _ => Err(unknown_answer()),
     }
 }

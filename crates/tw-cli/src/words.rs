@@ -36,6 +36,7 @@ pub struct Words {
     pub(crate) approve: Approve,
     network: Network,
     pub(crate) notice: Notice,
+    pub(crate) story: Tale,
     /// The home of whoever reads, in which a file is theirs.
     #[serde(skip)]
     home: String,
@@ -104,6 +105,31 @@ pub(crate) struct Notice {
     pub(crate) refused_body: String,
     pub(crate) back: String,
     pub(crate) open: String,
+}
+
+/// What is said of what happened around an alert (ADR 0062).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Tale {
+    /// What people open programs from.
+    pub(crate) openers: BTreeMap<String, String>,
+    /// What a program does, by its kind, then by what it is about; `_` for any other.
+    steps: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl Tale {
+    /// What is said of `what`, about `which`.
+    pub(crate) fn step(&self, what: &str, which: &str) -> String {
+        let words = self
+            .steps
+            .get(what)
+            .and_then(|kinds| kinds.get(which).or_else(|| kinds.get("_")));
+        match words {
+            Some(words) => words.replace("{which}", which),
+            // From a tw-core newer than this.
+            None => format!("{what} {which}").trim().to_owned(),
+        }
+    }
 }
 
 /// The two parts of a notification.

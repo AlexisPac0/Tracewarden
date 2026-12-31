@@ -23,6 +23,7 @@ pub mod screen;
 pub mod session;
 pub mod status;
 pub mod stop;
+pub mod story;
 #[cfg(unix)]
 pub mod verify;
 pub mod watch;
