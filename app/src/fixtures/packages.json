@@ -1,0 +1,23 @@
+{
+  "bad": [
+    {
+      "registry": "npm",
+      "name": "chalk",
+      "version": "5.6.1",
+      "folder": "/home/alice/app/node_modules/chalk",
+      "only_this_version": true
+    },
+    {
+      "registry": "pypi",
+      "name": "requessts",
+      "version": "1.0.0",
+      "folder": "/home/alice/v/lib/python3.14/site-packages",
+      "only_this_version": false
+    }
+  ],
+  "looked_at": 1843,
+  "is_cut": false,
+  "list_made": 1797999420000,
+  "list_names": 252000,
+  "is_old": false
+}

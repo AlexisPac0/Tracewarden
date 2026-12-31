@@ -1,6 +1,19 @@
-import type { Api, Aside, Decoy, Looked, Machine, Projects, Score, Sheet, State, Story } from "./api";
+import type {
+  Api,
+  Aside,
+  Decoy,
+  Looked,
+  Machine,
+  Packages,
+  Projects,
+  Score,
+  Sheet,
+  State,
+  Story,
+} from "./api";
 import clean from "./fixtures/clean.json";
 import machine from "./fixtures/machine.json";
+import packages from "./fixtures/packages.json";
 import projects from "./fixtures/projects.json";
 import score from "./fixtures/score.json";
 import state from "./fixtures/state.json";
@@ -61,6 +74,9 @@ const those = async (list: Decoy[]) => {
 
 let aside: Aside[] = [];
 
+/** Whether the list of packages was downloaded there. */
+let hasList = false;
+
 export const demo: Api = {
   follow: async () => {},
   state: async () => stateAt(opened),
@@ -95,6 +111,10 @@ export const demo: Api = {
     ]),
   removeDecoys: () => those([]),
   projects: async () => projects as Projects,
+  packages: async () => (hasList ? { ...(packages as Packages), list_made: Date.now() } : null),
+  updatePackages: async () => {
+    hasList = true;
+  },
   clean: async (seq) => ({ ...(clean as Looked), alert: seq }),
   setAside: async (seq, ids) => {
     const items = (clean as Looked).items.filter(({ id }) => ids.includes(id));
