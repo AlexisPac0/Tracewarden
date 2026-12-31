@@ -27,6 +27,8 @@ mod here {
     pub const EXTENSIONS: &str = "/var/lib/tracewarden/extensions.json";
     /// What `tw-sensor` remembers: not where `tw-core` can write.
     pub const SENSOR_STATE: &str = "/var/lib/tracewarden-sensor";
+    /// What an administrator set aside: only they write there (ADR 0063).
+    pub const ASIDE: &str = "/var/lib/tracewarden-aside";
     /// Where `tw-sensor` connects.
     pub const SENSOR_SOCKET: &str = "/run/tracewarden/sensor.sock";
     /// Where `tw-act` connects.
@@ -57,6 +59,8 @@ mod here {
     pub const EXTENSIONS: &str = r"C:\ProgramData\Tracewarden\state\extensions.json";
     /// What `tw-sensor` remembers: not where `tw-core` can write.
     pub const SENSOR_STATE: &str = r"C:\ProgramData\Tracewarden\sensor-state";
+    /// What an administrator set aside: only they write there (ADR 0063).
+    pub const ASIDE: &str = r"C:\ProgramData\Tracewarden\aside";
     /// Where `tw-sensor` connects.
     pub const SENSOR_SOCKET: &str = r"C:\ProgramData\Tracewarden\sensor\sensor.sock";
     /// Where `tw-act` connects.
@@ -66,7 +70,7 @@ mod here {
 }
 
 pub use here::{
-    ACT_LOG, ACT_SOCKET, API_SOCKET, APPROVALS, BANS, CONFIG, CORE_LOG, DEVICES, EXTENSIONS,
+    ACT_LOG, ACT_SOCKET, API_SOCKET, APPROVALS, ASIDE, BANS, CONFIG, CORE_LOG, DEVICES, EXTENSIONS,
     JOURNAL, RULES, SENSOR_SOCKET, SENSOR_STATE,
 };
 
