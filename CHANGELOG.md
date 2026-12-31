@@ -10,6 +10,9 @@ something that you wrote or script against does.
 - **The story of an alert**, on Linux and Windows: under each alert that is about a program, the application shows where it was opened from, what started it, and what each of them read, started and went to, in order. It goes on after the alert. In a terminal: `tracewarden story NUMBER`.
 - **Look for what would start it again**, on Linux and Windows: a button under an alert finds what brings its programs back after a restart, or a minute later: services and timers, `crontab`, shortcuts, lines in the settings of a shell, values of the registry, planned tasks. It is set aside if you
   say so. **Nothing is deleted**, and each can be put back. In a terminal: `tracewarden clean NUMBER`.
+- **The first run of a downloaded program**, on Linux and Windows: a medium alert, once for each, that says from which site it comes. False copies of known programs are how most thieves of passwords come in. On Windows, a program whose maker Windows knows raises none; scripts and installers that are opened are looked at too. On
+  Linux, it is about the folder of your downloads.
+- For whoever writes rules: events are now `tw.event/5`, with `target.downloaded_from` and `target.signed_by`.
 
 ## [0.3.0] - 2026-12-30
 

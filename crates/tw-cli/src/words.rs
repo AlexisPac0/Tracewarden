@@ -375,6 +375,7 @@ impl Words {
         Some(match form {
             "program" => self.program(&text),
             "path" => self.path(&text),
+            "site" => self.safe(&start_of(site_of(&text)?)),
             _ => self.safe(&start_of(&text)),
         })
     }
@@ -419,6 +420,12 @@ impl Words {
             format!("{open}{seen}{close}")
         }
     }
+}
+
+/// The name of the site in an address; `None` if nobody wrote the address.
+fn site_of(address: &str) -> Option<&str> {
+    let (_, rest) = address.split_once("://")?;
+    rest.split('/').next()
 }
 
 /// The values of `field` in `alert`: of its key, or of what it collected.

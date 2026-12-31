@@ -160,7 +160,7 @@ fn both_languages_say_the_same_things_and_it_fits() {
             }
             for what in values(&said.facts) {
                 let form = what.split(':').next().unwrap().to_owned();
-                let known = ["count", "action", "program", "path", "text"];
+                let known = ["count", "action", "program", "path", "site", "text"];
                 assert!(known.contains(&form.as_str()), "{feature}: {what}");
             }
         }
@@ -172,6 +172,29 @@ fn both_languages_say_the_same_things_and_it_fits() {
             .keys()
             .eq(french.notice.actions.keys())
     );
+}
+
+#[test]
+fn a_downloaded_program_is_told_with_its_site() {
+    let words = french();
+    let told = |from: &str| {
+        words
+            .alert(&alert(
+                "TW-EXE-026",
+                vec![
+                    text("target.exe", "/home/alice/Downloads/game"),
+                    text("target.downloaded_from", from),
+                ],
+            ))
+            .body
+    };
+    let body = told("https://github.com/x/game/releases");
+    assert!(
+        body.starts_with("~/Downloads/game, de github.com."),
+        "{body}"
+    );
+    let body = told("unknown");
+    assert!(body.starts_with("~/Downloads/game."), "{body}");
 }
 
 #[test]
