@@ -165,12 +165,15 @@ by `tw-core` and the CLI, which does not link the daemon. A connection carries t
 `TWLOCAL1`, one request frame and one response frame, on the same frames as the sensor socket,
 with the length checked before allocation: 4 KiB for a request, 64 KiB for a response. Requests
 are decoded strictly; responses accept unknown fields, so an older CLI reads a newer `tw-core`.
-There are four requests. `status` and `history` only read. `cut_network` cuts the network, and nothing here gives it back ([ADR 0051](adr/0051-cutting-the-network.md)). `stop` has the number of
+There are five requests. `status`, `history` and `story` only read. `cut_network` cuts the network, and nothing here gives it back ([ADR 0051](adr/0051-cutting-the-network.md)). `stop` has the number of
 an alert, and stops the program that it is about, with what this one started ([ADR 0061](adr/0061-stopping-a-program-from-its-alert.md)): no process can be named.
 
 `history` gives the last alerts, the latest first, and how many events of each kind came in each 10 minutes of the last two days
 ([ADR 0026](adr/0026-a-desktop-application.md)). The storage thread keeps them in `history.json` next to the journal, so they outlive
 a restart: the 500 last alerts, of which an answer holds as many as fit.
+
+`story` has the number of an alert too, and gives what happened around it: what started its program, and what each did ([ADR 0062](adr/0062-the-story-of-an-alert.md)). `tw_core::story` remembers it for every program, in a bounded memory that no rule reads, and keeps it for the last 100 alerts in
+`stories.json`. So that it knows who a process is, `tw-sensor` tells it before the first event about it, with those that started it: a `process` event whose action is `known`.
 
 `tw-core` (`tw_core::api`) checks each peer with `SO_PEERCRED` before reading a byte: root, the
 group as primary gid, or a member of the group in the group database. It serves at most 8

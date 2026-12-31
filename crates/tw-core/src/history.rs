@@ -11,10 +11,11 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tw_api::{Activity, AlertStatus, History};
-use tw_schema::{Body, Event, Secret, Target, Timestamp, Trace};
+use tw_schema::{Body, Event, KNOWN_START, Secret, Target, Timestamp, Trace};
 
 use crate::keep;
 use crate::status::fit;
+use crate::story::Stories;
 
 /// Most alerts kept.
 const MAX_ALERTS: usize = 500;
@@ -87,9 +88,17 @@ pub struct HistoryKeeper {
     activity_since: Option<Instant>,
     /// Whether the last write failed, so the failure is reported once.
     save_failed: bool,
+    /// The stories of the alerts, in a file of their own.
+    stories: Stories,
 }
 
 impl HistoryKeeper {
+    /// The same, that names the stories of the alerts too.
+    #[must_use]
+    pub fn with(self, stories: Stories) -> Self {
+        Self { stories, ..self }
+    }
+
     /// Goes on from what `file` holds. A file that cannot be read is reported, and the history starts again.
     #[must_use]
     pub fn open(file: PathBuf) -> Self {
@@ -114,6 +123,9 @@ impl HistoryKeeper {
 
     /// Takes in an alert that reached the journal.
     pub(crate) fn add(&mut self, alert: AlertStatus) {
+        if let Some(process) = &alert.process {
+            self.stories.keep(alert.seq, process);
+        }
         let mut kept = self.kept.lock();
         kept.alerts.truncate(MAX_ALERTS - 1);
         kept.alerts.push_front(alert);
@@ -153,12 +165,18 @@ impl HistoryKeeper {
     pub(crate) fn save_if_due(&mut self) {
         let is_due = |since: Option<Instant>, every| since.is_some_and(|at| at.elapsed() >= every);
         if is_due(self.alerts_since, ALERTS_EVERY) || is_due(self.activity_since, ACTIVITY_EVERY) {
-            self.save();
+            self.save_history();
         }
+        self.stories.save_if_due();
     }
 
-    /// Writes the file if anything waits.
+    /// Writes the files if anything waits.
     pub(crate) fn save(&mut self) {
+        self.save_history();
+        self.stories.save();
+    }
+
+    fn save_history(&mut self) {
         let waits = self.alerts_since.is_some() || self.activity_since.is_some();
         let Some(file) = self.file.as_ref().filter(|_| waits) else {
             return;
@@ -206,6 +224,9 @@ enum Topic {
 impl Topic {
     /// `None` for what says nothing by itself: a heartbeat, a record of a log.
     fn of(event: &Event) -> Option<Self> {
+        if event.action.as_str() == KNOWN_START {
+            return None;
+        }
         match &event.body {
             Body::Act { target, .. } => match target {
                 Target::Authentication(_) => Some(Self::Logins),

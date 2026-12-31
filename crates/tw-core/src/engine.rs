@@ -50,6 +50,7 @@ use crate::named::Stopper;
 use crate::network::NetworkWatch;
 use crate::pauses::{Pauses, PausesView};
 use crate::rules::RulesLoad;
+use crate::story::Stories;
 use alerts::RuleInfo;
 pub use approvals::ApprovalsView;
 use approvals::Approved;
@@ -83,6 +84,8 @@ pub struct EngineSetup {
     pub allowed: Allowed,
     /// The file of what the owner said is normal.
     pub approvals: PathBuf,
+    /// What each program did, for the stories of the alerts.
+    pub stories: Stories,
 }
 
 /// An alert on its way to storage.
@@ -333,6 +336,7 @@ struct Engine {
     stopper: Stopper,
     allowed: Allowed,
     approved: Approved,
+    stories: Stories,
     alerts: SyncSender<Raised>,
     report: EngineReport,
 }
@@ -350,6 +354,7 @@ impl Engine {
             stopper,
             allowed,
             approvals,
+            stories,
         } = setup;
         let loaded: Vec<Running> = rules
             .rules
@@ -380,6 +385,7 @@ impl Engine {
             stopper,
             allowed,
             approved: Approved::new(approvals),
+            stories,
             alerts,
             report: EngineReport::default(),
         };
@@ -403,6 +409,9 @@ impl Engine {
     /// Runs every rule on `event`; the clocks are read once, for all of them.
     fn observe(&mut self, event: &Event, now: Instant, wall: Timestamp) {
         self.report.events += 1;
+        if !self.stories.observe(event) {
+            return;
+        }
         self.bans.observe(event, wall);
         if self.allowed.allows(event) {
             return;
@@ -435,6 +444,11 @@ impl Engine {
             if matches!(raised.alert.body, Body::Detection(_)) {
                 raised.asked = approvals::asked(event, verdict, follows);
                 raised.process = process::of(event);
+                if let Some(process) = &raised.process {
+                    let feature = raised.alert.feature.as_str();
+                    self.stories
+                        .alerted(process, feature, &raised.alert.title, event.time);
+                }
             }
             self.hand_over(raised);
         }
@@ -544,6 +558,7 @@ impl Engine {
     /// Raises an alert for each process that was paused, or would have been.
     fn report_pauses(&mut self, wall: Timestamp) {
         for pause in self.pauses.answers(wall) {
+            self.stories.note_stopped(&pause, wall);
             let alert = alerts::pause(&self.host, wall, pause);
             self.raise(alert);
         }
@@ -563,6 +578,7 @@ impl Engine {
         let is_any = !news.is_empty();
         for named in news {
             if let Some(pause) = self.pauses.named(named, wall) {
+                self.stories.note_stopped(&pause, wall);
                 let alert = alerts::pause(&self.host, wall, pause);
                 self.raise(alert);
             }

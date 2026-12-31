@@ -115,9 +115,12 @@ pub enum Request {
     CutNetwork,
     /// To stop the process that an alert is about, and what it started: the number of the alert, which is all that can be named (ADR 0061).
     Stop(u64),
+    /// What happened around an alert: who started what, and what each did (ADR 0062). The number of the alert.
+    Story(u64),
 }
 
-/// The JSON form of a request: `{"request":"status"}`, `{"request":"history"}`, `{"request":"cut_network"}` or `{"request":{"stop":812}}`, nothing else.
+/// The JSON form of a request: `{"request":"status"}`, `{"request":"history"}`, `{"request":"cut_network"}`, `{"request":{"stop":812}}` or
+/// `{"request":{"story":812}}`, nothing else.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RequestEnvelope {
@@ -131,9 +134,10 @@ enum RequestKind {
     History,
     CutNetwork,
     Stop(u64),
+    Story(u64),
 }
 
-/// What `tw-core` answers: `{"status":{...}}`, `{"history":{...}}`, `{"network":"cut"}`, `{"stopped":{...}}` or `{"error":"..."}`.
+/// What `tw-core` answers: `{"status":{...}}`, `{"history":{...}}`, `{"network":"cut"}`, `{"stopped":{...}}`, `{"story":{...}}` or `{"error":"..."}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -146,6 +150,8 @@ pub enum Response {
     Network(String),
     /// The answer to [`Request::Stop`]: what was done.
     Stopped(StoppedStatus),
+    /// The answer to [`Request::Story`]: `None` if nothing is known of this alert any more, or if it is about no program.
+    Story(Option<Box<Story>>),
     /// The request was understood but could not be served.
     Error(String),
 }
@@ -411,6 +417,82 @@ impl StoppedStatus {
     pub fn needs_admin(&self) -> bool {
         self.state == "not_yours" || self.left > 0
     }
+}
+
+/// What happened around an alert (TW-ENG-007, ADR 0062): the program that it is about, who started it, what they started and what each did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Story {
+    /// The number of the alert.
+    pub alert: u64,
+    /// The programs, the first that started before the others: as many as fit in the answer.
+    pub programs: Vec<StoryProgram>,
+    /// How many more there were.
+    #[serde(default)]
+    pub programs_more: u64,
+    /// What they did, in the order it began: as much as fits.
+    pub steps: Vec<StoryStep>,
+    /// How much more they did.
+    #[serde(default)]
+    pub steps_more: u64,
+}
+
+/// A program of a story.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoryProgram {
+    /// Its number in the story.
+    pub id: u32,
+    /// Which one started it, by its number in the story.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<u32>,
+    /// Its process.
+    pub pid: u32,
+    /// When it started; `None` if it ran before Tracewarden looked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
+    /// Who runs it, if it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<u32>,
+    /// The program. Escape it.
+    pub program: String,
+    /// What it runs, if it is an interpreter. Escape it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
+    /// What it was asked, cut if it was long. Someone else chose it: escape it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub command: String,
+    /// What it is, if people open other programs from it: `terminal`, `browser`, `desktop`... The story begins under it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opener: Option<String>,
+    /// Whether it is the one that the alert is about.
+    #[serde(default)]
+    pub is_alerted: bool,
+}
+
+/// Something that a program of a story did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoryStep {
+    /// When, or when it first did.
+    pub at: Timestamp,
+    /// Which program, by its number in the story. `None` if nobody saw who: it happened at the same time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<u32>,
+    /// `read`: a secret; `used`: the webcam, the keyboard or the like; `encrypted`: files; `went`: to another machine; `waits`: for others; `controls`: this
+    /// machine, for someone elsewhere; `changed`: the system; `file`: one that matters; `extension`: of a browser; `device`: something was plugged in;
+    /// `alert`: Tracewarden told it; `stopped`: Tracewarden stopped it.
+    pub what: String,
+    /// Which one, as the schema names it: `ssh_key`, `203.0.113.7:443`, `firewall_off`, the feature of an alert. Escape it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub which: String,
+    /// What it is about, if that has a name: a file, a service, an extension, the title of an alert. Escape it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// How many times.
+    #[serde(default = "once")]
+    pub times: u32,
+}
+
+fn once() -> u32 {
+    1
 }
 
 /// What an alert is about, for whoever says that it is normal.
@@ -799,6 +881,7 @@ pub fn write_request(writer: &mut impl Write, request: &Request) -> Result<(), A
             Request::History => RequestKind::History,
             Request::CutNetwork => RequestKind::CutNetwork,
             Request::Stop(alert) => RequestKind::Stop(*alert),
+            Request::Story(alert) => RequestKind::Story(*alert),
         },
     };
     let json = serde_json::to_vec(&envelope).map_err(|error| ApiError::Invalid(error.into()))?;
@@ -823,6 +906,7 @@ pub fn read_request(reader: &mut impl Read) -> Result<Request, ApiError> {
         RequestKind::History => Request::History,
         RequestKind::CutNetwork => Request::CutNetwork,
         RequestKind::Stop(alert) => Request::Stop(alert),
+        RequestKind::Story(alert) => Request::Story(alert),
     })
 }
 

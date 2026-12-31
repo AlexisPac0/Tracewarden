@@ -27,6 +27,7 @@ use tw_core::network::NetworkWatch;
 use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::{RefusedFile, RulesLoad};
 use tw_core::storage;
+use tw_core::story::Stories;
 use tw_engine::profile::{self, Profile};
 use tw_engine::{LoadedRule, MAX_COLLECTED, MAX_KEYS, Rule};
 use tw_schema::alert::{
@@ -167,6 +168,7 @@ fn setup(rules: Vec<LoadedRule>, refused: Vec<RefusedFile>) -> EngineSetup {
         stopper: Stopper::default(),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),
+        stories: Stories::default(),
     }
 }
 
@@ -1099,6 +1101,7 @@ fn what_the_owner_says_is_normal_raises_nothing_until_it_changes() {
     let approvals = dir.path().join("approvals.json");
     let setup = EngineSetup {
         approvals: approvals.clone(),
+        stories: Stories::default(),
         ..setup(vec![secrets_rule("TW-FIL-018")], Vec::new())
     };
     let running = start_with(setup, 64);

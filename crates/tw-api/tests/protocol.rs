@@ -160,8 +160,37 @@ fn an_alert_is_all_that_can_be_named_to_be_stopped() {
 }
 
 #[test]
+fn the_story_of_an_alert_is_asked_by_its_number() {
+    let mut bytes = Vec::new();
+    tw_api::write_request(&mut bytes, &Request::Story(812)).unwrap();
+    assert_eq!(bytes, request_bytes(br#"{"request":{"story":812}}"#));
+    assert_eq!(
+        tw_api::read_request(&mut Cursor::new(bytes)).unwrap(),
+        Request::Story(812)
+    );
+    // The least that is said of a program and of what it did.
+    let little = br#"{"story":{"alert":812,"programs":[{"id":0,"pid":7,"program":"/tmp/x"}],
+        "steps":[{"at":"2026-12-31T14:00:00Z","what":"went"}]}}"#;
+    let Response::Story(Some(story)) = serde_json::from_slice(little).unwrap() else {
+        panic!();
+    };
+    assert_eq!((story.programs[0].by, story.steps[0].times), (None, 1));
+    let mut bytes = Vec::new();
+    let response = Response::Story(Some(story));
+    tw_api::write_response(&mut bytes, &response).unwrap();
+    assert_eq!(
+        tw_api::read_response(&mut Cursor::new(bytes)).unwrap(),
+        response
+    );
+    let mut bytes = Vec::new();
+    tw_api::write_response(&mut bytes, &Response::Story(None)).unwrap();
+    assert_eq!(bytes[4..], *br#"{"story":null}"#);
+}
+
+#[test]
 fn requests_are_decoded_strictly() {
     for json in [
+        &br#"{"request":{"story":"812"}}"#[..],
         &br#"{"request":"status","extra":1}"#[..],
         br#"{"request":"stop"}"#,
         br#"{"request":{"stop":"xmrig"}}"#,

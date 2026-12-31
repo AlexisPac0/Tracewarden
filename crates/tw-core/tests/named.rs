@@ -28,6 +28,7 @@ use tw_core::named;
 use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::RulesLoad;
 use tw_core::storage::{self, StorageHandle};
+use tw_core::story::Stories;
 use tw_engine::{LoadedRule, Rule};
 use tw_os::net::UnixStream;
 use tw_schema::alert::Sha256;
@@ -198,6 +199,7 @@ impl Core {
             stopper: actor.stopper(),
             allowed: Allowed::default(),
             approvals: PathBuf::from("/no/approvals.json"),
+            stories: Stories::default(),
         };
         let engine = engine::spawn(engine_events, setup, alerts).unwrap();
         let stopper = actor.stopper();

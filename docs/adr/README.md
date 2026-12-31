@@ -66,5 +66,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0059](0059-pasted-commands.md) | Commands that pages have people paste | Accepted |
 | [0060](0060-the-web-diverted.md) | What stands between this machine and the web | Accepted |
 | [0061](0061-stopping-a-program-from-its-alert.md) | Stopping a program from its alert | Accepted |
+| [0062](0062-the-story-of-an-alert.md) | The story of an alert | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

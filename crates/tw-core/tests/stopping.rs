@@ -23,6 +23,7 @@ use tw_core::named::Stopper;
 use tw_core::network::NetworkWatch;
 use tw_core::pauses::{PauseMode, Pauses};
 use tw_core::rules::RulesLoad;
+use tw_core::story::Stories;
 use tw_engine::{LoadedRule, Rule};
 use tw_schema::act::Role;
 use tw_schema::alert::{Alert, Body as AlertBody, Severity, Sha256};
@@ -154,6 +155,7 @@ fn watch(
         stopper: Stopper::default(),
         allowed: tw_core::config::Allowed::default(),
         approvals: PathBuf::from("/no/approvals.json"),
+        stories: Stories::default(),
     };
     let engine = engine::spawn(events, setup, sender).unwrap();
     let sleepers: Vec<Sleeper> = (0..processes)

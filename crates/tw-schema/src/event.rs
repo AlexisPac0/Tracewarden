@@ -38,6 +38,9 @@ pub struct Event {
     pub seals: Vec<Seal>,
 }
 
+/// The action of a start that is no news: a sensor tells it so that `tw-core` knows who did what comes next (ADR 0062). No rule looks at it.
+pub const KNOWN_START: &str = "known";
+
 impl Event {
     /// Category of the event, which follows from its body.
     #[must_use]

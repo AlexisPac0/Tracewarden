@@ -30,6 +30,7 @@ pub mod rules;
 pub mod socket;
 mod status;
 pub mod storage;
+pub mod story;
 pub mod web;
 pub mod winlog;
 

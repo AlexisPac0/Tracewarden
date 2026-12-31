@@ -50,8 +50,8 @@ pub use control::ControlTarget;
 pub use device::{Device, DeviceId, DeviceKind, DeviceKinds};
 pub use error::{JsonError, ValidationError};
 pub use event::{
-    Body, Category, Container, Event, Feed, FileTarget, Process, ProcessTarget, Secret, Start,
-    Target, Work,
+    Body, Category, Container, Event, Feed, FileTarget, KNOWN_START, Process, ProcessTarget,
+    Secret, Start, Target, Work,
 };
 pub use extension::{Extension, Origin};
 pub use file_change::{Change, FileChange, FileKind, FileMode, FileState, Privilege};
