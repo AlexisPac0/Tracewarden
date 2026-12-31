@@ -1,0 +1,82 @@
+{
+  "from": [
+    {
+      "kind": "terminal",
+      "program": "/usr/bin/ptyxis"
+    },
+    {
+      "kind": "terminal",
+      "program": "/usr/bin/bash"
+    }
+  ],
+  "lines": [
+    {
+      "at": 1798029012000,
+      "who": "setup.py",
+      "program": "/usr/bin/python3.14",
+      "by": "bash",
+      "what": "starts",
+      "which": "",
+      "name": "setup.py",
+      "times": 1,
+      "is_alerted": false
+    },
+    {
+      "at": 1798029014000,
+      "who": "setup.py",
+      "program": null,
+      "by": null,
+      "what": "went",
+      "which": "203.0.113.7:443",
+      "name": null,
+      "times": 2,
+      "is_alerted": false
+    },
+    {
+      "at": 1798029015000,
+      "who": "keys.py",
+      "program": "/usr/bin/python3.14",
+      "by": "setup.py",
+      "what": "starts",
+      "which": "",
+      "name": "/home/alice/keys.py --quiet",
+      "times": 1,
+      "is_alerted": true
+    },
+    {
+      "at": 1798029060000,
+      "who": "keys.py",
+      "program": null,
+      "by": null,
+      "what": "used",
+      "which": "keyboard",
+      "name": null,
+      "times": 1,
+      "is_alerted": true
+    },
+    {
+      "at": 1798029060000,
+      "who": "keys.py",
+      "program": null,
+      "by": null,
+      "what": "alert",
+      "which": "TW-PHY-015",
+      "name": "A program listens to the keyboard",
+      "times": 1,
+      "is_alerted": true
+    },
+    {
+      "at": 1798029064000,
+      "who": null,
+      "program": null,
+      "by": null,
+      "what": "file",
+      "which": "created",
+      "name": "/etc/cron.d/keys",
+      "times": 1,
+      "is_alerted": false
+    }
+  ],
+  "programs_more": 0,
+  "steps_more": 1
+}

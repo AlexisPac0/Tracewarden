@@ -100,6 +100,7 @@ function Screens({ api, setLang }: { api: Api; setLang: (lang: Language) => void
           approve={api.approve}
           approved={approved}
           acts={api}
+          story={api.story}
           stopped={stopped}
           {...props}
         />

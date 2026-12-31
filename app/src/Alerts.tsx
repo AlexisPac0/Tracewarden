@@ -1,10 +1,11 @@
 import { useState } from "react";
-import type { Alert, Approval, Fact, Sheet, Stopped } from "./api";
+import type { Alert, Api, Approval, Fact, Sheet, Stopped } from "./api";
 import { about, type Group, isHigh, isSeen, keyOf } from "./groups";
 import { Markdown } from "./Markdown";
 import { ItIsNormal, isSame } from "./Normal";
 import { Level } from "./parts";
 import { type StopActs, Stops } from "./Stop";
+import { StoryOf } from "./Story";
 import { parse, section } from "./sheet";
 import { commands } from "./system";
 import { useText } from "./text";
@@ -37,6 +38,8 @@ type Props = {
   approved: () => void;
   /** Stops the program of an alert. */
   acts: StopActs;
+  /** What happened around an alert. */
+  story: Api["story"];
   /** What was stopped lately. */
   stopped: readonly Stopped[];
   now: number;
@@ -44,7 +47,7 @@ type Props = {
 
 export function Alerts(props: Props) {
   const { groups, waiting, older, sheets, seen, setSeen, picked, pick, read, now } = props;
-  const { approvals, approve, approved, acts, stopped } = props;
+  const { approvals, approve, approved, acts, story, stopped } = props;
   const text = useText();
   const [filter, setFilter] = useState<Filter>("all");
   const shown = { all: groups, waiting, high: groups.filter(isHigh) }[filter];
@@ -113,6 +116,7 @@ export function Alerts(props: Props) {
           approve={approve}
           approved={approved}
           acts={acts}
+          story={story}
           stopped={stopped}
           now={now}
         />
@@ -128,7 +132,7 @@ type DetailProps = {
   sheet: Sheet | undefined;
   seen: boolean;
   setSeen: (alerts: readonly Alert[], seen: boolean) => void;
-} & Pick<Props, "read" | "approvals" | "approve" | "approved" | "acts" | "stopped" | "now">;
+} & Pick<Props, "read" | "approvals" | "approve" | "approved" | "acts" | "story" | "stopped" | "now">;
 
 /** Most others of a group told one by one. */
 const MOST = 20;
@@ -137,7 +141,7 @@ const MOST = 20;
 const MOST_NORMAL = 5;
 
 function Detail(props: DetailProps) {
-  const { group, alert, sheet, seen, setSeen, read, acts, stopped, approved, now } = props;
+  const { group, alert, sheet, seen, setSeen, read, acts, story, stopped, approved, now } = props;
   const text = useText();
   const others = group.alerts.filter((other) => other !== alert);
   const plain = said[text.lang].alerts[alert.feature];
@@ -153,6 +157,7 @@ function Detail(props: DetailProps) {
         {plain && <p className="lead">{plain.what}</p>}
       </header>
       <Facts alert={alert} />
+      <StoryOf key={alert.seq} alert={alert} ask={story} now={now} />
       {others.length > 0 && (
         <section>
           <h3>{text.sameTime}</h3>

@@ -1,8 +1,9 @@
-import type { Api, Decoy, Machine, Projects, Score, Sheet, State } from "./api";
+import type { Api, Decoy, Machine, Projects, Score, Sheet, State, Story } from "./api";
 import machine from "./fixtures/machine.json";
 import projects from "./fixtures/projects.json";
 import score from "./fixtures/score.json";
 import state from "./fixtures/state.json";
+import story from "./fixtures/story.json";
 
 /** The moment the fixtures were written for: 2026-12-23T14:30:00Z. */
 export const FIXTURES_NOW = Date.UTC(2026, 11, 23, 14, 30);
@@ -18,6 +19,13 @@ export function stateAt(now: number): State {
     stopped: given.stopped.map((one) => ({ ...one, time: one.time + moved })),
     devices: given.devices.map((device) => ({ ...device, since: device.since && device.since + moved })),
   };
+}
+
+/** What happened around the alert on the keyboard, moved in the same way. */
+export function storyAt(now: number): Story {
+  const given = story as Story;
+  const moved = now - FIXTURES_NOW;
+  return { ...given, lines: given.lines.map((line) => ({ ...line, at: line.at && line.at + moved })) };
 }
 
 const files = import.meta.glob<string>("../../learn/**/*.md", {
@@ -56,6 +64,7 @@ export const demo: Api = {
   machine: async () => machine as Machine,
   score: async () => score as Score,
   sheets: async () => sheets,
+  story: async (seq) => (seq === 130 ? storyAt(opened) : null),
   approve: async () => {},
   approveUser: async () => {},
   allowTool: async () => {},

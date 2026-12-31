@@ -9,6 +9,7 @@
     "allow-machine",
     "allow-score",
     "allow-sheets",
+    "allow-story",
     "allow-approve",
     "allow-approve-user",
     "allow-allow-tool",
