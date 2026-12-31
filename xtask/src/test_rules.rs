@@ -215,7 +215,7 @@ fn check_file(
 }
 
 /// The versions of the events of a test file. Each is the one before with more in it, so what was written before still holds.
-const TEST_SCHEMAS: [&str; 3] = ["tw.event/2", "tw.event/3", SCHEMA_VERSION];
+const TEST_SCHEMAS: [&str; 4] = ["tw.event/2", "tw.event/3", "tw.event/4", SCHEMA_VERSION];
 
 /// Only the version of an event, read before the event itself.
 #[derive(Deserialize)]

@@ -10,9 +10,9 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use tw_schema::{
     Action, Arg, Argv, AuthenticationTarget, Body, ConnectionTarget, Container, ContainerId, Event,
-    EventId, Feed, FilePath, FileTarget, Hostname, Keyword, LogRecord, Outcome, PortTarget,
-    Process, ProcessTarget, Protocol, RawText, Remote, Source, Start, Target, Timestamp, UserName,
-    Work,
+    EventId, Feed, FilePath, FileTarget, Hostname, Keyword, LogRecord, MAX_ADDRESS, Outcome,
+    PortTarget, Process, ProcessTarget, Protocol, RawText, Remote, Source, Start, Target,
+    Timestamp, UserName, Work,
 };
 
 /// Any text of at most `max` bytes: either any Unicode characters (control characters
@@ -79,20 +79,29 @@ fn start() -> impl Strategy<Value = Start> {
         remote,
         option::of(proptest::sample::select(Work::ALL.to_vec())),
         option::of(proptest::collection::vec(any::<u8>(), 0..1100)),
+        option::of((address(), option::of(address()))),
     )
         .prop_map(
-            |(uid, pid, script, fileless, gained_root, own_network, remote, work, input)| Start {
-                uid,
-                pid,
-                script,
-                fileless,
-                gained_root,
-                own_network,
-                remote: remote.map(|(ip, port)| Remote::new(ip, port)),
-                work,
-                input: input.map(Feed::truncating),
+            |(uid, pid, script, fileless, gained_root, own_network, remote, work, input, came)| {
+                Start {
+                    uid,
+                    pid,
+                    script,
+                    fileless,
+                    gained_root,
+                    own_network,
+                    remote: remote.map(|(ip, port)| Remote::new(ip, port)),
+                    work,
+                    input: input.map(Feed::truncating),
+                    signed_by: came.clone().and_then(|(_, by)| by),
+                    downloaded_from: came.map(|(from, _)| from),
+                }
             },
         )
+}
+
+fn address() -> impl Strategy<Value = RawText> {
+    vec(any::<u8>(), 1..=MAX_ADDRESS).prop_map(|bytes| RawText::new(bytes).unwrap())
 }
 
 fn target() -> impl Strategy<Value = Target> {
