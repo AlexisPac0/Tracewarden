@@ -14,6 +14,7 @@
 
 mod check;
 mod hunt;
+pub mod installed;
 mod open_port;
 mod projects;
 mod score;
