@@ -6,6 +6,7 @@
 
 pub mod disk;
 pub mod images;
+pub mod origin;
 pub mod sockets;
 
 use std::collections::{BTreeSet, HashMap};
