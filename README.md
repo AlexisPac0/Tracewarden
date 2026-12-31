@@ -25,6 +25,7 @@ everything stays on the machine.
 | Programs that read your passwords, cookies, SSH keys and tokens, the login of your coding assistant, a wallet, or your Discord, Telegram and Steam sessions | ✓ | ✓ |
 | A program that searches your files for passwords: it opens a false one, once `tracewarden decoys put` has written them | ✓ | ✓ |
 | A project that runs a hidden script as soon as an editor or a coding assistant opens it | ✓ | ✓ |
+| A false copy of a known program: the first run of what you downloaded, with the site that it comes from | ✓, in your folder of downloads | ✓, unless its maker is known |
 | A program that takes your passwords away | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | Files being encrypted by a ransomware | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | A tool that lets someone control your PC, as false technical supports have you install | ✓, and pauses it until you allow it | ✓, and closes it until you allow it |
@@ -64,7 +65,7 @@ And when you ask:
 
 - **It explains.** An alert says what happened, whether it may have been you, and what to do. It is made to be read by someone whose job it is not.
 - **What is yours, you say once.** A script of yours raises an alert: one click, the password of an administrator, and it does not any more. Only this script, for this one thing, until its file changes.
-- **Local first.** It works offline, and connects to nothing. No account, no telemetry, ever.
+- **Local first.** It works offline. It opens one connection, and only when you ask: to download the public list of malicious packages. Nothing about your PC leaves it. No account, no telemetry, ever.
 - **It warns first, and acts when you decide.** What it would have done is shown before it does anything. One exception: whoever has you install AnyDesk on the phone leaves you no time to decide, so Tracewarden stops it first and asks after.
 - **It trusts itself little.** Two small processes have privileges. What reads the text that an attacker may have written has none.
 - **It is tested by attacking it.** The CI does what an intruder would on Fedora and on Windows, and looks for the alerts.
@@ -94,7 +95,7 @@ What is above exists. This is where it goes. The [catalogue](docs/FEATURES.md) h
 | PW Windows | Audit, logins, programs, services, passwords, ransomware, webcam, USB, ports, notifications and application: done. Then ETW, no kernel driver | – |
 | P5 Research | Hypervisor introspection, graph neural networks, hardware attacks | – |
 
-Versions 0.1 to 0.3 come before the gate of P1: two weeks on real machines are what they are for.
+Versions 0.1 to 0.4 come before the gate of P1: two weeks on real machines are what they are for.
 
 ## Building from source
 
