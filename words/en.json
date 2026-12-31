@@ -166,6 +166,16 @@
       "what": "It hides what it runs, or it comes from an address that no honest site gives. False pages have people paste such commands to prove that they are no robot, or to repair something. What comes in is nearly always a thief of passwords.",
       "you": "Almost never. Only if you wrote this command yourself, and know what it runs."
     },
+    "TW-EXE-026": {
+      "facts": [
+        "{path:target.script}",
+        "{path:target.exe}",
+        "from {site:target.downloaded_from}"
+      ],
+      "tip": "Not sure of the site? Stop it now, and cut the network: thieves take seconds.",
+      "what": "False copies of known programs are how most thieves of passwords come in today: on pages that look right, in search results, and on GitHub. Tracewarden says it once for each program, with the site that it comes from. On Windows, one whose maker is known is not told.",
+      "you": "Likely, if you just downloaded it. Then one thing counts: that it is the site of whoever makes this program."
+    },
     "TW-FIL-001": {
       "facts": [
         "{path:target.path} {action}"

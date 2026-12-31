@@ -63,7 +63,9 @@ export function about(alert: Alert, text: Text): string {
     if (field === "actor.exe" && value === alert.normal?.program) return alert.normal?.script ?? value;
     return value;
   };
-  const parts = alert.facts.filter((fact) => fact.field !== "action" && fact.value !== null).map(shown);
+  const says = ({ field, value }: Fact) =>
+    field !== "action" && value !== null && !(field === "target.downloaded_from" && value === "unknown");
+  const parts = alert.facts.filter(says).map(shown);
   return parts.slice(0, 2).join(", ") || alert.note;
 }
 

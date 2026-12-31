@@ -149,4 +149,9 @@ it("an alert says what it is about, without the name of the action", () => {
   const values = { task_created: "a task was made" } as Record<string, string>;
   const made = alert({ facts: [{ field: "target.what", value: "task_created" }] });
   expect(about(made, { ...text, values })).toBe("a task was made");
+  // A site that nobody wrote down takes no room.
+  const from = (value: string) => ({ field: "target.downloaded_from", value });
+  const exe = { field: "target.exe", value: "/home/al/Downloads/game" };
+  expect(about(alert({ facts: [from("unknown"), exe] }), text)).toBe("/home/al/Downloads/game");
+  expect(about(alert({ facts: [from("https://a.example/game"), exe] }), text)).toContain("a.example");
 });

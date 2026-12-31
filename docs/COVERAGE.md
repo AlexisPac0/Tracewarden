@@ -16,7 +16,7 @@ What `tracewarden audit` and `tracewarden hunt` find is not counted: they look w
 
 <!-- written by `cargo xtask coverage` -->
 
-88 rules, for 56 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+89 rules, for 56 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -53,7 +53,7 @@ No rule: [External Remote Services](https://attack.mitre.org/techniques/T1133/),
 | [Scheduled Task/Job](https://attack.mitre.org/techniques/T1053/) | TW-EXE-009, TW-WIN-003 |
 | [Command and Scripting Interpreter](https://attack.mitre.org/techniques/T1059/) | TW-AI-002, TW-EXE-003, TW-EXE-004, TW-EXE-022, TW-EXE-024, TW-EXE-025, TW-NET-004, TW-NET-022, TW-PHY-018, TW-WIN-009, TW-WIN-016, TW-WIN-019 |
 | [Exploitation for Client Execution](https://attack.mitre.org/techniques/T1203/) | TW-EXE-003 |
-| [User Execution](https://attack.mitre.org/techniques/T1204/) | TW-EXE-005, TW-EXE-024, TW-EXE-025, TW-WIN-016, TW-WIN-017 |
+| [User Execution](https://attack.mitre.org/techniques/T1204/) | TW-EXE-005, TW-EXE-024, TW-EXE-025, TW-EXE-026, TW-WIN-016, TW-WIN-017 |
 | [Hijack Execution Flow](https://attack.mitre.org/techniques/T1574/) | TW-EXE-008, TW-FIL-001 |
 | [Input Injection](https://attack.mitre.org/techniques/T1674/) | TW-PHY-013, TW-PHY-014 |
 

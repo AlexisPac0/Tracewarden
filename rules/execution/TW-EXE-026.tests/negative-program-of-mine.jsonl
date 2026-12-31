@@ -1,0 +1,1 @@
+{"schema":"tw.event/5","id":"01KDS000000000000000000007","time":"2026-12-31T01:00:00Z","host":"pc","source":"ebpf.exec","category":"process","action":"exec","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/bash"},"target":{"exe":"/home/al/src/app/target/debug/app","argv":["app"],"uid":1000},"container":null,"caused_by":null}
