@@ -12,6 +12,8 @@ something that you wrote or script against does.
   say so. **Nothing is deleted**, and each can be put back. In a terminal: `tracewarden clean NUMBER`.
 - **The first run of a downloaded program**, on Linux and Windows: a medium alert, once for each, that says from which site it comes. False copies of known programs are how most thieves of passwords come in. On Windows, a program whose maker Windows knows raises none; scripts and installers that are opened are looked at too. On
   Linux, it is about the folder of your downloads.
+- **Check my packages**, on Linux and Windows: `tracewarden packages`, or a button of the application, compares the packages of npm and Python that are installed with the public list of those that are malicious, about 250,000 names. The list is downloaded only when you ask for it, with
+  `--update` or **Download the list**, and nothing about your machine is sent.
 - For whoever writes rules: events are now `tw.event/5`, with `target.downloaded_from` and `target.signed_by`.
 
 ## [0.3.0] - 2026-12-30

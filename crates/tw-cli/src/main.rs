@@ -14,8 +14,8 @@ use tw_audit::Machine;
 use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
 use tw_cli::{
-    approve, audit, bans, clean, decoys, devices, internet, learn, pauses, ports, profile,
-    projects, session, status, stop, story,
+    approve, audit, bans, clean, decoys, devices, internet, learn, packages, pauses, ports,
+    profile, projects, session, status, stop, story,
 };
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
@@ -275,6 +275,21 @@ enum Command {
         #[arg(long)]
         all: bool,
     },
+    /// Compare the packages of npm and of Python that are installed with the public list of those that are malicious. Nothing about this machine is sent. Ends with 1 if one
+    /// is on the list.
+    Packages {
+        /// A project, or a folder that has some. By default, your home, and where packages are put for everyone.
+        folder: Option<PathBuf>,
+        /// First download the list of today, about 2 MB, from the page of Tracewarden on GitHub. Nothing else ever does.
+        #[arg(long, conflicts_with = "list")]
+        update: bool,
+        /// Compare with the list in this file.
+        #[arg(long, value_name = "FILE")]
+        list: Option<PathBuf>,
+        /// Print what was found as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Show what this machine is said to be, a PC, a server or a lab, and which rules are more or less serious there.
     Profile {
         /// `pc`, `server` or `lab`: say what this one changes.
@@ -355,7 +370,10 @@ impl Command {
             | Self::Verify { .. }
             | Self::Learn { .. }
             | Self::Watch { .. } => "P1",
-            Self::Decoys { .. } | Self::Hunt { .. } | Self::Projects { .. } => "P2",
+            Self::Decoys { .. }
+            | Self::Hunt { .. }
+            | Self::Projects { .. }
+            | Self::Packages { .. } => "P2",
             Self::Lab => "P3",
         }
     }
@@ -532,6 +550,15 @@ fn main() -> ExitCode {
             }
         };
     }
+    if let Command::Packages {
+        folder,
+        update,
+        list,
+        json,
+    } = &cli.command
+    {
+        return check_packages(folder.as_deref(), *update, list.as_deref(), *json);
+    }
     if let Command::Devices { json, socket } = &cli.command {
         return match status::fetch(socket) {
             Ok(found) => print(&if *json {
@@ -633,6 +660,44 @@ fn conclude(done: Result<Option<String>, String>, window: bool) -> ExitCode {
             eprintln!("tracewarden: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Runs `tracewarden packages`: 1 if one is on the list, 2 if nothing was compared.
+fn check_packages(
+    folder: Option<&Path>,
+    update: bool,
+    list: Option<&Path>,
+    json: bool,
+) -> ExitCode {
+    let trouble = |why: &str| {
+        eprintln!("tracewarden: {why}");
+        ExitCode::from(2)
+    };
+    if update {
+        match packages::update() {
+            // The comparison comes next, and says how it went.
+            Ok(said) if !json => {
+                let _ = print(&said);
+            }
+            Ok(_) => {}
+            Err(why) => return trouble(&why),
+        }
+    }
+    match packages::check(folder, list) {
+        Ok(checked) => {
+            let printed = print(&if json {
+                packages::render_json(&checked)
+            } else {
+                packages::render_text(&checked)
+            });
+            if checked.bad.is_empty() {
+                printed
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(why) => trouble(&packages::render_trouble(&why)),
     }
 }
 
