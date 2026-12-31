@@ -16,6 +16,9 @@ export type Commands = {
   approve: (seq: number) => string;
   /** Stops the program that an alert is about. */
   stop: (seq: number) => string;
+  /** Shows what would start the programs of an alert again, and puts back what was set aside. */
+  clean: (seq: number) => string;
+  putBack: (id: string, ofSystem: boolean) => string;
   /** Lets a tool control this machine. */
   allow: (tool: string) => string;
   /** Cuts the network, and gives it back. */
@@ -33,6 +36,8 @@ const LINUX: Commands = {
   audit: "sudo tracewarden audit",
   approve: (seq) => `sudo tracewarden approve ${seq}`,
   stop: (seq) => `sudo tracewarden stop ${seq}`,
+  clean: (seq) => `tracewarden clean ${seq}`,
+  putBack: (id, ofSystem) => `${ofSystem ? "sudo " : ""}tracewarden clean --back ${id}`,
   allow: (tool) => `sudo tracewarden approve --tool "${tool}"`,
   cut: "tracewarden internet off",
   giveBack: "sudo tracewarden internet on",
@@ -48,6 +53,8 @@ const WINDOWS: Commands = {
   audit: "tracewarden audit",
   approve: (seq) => `tracewarden approve ${seq}`,
   stop: (seq) => `tracewarden stop ${seq}`,
+  clean: (seq) => `tracewarden clean ${seq}`,
+  putBack: (id) => `tracewarden clean --back ${id}`,
   allow: (tool) => `tracewarden approve --tool "${tool}"`,
   cut: "tracewarden internet off",
   giveBack: "tracewarden internet on",

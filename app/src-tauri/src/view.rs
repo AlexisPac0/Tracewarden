@@ -781,3 +781,33 @@ fn millis(time: Timestamp) -> i64 {
 
 #[cfg(test)]
 mod tests;
+
+/// Something that was set aside (ADR 0063).
+#[derive(Debug, Serialize)]
+pub struct AsideView {
+    /// What puts it back.
+    id: String,
+    /// When, in thousandths of a second since 1970.
+    at: i64,
+    /// The alert that it was found from.
+    alert: u64,
+    kind: &'static str,
+    place: String,
+    runs: String,
+    /// Whether it takes an administrator to put it back.
+    of_system: bool,
+}
+
+impl From<tw_cli::clean::Aside> for AsideView {
+    fn from(aside: tw_cli::clean::Aside) -> Self {
+        Self {
+            at: millis(aside.at),
+            id: aside.id,
+            alert: aside.alert,
+            kind: aside.kind,
+            place: aside.place,
+            runs: aside.runs,
+            of_system: aside.of_system,
+        }
+    }
+}
