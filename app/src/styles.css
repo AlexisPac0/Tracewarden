@@ -281,6 +281,21 @@ main {
   max-width: 68ch;
 }
 
+.proposal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  padding: 20px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.proposal p {
+  flex: 1 1 34ch;
+}
+
 .message {
   font-size: 14px;
   overflow-wrap: anywhere;

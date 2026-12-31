@@ -338,6 +338,42 @@ const en = {
   } as Record<string, string>,
   otherKind: "something else",
   noDevices: "Nothing is plugged in.",
+  byItself: {
+    title: "What is stopped by itself",
+    note: "Programs that do harm, stopped before you read the alert.",
+    who: {
+      ransomware: "Programs that encrypt your files",
+      theft: "Programs that read your passwords and take them away",
+    } as Record<string, string>,
+    real: "Stopped for real",
+    told: "Only told: nothing is stopped",
+    off: "Off",
+    since: (day: string) => `since ${day}`,
+    written: "This is written in config.toml, and is changed there.",
+    days: (n: number, advised: number) =>
+      `${some(n, "day", "days")} without a mistake so far. ${advised} are advised before anything is stopped.`,
+    enough: (n: number) => `${n} days without a mistake: you can have them stopped.`,
+    would: (n: number) =>
+      n === 1 ? "It would have stopped" : `It would have stopped ${n} programs, the last one`,
+    ifYours: "If it is yours, say that it is normal under its alert.",
+    unread: "What you chose cannot be read, so nothing is stopped:",
+    nobody: "The part of Tracewarden that stops programs does not answer: nothing can be stopped.",
+    forReal: "Stop them for real",
+    onlyTell: "Only tell me",
+    mistake: (windows: boolean): string =>
+      windows
+        ? "Windows cannot pause a program. If one of yours is closed by mistake, what it had not saved is lost."
+        : "A program that is stopped is paused, and keeps all that it had. If it is one of yours, a button on this page has it go on.",
+    early: "It was not tried for long: one of your programs may be stopped by mistake.",
+    asks: (windows: boolean): string =>
+      windows
+        ? "Windows asks for the agreement of an administrator, then Tracewarden asks once more."
+        : "Your desktop asks for the password of an administrator.",
+    yes: "Yes, stop them",
+    proposal: (n: number) =>
+      `For ${n} days, nothing of yours would have been stopped by mistake. Tracewarden can now stop ransomware and thieves of passwords for real, before you read the alert.`,
+    see: "See and choose",
+  },
   decoys: "Decoys",
   decoysNote: "False secrets in your own files, for thieves to find.",
   noDecoys:
@@ -818,6 +854,41 @@ const fr: Text = {
   },
   otherKind: "autre chose",
   noDevices: "Rien n’est branché.",
+  byItself: {
+    title: "Ce qui est arrêté tout seul",
+    note: "Des programmes qui font du mal, arrêtés avant que tu lises l’alerte.",
+    who: {
+      ransomware: "Programmes qui chiffrent tes fichiers",
+      theft: "Programmes qui lisent tes mots de passe et les emportent",
+    },
+    real: "Arrêtés pour de vrai",
+    told: "Seulement signalés : rien n’est arrêté",
+    off: "Désactivé",
+    since: (day) => `depuis ${day}`,
+    written: "C’est écrit dans config.toml, et ça se change là.",
+    days: (n, advised) =>
+      `${some(n, "jour", "jours")} sans erreur pour l’instant. ${advised} sont conseillés avant d’arrêter quoi que ce soit.`,
+    enough: (n) => `${n} jours sans erreur : tu peux les faire arrêter.`,
+    would: (n) => (n === 1 ? "Il aurait arrêté" : `Il aurait arrêté ${n} programmes, le dernier`),
+    ifYours: "S’il est à toi, dis que c’est normal sous son alerte.",
+    unread: "Ce que tu as choisi ne peut pas être lu, donc rien n’est arrêté :",
+    nobody: "La partie de Tracewarden qui arrête les programmes ne répond pas : rien ne peut être arrêté.",
+    forReal: "Les arrêter pour de vrai",
+    onlyTell: "Seulement me prévenir",
+    mistake: (windows) =>
+      windows
+        ? "Windows ne sait pas mettre un programme en pause. Si un des tiens est fermé par erreur, ce qu’il n’avait pas enregistré est perdu."
+        : "Un programme arrêté est mis en pause, et garde tout ce qu’il avait. S’il est à toi, un bouton de cette page le fait continuer.",
+    early: "L’essai a été court : un de tes programmes peut être arrêté par erreur.",
+    asks: (windows) =>
+      windows
+        ? "Windows va demander l’accord d’un administrateur, puis Tracewarden te redemande une fois."
+        : "Ton bureau va demander le mot de passe d’un administrateur.",
+    yes: "Oui, les arrêter",
+    proposal: (n) =>
+      `Depuis ${n} jours, rien de ce qui est à toi n’aurait été arrêté par erreur. Tracewarden peut maintenant arrêter pour de vrai les ransomwares et les voleurs de mots de passe, avant que tu lises l’alerte.`,
+    see: "Voir et choisir",
+  },
   decoys: "Pièges",
   decoysNote: "De faux secrets parmi tes fichiers, pour les voleurs.",
   noDecoys:

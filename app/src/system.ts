@@ -21,6 +21,8 @@ export type Commands = {
   putBack: (id: string, ofSystem: boolean) => string;
   /** Lets a tool control this machine. */
   allow: (tool: string) => string;
+  /** Has ransomware and thieves of passwords stopped for real, or only told. */
+  stopping: (real: boolean) => string;
   /** Cuts the network, and gives it back. */
   cut: string;
   giveBack: string;
@@ -39,6 +41,7 @@ const LINUX: Commands = {
   clean: (seq) => `tracewarden clean ${seq}`,
   putBack: (id, ofSystem) => `${ofSystem ? "sudo " : ""}tracewarden clean --back ${id}`,
   allow: (tool) => `sudo tracewarden approve --tool "${tool}"`,
+  stopping: (real) => `sudo tracewarden stopping ${real ? "on" : "simulate"}`,
   cut: "tracewarden internet off",
   giveBack: "sudo tracewarden internet on",
   profile: (name) => `sudo tracewarden profile ${name} --set\nsudo systemctl restart tw-core`,
@@ -56,6 +59,7 @@ const WINDOWS: Commands = {
   clean: (seq) => `tracewarden clean ${seq}`,
   putBack: (id) => `tracewarden clean --back ${id}`,
   allow: (tool) => `tracewarden approve --tool "${tool}"`,
+  stopping: (real) => `tracewarden stopping ${real ? "on" : "simulate"}`,
   cut: "tracewarden internet off",
   giveBack: "tracewarden internet on",
   profile: (name) => `tracewarden profile ${name} --set\nRestart-Service TracewardenCore`,

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Failure, Machine, Score, State } from "./api";
 import { about, type Group, worstFirst } from "./groups";
 import { Command, Level } from "./parts";
+import { ready } from "./Stopping";
 import { commands, fileName, onWindows } from "./system";
 import { Timeline } from "./Timeline";
 import { useText } from "./text";
@@ -17,10 +18,12 @@ type Props = {
   /** What is to look at. */
   waiting: Group[];
   look: (key: string) => void;
+  /** Opens the screen where what is stopped is chosen. */
+  choose: () => void;
   now: number;
 };
 
-export function Home({ state, machine, score, waiting, look, now }: Props) {
+export function Home({ state, machine, score, waiting, look, choose, now }: Props) {
   const text = useText();
   return (
     <main className="home">
@@ -57,9 +60,26 @@ export function Home({ state, machine, score, waiting, look, now }: Props) {
           {waiting.length > MOST && <p className="row quiet">{text.more(waiting.length - MOST)}</p>}
         </section>
       )}
+      <Proposal stopping={state.stopping} choose={choose} />
       <Timeline state={state} now={now} />
       <Now state={state} machine={machine} score={score} />
     </main>
+  );
+}
+
+/** Once the simulation went on for long enough, that nothing is stopped yet is worth a word here (ADR 0066). */
+function Proposal({ stopping, choose }: { stopping: State["stopping"]; choose: () => void }) {
+  const words = useText().byItself;
+  const [first, ...others] = ready(stopping);
+  if (!first) return null;
+  const days = Math.min(...[first, ...others].map(({ trial }) => trial?.quiet_days ?? 0));
+  return (
+    <section className="proposal" aria-label={words.title}>
+      <p>{words.proposal(days)}</p>
+      <button type="button" className="first" onClick={choose}>
+        {words.see}
+      </button>
+    </section>
   );
 }
 

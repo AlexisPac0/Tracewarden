@@ -103,6 +103,39 @@ export type State = {
   stopped: Stopped[];
   /** The programs that may not go to the network, on Windows. */
   kept_out: KeptOut[];
+  stopping: Stopping;
+};
+
+/** What is stopped by itself once its owner chose it (ADR 0066). */
+export type Stopping = {
+  /** None from an older `tw-core`. */
+  threats: Threat[];
+  /** Whether `tw-act` is there: without it, nothing can be stopped. */
+  connected: boolean;
+  /** Why the choice cannot be read; empty if it can. */
+  trouble: string;
+};
+
+export type ThreatName = "ransomware" | "theft";
+
+export type Threat = {
+  threat: ThreatName;
+  /** `simulate`, `off`, or how it is stopped: `pause` or `end`. */
+  mode: string;
+  /** Whether the configuration says its mode: nothing else then changes it. */
+  is_written: boolean;
+  real_since: number | null;
+  /** How the simulation goes, while nothing is stopped. */
+  trial: Trial | null;
+};
+
+export type Trial = {
+  quiet_days: number;
+  /** How many of them are advised before anything is stopped. */
+  advised: number;
+  /** How many programs would have been stopped, and the last one. */
+  would: number;
+  last: { time: number; program: string } | null;
 };
 
 /** A program that may not go to the network, and the tool that it is if it lets someone control this machine. */
@@ -368,6 +401,8 @@ export type Api = {
   packages(): Promise<Packages | null>;
   /** Downloads the list. Nothing about this machine is sent. */
   updatePackages(): Promise<void>;
+  /** Has these programs stopped for real, or only told. The desktop asks for the password of an administrator. */
+  chooseStopping(threats: ThreatName[], real: boolean): Promise<void>;
 };
 
 export const tauri: Api = {
@@ -397,6 +432,7 @@ export const tauri: Api = {
   putBack: (id) => invoke("put_back", { id }),
   packages: () => invoke("packages"),
   updatePackages: () => invoke("update_packages"),
+  chooseStopping: (threats, real) => invoke("choose_stopping", { threats, real }),
 };
 
 /** What went wrong, whatever was thrown. */
