@@ -65,6 +65,14 @@ impl Thieves {
         self.mode
     }
 
+    /// Whoever was asked for before is asked for again. Returns the mode that it had.
+    pub(super) fn set_mode(&mut self, mode: PauseMode) -> PauseMode {
+        if mode != self.mode {
+            self.asked.clear();
+        }
+        std::mem::replace(&mut self.mode, mode)
+    }
+
     /// The process `pid` was stopped, or would have been.
     pub(super) fn stopped(&mut self, pid: u32) {
         for asked in self.asked.iter_mut().filter(|asked| asked.pid == pid) {

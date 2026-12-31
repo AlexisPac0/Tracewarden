@@ -45,7 +45,7 @@ use crate::extensions;
 use crate::history::HistoryKeeper;
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
 use crate::listener::{Listener, ListenerCounts, ListenerError};
-use crate::pauses::Pauses;
+use crate::pauses::{Choice, Pauses};
 use crate::rules;
 use crate::socket::check_directory;
 use crate::status::{self, ProfileView, Refused, StatusSource};
@@ -168,6 +168,13 @@ impl Daemon {
         };
         let network = actor.as_ref().map(ActorSocket::network).unwrap_or_default();
         let stopper = actor.as_ref().map(ActorSocket::stopper).unwrap_or_default();
+        let choice = Choice::open(
+            ransomware.mode,
+            config.theft.mode,
+            config.stopping.file.clone(),
+            config.journal.dir.with_file_name("trial.json"),
+        )
+        .hearing(listener.winlog());
         let refused = Refused::of(&rules, &config.rules.dir);
         let setup = EngineSetup {
             rules,
@@ -178,12 +185,14 @@ impl Daemon {
                 .as_ref()
                 .map(|tampering| restarted(tampering, &config.journal.dir)),
             bans: Bans::open(&config.bans),
+            // The first two are what `choice` says, from the first look at it.
             pauses: Pauses::new(
-                ransomware.mode,
-                config.theft.mode,
+                ransomware.mode.unwrap_or_default(),
+                config.theft.mode.unwrap_or_default(),
                 config.control.mode,
                 link,
-            ),
+            )
+            .chosen_by(choice),
             network: network.clone(),
             stopper: stopper.clone(),
             allowed: config.allowed(),

@@ -46,7 +46,7 @@
 //! allow = ["/usr/bin/gpg"]
 //!
 //! [ransomware]
-//! mode = "simulate"          # or "pause" ("end" on Windows), or "off"
+//! mode = "simulate"          # or "pause" ("end" on Windows), or "off"; without it, `tracewarden stopping` says
 //!
 //! [theft]
 //! mode = "simulate"          # the same
@@ -69,6 +69,9 @@
 //!
 //! [approvals]
 //! file = "/etc/tracewarden/approvals.json"
+//!
+//! [stopping]
+//! file = "/etc/tracewarden/stopping.json"
 //! ```
 
 use std::io;
@@ -154,6 +157,8 @@ pub struct CoreConfig {
     pub mining: AllowSection,
     /// What the owner said is normal, one alert after the other (ADR 0049).
     pub approvals: ApprovalsSection,
+    /// What the owner chose to have stopped for real (ADR 0066).
+    pub stopping: StoppingSection,
 }
 
 /// `[approvals]`: what `tracewarden approve` and the application write (ADR 0049).
@@ -169,6 +174,23 @@ impl Default for ApprovalsSection {
     fn default() -> Self {
         Self {
             file: PathBuf::from(places::APPROVALS),
+        }
+    }
+}
+
+/// `[stopping]`: what `tracewarden stopping` and the application write (ADR 0066). A `mode` under `[ransomware]` or `[theft]` comes first.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct StoppingSection {
+    /// The file (default `/etc/tracewarden/stopping.json`), read again when it changes. On Linux, only root can write it.
+    pub file: PathBuf,
+}
+
+impl Default for StoppingSection {
+    fn default() -> Self {
+        Self {
+            file: PathBuf::from(places::STOPPING),
         }
     }
 }
@@ -321,6 +343,9 @@ impl CoreConfig {
         let approvals = ApprovalsSection {
             file: journal_dir.with_file_name("approvals.json"),
         };
+        let stopping = StoppingSection {
+            file: journal_dir.with_file_name("stopping.json"),
+        };
         let extensions = ExtensionsSection {
             file: journal_dir.with_file_name("extensions.json"),
         };
@@ -347,6 +372,7 @@ impl CoreConfig {
             programs: AllowSection::default(),
             mining: AllowSection::default(),
             approvals,
+            stopping,
             extensions,
         }
     }
@@ -377,8 +403,15 @@ impl CoreConfig {
         if !self.approvals.file.is_absolute() || self.approvals.file.file_name().is_none() {
             return Err("approvals.file must be an absolute path to a file");
         }
-        self.ransomware.mode.check()?;
-        self.theft.mode.check()?;
+        if !self.stopping.file.is_absolute() || self.stopping.file.file_name().is_none() {
+            return Err("stopping.file must be an absolute path to a file");
+        }
+        for mode in [self.ransomware.mode, self.theft.mode]
+            .into_iter()
+            .flatten()
+        {
+            mode.check()?;
+        }
         self.control.mode.check()?;
         control::check(&self.control.allow)?;
         let socket = &self.ransomware.socket;

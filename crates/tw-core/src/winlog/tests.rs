@@ -1,5 +1,7 @@
 //! Records as a real Windows Server 2025 wrote them, with other names and addresses.
 
+use std::time::Duration;
+
 use tw_schema::{Category, Hostname, LogRecord, Timestamp};
 
 use super::*;
@@ -576,6 +578,13 @@ fn opened(name: &str, mask: &str, program: &str) -> String {
     record(SECURITY, 4663, &data(&fields))
 }
 
+/// How many events `parser` gives when a game reads the cookies of Chrome.
+pub(crate) fn told_of_a_thief(parser: &Parser) -> usize {
+    let cookies = r"C:\Users\al\AppData\Local\Google\Chrome\User Data\Default\Network\Cookies";
+    let text = opened(cookies, "0x1", r"C:\Users\al\game.exe");
+    parser.parse(&event(&text)).unwrap().len()
+}
+
 #[test]
 fn whoever_reads_a_secret_is_told_with_what_it_is() {
     let key = r"C:\Users\al\.ssh\id_ed25519";
@@ -647,6 +656,33 @@ fn an_opening_that_was_not_told_is_once_its_process_goes_out() {
     assert_eq!(who(&read("0x18")), [24]);
     let counts = parser.counts();
     assert_eq!((counts.events, counts.ignored), (3, 1));
+}
+
+#[test]
+fn a_thief_that_was_only_told_is_told_again_once_it_is_to_be_stopped() {
+    use crate::pauses::{Choice, PauseMode, Pauses};
+    use tw_schema::stopping::Stopping;
+    let dir = tempfile::tempdir().unwrap();
+    let [file, memory] = ["stopping.json", "trial.json"].map(|name| dir.path().join(name));
+    let parser = Parser::default();
+    let choice = Choice::open(None, None, file.clone(), memory).hearing(parser.clone());
+    let off = PauseMode::Off;
+    let mut pauses = Pauses::new(off, off, off, None).chosen_by(choice);
+    let steals = || told_of_a_thief(&parser);
+    let start = Instant::now();
+    pauses.look(start, Timestamp::now());
+    assert_eq!((steals(), steals()), (1, 0), "once in a while");
+    let real = Stopping {
+        theft: Some(Timestamp::now()),
+        ..Stopping::default()
+    };
+    tw_os::kept::save(&file, &real).unwrap();
+    pauses.look(start + Duration::from_secs(2), Timestamp::now());
+    assert_eq!((steals(), steals()), (1, 0));
+    // Nothing is done about it any more.
+    tw_os::kept::save(&file, &Stopping::default()).unwrap();
+    pauses.look(start + Duration::from_secs(4), Timestamp::now());
+    assert_eq!(steals(), 0);
 }
 
 #[test]

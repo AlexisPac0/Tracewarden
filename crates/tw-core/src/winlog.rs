@@ -109,6 +109,12 @@ impl Parser {
         }
     }
 
+    /// Tells the openings of files that come next, even if they were told a moment ago: something is done about them from now on.
+    pub fn tell_again(&self) {
+        let mut openings = self.openings.lock().unwrap_or_else(PoisonError::into_inner);
+        openings.forget();
+    }
+
     /// The events of `event`, if it is a record of Windows: `None` if it is not.
     #[must_use]
     pub fn parse(&self, event: &Event) -> Option<Vec<Event>> {
@@ -761,4 +767,4 @@ fn malware(record: &Record) -> Built {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
