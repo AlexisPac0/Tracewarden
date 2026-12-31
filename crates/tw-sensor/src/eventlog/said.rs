@@ -43,8 +43,10 @@ pub(super) enum Said {
     Tells(bool),
     /// This process listens to the keyboard, records the screen, or read the copy with this number; then what it runs, if it is an interpreter.
     Listens(Secret, u64, Process, Option<FilePath>),
-    /// This process runs; which tool that lets someone else control this machine it is, if it is one.
-    Runs(Option<(ToolName, Process)>),
+    /// This process runs, and what it is known to be.
+    Runs(Box<Running>),
+    /// A program of Windows opens a script or an installer.
+    Reads(Box<Worker>),
     /// This process mines, or takes a good part of the processor while it is connected to a machine of the Internet; `None` if it is not.
     Works(Option<(Work, Worker)>),
     /// All that ran when the script started was said.
@@ -55,6 +57,17 @@ pub(super) enum Said {
     Deaf(String),
     /// The record of this log with this number; empty when it is only where the log ends.
     Record(usize, u64, Vec<u8>),
+}
+
+/// A process that runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Running {
+    /// It, with the program that started it.
+    pub(super) worker: Worker,
+    /// Which tool that lets someone else control this machine it is, if it is one.
+    pub(super) tool: Option<ToolName>,
+    /// Whether its maker wrote that it mines.
+    pub(super) is_miner: bool,
 }
 
 pub(super) fn said(line: &[u8]) -> Option<Said> {
@@ -94,6 +107,9 @@ pub(super) fn said(line: &[u8]) -> Option<Said> {
     }
     if let Some(running) = line.strip_prefix(b"& ") {
         return runs(std::str::from_utf8(running).ok()?);
+    }
+    if let Some(reading) = line.strip_prefix(b"^ ") {
+        return reads(std::str::from_utf8(reading).ok()?);
     }
     if let Some(working) = line.strip_prefix(b"% ") {
         return works(std::str::from_utf8(working).ok()?);
@@ -226,31 +242,48 @@ fn runs(line: &str) -> Option<Said> {
     let (exe, written) = parts.next()?.split_once('|')?;
     let (written, by) = written.rsplit_once('|')?;
     let written: Vec<&str> = written.split('|').collect();
-    let Some(tool) = control::tool_of(exe, &written) else {
-        if !written.iter().any(|text| mining::is_miner(text)) {
-            return Some(Said::Runs(None));
-        }
-        let worker = Worker {
-            actor: Process {
-                pid,
-                ppid: Some(ppid),
-                uid,
-                exe: program(by)?,
-            },
-            exe: program(exe)?,
-            argv: Vec::new(),
-            script: None,
-            own_network: false,
-        };
-        return Some(Said::Works(Some((Work::MiningName, worker))));
-    };
+    let tool = control::tool_of(exe, &written);
+    let is_miner = tool.is_none() && written.iter().any(|text| mining::is_miner(text));
     let actor = Process {
         pid,
         ppid: Some(ppid),
         uid,
-        exe: FilePath::new(exe).ok()?,
+        exe: program(by)?,
     };
-    Some(Said::Runs(Some((tool, actor))))
+    Some(Said::Runs(Box::new(Running {
+        worker: Worker {
+            actor,
+            exe: program(exe)?,
+            argv: Vec::new(),
+            script: None,
+            own_network: false,
+        },
+        tool,
+        is_miner,
+    })))
+}
+
+/// `4242 4120 S-1-5-21-…-1001 C:\Windows\System32\wscript.exe|C:\Windows\explorer.exe|C:\Users\al\Downloads\x.js`: then the program that started it, and what it opens.
+fn reads(line: &str) -> Option<Said> {
+    let mut parts = line.splitn(4, ' ');
+    let pid = parts.next()?.parse().ok()?;
+    let ppid = parts.next()?.parse().ok()?;
+    let uid = accounts::number(parts.next()?).unwrap_or_default();
+    let mut paths = parts.next()?.split('|');
+    let (exe, by, file) = (paths.next()?, paths.next()?, paths.next()?);
+    let actor = Process {
+        pid,
+        ppid: Some(ppid),
+        uid,
+        exe: program(by)?,
+    };
+    Some(Said::Reads(Box::new(Worker {
+        actor,
+        exe: program(exe)?,
+        argv: Vec::new(),
+        script: Some(FilePath::new(file).ok()?),
+        own_network: false,
+    })))
 }
 
 /// `203.0.113.7,10.0.0.2 4242 4120 S-1-5-21-…-1001 C:\x y.exe|"x y.exe" --fast|C:\Windows\explorer.exe`: the machines that it is connected to, then as in `goes`,
@@ -384,18 +417,36 @@ mod tests {
     #[test]
     fn what_runs_is_a_tool_by_its_name_or_by_what_its_maker_wrote() {
         let line = r"& 4242 4120 S-1-5-21-1-2-3-1001 C:\x y\my invoice.exe||AnyDesk|C:\Windows\explorer.exe";
-        let Some(Said::Runs(Some((tool, actor)))) = said(line.as_bytes()) else {
-            panic!("{:?}", said(line.as_bytes()));
+        let runs = |line: &str| match said(line.as_bytes()) {
+            Some(Said::Runs(running)) => *running,
+            other => panic!("{line}: {other:?}"),
         };
-        assert_eq!(tool.as_str(), "AnyDesk");
+        let Running { worker, tool, .. } = runs(line);
+        assert_eq!(tool.unwrap().as_str(), "AnyDesk");
+        let actor = &worker.actor;
         assert_eq!((actor.pid, actor.ppid, actor.uid), (4242, Some(4120), 1001));
-        assert_eq!(actor.exe.as_str(), r"C:\x y\my invoice.exe");
-        let service = br"& 7 4 S-1-5-18 C:\TeamViewer\TeamViewer_Service.exe|||unknown";
-        assert!(matches!(said(service), Some(Said::Runs(Some((_, actor)))) if actor.uid == 0));
-        let other = br"& 7 4 - C:\x\firefox.exe|firefox.exe|Firefox|unknown";
-        assert_eq!(said(other), Some(Said::Runs(None)));
+        assert_eq!(worker.exe.as_str(), r"C:\x y\my invoice.exe");
+        assert_eq!(actor.exe.as_str(), r"C:\Windows\explorer.exe");
+        let service = runs(r"& 7 4 S-1-5-18 C:\TeamViewer\TeamViewer_Service.exe|||unknown");
+        assert!(service.tool.is_some() && service.worker.actor.uid == 0);
+        let other = runs(r"& 7 4 - C:\x\firefox.exe|firefox.exe|Firefox|unknown");
+        assert!(other.tool.is_none() && !other.is_miner);
         assert_eq!(said(b"&"), Some(Said::Ran));
         for bad in ["& ", "& x 4 - a|b|c", "& 7 4 - ab", "& 7 4 - a|b", "&x"] {
+            assert_eq!(said(bad.as_bytes()), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_script_that_windows_opens_is_the_program() {
+        let line = r"^ 42 41 S-1-5-21-1-2-3-1001 C:\Windows\System32\wscript.exe|C:\Windows\explorer.exe|C:\Users\al\Downloads\my invoice.js";
+        let Some(Said::Reads(worker)) = said(line.as_bytes()) else {
+            panic!("{:?}", said(line.as_bytes()));
+        };
+        let script = worker.script.unwrap();
+        assert_eq!(script.as_str(), r"C:\Users\al\Downloads\my invoice.js");
+        assert_eq!(worker.actor.exe.as_str(), r"C:\Windows\explorer.exe");
+        for bad in ["^ ", "^ 42 41 - a|b", "^ x 41 - a|b|c"] {
             assert_eq!(said(bad.as_bytes()), None, "{bad}");
         }
     }
@@ -404,9 +455,11 @@ mod tests {
     fn a_miner_is_known_whatever_its_file_is_called() {
         let line =
             r"& 4242 4120 S-1-5-21-1-2-3-1001 C:\x y\svc host.exe|xmrig.exe|XMRig|C:\x\setup.exe";
-        let Some(Said::Works(Some((Work::MiningName, worker)))) = said(line.as_bytes()) else {
+        let Some(Said::Runs(running)) = said(line.as_bytes()) else {
             panic!("{:?}", said(line.as_bytes()));
         };
+        assert!(running.is_miner && running.tool.is_none());
+        let worker = running.worker;
         assert_eq!(worker.exe.as_str(), r"C:\x y\svc host.exe");
         assert_eq!(worker.actor.exe.as_str(), r"C:\x\setup.exe");
         assert_eq!((worker.actor.pid, worker.actor.uid), (4242, 1001));

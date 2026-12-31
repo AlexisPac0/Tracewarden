@@ -39,7 +39,9 @@ use tw_schema::{
 use crate::client::EventSender;
 use crate::connect::Line;
 use crate::control;
+use crate::downloads;
 use crate::store::Store;
+use crate::work::Worker;
 use before::Entry;
 pub use before::Tale;
 use feeds::{Feeds, From, Seen};
@@ -281,7 +283,7 @@ pub struct Exec {
 
 impl Exec {
     /// Starts telling what `probes` see, from a new thread. Each start is written in `recent` too. With a `store`, the tools that let someone else control this
-    /// machine are told apart (ADR 0052).
+    /// machine are told apart (ADR 0052), and the first run of a downloaded program if it is `wanted` (ADR 0064).
     ///
     /// # Errors
     ///
@@ -289,12 +291,18 @@ impl Exec {
     pub fn start(
         probes: Probes,
         store: Option<Store>,
+        with_downloads: bool,
         sender: EventSender,
         recent: Recent,
     ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let mut teller = Teller::new(crate::host::this_host().map_err(io::Error::other)?)?;
         teller.recent = recent;
+        teller.downloads = store
+            .clone()
+            .filter(|_| with_downloads)
+            .map(|store| downloads::Teller::new(store, sender.clone()))
+            .transpose()?;
         teller.control = store
             .map(|store| control::Teller::new(store, sender.clone()))
             .transpose()?;
@@ -338,6 +346,10 @@ fn run(mut probes: Probes, mut teller: Teller, sender: &EventSender, stop: &Atom
             let event = record.and_then(|record| teller.event(record, Instant::now()));
             if let Some(event) = event {
                 sender.send(&event);
+                // After it: who started it is known by then.
+                if let (Some(downloads), Some(worker)) = (&teller.downloads, worker_of(event)) {
+                    downloads.starts(worker, false);
+                }
             }
             for event in teller.late(Instant::now()) {
                 sender.send(&event);
@@ -366,6 +378,27 @@ fn run(mut probes: Probes, mut teller: Teller, sender: &EventSender, stop: &Atom
     }
 }
 
+/// The program that `event` says that it started.
+fn worker_of(event: Event) -> Option<Worker> {
+    let Body::Act {
+        actor,
+        target: Target::Process(target),
+    } = event.body
+    else {
+        return None;
+    };
+    let args = target.argv.args().iter();
+    Some(Worker {
+        actor,
+        argv: args
+            .map(|arg| AsRef::<str>::as_ref(arg).to_owned())
+            .collect(),
+        exe: target.exe,
+        script: target.start.script,
+        own_network: target.start.own_network,
+    })
+}
+
 /// Turns records into events.
 struct Teller {
     host: Hostname,
@@ -382,6 +415,8 @@ struct Teller {
     feeds: Feeds,
     /// Tells those that let someone else control this machine.
     control: Option<control::Teller>,
+    /// Tells those that were downloaded.
+    downloads: Option<downloads::Teller>,
 }
 
 impl Teller {
@@ -397,6 +432,7 @@ impl Teller {
             network: network_of_the_machine(),
             feeds: Feeds::default(),
             control: None,
+            downloads: None,
         })
     }
 
