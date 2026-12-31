@@ -20,6 +20,7 @@
 //! - [`control`]: the tools that let someone elsewhere control this machine;
 //! - [`firewall`]: which ones are on, and the commands that turn them off;
 //! - [`extensions`]: those of the browsers, and how each browser writes which ones it has;
+//! - [`downloads`]: whether a file was downloaded, and from where;
 //! - [`xml`]: what Windows writes in XML;
 //! - [`host_name`], [`user_id`] and [`is_admin`].
 
@@ -30,6 +31,7 @@ pub mod certificate;
 pub mod command;
 pub mod control;
 pub mod detour;
+pub mod downloads;
 pub mod extensions;
 pub mod firewall;
 pub mod held;
