@@ -33,6 +33,7 @@ fn pauses(mode: &str, latest: Vec<PauseStatus>) -> PausesStatus {
         connected: true,
         total: 1,
         latest,
+        ..PausesStatus::default()
     }
 }
 

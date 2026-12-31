@@ -330,6 +330,11 @@ impl Listener {
         self.view.sensors()
     }
 
+    /// What reads the records of Windows, for whoever wants them told again.
+    pub(crate) fn winlog(&self) -> winlog::Parser {
+        self.view.parsers.winlog.clone()
+    }
+
     /// A handle that reads the counters and connections from another thread.
     pub(crate) fn view(&self) -> ListenerView {
         self.view.clone()

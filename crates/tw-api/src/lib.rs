@@ -647,6 +647,57 @@ pub struct PausesStatus {
     pub total: u64,
     /// The last processes looked at, those spared included, the latest first: as many as fit in the answer.
     pub latest: Vec<PauseStatus>,
+    /// What is stopped by itself once its owner chose it (ADR 0066). Empty from an older `tw-core`.
+    #[serde(default)]
+    pub threats: Vec<ThreatStatus>,
+    /// Why the choice of the owner cannot be read; empty if it can.
+    #[serde(default)]
+    pub trouble: String,
+}
+
+/// What is done about programs that encrypt files, or that take passwords away (ADR 0066).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreatStatus {
+    /// `ransomware` or `theft`, as in the configuration.
+    pub threat: String,
+    /// Whether the configuration says its mode: nothing else then changes it.
+    pub is_written: bool,
+    /// Since when it is stopped for real, if the owner chose it.
+    pub real_since: Option<Timestamp>,
+    /// How the simulation goes, while nothing is stopped.
+    pub trial: Option<TrialStatus>,
+}
+
+/// How a simulation goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrialStatus {
+    /// When it began.
+    pub since: Timestamp,
+    /// How many days this machine was on and nothing would have been stopped, since the start or the last one that would.
+    pub quiet_days: u32,
+    /// How many are advised before anything is stopped for real.
+    pub advised: u32,
+    /// How many programs would have been stopped.
+    pub would: u32,
+    /// The last one.
+    pub last: Option<LastStop>,
+}
+
+impl TrialStatus {
+    /// Whether it went on for long enough.
+    #[must_use]
+    pub fn is_enough(&self) -> bool {
+        self.quiet_days >= self.advised
+    }
+}
+
+/// A program that would have been stopped.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastStop {
+    /// When.
+    pub time: Timestamp,
+    /// Its path.
+    pub exe: FilePath,
 }
 
 /// A process that `tw-act` was asked to pause.

@@ -5,6 +5,7 @@ use tw_schema::act::{Answer, Ask, Outcome, Seen};
 
 use super::super::tests::{Bench, at};
 use super::*;
+use crate::winlog::tests::told_of_a_thief;
 
 const THIEF: &str = "/home/al/Downloads/game";
 
@@ -119,10 +120,22 @@ fn reading_is_enough_on_windows_only() {
     let mut linux = Bench::theft(PauseMode::Pause, false);
     assert!(linux.steals(READ, &who, 1).is_empty());
     let mut windows = Bench::theft(PauseMode::End, true);
+    // An opening is told once in a while there.
+    let dir = tempfile::tempdir().unwrap();
+    let [file, memory] = ["stopping.json", "trial.json"].map(|name| dir.path().join(name));
+    let records = crate::winlog::Parser::default();
+    let choice = super::super::Choice::open(None, Some(PauseMode::End), file, memory);
+    windows.pauses.choice = Some(choice.hearing(records.clone()));
+    assert_eq!(
+        [told_of_a_thief(&records), told_of_a_thief(&records)],
+        [1, 0]
+    );
     let asked = windows.steals(READ, &who, 1);
     assert_eq!(whom(&asked), [(42, Role::Reader, at(1))]);
     windows.answer(asked[0].id, Outcome::Ended);
     let ended = windows.pauses.answers(at(2));
+    // Started again at once, it is ended again.
+    assert_eq!(told_of_a_thief(&records), 1);
     assert!(ended[0].ended && ended[0].shut_out);
     assert!(windows.pauses.status().latest[0].shut_out);
     // The firewall is late.

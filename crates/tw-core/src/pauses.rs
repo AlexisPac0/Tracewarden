@@ -6,6 +6,7 @@
 //! the parent of two processes that did. For a theft, the firing names the processes (`theft`). A tool is stopped as soon as it is seen (`control`). `tw-act`
 //! checks, and answers.
 
+mod choice;
 pub(crate) mod control;
 mod theft;
 
@@ -24,6 +25,7 @@ use tw_schema::{Body, Event, FilePath, Target, Timestamp, ToolName};
 
 use crate::actor::ActorLink;
 use crate::named::Named;
+pub use choice::Choice;
 pub use control::ControlSection;
 use control::Controllers;
 use theft::Thieves;
@@ -113,8 +115,8 @@ impl PauseMode {
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct RansomwareSection {
-    /// What to do (default: simulate).
-    pub mode: PauseMode,
+    /// What to do. Without it, `tracewarden stopping` says: until then, simulate (ADR 0066).
+    pub mode: Option<PauseMode>,
     /// The socket `tw-act` connects to (default `/run/tracewarden/act.sock`), for all that it does.
     pub socket: PathBuf,
     /// The only user it may be (default 0: it runs as root).
@@ -124,7 +126,7 @@ pub struct RansomwareSection {
 impl Default for RansomwareSection {
     fn default() -> Self {
         Self {
-            mode: PauseMode::default(),
+            mode: None,
             socket: PathBuf::from(tw_os::places::ACT_SOCKET),
             allowed_uid: 0,
         }
@@ -136,8 +138,8 @@ impl Default for RansomwareSection {
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct TheftSection {
-    /// What to do (default: simulate).
-    pub mode: PauseMode,
+    /// What to do. Without it, `tracewarden stopping` says: until then, simulate (ADR 0066).
+    pub mode: Option<PauseMode>,
 }
 
 /// A file turned to noise.
@@ -179,6 +181,10 @@ struct Waiting {
 pub struct Pauses {
     /// For ransomware.
     mode: PauseMode,
+    /// Who says the modes, if it is not whoever made this.
+    choice: Option<Choice>,
+    /// Whether an event came since the last look.
+    is_heard: bool,
     thieves: Thieves,
     controllers: Controllers,
     /// The way to `tw-act` and its answers; `None` when the socket could not be set up.
@@ -202,6 +208,8 @@ impl Pauses {
     ) -> Self {
         Self {
             mode: ransomware,
+            choice: None,
+            is_heard: false,
             thieves: Thieves::new(theft),
             controllers: Controllers::new(control),
             actor,
@@ -215,6 +223,7 @@ impl Pauses {
 
     /// Takes into account a file turned to noise, or a tool that starts.
     pub fn observe(&mut self, event: &Event, now: Timestamp) {
+        self.is_heard = true;
         self.stop_controller(event, now);
         let Body::Act {
             actor,
@@ -346,8 +355,9 @@ impl Pauses {
         let Some((_, answers)) = &self.actor else {
             return Vec::new();
         };
+        let answers: Vec<Answer> = answers.try_iter().collect();
         let mut paused = Vec::new();
-        for answer in answers.try_iter() {
+        for answer in answers {
             // One that was not asked is not told.
             let Some(mut asked) = self.waiting.remove(&answer.id) else {
                 continue;
@@ -365,6 +375,13 @@ impl Pauses {
                 self.total += 1;
                 if asked.role.is_theft() {
                     self.thieves.stopped(asked.pid);
+                    if answer.outcome == Outcome::Ended {
+                        // It can be started again at once, and has to be ended again.
+                        self.tell_again();
+                    }
+                }
+                if answer.outcome.is_simulated() {
+                    self.would_stop(asked.role, &process.exe, now);
                 }
                 // A tool has several processes: one alert says it all.
                 let tool = asked.tool.as_ref();
@@ -441,13 +458,18 @@ impl Pauses {
             mode: self.mode.as_str().to_owned(),
             theft: self.thieves.mode().as_str().to_owned(),
             control: self.controllers.mode.as_str().to_owned(),
-            connected: self
-                .actor
-                .as_ref()
-                .is_some_and(|(link, _)| link.is_connected()),
+            connected: self.is_connected(),
             total: self.total,
             latest: self.latest.iter().rev().cloned().collect(),
+            threats: self.threats(),
+            trouble: self.trouble(),
         }
+    }
+
+    /// Whether `tw-act` is there.
+    fn is_connected(&self) -> bool {
+        let actor = self.actor.as_ref();
+        actor.is_some_and(|(link, _)| link.is_connected())
     }
 }
 

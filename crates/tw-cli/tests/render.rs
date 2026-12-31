@@ -60,7 +60,7 @@ fn status() -> Status {
             control: "pause".to_owned(),
             connected: true,
             total: 1,
-            latest: Vec::new(),
+            ..tw_api::PausesStatus::default()
         },
         network: tw_api::NetworkStatus::default(),
         bans: tw_api::BansStatus {

@@ -14,6 +14,11 @@ const MOST: usize = 4096;
 pub(super) struct Openings(HashMap<(String, String, bool), Instant>);
 
 impl Openings {
+    /// Forgets all of them: what goes on is told once more.
+    pub(super) fn forget(&mut self) {
+        self.0.clear();
+    }
+
     /// Whether this one was told already. If not, it is from now on.
     pub(super) fn is_known(
         &mut self,
@@ -59,6 +64,8 @@ mod tests {
         ] {
             assert!(!openings.is_known(program, file, writes, now));
         }
+        openings.forget();
+        assert!(!openings.is_known("C:\\a.exe", "C:\\x", false, now));
         assert!(!openings.is_known("C:\\a.exe", "C:\\x", false, now + QUIET));
         for index in 0..10_000 {
             openings.is_known("C:\\a.exe", &index.to_string(), false, now);

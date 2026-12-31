@@ -9,13 +9,13 @@ use tw_schema::{Action, EventId, FileTarget, Hostname, Process, Source};
 
 use super::*;
 
-const ALICE: u32 = 1000;
+pub(super) const ALICE: u32 = 1000;
 
 pub(super) fn at(seconds: i128) -> Timestamp {
     Timestamp::from_unix_nanos(1_797_000_000_000_000_000 + seconds * 1_000_000_000).unwrap()
 }
 
-fn wrote(uid: u32, pid: u32, parent: u32, path: &str, time: i128) -> Event {
+pub(super) fn wrote(uid: u32, pid: u32, parent: u32, path: &str, time: i128) -> Event {
     Event {
         id: EventId::generate(),
         time: at(time),
