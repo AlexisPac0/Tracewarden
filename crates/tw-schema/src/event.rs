@@ -7,7 +7,7 @@ use crate::wire::{Version, WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, ControlTarget, CutText,
     Device, EventId, Extension, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget,
-    Remote, Source, SystemChange, Timestamp, WebRequest,
+    RawText, Remote, Source, SystemChange, Timestamp, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -319,7 +319,18 @@ pub struct Start {
     pub work: Option<Work>,
     /// For an interpreter whose program comes from another one, as in `curl … | sh`: what that one was asked. Since `tw.event/4`.
     pub input: Option<Feed>,
+    /// The first time that a downloaded program runs, the address that it came from, as its browser wrote it: `unknown` if only its folder says that it was downloaded
+    /// (ADR 0064). At most [`MAX_ADDRESS`] bytes. Since `tw.event/5`.
+    pub downloaded_from: Option<RawText>,
+    /// Who signed it, if Windows knows them. Only beside the address. Since `tw.event/5`.
+    pub signed_by: Option<RawText>,
 }
+
+/// Most bytes of an address, and of the name of who signed a program.
+pub const MAX_ADDRESS: usize = 512;
+
+/// Where a program was downloaded from, when nothing wrote it.
+pub const UNKNOWN_ADDRESS: &str = "unknown";
 
 /// The commands that gave an interpreter its program, as one text: at most 1 KiB kept.
 pub type Feed = CutText<1024>;

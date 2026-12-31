@@ -42,6 +42,8 @@ four more: `ai_token`, `wallet`, `session` ([ADR 0055](0055-what-thieves-take-to
 what a program uses the processor for (`target.work`, [ADR 0058](0058-mining.md)),
 what gave an interpreter its program (`target.input`, [ADR 0059](0059-pasted-commands.md)),
 and which process an alert can stop (`target.pid`, [ADR 0061](0061-stopping-a-program-from-its-alert.md)).
+Since 0.4.0, `tw.event/5` is the same with where a program was downloaded from, and who signed it
+(`target.downloaded_from` and `target.signed_by`, [ADR 0064](0064-downloaded-programs.md)).
 
 ### The actor is absent only for log events, by type
 

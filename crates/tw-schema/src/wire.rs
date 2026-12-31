@@ -1,4 +1,4 @@
-//! JSON form of `tw.event/4`, and decoding of the versions before it.
+//! JSON form of `tw.event/5`, and decoding of the versions before it.
 //!
 //! The public types are shaped for Rust: the category follows from the body, truncation is a
 //! single `Option`. The JSON form is flatter. This module converts between the two, and is the
@@ -16,6 +16,7 @@
 //! `target.script` in a `file` event, `seals` (ADR 0049), and the `control` (ADR 0052) and `extension` (ADR 0053)
 //! categories. Version 4 is version 3 plus four more values of `target.secret`: `ai_token`, `wallet` and `session` (ADR 0055), and
 //! `decoy` (ADR 0056); `target.work` (ADR 0058) and `target.input` (ADR 0059) in a `process` event; `target.pid` in that one and in a `system` event (ADR 0061); and more of what this one is about.
+//! Version 5 is version 4 plus `target.downloaded_from` and `target.signed_by` in a `process` event (ADR 0064).
 //! Journals written by older builds stay readable.
 
 use std::fmt;
@@ -25,7 +26,9 @@ use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::approval::Seal;
-use crate::event::{Container, FileTarget, Process, ProcessTarget, Secret, Start, Target, Work};
+use crate::event::{
+    Container, FileTarget, MAX_ADDRESS, Process, ProcessTarget, Secret, Start, Target, Work,
+};
 use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, BrowserName, Category, Change,
     CommandLine, ConnectionTarget, ControlTarget, CutText, Device, DeviceId, DeviceKinds, Event,
@@ -42,6 +45,7 @@ pub(crate) enum Version {
     V2,
     V3,
     V4,
+    V5,
 }
 
 impl Version {
@@ -51,6 +55,7 @@ impl Version {
             Self::V2 => "tw.event/2",
             Self::V3 => "tw.event/3",
             Self::V4 => "tw.event/4",
+            Self::V5 => "tw.event/5",
         }
     }
 }
@@ -75,17 +80,17 @@ impl<'de> Deserialize<'de> for DeclaredSchema {
             type Value = DeclaredSchema;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a schema identifier from \"tw.event/1\" to \"tw.event/4\"")
+                f.write_str("a schema identifier from \"tw.event/1\" to \"tw.event/5\"")
             }
 
             fn visit_str<E: de::Error>(self, value: &str) -> Result<DeclaredSchema, E> {
-                [Version::V1, Version::V2, Version::V3, Version::V4]
+                [Version::V1, Version::V2, Version::V3, Version::V4, Version::V5]
                     .into_iter()
                     .find(|version| version.as_str() == value)
                     .map(DeclaredSchema)
                     .ok_or_else(|| {
                         E::custom(format_args!(
-                            r#"unsupported event schema {}, this build reads "tw.event/1" to "tw.event/4""#,
+                            r#"unsupported event schema {}, this build reads "tw.event/1" to "tw.event/5""#,
                             preview(value)
                         ))
                     })
@@ -196,6 +201,8 @@ struct WireTarget {
     work: Option<Work>,
     input: Option<RawText>,
     input_original_bytes: Option<u64>,
+    downloaded_from: Option<RawText>,
+    signed_by: Option<RawText>,
     what: Option<Trace>,
     name: Option<RawText>,
     name_original_bytes: Option<u64>,
@@ -335,6 +342,17 @@ impl TryFrom<WireEvent> for Event {
                 reason: "it came with tw.event/4",
             });
         }
+        for (field, is_there) in [
+            ("target.downloaded_from", target.downloaded_from.is_some()),
+            ("target.signed_by", target.signed_by.is_some()),
+        ] {
+            if version < Version::V5 && is_there {
+                return Err(ValidationError::InvalidValue {
+                    field,
+                    reason: "it came with tw.event/5",
+                });
+            }
+        }
         if target.what.is_some_and(|what| version < what.since()) {
             return Err(ValidationError::InvalidValue {
                 field: "target.what",
@@ -408,7 +426,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 65] {
+    fn fields(&self) -> [(&'static str, bool); 67] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -484,6 +502,8 @@ impl WireTarget {
                 "target.input_original_bytes",
                 self.input_original_bytes.is_some(),
             ),
+            ("target.downloaded_from", self.downloaded_from.is_some()),
+            ("target.signed_by", self.signed_by.is_some()),
             ("target.what", self.what.is_some()),
             ("target.name", self.name.is_some()),
             (
@@ -517,6 +537,8 @@ impl WireTarget {
             || self.remote_port.is_some()
             || self.work.is_some()
             || self.input.is_some()
+            || self.downloaded_from.is_some()
+            || self.signed_by.is_some()
     }
 
     /// Refuses any field present that `category` does not allow.
@@ -555,6 +577,8 @@ impl WireTarget {
                         "target.work",
                         "target.input",
                         "target.input_original_bytes",
+                        "target.downloaded_from",
+                        "target.signed_by",
                     ],
                 )?;
                 let remote = match (self.remote_ip, self.remote_port) {
@@ -577,7 +601,12 @@ impl WireTarget {
                         self.input,
                         self.input_original_bytes,
                     )?,
+                    downloaded_from: address("target.downloaded_from", self.downloaded_from)?,
+                    signed_by: address("target.signed_by", self.signed_by)?,
                 };
+                if start.signed_by.is_some() && start.downloaded_from.is_none() {
+                    return Err(missing("target.downloaded_from"));
+                }
                 let exe = self.exe.ok_or_else(|| missing("target.exe"))?;
                 let WireArgv(args) = self.argv.ok_or_else(|| missing("target.argv"))?;
                 let argv = match (
@@ -952,6 +981,22 @@ fn number(pid: Option<u32>) -> Result<Option<u32>, ValidationError> {
     Ok(pid)
 }
 
+/// An address, or the name of who signed: neither empty nor longer than what is kept.
+fn address(field: &'static str, text: Option<RawText>) -> Result<Option<RawText>, ValidationError> {
+    match &text {
+        Some(text) if text.is_empty() => Err(ValidationError::InvalidValue {
+            field,
+            reason: "it is empty",
+        }),
+        Some(text) if text.len() > MAX_ADDRESS => Err(ValidationError::TooLong {
+            field,
+            len: text.len(),
+            max: MAX_ADDRESS,
+        }),
+        _ => Ok(text),
+    }
+}
+
 /// The network end at `ip`.
 fn remote(ip: IpAddr, port: Option<u16>) -> Result<Remote, ValidationError> {
     Ok(Remote::new(canonical("target.source_ip", ip)?, port))
@@ -1138,6 +1183,10 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     input_original_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    downloaded_from: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signed_by: Option<&'a RawText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     what: Option<Trace>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<&'a RawText>,
@@ -1192,6 +1241,8 @@ impl<'a> WireTargetRef<'a> {
                         .input
                         .as_ref()
                         .and_then(CutText::original_bytes),
+                    downloaded_from: process.start.downloaded_from.as_ref(),
+                    signed_by: process.start.signed_by.as_ref(),
                     ..Self::default()
                 }
             }

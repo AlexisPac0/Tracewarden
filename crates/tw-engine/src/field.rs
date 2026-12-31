@@ -11,9 +11,9 @@ use std::net::IpAddr;
 
 use tw_schema::{
     Action, Body, BrowserName, Category, CommandLine, ContainerId, CutText, Device, DeviceId,
-    DeviceKind, Event, ExtensionId, FileKind, FilePath, Hostname, Keyword, Origin, Outcome,
-    Privilege, RawText, RequestUri, Secret, Sign, Source, SystemName, Target, Trace, UserName,
-    WebRequest, Work,
+    DeviceKind, Event, ExtensionId, FileKind, FilePath, Hostname, Keyword, MAX_ADDRESS, Origin,
+    Outcome, Privilege, RawText, RequestUri, Secret, Sign, Source, SystemName, Target, Trace,
+    UserName, WebRequest, Work,
 };
 
 /// Every `source` starting with this is the sensor talking about itself (the heartbeat):
@@ -65,6 +65,8 @@ pub(crate) enum Field {
     TargetRemoteIp,
     TargetRemotePort,
     TargetWork,
+    TargetDownloadedFrom,
+    TargetSignedBy,
     TargetWhat,
     TargetName,
     TargetCommand,
@@ -119,7 +121,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 58] = [
+    pub(crate) const ALL: [Self; 60] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -168,6 +170,8 @@ impl Field {
         Self::TargetRemoteIp,
         Self::TargetRemotePort,
         Self::TargetWork,
+        Self::TargetDownloadedFrom,
+        Self::TargetSignedBy,
         Self::TargetWhat,
         Self::TargetName,
         Self::TargetCommand,
@@ -224,6 +228,8 @@ impl Field {
             Self::TargetRemoteIp => "target.remote_ip",
             Self::TargetRemotePort => "target.remote_port",
             Self::TargetWork => "target.work",
+            Self::TargetDownloadedFrom => "target.downloaded_from",
+            Self::TargetSignedBy => "target.signed_by",
             Self::TargetWhat => "target.what",
             Self::TargetName => "target.name",
             Self::TargetCommand => "target.command",
@@ -264,9 +270,12 @@ impl Field {
                 category == Category::Extension
             }
             Self::TargetScript => matches!(category, Category::Process | Category::File),
-            Self::TargetUid | Self::TargetFileless | Self::TargetGainedRoot | Self::TargetWork => {
-                category == Category::Process
-            }
+            Self::TargetUid
+            | Self::TargetFileless
+            | Self::TargetGainedRoot
+            | Self::TargetWork
+            | Self::TargetDownloadedFrom
+            | Self::TargetSignedBy => category == Category::Process,
             Self::TargetRemoteIp => {
                 matches!(category, Category::Process | Category::Connection)
             }
@@ -341,6 +350,8 @@ impl Field {
                 | Self::TargetFileless
                 | Self::TargetGainedRoot
                 | Self::TargetWork
+                | Self::TargetDownloadedFrom
+                | Self::TargetSignedBy
                 | Self::TargetRemoteIp
                 | Self::TargetName
                 | Self::TargetCommand
@@ -403,6 +414,11 @@ impl Field {
                 (v.len() <= RequestUri::MAX_LEN)
                     .then_some(())
                     .ok_or_else(|| format!("at most {} bytes are kept", RequestUri::MAX_LEN))
+            }),
+            Self::TargetDownloadedFrom | Self::TargetSignedBy => Kind::Text(|v| {
+                (v.len() <= MAX_ADDRESS)
+                    .then_some(())
+                    .ok_or_else(|| format!("at most {MAX_ADDRESS} bytes are kept"))
             }),
             Self::TargetStatus => Kind::Integer(WebRequest::MAX_STATUS.into()),
             Self::TargetSecret => Kind::Text(|v| {
@@ -682,6 +698,12 @@ impl Field {
             Self::TargetWork => start
                 .and_then(|start| start.work)
                 .map(|work| Value::Bytes(work.as_str().as_bytes())),
+            Self::TargetDownloadedFrom => start
+                .and_then(|start| start.downloaded_from.as_ref())
+                .map(|address| Value::Bytes(address.as_bytes())),
+            Self::TargetSignedBy => start
+                .and_then(|start| start.signed_by.as_ref())
+                .map(|name| Value::Bytes(name.as_bytes())),
             Self::TargetRemoteIp => start
                 .and_then(|s| s.remote)
                 .map(|r| r.ip())
