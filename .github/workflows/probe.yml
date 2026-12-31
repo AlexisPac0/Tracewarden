@@ -1,0 +1,22 @@
+name: probe
+on: { push: { branches: ["trial/ci"] } }
+permissions: { contents: read }
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "clippy, rustfmt" }
+      - run: grep -A20 "^  clippy:" .github/workflows/ci.yml; cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
+      - if: always()
+        run: cargo xtask test-rules
+  windows:
+    runs-on: windows-latest
+    env: { PACKAGES: "-p tw-os -p tw-schema -p tw-engine -p tw-api -p tw-audit -p tw-deception -p tw-core -p tw-sensor -p tw-act -p tw-cli" }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - run: cargo clippy $PACKAGES --all-targets -- -D warnings
