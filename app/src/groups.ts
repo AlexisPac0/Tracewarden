@@ -64,7 +64,10 @@ export function about(alert: Alert, text: Text): string {
     return value;
   };
   const says = ({ field, value }: Fact) =>
-    field !== "action" && value !== null && !(field === "target.downloaded_from" && value === "unknown");
+    // The number of a user says nothing to them.
+    !["action", "actor.uid"].includes(field) &&
+    value !== null &&
+    !(field === "target.downloaded_from" && value === "unknown");
   const parts = alert.facts.filter(says).map(shown);
   return parts.slice(0, 2).join(", ") || alert.note;
 }
