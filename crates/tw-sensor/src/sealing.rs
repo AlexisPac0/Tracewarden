@@ -34,13 +34,13 @@ impl Sealing {
             match self.approvals.trouble() {
                 Some(why) => tracing::error!(why, "what was approved cannot be read"),
                 None => tracing::info!(
-                    approvals = self.approvals.approvals().0.len(),
+                    approvals = self.approvals.kept().0.len(),
                     "what was approved was read"
                 ),
             }
         }
         let mut found: Vec<Seal> = Vec::new();
-        for path in self.approvals.approvals().sealed() {
+        for path in self.approvals.kept().sealed() {
             let is_known = found.iter().any(|seal| is_same(&seal.path, path.as_str()));
             if is_known || found.len() == Seal::MOST || !names(event, path) {
                 continue;

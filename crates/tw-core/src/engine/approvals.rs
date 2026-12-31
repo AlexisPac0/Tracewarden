@@ -58,7 +58,7 @@ impl Approved {
         match self.file.trouble() {
             Some(why) => tracing::error!(why, "what was approved cannot be read: NOTHING is"),
             None => tracing::info!(
-                approvals = self.file.approvals().0.len(),
+                approvals = self.file.kept().0.len(),
                 "what was approved was read"
             ),
         }
@@ -70,13 +70,13 @@ impl Approved {
     }
 
     pub(super) fn judge(&self, event: &Event) -> Verdict {
-        approve::judge(self.file.approvals(), event)
+        approve::judge(self.file.kept(), event)
     }
 
     fn status(&self) -> ApprovalsStatus {
         ApprovalsStatus {
             trouble: self.file.trouble().unwrap_or_default().to_owned(),
-            ..ApprovalsStatus::from(self.file.approvals())
+            ..ApprovalsStatus::from(self.file.kept())
         }
     }
 }
