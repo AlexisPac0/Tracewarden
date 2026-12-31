@@ -22,6 +22,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "put_decoys",
         "remove_decoys",
         "projects",
+        "clean",
+        "set_aside",
+        "aside",
+        "put_back",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))?;
     Ok(())

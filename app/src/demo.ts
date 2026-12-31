@@ -1,4 +1,5 @@
-import type { Api, Decoy, Machine, Projects, Score, Sheet, State, Story } from "./api";
+import type { Api, Aside, Decoy, Looked, Machine, Projects, Score, Sheet, State, Story } from "./api";
+import clean from "./fixtures/clean.json";
 import machine from "./fixtures/machine.json";
 import projects from "./fixtures/projects.json";
 import score from "./fixtures/score.json";
@@ -58,6 +59,8 @@ const those = async (list: Decoy[]) => {
   return { list, taken: [], failed: [] };
 };
 
+let aside: Aside[] = [];
+
 export const demo: Api = {
   follow: async () => {},
   state: async () => stateAt(opened),
@@ -92,4 +95,14 @@ export const demo: Api = {
     ]),
   removeDecoys: () => those([]),
   projects: async () => projects as Projects,
+  clean: async (seq) => ({ ...(clean as Looked), alert: seq }),
+  setAside: async (seq, ids) => {
+    const items = (clean as Looked).items.filter(({ id }) => ids.includes(id));
+    aside = items.map((item) => ({ ...item, at: Date.now(), alert: seq, of_system: item.who === "system" }));
+    return items.map(({ id, kind, place }) => ({ id, kind, place, failed: null }));
+  },
+  aside: async () => aside,
+  putBack: async (id) => {
+    aside = aside.filter((one) => one.id !== id);
+  },
 };

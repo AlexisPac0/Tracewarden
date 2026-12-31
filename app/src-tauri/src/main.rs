@@ -60,7 +60,11 @@ fn main() -> tauri::Result<()> {
             commands::decoys,
             commands::put_decoys,
             commands::remove_decoys,
-            commands::projects
+            commands::projects,
+            commands::clean,
+            commands::set_aside,
+            commands::aside,
+            commands::put_back
         ])
         .setup(move |app| {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())

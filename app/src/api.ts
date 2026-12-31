@@ -256,6 +256,48 @@ export type Story = {
   steps_more: number;
 };
 
+/** What can start a program again: `other` is only told. */
+export type ThingKind =
+  "unit" | "file" | "line" | "value" | "task" | "service" | "cron" | "program" | "other";
+
+/** Something that would start a program of an alert again, or that program (ADR 0063). */
+export type Item = {
+  id: string;
+  kind: ThingKind;
+  place: string;
+  runs: string;
+  /** `runs`: it runs one of its programs; `same`: the same command; `appeared`: right after one did something; `itself`: it is one. */
+  why: "runs" | "same" | "appeared" | "itself";
+  /** Who may set it aside. */
+  who: "mine" | "system" | "other" | "nobody";
+  is_chosen: boolean;
+};
+
+export type Looked = {
+  alert: number;
+  items: Item[];
+  /** Files that changed at the same time, that someone has to look at. */
+  changed: string[];
+  looked_at: number;
+  /** What could not be looked at, and why. */
+  unknown: string[];
+};
+
+/** What became of one of them. */
+export type SetAside = { id: string; kind: ThingKind; place: string; failed: string | null };
+
+/** Something that was set aside. */
+export type Aside = {
+  id: string;
+  at: number;
+  alert: number;
+  kind: ThingKind;
+  place: string;
+  runs: string;
+  /** Whether it takes an administrator to put it back. */
+  of_system: boolean;
+};
+
 /** What a notification that was clicked is about. */
 export type Asked = { screen: "home" | "alerts" | "machine"; alert: number | null };
 
@@ -297,6 +339,14 @@ export type Api = {
   removeDecoys(): Promise<Decoys>;
   /** Looks at the projects in the home of the user, which takes a few seconds, and runs nothing. */
   projects(): Promise<Projects>;
+  /** Looks for what would start the programs of this alert again. It changes nothing. */
+  clean(seq: number): Promise<Looked>;
+  /** Sets some of it aside. An administrator is only asked for what is of the system. */
+  setAside(seq: number, ids: string[]): Promise<SetAside[]>;
+  /** What was set aside, the latest first. */
+  aside(): Promise<Aside[]>;
+  /** Puts one back where it was. */
+  putBack(id: string): Promise<void>;
 };
 
 export const tauri: Api = {
@@ -320,6 +370,10 @@ export const tauri: Api = {
   putDecoys: () => invoke("put_decoys"),
   removeDecoys: () => invoke("remove_decoys"),
   projects: () => invoke("projects"),
+  clean: (seq) => invoke("clean", { seq }),
+  setAside: (seq, ids) => invoke("set_aside", { seq, ids }),
+  aside: () => invoke("aside"),
+  putBack: (id) => invoke("put_back", { id }),
 };
 
 /** What went wrong, whatever was thrown. */

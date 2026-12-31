@@ -1,6 +1,6 @@
 //! What the page may ask. Each command runs away from the thread that draws. The first six only read. The four that follow say what is normal (ADR 0049, ADR 0052),
 //! those after stop something, or let it go on (ADR 0050, ADR 0051, ADR 0061), and the last ones are about the decoys in the home of the user (ADR 0056) and
-//! the projects that are there (ADR 0057).
+//! the projects that are there (ADR 0057). What starts a program again is set aside, and put back (ADR 0063).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use tauri::ipc::Channel;
 use tw_api::{ProcessStatus, StoppedStatus};
 use tw_audit::{Machine, Projects};
 use tw_cli::learn::Language;
-use tw_cli::{approve, capture, decoys, internet, learn, pauses, projects, status, story};
+use tw_cli::{approve, capture, clean, decoys, internet, learn, pauses, projects, status, story};
 use tw_os::control;
 use tw_os::network::KeptOut;
 use tw_schema::{EventId, ToolName};
@@ -275,4 +275,72 @@ pub fn projects() -> Result<Projects, Failure> {
     projects::look(None)
         .map(view::safe_projects)
         .map_err(Failure::other)
+}
+
+/// Looks for what would start the programs of the alert `seq` again (ADR 0063). It changes nothing.
+#[tauri::command(async)]
+pub fn clean(seq: u64) -> Result<clean::Looked, Failure> {
+    clean::of_alert(Path::new(tw_api::DEFAULT_SOCKET), seq).map_err(Failure::other)
+}
+
+/// Sets aside those of them that are called `ids`. What is of the user takes no password. For what is of the system, the administrator is asked.
+#[tauri::command(async)]
+pub fn set_aside(seq: u64, ids: Vec<String>) -> Result<Vec<clean::Done>, Failure> {
+    let looked = clean::of_alert(Path::new(tw_api::DEFAULT_SOCKET), seq).map_err(Failure::other)?;
+    let is_of_system = |id: &String| {
+        let item = looked.items.iter().find(|item| item.id == *id);
+        item.is_some_and(|item| item.who == clean::Who::System)
+    };
+    let (of_system, mine): (Vec<String>, Vec<String>) = ids
+        .into_iter()
+        .partition(|id| is_of_system(id) && !tw_os::is_admin());
+    let mut done = Vec::new();
+    // Without a number, it would be all of them.
+    if !mine.is_empty() {
+        done = clean::set_aside(&looked, &mine).map_err(Failure::other)?;
+    }
+    if of_system.is_empty() {
+        return Ok(done);
+    }
+    let args = [&[seq.to_string(), "--set-aside".to_owned()], &*of_system].concat();
+    let why = match admin::run("clean", &args) {
+        Ok(()) => None,
+        Err(admin::Trouble::Declined) if done.is_empty() => {
+            return Err(admin::Trouble::Declined.into());
+        }
+        Err(admin::Trouble::Declined) => Some("declined".to_owned()),
+        Err(admin::Trouble::Failed(why)) => Some(why),
+    };
+    // What is still there says whether it worked: an administrator can do a part of it.
+    let again = clean::of_alert(Path::new(tw_api::DEFAULT_SOCKET), seq).map_err(Failure::other)?;
+    let is_left = |id: &String| again.items.iter().any(|item| item.id == *id);
+    let asked = looked
+        .items
+        .iter()
+        .filter(|item| of_system.contains(&item.id));
+    done.extend(asked.map(|item| clean::Done {
+        id: item.id.clone(),
+        kind: item.kind,
+        place: item.place.clone(),
+        failed: is_left(&item.id).then(|| why.clone().unwrap_or_default()),
+    }));
+    Ok(done)
+}
+
+/// What was set aside, the latest first.
+#[tauri::command(async)]
+pub fn aside() -> Result<Vec<view::AsideView>, Failure> {
+    let all = clean::list().map_err(Failure::other)?;
+    Ok(all.into_iter().map(view::AsideView::from).collect())
+}
+
+/// Puts back what is called `id`. If an administrator set it aside, one is asked.
+#[tauri::command(async)]
+pub fn put_back(id: String) -> Result<(), Failure> {
+    let all = clean::list().map_err(Failure::other)?;
+    let is_of_system = all.iter().any(|aside| aside.id == id && aside.of_system);
+    if is_of_system && !tw_os::is_admin() {
+        return Ok(admin::run("clean", &["--back".to_owned(), id])?);
+    }
+    clean::put_back(&id).map(drop).map_err(Failure::other)
 }

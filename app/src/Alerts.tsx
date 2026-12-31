@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Alert, Api, Approval, Fact, Sheet, Stopped } from "./api";
+import { Clean } from "./Clean";
 import { about, type Group, isHigh, isSeen, keyOf } from "./groups";
 import { Markdown } from "./Markdown";
 import { ItIsNormal, isSame } from "./Normal";
@@ -36,8 +37,8 @@ type Props = {
   approve: (seq: number) => Promise<void>;
   /** Once something was approved, or stopped. */
   approved: () => void;
-  /** Stops the program of an alert. */
-  acts: StopActs;
+  /** Stops the program of an alert, and sets aside what would start it again. */
+  acts: StopActs & Pick<Api, "clean" | "setAside">;
   /** What happened around an alert. */
   story: Api["story"];
   /** What was stopped lately. */
@@ -186,6 +187,7 @@ function Detail(props: DetailProps) {
         next={() => read("stopped-programs")}
         now={now}
       />
+      {alert.process && <Clean key={`clean ${alert.seq}`} api={acts} seq={alert.seq} done={approved} />}
       <Normals {...props} />
       <div className="actions">
         <button type="button" className="first" onClick={() => setSeen(group.alerts, !seen)}>

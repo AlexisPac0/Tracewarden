@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Aside } from "./Aside";
 import {
   type Api,
   type CaptureUser,
@@ -34,6 +35,8 @@ type Props = {
     | "putDecoys"
     | "removeDecoys"
     | "projects"
+    | "aside"
+    | "putBack"
   >;
   /** Once something was approved, taken back, or let go on. */
   approved: () => void;
@@ -50,6 +53,7 @@ export function MachineNow({ api, approved, state, machine, score, now }: Props)
     <main className="home">
       <h1>{text.machine}</h1>
       <Stopped api={api} state={state} done={approved} now={now} />
+      <Aside api={api} now={now} />
       {machine && <Capture machine={machine} approve={api.approveUser} approved={approved} />}
       {machine && <Ports ports={machine.ports} />}
       <Devices state={state} now={now} />
