@@ -9,8 +9,8 @@ use std::path::Path;
 use serde::Serialize;
 use tw_api::{
     Activity, AlertStatus, ApprovalStatus, ApprovalsStatus, AskedStatus, DeviceStatus, History,
-    NetworkStatus, PauseStatus, ProcessStatus, ProfileStatus, SeverityStatus, ShownValue, Status,
-    StoppedStatus,
+    NetworkStatus, PauseStatus, PausesStatus, ProcessStatus, ProfileStatus, SeverityStatus,
+    ShownValue, Status, StoppedStatus,
 };
 use tw_audit::{Finding, OpenPort, Outcome, Projects, Report};
 use tw_cli::capture::{Now, User};
@@ -107,6 +107,7 @@ pub struct State {
     stopped: Vec<Stopped>,
     /// The programs kept out of the network, on Windows.
     kept_out: Vec<KeptOut>,
+    stopping: Stopping,
 }
 
 impl State {
@@ -150,6 +151,73 @@ impl State {
                     named: kept.named,
                 })
                 .collect(),
+            stopping: Stopping::from(&status.pauses),
+        }
+    }
+}
+
+/// What is stopped by itself once its owner chose it (ADR 0066).
+#[derive(Debug, Serialize)]
+struct Stopping {
+    /// None from an older `tw-core`.
+    threats: Vec<Threat>,
+    /// Whether `tw-act` is there: without it, nothing can be stopped.
+    connected: bool,
+    /// Why the choice cannot be read; empty if it can.
+    trouble: String,
+}
+
+#[derive(Debug, Serialize)]
+struct Threat {
+    /// `ransomware` or `theft`.
+    threat: String,
+    /// What is done about it: `simulate`, `off`, or how it is stopped.
+    mode: String,
+    is_written: bool,
+    real_since: Option<i64>,
+    trial: Option<Trial>,
+}
+
+/// How the simulation goes.
+#[derive(Debug, Serialize)]
+struct Trial {
+    quiet_days: u32,
+    advised: u32,
+    /// How many programs would have been stopped, and the last one.
+    would: u32,
+    last: Option<Last>,
+}
+
+#[derive(Debug, Serialize)]
+struct Last {
+    time: i64,
+    program: String,
+}
+
+impl From<&PausesStatus> for Stopping {
+    fn from(pauses: &PausesStatus) -> Self {
+        let threats = pauses.threats.iter().map(|one| Threat {
+            threat: safe(&one.threat),
+            mode: safe(match &*one.threat {
+                "ransomware" => &pauses.mode,
+                _ => &pauses.theft,
+            }),
+            is_written: one.is_written,
+            real_since: one.real_since.map(millis),
+            trial: one.trial.as_ref().map(|trial| Trial {
+                quiet_days: trial.quiet_days,
+                advised: trial.advised,
+                would: trial.would,
+                last: trial.last.as_ref().map(|last| Last {
+                    time: millis(last.time),
+                    program: safe(last.exe.as_str()),
+                }),
+            }),
+        });
+        Self {
+            threats: threats.collect(),
+            connected: pauses.connected,
+            trouble: safe(&pauses.trouble),
         }
     }
 }
