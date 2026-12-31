@@ -947,5 +947,95 @@
     "refused_body": "This account does not have the right to see them. To know what to do: tracewarden status",
     "back": "Tracewarden is watching again",
     "open": "Open"
+  },
+  "story": {
+    "openers": {
+      "system": "the system itself",
+      "desktop": "the desktop",
+      "terminal": "a terminal",
+      "browser": "the browser",
+      "files": "the file manager",
+      "editor": "the editor",
+      "office": "a document",
+      "messages": "mail or messages"
+    },
+    "steps": {
+      "starts": {
+        "_": "starts"
+      },
+      "read": {
+        "_": "reads a secret",
+        "browser": "reads the passwords of the browser",
+        "ssh_key": "reads an SSH key",
+        "keyring": "reads the keyring, where passwords are",
+        "gpg_key": "reads a GPG key",
+        "package_token": "reads the token of a package manager",
+        "git_token": "reads a Git token",
+        "server_key": "reads the key of a server",
+        "ai_token": "reads the token of an assistant",
+        "wallet": "reads a wallet of cryptocurrency",
+        "session": "reads an open session",
+        "decoy": "opens a decoy"
+      },
+      "used": {
+        "_": "uses a device",
+        "camera": "films with the webcam",
+        "microphone": "listens to the microphone",
+        "keyboard": "listens to the keyboard",
+        "screen": "records the screen",
+        "clipboard": "reads what is copied"
+      },
+      "encrypted": {
+        "_": "encrypts files"
+      },
+      "went": {
+        "_": "goes to {which}"
+      },
+      "waits": {
+        "_": "waits for connections on port {which}"
+      },
+      "controls": {
+        "_": "lets someone elsewhere use this machine, with {which}"
+      },
+      "works": {
+        "_": "mines cryptocurrency",
+        "busy": "keeps the processor busy for long"
+      },
+      "file": {
+        "_": "a file of the system changed",
+        "created": "a file appeared",
+        "deleted": "a file is gone",
+        "modified": "a file changed"
+      },
+      "extension": {
+        "_": "an extension was added to the browser"
+      },
+      "changed": {
+        "_": "the system was changed",
+        "passwords_dumped": "the passwords of this machine were copied",
+        "backups_deleted": "the backups of Windows were deleted",
+        "antivirus_off": "the antivirus was turned off",
+        "antivirus_weakened": "the antivirus was told to look away",
+        "firewall_off": "the firewall was turned off",
+        "firewall_weakened": "the firewall was told to let anyone in",
+        "certificate_trusted": "a new certificate can vouch for any site",
+        "proxy_set": "the web goes through another machine",
+        "site_diverted": "a site was sent elsewhere",
+        "dns_set": "another server says where the sites are",
+        "malware_found": "the antivirus found something",
+        "log_cleared": "a log was cleared",
+        "service_installed": "a service was installed",
+        "task_created": "a scheduled task was made",
+        "starts_at_login": "something was added to what starts with the session",
+        "account_created": "an account was made",
+        "administrator_added": "an account became an administrator"
+      },
+      "alert": {
+        "_": "Tracewarden tells you"
+      },
+      "stopped": {
+        "_": "Tracewarden stops it"
+      }
+    }
   }
 }

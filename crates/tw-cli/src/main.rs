@@ -15,7 +15,7 @@ use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
 use tw_cli::{
     approve, audit, bans, decoys, devices, internet, learn, pauses, ports, profile, projects,
-    session, status, stop,
+    session, status, stop, story,
 };
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
@@ -99,6 +99,18 @@ enum Command {
         #[cfg(unix)]
         #[arg(long)]
         end: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
+    /// Show what happened around an alert: where its program was opened from, what started it, and what each of them did.
+    Story {
+        /// The number of the alert, as `tracewarden watch` shows it.
+        #[arg(value_name = "NUMBER")]
+        alert: u64,
+        /// Print it as JSON.
+        #[arg(long)]
+        json: bool,
         /// The socket of tw-core's local API.
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
@@ -309,6 +321,7 @@ impl Command {
             | Self::Internet { .. }
             | Self::Resume { .. }
             | Self::Stop { .. }
+            | Self::Story { .. }
             | Self::Approve { .. }
             | Self::Capture { .. }
             | Self::Devices { .. }
@@ -443,6 +456,14 @@ fn main() -> ExitCode {
             return conclude(stop::end(socket, *alert).map(Some), false);
         }
         return conclude(stop::stop(socket, *alert).map(Some), false);
+    }
+    if let Command::Story {
+        alert,
+        json,
+        socket,
+    } = &cli.command
+    {
+        return conclude(story::show(socket, *alert, *json).map(Some), false);
     }
     if let Command::Resume { what, window } = &cli.command {
         let done = after_a_yes(
