@@ -37,6 +37,7 @@ pub struct Words {
     network: Network,
     pub(crate) notice: Notice,
     pub(crate) story: Tale,
+    clean: Clean,
     /// The home of whoever reads, in which a file is theirs.
     #[serde(skip)]
     home: String,
@@ -132,6 +133,16 @@ impl Tale {
     }
 }
 
+/// What is asked in a window about what starts a program again (ADR 0063). The places are already escaped.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Clean {
+    /// Before it is set aside.
+    aside: String,
+    /// Before it is put back.
+    back: String,
+}
+
 /// The two parts of a notification.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Told {
@@ -174,6 +185,18 @@ impl Words {
             &self.network.let_in
         };
         words.replace("{program}", &status::escape(program))
+    }
+
+    /// Asks whether to set `places` aside.
+    #[must_use]
+    pub fn set_aside(&self, places: &[&str]) -> String {
+        self.clean.aside.replace("{places}", &places.join("\n"))
+    }
+
+    /// Asks whether to put back what was at `place`.
+    #[must_use]
+    pub fn put_back(&self, place: &str) -> String {
+        self.clean.back.replace("{place}", place)
     }
 
     /// The words for this session.

@@ -24,6 +24,14 @@ pub(crate) fn asks_to_let_in(_: &str) -> Result<bool, String> {
     Err(NO_WINDOW.to_owned())
 }
 
+pub(crate) fn asks_to_set_aside(_: &[&str]) -> Result<bool, String> {
+    Err(NO_WINDOW.to_owned())
+}
+
+pub(crate) fn asks_to_put_back(_: &str) -> Result<bool, String> {
+    Err(NO_WINDOW.to_owned())
+}
+
 /// The programs kept out of the network: here, only their connections are closed.
 pub(crate) fn shut_out() -> Vec<KeptOut> {
     Vec::new()

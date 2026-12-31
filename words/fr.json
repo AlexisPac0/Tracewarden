@@ -1148,5 +1148,9 @@
         "_": "Tracewarden l’arrête"
       }
     }
+  },
+  "clean": {
+    "aside": "Tracewarden va mettre ceci de côté, pour que ça ne démarre plus tout seul :\n\n{places}\n\nRien n’est supprimé, et tout peut être remis.\n\nContinuer ?",
+    "back": "Ceci démarrera de nouveau tout seul :\n\n{place}\n\nNe le remets que si tu sais ce que c’est. Continuer ?"
   }
 }

@@ -6,6 +6,7 @@ pub mod approve;
 pub mod audit;
 pub mod bans;
 pub mod capture;
+pub mod clean;
 pub mod decoys;
 pub mod devices;
 #[cfg(windows)]
