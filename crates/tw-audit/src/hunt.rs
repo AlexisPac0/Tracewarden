@@ -16,13 +16,13 @@ mod windows;
 
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tw_schema::alert::Severity;
 
 #[cfg(unix)]
-pub use linux::hunt;
+pub use linux::{begins, hunt};
 #[cfg(windows)]
-pub use windows::hunt;
+pub use windows::{begins, hunt};
 
 /// Longest text shown of a line or of a command.
 const MAX_SHOWN: usize = 160;
@@ -61,6 +61,65 @@ pub struct Start {
     /// Who made it. Only Windows says it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub made_by: Option<Maker>,
+}
+
+/// Something that starts by itself, as [`Start`], and where exactly: for whoever sets it aside (ADR 0063).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Begin {
+    /// Where it is said.
+    pub at: At,
+    /// What it runs.
+    pub runs: String,
+}
+
+/// Where something that starts by itself is said.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum At {
+    /// A unit of systemd, or a file that changes one: its path.
+    Unit(String),
+    /// A file that is there for this only: a shortcut, a script that is run with others.
+    File(String),
+    /// One line of a file that holds other things.
+    Line {
+        /// The path of the file.
+        file: String,
+        /// The line, without the spaces around it.
+        line: String,
+    },
+    /// A value of the registry, whose key starts with `HKLM\` or `HKU\`.
+    Value {
+        /// The key.
+        key: String,
+        /// The name of the value, empty for the default one.
+        name: String,
+    },
+    /// A planned task of Windows: `\Folder\Name`.
+    Task(String),
+    /// A service of Windows, by its short name.
+    Service(String),
+    /// Somewhere else, in words.
+    Other(String),
+}
+
+impl At {
+    /// The file that says it, if there is one.
+    #[must_use]
+    pub fn file(&self) -> Option<&str> {
+        match self {
+            Self::Unit(path) | Self::File(path) | Self::Line { file: path, .. } => Some(path),
+            _ => None,
+        }
+    }
+}
+
+/// All that starts by itself, and that no package installed. See [`begins`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Beginnings {
+    /// Each of them.
+    pub found: Vec<Begin>,
+    /// What could not be looked at, and why.
+    pub unknown: Vec<String>,
 }
 
 /// Who made a program, by its signature. The first to look at come first.
@@ -130,6 +189,9 @@ struct Kind {
 struct Notes {
     signs: BTreeMap<(&'static str, &'static str), Sign>,
     done: Hunted,
+    /// All that starts by itself, whoever made it.
+    #[cfg(unix)]
+    begins: Vec<Begin>,
 }
 
 impl Notes {

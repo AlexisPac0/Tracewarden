@@ -10,7 +10,7 @@ use tw_os::command::{odd, words};
 use tw_schema::Trace;
 use tw_schema::alert::Severity;
 
-use super::{Kind, Maker, Notes, Person, Place, Start, is_here, shortened, starts_with};
+use super::{At, Kind, Maker, Notes, Person, Place, Start, is_here, shortened, starts_with};
 
 const FEATURE: &str = "TW-WIN-003";
 
@@ -99,6 +99,8 @@ const COMPONENT: Kind = Kind {
 pub(super) struct Begins {
     /// Where it is said.
     pub(super) place: String,
+    /// The same, for whoever sets it aside.
+    pub(super) at: At,
     /// What it runs.
     pub(super) command: String,
     /// The folder of the person for whom it starts, if it is for one.
