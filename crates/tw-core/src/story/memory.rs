@@ -167,6 +167,22 @@ impl Memory {
                     let number = self.of(actor, None);
                     self.add(number, did(at, "controls", control.tool.as_str()))
                 }
+                Target::Skill(skill) => {
+                    let what = match event.action.as_str() {
+                        "arrive" => "arrive",
+                        "run" => "run",
+                        // It was there long before.
+                        _ => return None,
+                    };
+                    let mut told = did(at, "skill", what);
+                    told.name = Some(skill.path.as_str().to_owned());
+                    // On Windows, nobody knows who brought it.
+                    if actor.pid == 0 {
+                        return self.meanwhile(told);
+                    }
+                    let number = self.of(actor, None);
+                    self.add(number, told)
+                }
                 _ => None,
             },
             Body::System(change) => {

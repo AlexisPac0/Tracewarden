@@ -34,6 +34,7 @@ use crate::detour;
 use crate::extensions;
 use crate::firewall;
 use crate::pasted;
+use crate::skills;
 use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
 use crate::web::{self, WebCounts};
 use crate::winlog;
@@ -127,8 +128,18 @@ struct Parsers {
     web: web::Parser,
     winlog: winlog::Parser,
     extensions: extensions::Parser,
+    skills: skills::Parser,
     firewall: firewall::Parser,
     detour: detour::Parser,
+}
+
+/// What is remembered from one run to the next, of what the sensors send.
+#[derive(Debug, Clone, Default)]
+pub struct Memories {
+    /// The extensions of the browsers.
+    pub extensions: extensions::Parser,
+    /// The skills of coding assistants.
+    pub skills: skills::Parser,
 }
 
 /// What the listener saw, since it started.
@@ -265,7 +276,7 @@ impl ListenerView {
 
 impl Listener {
     /// Prepares the socket at `path`, then serves it from a new thread, publishing every event
-    /// on `bus`. Only peers whose uid is `allowed_uid` are served. `extensions` remembers those of the browsers.
+    /// on `bus`. Only peers whose uid is `allowed_uid` are served. `memories` outlive this run.
     ///
     /// # Errors
     ///
@@ -275,13 +286,14 @@ impl Listener {
         path: &Path,
         allowed_uid: u32,
         bus: EventBus,
-        extensions: extensions::Parser,
+        memories: Memories,
     ) -> Result<Self, ListenerError> {
         let socket = Socket::bind(path, None)?;
         let counters = Arc::new(Counters::default());
         let connected = Arc::new(Mutex::new(Connected::default()));
         let parsers = Parsers {
-            extensions,
+            extensions: memories.extensions,
+            skills: memories.skills,
             ..Parsers::default()
         };
         let service = Arc::new(Sensors {
@@ -518,16 +530,18 @@ fn read_frames(
         let kept_elsewhere = parsers
             .extensions
             .parse(&event)
+            .or_else(|| parsers.skills.parse(&event))
             .or_else(|| parsers.web.parse(&event))
             .or_else(|| parsers.winlog.parse(&event));
         let parsed = match kept_elsewhere {
-            // Not the lines themselves: the web server keeps them (ADR 0018), and so do Windows (ADR 0032) and the browsers (ADR 0053).
+            // Not the lines themselves: the web server keeps them (ADR 0018), and so do Windows (ADR 0032) and the browsers (ADR 0053). Nor the files of a skill (ADR 0067).
             Some(events) => events,
             None => {
                 let mut others = parsers.auth.parse(&event);
                 others.extend(parsers.winlog.openings_behind(&event));
                 others.extend(parsers.firewall.parse(&event, Instant::now()));
                 others.extend(pasted::parse(&event));
+                others.extend(parsers.skills.hear(&event));
                 others.extend(parsers.detour.hear(&event, Instant::now()));
                 // The log event first: the others point back at it.
                 bus.publish(event);
@@ -537,8 +551,12 @@ fn read_frames(
         for mut event in parsed {
             // Those that start on Windows: nothing of what they change is only known by their command.
             let _ = parsers.detour.hear(&event, Instant::now());
+            let runs = parsers.skills.hear(&event);
             if parsers.firewall.settle(&mut event, Instant::now()) {
                 bus.publish(event);
+            }
+            if let Some(runs) = runs {
+                bus.publish(runs);
             }
         }
     }

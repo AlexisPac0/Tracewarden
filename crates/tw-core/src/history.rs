@@ -231,7 +231,7 @@ impl Topic {
             Body::Act { target, .. } => match target {
                 Target::Authentication(_) => Some(Self::Logins),
                 Target::Port(_) | Target::Connection(_) | Target::Control(_) => Some(Self::Network),
-                Target::Process(_) => Some(Self::Programs),
+                Target::Process(_) | Target::Skill(_) => Some(Self::Programs),
                 Target::File(file) if file.scrambled => Some(Self::Files),
                 Target::File(file) => match file.secret {
                     Some(Secret::Camera | Secret::Microphone) => Some(Self::Devices),

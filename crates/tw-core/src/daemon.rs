@@ -44,9 +44,10 @@ use crate::engine::{self, EngineHandle, EngineSetup};
 use crate::extensions;
 use crate::history::HistoryKeeper;
 use crate::journal::{Journal, JournalConfig, JournalError, Tampering};
-use crate::listener::{Listener, ListenerCounts, ListenerError};
+use crate::listener::{Listener, ListenerCounts, ListenerError, Memories};
 use crate::pauses::{Choice, Pauses};
 use crate::rules;
+use crate::skills;
 use crate::socket::check_directory;
 use crate::status::{self, ProfileView, Refused, StatusSource};
 use crate::storage::{self, StorageError, StorageHandle, StorageReport};
@@ -132,7 +133,10 @@ impl Daemon {
             &config.sensor.socket,
             config.sensor.allowed_uid,
             bus,
-            extensions::Parser::open(&config.extensions),
+            Memories {
+                extensions: extensions::Parser::open(&config.extensions),
+                skills: skills::Parser::open(&config.skills),
+            },
         )?;
 
         let (journal, report) = match Journal::open(&config.journal.dir, JournalConfig::default()) {

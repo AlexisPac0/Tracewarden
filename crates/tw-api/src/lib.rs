@@ -477,7 +477,7 @@ pub struct StoryStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<u32>,
     /// `came`: from where it was downloaded; `read`: a secret; `used`: the webcam, the keyboard or the like; `encrypted`: files; `went`: to another machine; `waits`: for others; `controls`: this
-    /// machine, for someone elsewhere; `changed`: the system; `file`: one that matters; `extension`: of a browser; `device`: something was plugged in;
+    /// machine, for someone elsewhere; `changed`: the system; `file`: one that matters; `extension`: of a browser; `skill`: of an assistant, that looks like a trap; `device`: something was plugged in;
     /// `alert`: Tracewarden told it; `stopped`: Tracewarden stopped it.
     pub what: String,
     /// Which one, as the schema names it: `ssh_key`, `203.0.113.7:443`, `firewall_off`, the feature of an alert. Escape it.

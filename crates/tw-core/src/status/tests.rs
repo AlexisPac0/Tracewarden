@@ -183,7 +183,7 @@ fn source(rules: Vec<RuleStatus>, refused: Refused, alerts: AlertsStatus) -> Sta
         &dir.path().join("run").join("s.sock"),
         uid,
         bus,
-        crate::extensions::Parser::default(),
+        crate::listener::Memories::default(),
     )
     .unwrap();
     let view = listener.view();

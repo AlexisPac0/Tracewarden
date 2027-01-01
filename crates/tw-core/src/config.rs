@@ -86,6 +86,7 @@ use crate::bans::BansConfig;
 use crate::devices::DevicesConfig;
 use crate::extensions::ExtensionsSection;
 use crate::pauses::{ControlSection, RansomwareSection, TheftSection, control};
+use crate::skills::SkillsSection;
 
 /// Default path of the configuration file.
 pub const DEFAULT_CONFIG_PATH: &str = places::CONFIG;
@@ -141,6 +142,8 @@ pub struct CoreConfig {
     pub devices: DevicesConfig,
     /// The extensions of the browsers (ADR 0053).
     pub extensions: ExtensionsSection,
+    /// The skills of coding assistants (ADR 0067).
+    pub skills: SkillsSection,
     /// Who may open passwords and private keys (ADR 0022).
     pub secrets: AllowSection,
     /// Who may open the tokens of a developer (ADR 0028).
@@ -349,6 +352,9 @@ impl CoreConfig {
         let extensions = ExtensionsSection {
             file: journal_dir.with_file_name("extensions.json"),
         };
+        let skills = SkillsSection {
+            file: journal_dir.with_file_name("skills.json"),
+        };
         Self {
             profile: ProfileName::default(),
             severity: OwnSeverities::new(),
@@ -374,6 +380,7 @@ impl CoreConfig {
             approvals,
             stopping,
             extensions,
+            skills,
         }
     }
 
@@ -399,6 +406,9 @@ impl CoreConfig {
         }
         if !self.extensions.file.is_absolute() || self.extensions.file.file_name().is_none() {
             return Err("extensions.file must be an absolute path to a file");
+        }
+        if !self.skills.file.is_absolute() || self.skills.file.file_name().is_none() {
+            return Err("skills.file must be an absolute path to a file");
         }
         if !self.approvals.file.is_absolute() || self.approvals.file.file_name().is_none() {
             return Err("approvals.file must be an absolute path to a file");
