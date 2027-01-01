@@ -6,8 +6,9 @@ use crate::approval::Seal;
 use crate::wire::{Version, WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, ControlTarget, CutText,
-    Device, EventId, Extension, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget,
-    RawText, Remote, SkillTarget, Source, SystemChange, Timestamp, ToolName, WebRequest,
+    Device, EventId, Extension, FileChange, FilePath, Hostname, JsonError, LogRecord,
+    PackageTarget, PortTarget, RawText, Remote, SkillTarget, Source, SystemChange, Timestamp,
+    ToolName, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -185,6 +186,8 @@ pub enum Category {
     Control,
     /// A skill of a coding assistant that looks like a trap; the target is a [`SkillTarget`]. Since `tw.event/6`.
     Skill,
+    /// A package of npm or of Python that is malicious was installed, or one that hides what it runs; the target is a [`PackageTarget`]. Since `tw.event/6`.
+    Package,
     /// A browser has a new extension, or one that now comes from elsewhere; an [`Extension`], without an actor. Since `tw.event/3`.
     Extension,
     /// Something about the system was changed or tried, as its log tells it; a [`SystemChange`], without an actor. Since
@@ -208,6 +211,7 @@ impl Category {
             Self::Connection => "connection",
             Self::Control => "control",
             Self::Skill => "skill",
+            Self::Package => "package",
             Self::Extension => "extension",
             Self::System => "system",
         }
@@ -273,6 +277,8 @@ pub enum Target {
     Control(ControlTarget),
     /// A skill of a coding assistant: category `skill`.
     Skill(SkillTarget),
+    /// A package that was installed: category `package`.
+    Package(PackageTarget),
 }
 
 impl Target {
@@ -287,6 +293,7 @@ impl Target {
             Self::Connection(_) => Category::Connection,
             Self::Control(_) => Category::Control,
             Self::Skill(_) => Category::Skill,
+            Self::Package(_) => Category::Package,
         }
     }
 }
