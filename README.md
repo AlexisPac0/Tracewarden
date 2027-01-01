@@ -9,7 +9,9 @@ everything stays on the machine.
 [![Latest version](https://img.shields.io/github/v/release/AlexisPac0/Tracewarden)](https://github.com/AlexisPac0/Tracewarden/releases/latest)
 ![License: Apache-2.0 OR MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue)
 
-![The desktop application: "Your PC is watched. Three things to look at.", the last 24 hours, the webcam, the ports, USB and a score](docs/images/app-home.png)
+![Someone installs a package of npm. A notification says at once that it is known as malicious. The application then shows what it did, step by step: its script read the passwords of the browser and went to the Internet. One click stops it.](docs/images/demo.gif)
+
+*The application, with an invented attack on an invented PC.*
 
 ## Install
 
@@ -25,6 +27,9 @@ everything stays on the machine.
 | Programs that read your passwords, cookies, SSH keys and tokens, the login of your coding assistant, a wallet, or your Discord, Telegram and Steam sessions | ✓ | ✓ |
 | A program that searches your files for passwords: it opens a false one, once `tracewarden decoys put` has written them | ✓ | ✓ |
 | A project that runs a hidden script as soon as an editor or a coding assistant opens it | ✓ | ✓ |
+| A package of npm or Python that is known as malicious, or that hides what it runs, as it is installed | ✓ | ✓ |
+| A skill that has your coding assistant run a hidden program | ✓ | ✓ |
+| A coding assistant that opens your private keys, your tokens or the passwords of your browser | ✓ | ✓ |
 | A false copy of a known program: the first run of what you downloaded, with the site that it comes from | ✓, in your folder of downloads | ✓, unless its maker is known |
 | A program that takes your passwords away | ✓, and pauses it if you ask | ✓, and ends it if you ask |
 | Files being encrypted by a ransomware | ✓, and pauses it if you ask | ✓, and ends it if you ask |
@@ -96,7 +101,7 @@ What is above exists. This is where it goes. The [catalogue](docs/FEATURES.md) h
 | PW Windows | Audit, logins, programs, services, passwords, ransomware, webcam, USB, ports, notifications and application: done. Then ETW, no kernel driver | – |
 | P5 Research | Hypervisor introspection, graph neural networks, hardware attacks | – |
 
-Versions 0.1 to 0.4 come before the gate of P1: two weeks on real machines are what they are for.
+Versions 0.1 to 0.5 come before the gate of P1: two weeks on real machines are what they are for.
 
 ## Building from source
 
