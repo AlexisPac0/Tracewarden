@@ -9,12 +9,13 @@
 //! passes one that only trusts what root alone can write, `cargo xtask test-rules` reads test
 //! trees with [`PlainSource`].
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::{self, File, FileType};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use sha2::Digest as _;
+use tw_schema::Category;
 use tw_schema::alert::Sha256;
 
 use crate::error::{RuleError, escape_message};
@@ -159,23 +160,33 @@ pub fn load_tree_from(
     })
 }
 
-/// Refuses the rules that follow one that is not there, or one that follows others itself: they would never fire, and nothing would say it.
+/// Refuses the rules that name one that is not there, one that names others itself, or for `instead_of` one on other events: they would never fire, and nothing
+/// would say it.
 fn check_after(rules: &mut Vec<LoadedRule>, errors: &mut Vec<RuleError>) {
-    let alone: BTreeSet<RuleId> = rules
+    let alone: BTreeMap<RuleId, Category> = rules
         .iter()
-        .filter(|loaded| loaded.rule.after().is_none())
-        .map(|loaded| loaded.rule.id().clone())
+        .filter(|loaded| loaded.rule.after().is_none() && loaded.rule.instead_of().is_empty())
+        .map(|loaded| (loaded.rule.id().clone(), loaded.rule.category()))
         .collect();
-    rules.retain(|loaded| {
-        let followed = loaded.rule.after().map_or(&[][..], |after| after.rules());
-        let Some(missing) = followed.iter().find(|id| !alone.contains(id)) else {
+    rules.retain(|LoadedRule { file, rule, .. }| {
+        let id = rule.id();
+        let followed = rule.after().map_or(&[][..], |after| after.rules());
+        let replaced = rule.instead_of();
+        let message = if let Some(missing) = followed.iter().find(|id| !alone.contains_key(id)) {
+            format!(
+                "{id}: `after` names {missing}, which is not loaded or follows other rules itself"
+            )
+        } else if let Some(missing) = replaced
+            .iter()
+            .find(|id| alone.get(id) != Some(&rule.category()))
+        {
+            format!(
+                "{id}: `instead_of` names {missing}, which is not loaded, names other rules itself or reads events of another category"
+            )
+        } else {
             return true;
         };
-        let id = loaded.rule.id();
-        let message = format!(
-            "{id}: `after` names {missing}, which is not loaded or follows other rules itself"
-        );
-        errors.push(error(&loaded.file, message));
+        errors.push(error(file, message));
         false
     });
 }

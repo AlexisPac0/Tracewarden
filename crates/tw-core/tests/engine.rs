@@ -1200,3 +1200,50 @@ fn an_alert_that_is_held_back_still_counts_for_the_rule_that_follows() {
         .collect();
     assert_eq!(about_node, ["TW-NET-200"]);
 }
+
+/// An assistant reads a key, then goes to the Internet: what it did is told once, as what it is, and the rule that follows the other one still knows.
+#[test]
+fn a_rule_told_in_the_place_of_another_leaves_it_to_those_that_follow_it() {
+    let instead = "format = \"tw.rule/4\"\nid = \"TW-AI-200\"\ntitle = \"t\"\nseverity = \"high\"\n\
+                   attack = [\"T1552.004\"]\nlearn = \"stolen-secrets\"\ncategory = \"file\"\n\
+                   about = [\"actor.exe\"]\ninstead_of = [\"TW-FIL-014\"]\n\n\
+                   [[match]]\nfield = \"target.assistant\"\npresent = true\n";
+    let file = PathBuf::from(format!("{DIR}/x/TW-AI-200.toml"));
+    let mut rules = keys_that_leave();
+    rules.insert(
+        0,
+        LoadedRule {
+            rule: Rule::from_toml(&file, instead.as_bytes()).unwrap(),
+            file,
+            sha256: Sha256::from_bytes([7; 32]),
+        },
+    );
+    let running = start(rules, Vec::new(), 64);
+    let reads = |pid: u32, assistant: Option<&str>| {
+        let file = Target::File(tw_schema::FileTarget {
+            path: FilePath::new("/home/alice/.ssh/id_rsa").unwrap(),
+            secret: Some(tw_schema::Secret::SshKey),
+            scrambled: false,
+            script: None,
+            assistant: assistant.map(|name| tw_schema::ToolName::new(name).unwrap()),
+        });
+        acts(&running, pid, "/usr/bin/cat", file);
+    };
+    reads(40, Some("Claude Code"));
+    // The same by hand, a moment later: that the first was not told holds nothing back.
+    reads(41, None);
+    opens_and_goes(&running, 42, "/usr/bin/node");
+    reads(43, Some("Claude Code"));
+    let (alerts, _) = running.finish();
+    let said: Vec<_> = alerts.iter().map(|alert| alert.feature.as_str()).collect();
+    assert_eq!(
+        said,
+        [
+            "TW-AI-200",
+            "TW-FIL-014",
+            "TW-FIL-014",
+            "TW-NET-200",
+            "TW-AI-200"
+        ]
+    );
+}

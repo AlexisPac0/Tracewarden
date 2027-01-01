@@ -329,26 +329,15 @@ impl RuleState {
     pub fn observe(&mut self, event: &Event, now: Timestamp) -> Vec<Signal> {
         self.fired = None;
         self.fired_after = false;
-        if !self.rule.matches(event) {
+        // One that is told in the place of others waits for them.
+        if !self.rule.instead_of().is_empty() || !self.rule.matches(event) {
             return Vec::new();
         }
         if self.rule.after().is_some() {
             return self.follow(event, false, now);
         }
         let Some(count) = self.window.as_ref().map(Arc::clone) else {
-            return vec![Signal::Fired(Firing {
-                rule: self.rule.id().clone(),
-                severity: self.rule.severity(),
-                key: about(&self.rule, event),
-                first: event.time,
-                last: event.time,
-                count: 1,
-                repeat: false,
-                events: vec![event.id],
-                collected: Vec::new(),
-                trigger: event.id,
-                who: who(event),
-            })];
+            return vec![self.fire_on(event)];
         };
         let sequence = self.sequence.as_ref().map(Arc::clone);
         let last_step = match &sequence {
@@ -476,18 +465,39 @@ impl RuleState {
         signals
     }
 
-    /// Whether this rule follows one of `fired`.
-    #[must_use]
-    pub fn follows(&self, fired: &[RuleId]) -> bool {
-        self.rule
-            .after()
-            .is_some_and(|after| after.rules().iter().any(|rule| fired.contains(rule)))
+    /// A rule on single events fires on this one.
+    fn fire_on(&self, event: &Event) -> Signal {
+        Signal::Fired(Firing {
+            rule: self.rule.id().clone(),
+            severity: self.rule.severity(),
+            key: about(&self.rule, event),
+            first: event.time,
+            last: event.time,
+            count: 1,
+            repeat: false,
+            events: vec![event.id],
+            collected: Vec::new(),
+            trigger: event.id,
+            who: who(event),
+        })
     }
 
-    /// Tells a rule with `[after]` that one of the rules that it follows fired on `event`, `now` being the caller's clock. It may be what it was waiting
+    /// Whether this rule follows one of `fired`, or is told in its place.
+    #[must_use]
+    pub fn follows(&self, fired: &[RuleId]) -> bool {
+        let after = self.rule.after().map_or(&[][..], |after| after.rules());
+        let mut named = after.iter().chain(self.rule.instead_of());
+        named.any(|rule| fired.contains(rule))
+    }
+
+    /// Tells a rule with `[after]` or `instead_of` that one of the rules that it names fired on `event`, `now` being the caller's clock. It may be what it was waiting
     /// for: returns what it caused, as [`observe`](Self::observe) does. Nothing for another rule.
     pub fn observe_cause(&mut self, event: &Event, now: Timestamp) -> Vec<Signal> {
         self.fired_after = false;
+        if !self.rule.instead_of().is_empty() {
+            let is_one = self.rule.matches(event);
+            return is_one.then(|| self.fire_on(event)).into_iter().collect();
+        }
         if self.rule.after().is_none() {
             return Vec::new();
         }
