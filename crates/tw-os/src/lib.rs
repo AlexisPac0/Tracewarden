@@ -43,6 +43,7 @@ pub mod mining;
 pub mod net;
 pub mod network;
 pub mod opener;
+pub mod packages;
 pub mod pairs;
 pub mod pasted;
 pub mod places;

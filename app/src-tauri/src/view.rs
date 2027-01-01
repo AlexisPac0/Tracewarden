@@ -895,7 +895,7 @@ pub struct PackagesView {
 /// One that is on the list. Its text is escaped.
 #[derive(Debug, Serialize)]
 struct BadPackage {
-    registry: tw_audit::installed::Registry,
+    registry: tw_os::packages::Registry,
     name: String,
     version: String,
     folder: String,

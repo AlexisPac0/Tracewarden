@@ -3540,6 +3540,7 @@ name = "tw-os"
 version = "0.4.0"
 dependencies = [
  "nix",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "signal-hook",

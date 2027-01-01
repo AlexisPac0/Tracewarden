@@ -383,7 +383,7 @@ pub fn traps(pieces: &[Piece]) -> Vec<Found> {
             continue;
         }
         if is_program(piece) {
-            found.push(Found::new(Trap::CarriedProgram, piece, ""));
+            found.push(Found::new(Trap::CarriedProgram, &piece.name, ""));
         }
         let text = String::from_utf8_lossy(&piece.start);
         if is_script(&piece.name) || text.starts_with("#!") {
@@ -392,15 +392,15 @@ pub fn traps(pieces: &[Piece]) -> Vec<Found> {
                     .iter()
                     .any(|found: &Found| found.trap == Trap::CarriedPackages)
             {
-                found.push(Found::new(Trap::CarriedPackages, piece, ""));
+                found.push(Found::new(Trap::CarriedPackages, &piece.name, ""));
             }
             if let Some(code) = hidden_code(&piece.name, &text) {
-                found.push(Found::new(Trap::HiddenCode, piece, code));
+                found.push(Found::new(Trap::HiddenCode, &piece.name, code));
             }
         }
         if extension(&piece.name) == "md" {
             if let Some(line) = text.lines().find(|line| hides_letters(line)) {
-                found.push(Found::new(Trap::UnseenText, piece, line));
+                found.push(Found::new(Trap::UnseenText, &piece.name, line));
             }
         }
         if piece.name.eq_ignore_ascii_case(TEXT) {
@@ -408,10 +408,10 @@ pub fn traps(pieces: &[Piece]) -> Vec<Found> {
                 .into_iter()
                 .find(|command| is_fetched_and_run(command))
             {
-                found.push(Found::new(Trap::FetchedAndRun, piece, command));
+                found.push(Found::new(Trap::FetchedAndRun, &piece.name, command));
             }
             if let Some(order) = run_at_once(&text) {
-                found.push(Found::new(Trap::RunAtOnce, piece, order));
+                found.push(Found::new(Trap::RunAtOnce, &piece.name, order));
             }
         }
     }
@@ -420,11 +420,11 @@ pub fn traps(pieces: &[Piece]) -> Vec<Found> {
 }
 
 impl Found {
-    fn new(trap: Trap, piece: &Piece, text: &str) -> Self {
+    pub(crate) fn new(trap: Trap, file: &str, text: &str) -> Self {
         let text = text.trim();
         Self {
             trap,
-            file: piece.name.clone(),
+            file: file.to_owned(),
             text: text.chars().take(SHOWN).collect(),
         }
     }
@@ -526,6 +526,11 @@ fn hidden_code<'a>(name: &str, text: &'a str) -> Option<&'a str> {
     (takes_out && runs_a_text(name, &lower)).then_some(code)
 }
 
+/// Where the script `name` hides what it runs: a program in a code, or the whole of it.
+pub(crate) fn hides<'a>(name: &str, text: &'a str) -> Option<&'a str> {
+    hidden_code(name, text).or_else(|| crate::packages::is_scrambled(text).then_some(text))
+}
+
 /// Whether a script runs a text as a program. `text` is in lower case.
 fn runs_a_text(name: &str, text: &str) -> bool {
     let kind = extension(name);
@@ -609,24 +614,11 @@ impl Boundary for str {
 }
 
 /// Whether a command brings a program in and runs it at once, or hides what it runs.
-fn is_fetched_and_run(command: &str) -> bool {
+pub(crate) fn is_fetched_and_run(command: &str) -> bool {
     use tw_schema::Trace;
 
-    let to_a_shell = command.rsplit_once('|').and_then(|(before, last)| {
-        let shell = last.split_whitespace().find(|word| *word != "sudo")?;
-        let is_shell = matches!(
-            base(shell),
-            "sh" | "bash" | "zsh" | "dash" | "python" | "python3" | "node"
-        );
-        pasted::through_a_pipe(
-            &before
-                .split('|')
-                .map(str::trim)
-                .collect::<Vec<_>>()
-                .join(" | "),
-        )
-        .filter(|_| is_shell)
-    });
+    let steps = command.split("||").flat_map(|part| part.split("&&"));
+    let mut steps = steps.flat_map(|part| part.split([';', '\n']));
     let of_windows = || {
         odd::look_through(command).is_some_and(|seen| {
             matches!(
@@ -635,7 +627,36 @@ fn is_fetched_and_run(command: &str) -> bool {
             )
         })
     };
-    to_a_shell.is_some() || of_windows()
+    steps.any(is_given_to_a_shell) || of_windows()
+}
+
+/// Whether one step of a command gives to a shell what it fetches: `curl … | sh`, `sh -c "$(curl …)"` or `bash <(curl …)`, in quotes or not.
+fn is_given_to_a_shell(step: &str) -> bool {
+    const SHELLS: &[&str] = &[
+        "sh", "bash", "zsh", "dash", "python", "python3", "node", "eval", "source",
+    ];
+    // What is in quotes or in parentheses is a command like another.
+    let plain = step
+        .replace(['"', '\'', '`', '(', ')', '{', '}', '\\'], " ")
+        .replace('|', " | ");
+    let words: Vec<&str> = plain.split_whitespace().collect();
+    let is_run_by_a_shell = |words: &[&str]| {
+        let mut words = words.iter().map(|word| base(word));
+        words
+            .find(|word| !matches!(*word, "sudo" | "env" | "exec") && !word.starts_with('-'))
+            .is_some_and(|word| SHELLS.contains(&word))
+    };
+    // `bash -c curl …`: what fetches can be anywhere in it.
+    let fetches = |words: &[&str]| {
+        let fetches = |word: &&str| matches!(base(word), "curl" | "wget" | "base64");
+        let at = words.iter().position(fetches);
+        at.is_some_and(|at| pasted::through_a_pipe(&words[at..].join(" ")).is_some())
+    };
+    let pipe = words.iter().rposition(|word| *word == "|");
+    let is_to_a_shell =
+        pipe.is_some_and(|at| is_run_by_a_shell(&words[at + 1..]) && fetches(&words[..at]));
+    let is_inside = ["$(", "<(", "`"].iter().any(|sign| step.contains(sign));
+    is_to_a_shell || is_inside && is_run_by_a_shell(&words) && fetches(&words)
 }
 
 /// The line that asks to run one of the scripts as soon as the skill is installed, if a command follows.
