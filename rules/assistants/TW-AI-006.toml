@@ -1,0 +1,17 @@
+# Some honest skills do. A false one that has no hidden code needs one or the other: nobody can read a program, and nobody has the time to read what runs at once (ADR 0067).
+format = "tw.rule/3"
+id = "TW-AI-006"
+title = "A skill comes with a program, or asks to be run at once"
+severity = "medium"
+attack = ["T1195.001", "T1204.002"]     # Compromise Software Dependencies and Development Tools; User Execution: Malicious File
+learn = "booby-trapped-skills"
+category = "skill"
+about = ["target.path", "target.trap", "target.file", "actor.exe"]
+
+[[match]]
+field = "action"
+in = ["arrive", "found"]
+
+[[match]]
+field = "target.trap"
+in = ["run_at_once", "carried_program"]

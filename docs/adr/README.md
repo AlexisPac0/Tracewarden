@@ -71,5 +71,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0064](0064-downloaded-programs.md) | The first run of a downloaded program | Accepted |
 | [0065](0065-malicious-packages.md) | Comparing packages with the list of those that are malicious | Accepted |
 | [0066](0066-stopping-for-real.md) | From saying to stopping | Accepted |
+| [0067](0067-booby-trapped-skills.md) | Skills of assistants that are traps | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

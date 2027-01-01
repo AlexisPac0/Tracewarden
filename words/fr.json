@@ -10,6 +10,44 @@
       "what": "Les projets contiennent des réglages pour les éditeurs et les assistants, qui peuvent lancer une commande dès qu’on les ouvre. Un script placé directement au milieu, là où personne ne regarde, c’est ainsi que des vers passent d’un projet à l’autre.",
       "you": "Peut-être, si toi ou ton équipe avez mis ce script là, ou si le projet vient d’un modèle qui le fait."
     },
+    "TW-AI-004": {
+      "title": "Un skill de ton assistant ressemble à un piège",
+      "titles": {
+        "carried_packages": "Un skill apporte des paquets que rien n’a installés",
+        "fetched_and_run": "Un skill fait lancer à ton assistant ce qu’il télécharge",
+        "hidden_code": "Un skill de ton assistant cache un programme",
+        "unseen_text": "Un skill dit à ton assistant des choses que tu ne vois pas"
+      },
+      "facts": [
+        "{path:target.path}"
+      ],
+      "tip": "Ne laisse pas un assistant s’en servir. Regarde-le dans Tracewarden, ou supprime ce dossier.",
+      "what": "Un skill apprend quelque chose à un assistant de code, qui fait ensuite ce qui est écrit, avec tes droits. Les faux copient un skill connu et font entrer un voleur de mots de passe : en décembre 2026, il y en avait environ dix mille sur une même liste. Les honnêtes n’ont presque jamais ce que celui-ci a.",
+      "you": "Seulement si tu écris ce skill toi-même, et que ses paquets sont à côté pendant que tu y travailles."
+    },
+    "TW-AI-005": {
+      "title": "Un skill qui ressemble à un piège lance quelque chose",
+      "facts": [
+        "{path:target.path}",
+        "lancé par {program:actor.exe}"
+      ],
+      "tip": "Arrête-le et coupe Internet tout de suite, sauf si tu connais ce skill. Puis supprime son dossier.",
+      "what": "Ce skill ressemblait à un piège, et quelque chose de lui tourne en ce moment : sans doute que ton assistant a fait ce que dit son texte. Ce qui entre ainsi est presque toujours un voleur de mots de passe, et il lui faut quelques secondes.",
+      "you": "Seulement si tu sais qui a fait ce skill, et pourquoi il a ce que Tracewarden t’a signalé."
+    },
+    "TW-AI-006": {
+      "title": "Un skill est livré avec un programme, ou veut être lancé tout de suite",
+      "titles": {
+        "carried_program": "Un skill de ton assistant est livré avec un programme",
+        "run_at_once": "Un skill demande à être lancé dès qu’il est installé"
+      },
+      "facts": [
+        "{path:target.path}"
+      ],
+      "tip": "Tu sais qui l’a fait ? Sinon, supprime ce dossier avant qu’un assistant s’en serve.",
+      "what": "Ton assistant fait ce que dit un skill, avec tes droits. Personne ne peut lire un programme comme on lit un script, et celui qui est pressé ne veut pas être lu. Certains skills honnêtes font l’un ou l’autre, et les faux aussi.",
+      "you": "Peut-être, si tu as choisi ce skill chez quelqu’un dont tu connais le nom."
+    },
     "TW-DEC-002": {
       "title": "Un programme a ouvert un piège",
       "facts": [
@@ -1144,6 +1182,11 @@
       },
       "extension": {
         "_": "une extension a été ajoutée au navigateur"
+      },
+      "skill": {
+        "_": "touche à un skill qui ressemble à un piège",
+        "arrive": "écrit un skill qui ressemble à un piège",
+        "run": "est lancé par un skill qui ressemble à un piège"
       },
       "changed": {
         "_": "le système a été changé",

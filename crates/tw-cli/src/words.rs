@@ -314,7 +314,7 @@ impl Words {
 
     /// A title that says more than the one of the rule. Only words of ours go in it.
     fn precise_title(&self, said: &Said, text: impl Fn(&str) -> Option<String>) -> Option<String> {
-        let of_value = ["target.what", "target.secret"]
+        let of_value = ["target.what", "target.secret", "target.trap"]
             .into_iter()
             .find_map(|field| said.titles.get(&text(field)?));
         if let Some(title) = of_value {

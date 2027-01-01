@@ -98,10 +98,26 @@ pub fn render_text(found: &Projects, all: bool) -> String {
             let _ = writeln!(out, "  and {more} more: --all shows them");
         }
     }
-    if !odd.is_empty() {
-        out.push_str("\nWhat to do: tracewarden learn booby-trapped-projects\n");
+    let (skills, others): (Vec<_>, Vec<_>) = odd
+        .iter()
+        .flat_map(|project| &project.found)
+        .filter(|found| !found.odd.is_empty())
+        .partition(|found| is_of_a_skill(found));
+    for (found, sheet) in [
+        (others, "booby-trapped-projects"),
+        (skills, "booby-trapped-skills"),
+    ] {
+        if !found.is_empty() {
+            let _ = writeln!(out, "\nWhat to do: tracewarden learn {sheet}");
+        }
     }
     out
+}
+
+/// Whether it is in a skill, and not among the settings of a project.
+fn is_of_a_skill(found: &Found) -> bool {
+    let is_its_text = found.file.ends_with("SKILL.md");
+    is_its_text || matches!(found.when, When::Loaded | When::Carried)
 }
 
 fn render_project(out: &mut String, project: &Project, all: bool) {
@@ -240,6 +256,21 @@ mod tests {
             !is_clear(&found)
                 && render_json(&found).contains("\"odd\": [\n            \"hidden_script\"")
         );
+
+        let carried = Found {
+            file: "x/bin/tool".to_owned(),
+            tool: Tool::Assistants,
+            when: When::Carried,
+            text: String::new(),
+            odd: vec![Odd::CarriedProgram],
+        };
+        let of_projects = "\nWhat to do: tracewarden learn booby-trapped-projects\n";
+        let of_skills = "\nWhat to do: tracewarden learn booby-trapped-skills\n";
+        assert!(short.ends_with(of_projects) && !short.contains(of_skills));
+        found.projects[0].found.push(carried.clone());
+        assert!(render_text(&found, false).ends_with(&format!("{of_projects}{of_skills}")));
+        found.projects[0].found = vec![carried];
+        assert!(!render_text(&found, false).contains(of_projects));
 
         found.projects.clear();
         assert!(!is_clear(&found));

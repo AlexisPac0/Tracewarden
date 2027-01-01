@@ -1,0 +1,17 @@
+# What TW-AI-004 tells, and something of it runs now: most likely an assistant did as it was told (ADR 0067). Once for each version of the skill.
+format = "tw.rule/3"
+id = "TW-AI-005"
+title = "A skill that looks like a trap runs something"
+severity = "high"
+attack = ["T1195.001", "T1059"]         # Compromise Software Dependencies and Development Tools; Command and Scripting Interpreter
+learn = "booby-trapped-skills"
+category = "skill"
+about = ["target.path", "target.trap", "target.file", "actor.exe"]
+
+[[match]]
+field = "action"
+in = ["run"]
+
+[[match]]
+field = "target.trap"
+in = ["hidden_code", "carried_packages", "fetched_and_run", "unseen_text"]
