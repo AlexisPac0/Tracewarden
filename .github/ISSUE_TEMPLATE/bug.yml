@@ -1,5 +1,5 @@
-name: Bug or false positive
-description: Something does not work, or an alert fired when it should not
+name: Bug
+description: Something does not work
 labels: [bug]
 body:
   - type: markdown

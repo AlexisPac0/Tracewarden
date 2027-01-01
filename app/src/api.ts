@@ -404,6 +404,10 @@ export type Api = {
   removeDecoys(): Promise<Decoys>;
   /** Looks at the projects in the home of the user, which takes a few seconds, and runs nothing. */
   projects(): Promise<Projects>;
+  /** What to say of this alert if it is a false alarm, without what is private. Nothing is sent. */
+  report(seq: number): Promise<string>;
+  /** Opens the page of GitHub where it is pasted, in the browser. */
+  openReports(): Promise<void>;
   /** Looks for what would start the programs of this alert again. It changes nothing. */
   clean(seq: number): Promise<Looked>;
   /** Sets some of it aside. An administrator is only asked for what is of the system. */
@@ -427,6 +431,8 @@ export const tauri: Api = {
   score: () => invoke("score"),
   sheets: () => invoke("sheets"),
   story: (seq) => invoke("story", { seq }),
+  report: (seq) => invoke("report", { seq }),
+  openReports: () => invoke("open_reports"),
   approve: (seq) => invoke("approve", { seq }),
   approveUser: ({ device, program, script }) => invoke("approve_user", { device, program, script }),
   allowTool: (tool) => invoke("allow_tool", { tool }),

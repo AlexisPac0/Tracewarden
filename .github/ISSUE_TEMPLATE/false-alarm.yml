@@ -1,0 +1,28 @@
+name: False alarm
+description: Tracewarden told something that is normal
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In English or in French. Under the alert, in the application, **Report a false alarm** writes the first part for you. In a terminal: `tracewarden report NUMBER`.
+        It leaves out your name, your folders, your addresses and your commands. Read it before you send it: this page is public.
+  - type: textarea
+    id: alert
+    attributes:
+      label: What Tracewarden says of it
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What this program is, and what it was doing
+      placeholder: The updater of a game that I installed from its site. It starts each time I open the game.
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often does it come back?
+      options: [Once, Now and then, Each day, Each time I do the same thing]

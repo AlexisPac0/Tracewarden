@@ -21,6 +21,7 @@ pub mod pauses;
 pub mod ports;
 pub mod profile;
 pub mod projects;
+pub mod report;
 pub mod screen;
 pub mod session;
 pub mod status;

@@ -110,6 +110,18 @@ export const demo: Api = {
   score: async () => score as Score,
   sheets: async () => sheets,
   story: async (seq) => (seq === 130 ? storyAt(opened) : null),
+  report: async () =>
+    [
+      "rule: TW-FIL-004, high",
+      "title: A program read the passwords of a browser",
+      "tracewarden: 0.5.0 on Fedora Linux 45 (Workstation Edition), x86_64",
+      "actor.exe: /usr/bin/python3.14",
+      "target.secret: browser",
+      "target.script: ~/Downloads/game.py",
+      "left out: target.command",
+      "",
+    ].join("\n"),
+  openReports: async () => {},
   approve: async () => {},
   approveUser: async () => {},
   allowTool: async () => {},
