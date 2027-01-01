@@ -167,6 +167,16 @@ impl Memory {
                     let number = self.of(actor, None);
                     self.add(number, did(at, "controls", control.tool.as_str()))
                 }
+                Target::Package(package) => {
+                    let mut told = did(at, "package", package.trap.as_str());
+                    told.name = Some(raw(&package.name));
+                    // On Windows, nobody knows who brought it.
+                    if actor.pid == 0 {
+                        return self.meanwhile(told);
+                    }
+                    let number = self.of(actor, None);
+                    self.add(number, told)
+                }
                 Target::Skill(skill) => {
                     let what = match event.action.as_str() {
                         "arrive" => "arrive",

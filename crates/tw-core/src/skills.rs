@@ -9,11 +9,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use tw_os::skills::{self, Piece};
+use tw_os::skills;
 use tw_schema::{
     Action, Body, Event, EventId, FilePath, Process, SkillTarget, Source, Target, Trap,
 };
 
+use crate::gather::{Gathered, Gatherer};
 use crate::keep;
 
 /// The source of the events this module builds.
@@ -22,9 +23,8 @@ pub const SOURCE: &str = "tw-core.skills";
 /// The source of those it reads: `tw_sensor::skills`.
 const RAW: &str = "skills";
 
-/// Most bytes of a skill put together, and most files. The sensor sends no more.
+/// Most bytes of a skill put together. The sensor sends no more.
 const MAX_BYTES: usize = 12 * 1024 * 1024;
-const MAX_FILES: usize = 4000;
 
 /// Most skills remembered. Past that, the oldest are forgotten.
 const MAX_KNOWN: usize = 1000;
@@ -74,24 +74,22 @@ struct Memory {
     skills: Vec<Known>,
 }
 
-/// A skill whose files come.
 #[derive(Debug)]
-struct Coming {
-    /// Who brought it, or runs it, and why it is looked at.
-    about: Event,
-    actor: Process,
-    folder: String,
-    list: Vec<u8>,
-    pieces: Vec<Piece>,
-    bytes: usize,
-}
-
-#[derive(Debug, Default)]
 struct State {
-    coming: Option<Coming>,
+    parts: Gatherer,
     memory: Memory,
     /// Where it is kept; `None` for tests that keep nothing.
     file: Option<PathBuf>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            parts: Gatherer::new(MAX_BYTES),
+            memory: Memory::default(),
+            file: None,
+        }
+    }
 }
 
 /// Turns the files of skills into events. Clones share their state.
@@ -124,13 +122,9 @@ impl Parser {
         }
         // It is whole at any time, even if a thread panicked while it held it.
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let whole = state.put_together(event);
-        Some(
-            whole
-                .and_then(|coming| state.judge(coming))
-                .into_iter()
-                .collect(),
-        )
+        let whole = state.parts.add(event);
+        let told = whole.and_then(|whole| state.judge(whole));
+        Some(told.into_iter().collect())
     }
 
     /// Whether `event` is a program that starts from a skill that looks like a trap: what to tell of it.
@@ -169,65 +163,10 @@ impl Parser {
 }
 
 impl State {
-    /// Adds a part; gives the skill once it is whole.
-    fn put_together(&mut self, event: &Event) -> Option<Coming> {
-        let record = match &event.body {
-            Body::Act {
-                actor,
-                target: Target::File(file),
-            } => {
-                let (folder, _) = file.path.as_str().rsplit_once(['/', '\\'])?;
-                self.coming = Some(Coming {
-                    about: event.clone(),
-                    actor: actor.clone(),
-                    folder: folder.to_owned(),
-                    list: Vec::new(),
-                    pieces: Vec::new(),
-                    bytes: 0,
-                });
-                return None;
-            }
-            Body::Log(log) => log.record().as_bytes(),
-            _ => return None,
-        };
-        let action = event.action.as_str();
-        if action == "end" {
-            return self.coming.take();
-        }
-        let coming = self.coming.as_mut()?;
-        coming.bytes += record.len();
-        let has_room = coming.bytes <= MAX_BYTES && coming.pieces.len() < MAX_FILES;
-        let into = match action {
-            "list" => Some(&mut coming.list),
-            "file" => {
-                coming.pieces.push(Piece {
-                    name: String::from_utf8_lossy(record).into_owned(),
-                    start: Vec::new(),
-                });
-                return None;
-            }
-            _ => coming.pieces.last_mut().map(|piece| &mut piece.start),
-        };
-        match into.filter(|_| has_room) {
-            Some(into) => into.extend_from_slice(record),
-            // A part was lost, or someone else sends them: the rest says nothing.
-            None => self.coming = None,
-        }
-        None
-    }
-
     /// What to tell of a skill, if it looks like a trap and was not told.
-    fn judge(&mut self, coming: Coming) -> Option<Event> {
-        let Coming {
-            about,
-            actor,
-            folder,
-            list,
-            mut pieces,
-            ..
-        } = coming;
-        pieces.extend(skills::from_list(&String::from_utf8_lossy(&list)));
-        let folder = FilePath::new(folder).ok()?;
+    fn judge(&mut self, mut whole: Gathered) -> Option<Event> {
+        let pieces = whole.pieces();
+        let folder = whole.folder()?;
         let mut all = self.memory.skills.iter();
         let before = all.find(|known| known.folder == folder).cloned();
         let Some(worst) = skills::traps(&pieces).into_iter().next() else {
@@ -237,21 +176,11 @@ impl State {
             }
             return None;
         };
-        let separator = if folder.as_str().contains('\\') {
-            "\\"
-        } else {
-            "/"
-        };
-        let file = format!(
-            "{}{separator}{}",
-            folder.as_str(),
-            worst.file.replace('/', separator)
-        );
         let start = pieces.iter().find(|piece| piece.name == worst.file);
         let known = Known {
             folder: folder.clone(),
             trap: worst.trap,
-            file: FilePath::new(file).ok()?,
+            file: whole.place(&worst.file)?,
             mark: mark(start.map_or(&[], |piece| &piece.start)),
             has_run: false,
         };
@@ -267,7 +196,7 @@ impl State {
             self.memory.skills.push(known.clone());
             self.save();
         }
-        let action = about.action.as_str().to_owned();
+        let action = whole.about.action.as_str().to_owned();
         if action == "run" {
             if before.is_some_and(|before| before.has_run) {
                 return None;
@@ -276,7 +205,7 @@ impl State {
         } else if is_known {
             return None;
         }
-        told(&about, &action, actor, known, None)
+        told(&whole.about, &action, whole.actor, known, None)
     }
 
     /// The skill in `folder` runs, and it is told.
