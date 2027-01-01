@@ -1,0 +1,25 @@
+# An assistant reads files with the rights of its user, and sends what it reads to whoever runs it: that is how it works. A page or a file that it reads can also tell it
+# what to do. Each of these rules knows who may read its secret: where one fires and an assistant is behind, this is told in its place (ADR 0069).
+format = "tw.rule/4"
+id = "TW-AI-003"
+title = "A coding assistant read a secret"
+severity = "high"
+attack = ["T1552.001", "T1552.004", "T1555"]   # Credentials In Files; Private Keys; Credentials from Password Stores
+learn = "assistants-and-secrets"
+category = "file"
+about = ["target.assistant", "target.secret", "target.path", "actor.exe"]
+instead_of = [
+    "TW-FIL-004",
+    "TW-FIL-014",
+    "TW-FIL-015",
+    "TW-FIL-016",
+    "TW-FIL-017",
+    "TW-FIL-018",
+    "TW-FIL-020",
+    "TW-FIL-021",
+    "TW-FIL-022",
+]
+
+[[match]]
+field = "target.assistant"
+present = true

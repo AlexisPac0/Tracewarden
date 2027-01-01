@@ -1,0 +1,1 @@
+{"schema":"tw.event/6","id":"01KDX000000000000000000006","time":"2027-01-01T23:30:06Z","host":"pc","source":"fanotify.secrets","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/ssh"},"target":{"path":"/home/al/.ssh/id_ed25519","secret":"ssh_key","assistant":"Claude Code"},"container":null,"caused_by":null}

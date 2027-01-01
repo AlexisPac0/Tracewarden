@@ -16,7 +16,7 @@ What `tracewarden audit` and `tracewarden hunt` find is not counted: they look w
 
 <!-- written by `cargo xtask coverage` -->
 
-93 rules, for 56 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
+94 rules, for 56 of the 179 techniques that exist on Linux or Windows in ATT&CK 20.2. One can be in several lines.
 
 | | With a rule | In ATT&CK |
 | --- | ---: | ---: |
@@ -125,8 +125,8 @@ No rule: [Modify Registry](https://attack.mitre.org/techniques/T1112/), [Rogue D
 | [Input Capture](https://attack.mitre.org/techniques/T1056/) | TW-PHY-015, TW-PHY-018 |
 | [Brute Force](https://attack.mitre.org/techniques/T1110/) | TW-IDN-001, TW-IDN-002, TW-IDN-012, TW-IDN-013, TW-SVC-011, TW-WIN-005, TW-WIN-015, TW-WIN-018 |
 | [Steal Web Session Cookie](https://attack.mitre.org/techniques/T1539/) | TW-FIL-004, TW-FIL-022 |
-| [Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) | TW-DEC-002, TW-FIL-014, TW-FIL-015, TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019, TW-FIL-020, TW-NET-025, TW-NET-030, TW-SVC-009 |
-| [Credentials from Password Stores](https://attack.mitre.org/techniques/T1555/) | TW-FIL-004, TW-FIL-015, TW-FIL-019, TW-NET-024 |
+| [Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) | TW-AI-003, TW-DEC-002, TW-FIL-014, TW-FIL-015, TW-FIL-016, TW-FIL-017, TW-FIL-018, TW-FIL-019, TW-FIL-020, TW-NET-025, TW-NET-030, TW-SVC-009 |
+| [Credentials from Password Stores](https://attack.mitre.org/techniques/T1555/) | TW-AI-003, TW-FIL-004, TW-FIL-015, TW-FIL-019, TW-NET-024 |
 | [Modify Authentication Process](https://attack.mitre.org/techniques/T1556/) | TW-IDN-009 |
 | [Adversary-in-the-Middle](https://attack.mitre.org/techniques/T1557/) | TW-NET-032, TW-NET-033, TW-NET-034, TW-NET-035 |
 

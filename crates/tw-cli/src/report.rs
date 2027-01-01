@@ -67,9 +67,9 @@ impl Said {
     /// Of `field`. One that is not known here is left out.
     fn of(field: &str) -> Self {
         match field {
-            "action" | "target.after.kind" | "target.browser" | "target.fallback"
-            | "target.fileless" | "target.found" | "target.gained_root" | "target.id"
-            | "target.method" | "target.new" | "target.origin" | "target.outcome"
+            "action" | "target.after.kind" | "target.assistant" | "target.browser"
+            | "target.fallback" | "target.fileless" | "target.found" | "target.gained_root"
+            | "target.id" | "target.method" | "target.new" | "target.origin" | "target.outcome"
             | "target.port_number" | "target.privilege" | "target.product_id"
             | "target.protocol" | "target.remote_port" | "target.scrambled" | "target.secret"
             | "target.sees_all" | "target.service" | "target.sign" | "target.signed_by"

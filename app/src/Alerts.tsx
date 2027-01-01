@@ -257,7 +257,14 @@ function Normals({ group, alert, setSeen, approvals, approve, approved, now }: D
 }
 
 /** The fields whose values have words of their own. */
-const VALUED = new Set(["action", "target.what", "target.origin", "target.downloaded_from", "target.trap"]);
+const VALUED = new Set([
+  "action",
+  "target.what",
+  "target.origin",
+  "target.downloaded_from",
+  "target.trap",
+  "target.secret",
+]);
 
 function Facts({ alert }: { alert: Alert }) {
   const text = useText();

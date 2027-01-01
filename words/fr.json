@@ -10,6 +10,28 @@
       "what": "Les projets contiennent des réglages pour les éditeurs et les assistants, qui peuvent lancer une commande dès qu’on les ouvre. Un script placé directement au milieu, là où personne ne regarde, c’est ainsi que des vers passent d’un projet à l’autre.",
       "you": "Peut-être, si toi ou ton équipe avez mis ce script là, ou si le projet vient d’un modèle qui le fait."
     },
+    "TW-AI-003": {
+      "title": "Un assistant de code a lu un secret",
+      "titles": {
+        "ai_token": "Ton assistant de code a lu les identifiants d’un autre assistant",
+        "browser": "Ton assistant de code a lu les mots de passe ou les cookies d’un navigateur",
+        "git_token": "Ton assistant de code a lu un jeton de Git ou de GitHub",
+        "gpg_key": "Ton assistant de code a lu une clé GnuPG",
+        "keyring": "Ton assistant de code a lu le trousseau de tes mots de passe",
+        "package_token": "Ton assistant de code a lu un jeton qui publie des paquets",
+        "server_key": "Ton assistant de code a lu les clés d’un cloud ou de serveurs",
+        "session": "Ton assistant de code a lu ce qui te garde connecté à une application",
+        "ssh_key": "Ton assistant de code a lu une clé SSH privée",
+        "wallet": "Ton assistant de code a lu un portefeuille de cryptomonnaies"
+      },
+      "facts": [
+        "{text:target.assistant}, avec {program:actor.exe}",
+        "{path:target.path}"
+      ],
+      "tip": "Tu le lui as demandé ? Sinon, arrête-le, puis change cette clé ou ce mot de passe depuis un autre appareil.",
+      "what": "Un assistant lit avec tes droits, et ce qu’il lit est envoyé à l’entreprise qui le fait tourner. Une page, un fichier ou un skill peut aussi lui dire quoi lire, sans que tu le voies. Un secret qu’il a lu n’est donc plus seulement à toi.",
+      "you": "Peut-être, si tu lui as demandé de regarder ce fichier, ou de réparer ce qui s’en sert."
+    },
     "TW-AI-004": {
       "title": "Un skill de ton assistant ressemble à un piège",
       "titles": {

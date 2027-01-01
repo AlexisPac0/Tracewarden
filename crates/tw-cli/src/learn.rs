@@ -37,6 +37,7 @@ macro_rules! sheet {
 pub const SHEETS: &[Sheet] = &[
     sheet!("accounts-changed": "TW-IDN-003", "TW-IDN-015"),
     sheet!("already-inside": "TW-AUD-005", "TW-EXE-006", "TW-EXE-007", "TW-IDN-005", "TW-KRN-002", "TW-KRN-006", "TW-KRN-007", "TW-NET-023", "TW-SUP-003"),
+    sheet!("assistants-and-secrets": "TW-AI-003"),
     sheet!("bans": "TW-RSP-001", "TW-RSP-002", "TW-RSP-004"),
     sheet!("booby-trapped-projects": "TW-AI-002", "TW-EXE-022", "TW-NET-031"),
     sheet!("booby-trapped-skills": "TW-AI-004", "TW-AI-005", "TW-AI-006"),
