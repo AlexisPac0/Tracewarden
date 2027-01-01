@@ -3,7 +3,7 @@
 What changes for those who use Tracewarden. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/): before 1.0, the second number changes when
 something that you wrote or script against does.
 
-## [0.4.0] - 2026-12-31
+## [0.4.0] - 2027-01-01
 
 This version is about what comes after an alert: understand what happened, stop it, and make sure that it does not come back. It also looks at what thieves use to come in: false copies of programs, and malicious packages.
 
