@@ -139,6 +139,7 @@ pub(super) fn reading(place: Place<'_>, text: &str) -> Vec<(String, Vec<Odd>)> {
             odd.push(Odd::Invisible);
         }
         // What is between these signs is a command.
+        let line = without_holes(line);
         for part in line.split('`').filter(|part| !part.trim().is_empty()) {
             let shell = shell::odd(part, false)
                 .into_iter()
@@ -160,6 +161,38 @@ pub(super) fn reading(place: Place<'_>, text: &str) -> Vec<(String, Vec<Odd>)> {
         }
     }
     found
+}
+
+/// `line` without the signs around what is to be replaced, as in `python3 <folder>/x.py a.png`: they would pass for a file that is given to a command.
+fn without_holes(line: &str) -> String {
+    /// Most letters of what is to be replaced.
+    const MOST: usize = 40;
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest.find('<') {
+        let (before, hole) = (&rest[..at], &rest[at + 1..]);
+        out.push_str(before);
+        let inside = hole.split_once('>').map(|(inside, _)| inside);
+        let is_hole = inside.is_some_and(|inside| {
+            !inside.is_empty()
+                && inside.len() <= MOST
+                && inside
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
+        });
+        match inside.filter(|_| is_hole) {
+            Some(inside) => {
+                out.push_str(inside);
+                rest = &hole[inside.len() + 1..];
+            }
+            None => {
+                out.push('<');
+                rest = hole;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 const fn kind(odd: shell::Odd) -> Odd {
