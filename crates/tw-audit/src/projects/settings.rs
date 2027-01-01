@@ -15,7 +15,7 @@ const DEEPEST: usize = 6;
 
 /// Most texts for an assistant that are read in a project, and lines told of one.
 const MOST_TEXTS: usize = 200;
-const MOST_LINES: usize = 3;
+pub(super) const MOST_LINES: usize = 3;
 
 /// The hosts of those who make the assistants.
 const MAKERS: &[&str] = &[
@@ -30,8 +30,8 @@ const MAKERS: &[&str] = &[
 /// Looks at one folder.
 #[derive(Debug)]
 pub(super) struct Look<'a> {
-    reader: &'a Reader,
-    folder: &'a Path,
+    pub(super) reader: &'a Reader,
+    pub(super) folder: &'a Path,
     /// As in [`Place`].
     homes: &'a [PathBuf],
     /// The commands of `package.json`.
@@ -140,7 +140,7 @@ impl<'a> Look<'a> {
         }
     }
 
-    fn place<'b>(&'b self, file: &'b str) -> Place<'b> {
+    pub(super) fn place<'b>(&'b self, file: &'b str) -> Place<'b> {
         let own = match file {
             // Claude Code reads it, and keeps its settings there.
             ".mcp.json" => Some(".claude"),
@@ -156,7 +156,7 @@ impl<'a> Look<'a> {
     }
 
     /// Adds a command.
-    fn runs(&mut self, file: &str, tool: Tool, when: When, command: &str) {
+    pub(super) fn runs(&mut self, file: &str, tool: Tool, when: When, command: &str) {
         let command = command.trim();
         if command.is_empty() {
             return;
@@ -165,7 +165,7 @@ impl<'a> Look<'a> {
         self.add(file, tool, when, command, odd);
     }
 
-    fn add(&mut self, file: &str, tool: Tool, when: When, text: &str, odd: Vec<Odd>) {
+    pub(super) fn add(&mut self, file: &str, tool: Tool, when: When, text: &str, odd: Vec<Odd>) {
         // On one line, and without what pushes the rest away: it is said, and everything is to be seen.
         let text = shortened(&text.split_whitespace().collect::<Vec<_>>().join(" "));
         let found = Found {
@@ -657,11 +657,12 @@ fn texts_in(folder: &Path, name: &str, depth: usize, found: &mut Vec<String>) {
             return;
         }
         let below = format!("{name}/{file}");
-        // Copies of the project, that are looked at when one asks for them.
-        if entry.file_type().is_ok_and(|kind| kind.is_dir())
-            && depth < DEEPEST
-            && file != "worktrees"
-        {
+        // Copies of the project are looked at when one asks for them, and skills for themselves.
+        let is_left_out = file == "worktrees" || depth == 0 && file == "skills";
+        if is_left_out {
+            continue;
+        }
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) && depth < DEEPEST {
             texts_in(&entry.path(), &below, depth + 1, found);
         } else if file.ends_with(".md") || file.ends_with(".mdc") {
             found.push(below);
