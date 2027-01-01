@@ -46,6 +46,8 @@ On Windows, the first three are the event log, whose records are attacker-contro
 | People type passwords in PowerShell, and `tw-sensor` looks at what is typed there | Only a line that fetches and runs something, or that hides what it does, leaves it. The others are in no event, no log and no journal (ADR 0059). `--no-typed` turns it off |
 | An intruder goes back to the simulation, so that nothing is stopped any more | Only an administrator writes the choice, after a password in a window of the desktop, or UAC. On Linux, each change is TW-SELF-013. The application shows since when it is so (ADR 0066) |
 | Someone puts a false list of malicious packages in place of ours | It is only compared: nothing is removed because of it. It comes over `https`, and one that was cut or emptied is refused. Whoever controls this repository could change Tracewarden itself (ADR 0065) |
+| A package is malicious, and no list has it yet | Told when what it runs at its installation is hidden or fetched (ADR 0070). Otherwise, what it does is, as for any program: who reads tokens, and who sends them |
+| A program of the user puts a list of its own in their home, or removes the one that is there | It can have an honest package told, or a bad one not told by this. It could as well change the packages themselves (ADR 0070) |
 | A thief comes as a false copy of a known program, that its victim downloads | Told the first time that it runs, with the site that it comes from (ADR 0064). Not whether it is bad: its owner knows whether they wanted it. On Windows, one that has a valid signature is not told, and thieves buy some |
 | A page or a file tells a coding assistant to read a key, and it does | Told, with the assistant and the command that it used (ADR 0069). Not a secret that Tracewarden does not know, such as `.env`, nor an assistant inside an editor |
 | A false skill has a coding assistant run a hidden program | Told when it is written, and when something of it runs (ADR 0067). An order in plain words is not: what the assistant then reads and sends is, as for any program |
@@ -113,5 +115,5 @@ On Windows, the first three are the event log, whose records are attacker-contro
   comment. What runs in the kernel is in C, and the kernel refuses to load it if it could read or write out of bounds
   (ADR 0027).
 - No `unwrap()` or `expect()` outside tests.
-- No outbound network request without an explicit option. There is one: `tracewarden packages --update` (ADR 0065).
+- No outbound network request without an explicit option. There is one, the public list of malicious packages: `tracewarden packages --update` downloads it once (ADR 0065), and `--daily on` each day, from the session of the user (ADR 0070).
 - Vulnerabilities are reported privately, see [SECURITY.md](../SECURITY.md).

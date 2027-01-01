@@ -18,11 +18,13 @@ use tw_schema::stopping::Threat;
 
 use crate::capture::Spotted;
 use crate::language::Language;
+use crate::packages::Bad;
 use crate::status;
 
 /// Most characters of a value, and most values of one field.
 const MAX_CHARS: usize = 80;
 const MAX_VALUES: usize = 3;
+const MAX_PACKAGES: usize = 3;
 
 /// What `tw-sensor` writes for a program that ended before it could be looked at.
 const UNKNOWN_PROGRAM: &str = "unknown";
@@ -111,6 +113,8 @@ pub(crate) struct Notice {
     held_back: String,
     more: String,
     more_one: String,
+    package: String,
+    packages: String,
     pub(crate) more_body: String,
     pub(crate) silent: String,
     pub(crate) silent_body: String,
@@ -295,6 +299,33 @@ impl Words {
                 .and_then(|said| self.precise_title(said, |field| device(field).map(str::to_owned)))
                 .unwrap_or_else(|| self.other_title(&spotted.title)),
             body: lines(&facts, said.map_or("", |said| &said.tip)),
+        }
+    }
+
+    /// What to say of packages that are now known as malicious.
+    #[must_use]
+    pub fn packages(&self, bad: &[Bad]) -> Told {
+        let shown = bad.iter().take(MAX_PACKAGES).map(|bad| {
+            let package = &bad.package;
+            let name = self.safe(&format!("{} {}", package.name, package.version));
+            format!("{name} ({})", self.path(&package.folder))
+        });
+        let mut facts: Vec<String> = shown.collect();
+        let more = bad.len().saturating_sub(MAX_PACKAGES);
+        if more > 0 {
+            facts.push(with_count(&self.notice.and_more, more as u64));
+        }
+        let count = bad.len() as u64;
+        Told {
+            title: if count == 1 {
+                self.notice.package.clone()
+            } else {
+                with_count(&self.notice.packages, count)
+            },
+            body: lines(
+                &facts,
+                self.alerts.get("TW-SUP-001").map_or("", |said| &said.tip),
+            ),
         }
     }
 

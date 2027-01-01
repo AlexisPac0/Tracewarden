@@ -41,6 +41,8 @@ type Props = {
     | "putBack"
     | "packages"
     | "updatePackages"
+    | "packagesDaily"
+    | "choosePackagesDaily"
     | "chooseStopping"
   >;
   /** Once something was approved, taken back, or let go on. */

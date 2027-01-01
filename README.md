@@ -58,7 +58,7 @@ And when you ask:
 | `tracewarden stop NUMBER` | Stop the program of an alert, with all that it started. Also a button of the application |
 | `tracewarden clean NUMBER` | What would start the program of an alert again, and set it aside. Nothing is deleted. Also a button of the application |
 | `tracewarden stopping` | Are ransomware and thieves of passwords stopped, or only told? `on` stops them, and the application proposes it after two weeks without a mistake |
-| `tracewarden packages` | Is one of my npm or Python packages known to be malicious? The list is downloaded only when you ask, and nothing is sent |
+| `tracewarden packages` | Is one of my npm or Python packages known to be malicious? The list is downloaded only when you ask, once or each day, and nothing is sent |
 | `tracewarden report NUMBER` | What to say of a false alarm on GitHub, without your name, your folders or your addresses. Nothing is sent. Also a button of the application |
 | `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 42 sheets, in English and in French |
 
@@ -66,7 +66,7 @@ And when you ask:
 
 - **It explains.** An alert says what happened, whether it may have been you, and what to do. It is made to be read by someone whose job it is not.
 - **What is yours, you say once.** A script of yours raises an alert: one click, the password of an administrator, and it does not any more. Only this script, for this one thing, until its file changes.
-- **Local first.** It works offline. It opens one connection, and only when you ask: to download the public list of malicious packages. Nothing about your PC leaves it. No account, no telemetry, ever.
+- **Local first.** It works offline. It opens one connection, and only if you ask: to download the public list of malicious packages, once or each day. Nothing about your PC leaves it. No account, no telemetry, ever.
 - **It warns first, and acts when you decide.** What it would have done is shown before it does anything. One exception: whoever has you install AnyDesk on the phone leaves you no time to decide, so Tracewarden stops it first and asks after.
 - **It trusts itself little.** Two small processes have privileges. What reads the text that an attacker may have written has none.
 - **It is tested by attacking it.** The CI does what an intruder would on Fedora and on Windows, and looks for the alerts.

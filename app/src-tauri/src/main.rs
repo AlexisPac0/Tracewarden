@@ -69,6 +69,8 @@ fn main() -> tauri::Result<()> {
             commands::put_back,
             commands::packages,
             commands::update_packages,
+            commands::packages_daily,
+            commands::choose_packages_daily,
             commands::choose_stopping
         ])
         .setup(move |app| {

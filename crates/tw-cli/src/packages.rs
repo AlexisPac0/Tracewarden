@@ -1,6 +1,8 @@
 //! `tracewarden packages` (TW-SUP-001, ADR 0065): the packages of npm and of Python that are here, compared with the public list of those that are malicious.
 //!
-//! **Nothing about this machine is sent.** The whole list is downloaded, when someone asks for it, and the comparison is made here. `curl`, that both systems have, fetches it.
+//! **Nothing about this machine is sent.** The whole list is downloaded, when someone asks for it or asked for it each day, and the comparison is made here. `curl`, that both systems have, fetches it.
+
+pub mod daily;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -149,7 +151,8 @@ pub fn check(folder: Option<&Path>, list: Option<&Path>) -> Result<Checked, Trou
     ))
 }
 
-/// Downloads the list, in place of the one that is there. **The only connection that `tracewarden` ever opens**, and only when it is asked to. Gives what to print.
+/// Downloads the list, in place of the one that is there. **The only connection that Tracewarden ever opens**, and only when it is asked to, once or each day
+/// ([`daily`]). Gives what to print.
 ///
 /// # Errors
 ///

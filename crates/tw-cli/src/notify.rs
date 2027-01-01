@@ -109,6 +109,10 @@ impl Notification {
                 let screen = Screen::Machine;
                 Some(Self::new(words.spotted(spotted), urgency, screen))
             }
+            News::Packages(bad) => {
+                let told = words.packages(bad);
+                Some(Self::new(told, Urgency::Critical, Screen::Machine))
+            }
             News::Missed(count) => Some(Self::more(*count, words)),
             News::Silent { refused, .. } => {
                 let (title, body) = if *refused {

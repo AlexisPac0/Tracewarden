@@ -1036,6 +1036,8 @@
     "held_back": "{count} more alerts like this one.",
     "more": "{count} more alerts",
     "more_one": "One more alert",
+    "package": "One of your packages is now known as malicious",
+    "packages": "{count} of your packages are now known as malicious",
     "more_body": "Too many at once to show each. Open Tracewarden to see them.",
     "silent": "Tracewarden is not watching any more",
     "silent_body": "If you did not stop it yourself, someone else may have.",

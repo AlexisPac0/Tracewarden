@@ -102,6 +102,7 @@ function chosen(state: State): State {
 
 /** Whether the list of packages was downloaded there. */
 let hasList = false;
+let isDaily = false;
 
 export const demo: Api = {
   follow: async () => {},
@@ -152,6 +153,10 @@ export const demo: Api = {
   packages: async () => (hasList ? { ...(packages as Packages), list_made: Date.now() } : null),
   updatePackages: async () => {
     hasList = true;
+  },
+  packagesDaily: async () => isDaily,
+  choosePackagesDaily: async (on) => {
+    isDaily = on;
   },
   chooseStopping: async (threats, is) => {
     real = { ...real, ...Object.fromEntries(threats.map((one) => [one, is])) };

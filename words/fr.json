@@ -1155,6 +1155,8 @@
     "held_back": "{count} autres alertes comme celle-ci.",
     "more": "{count} autres alertes",
     "more_one": "Une autre alerte",
+    "package": "Un de tes paquets est maintenant connu comme malveillant",
+    "packages": "{count} de tes paquets sont maintenant connus comme malveillants",
     "more_body": "Il y en a trop d’un coup pour les montrer une par une. Ouvre Tracewarden pour les voir.",
     "silent": "Tracewarden ne surveille plus",
     "silent_body": "Si tu ne l’as pas arrêté toi-même, quelqu’un d’autre l’a peut-être fait.",

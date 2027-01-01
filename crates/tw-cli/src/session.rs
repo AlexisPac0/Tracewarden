@@ -1,4 +1,5 @@
-//! What is watched from the session of the user, besides the alerts of `tw-core`: who films and who listens (ADR 0023).
+//! What is watched from the session of the user, besides the alerts of `tw-core`: who films and who listens (ADR 0023), and the packages that are now known as malicious,
+//! for whoever asked for it (ADR 0070).
 
 #[cfg_attr(unix, path = "session/linux.rs")]
 #[cfg_attr(windows, path = "session/windows.rs")]
@@ -12,6 +13,7 @@ use std::time::Instant;
 use tw_schema::alert::Severity;
 
 use crate::notify::Notifier;
+use crate::packages::daily::Daily;
 use crate::status;
 use crate::watch::{self, News, Watcher};
 use system::Session;
@@ -38,10 +40,13 @@ pub fn run(
     }
     let mut can_notify = true;
     let (mut session, mut early) = Session::start();
+    // Only where its notifications are seen.
+    let daily = notify.then(Daily::start).transpose()?;
     loop {
         let mut news = watcher.look(&answer);
         news.append(&mut early);
         news.extend(session.heard());
+        news.extend(daily.iter().flat_map(Daily::heard).map(News::Packages));
         news.retain(|news| news.is_at_least(least));
         for item in &news {
             // Not an alert: whoever reads those has no use for it.

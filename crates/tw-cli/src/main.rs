@@ -311,9 +311,12 @@ enum Command {
     Packages {
         /// A project, or a folder that has some. By default, your home, and where packages are put for everyone.
         folder: Option<PathBuf>,
-        /// First download the list of today, about 2 MB, from the page of Tracewarden on GitHub. Nothing else ever does.
+        /// First download the list of today, about 2 MB, from the page of Tracewarden on GitHub.
         #[arg(long, conflicts_with = "list")]
         update: bool,
+        /// Download it each day, and say if a package that you have is on it since then. `off` is how it is unless you ask.
+        #[arg(long, value_enum, conflicts_with_all = ["update", "list", "folder", "json"])]
+        daily: Option<Switch>,
         /// Compare with the list in this file.
         #[arg(long, value_name = "FILE")]
         list: Option<PathBuf>,
@@ -610,11 +613,20 @@ fn main() -> ExitCode {
     if let Command::Packages {
         folder,
         update,
+        daily,
         list,
         json,
     } = &cli.command
     {
-        return check_packages(folder.as_deref(), *update, list.as_deref(), *json);
+        let update = match daily.map(choose_daily).transpose() {
+            Ok(Some(None)) => return ExitCode::SUCCESS,
+            Ok(asked) => asked.flatten().unwrap_or(*update),
+            Err(why) => {
+                eprintln!("tracewarden: {why}");
+                return ExitCode::from(2);
+            }
+        };
+        return check_packages(folder.as_deref(), update, list.as_deref(), *json);
     }
     if let Command::Devices { json, socket } = &cli.command {
         return match status::fetch(socket) {
@@ -718,6 +730,18 @@ fn conclude(done: Result<Option<String>, String>, window: bool) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Runs `tracewarden packages --daily`: whether to download the list now; `None` if there is nothing more to do.
+fn choose_daily(to: Switch) -> Result<Option<bool>, String> {
+    let on = to == Switch::On;
+    packages::daily::choose(on)?;
+    let _ = print(if on {
+        "From now on, the list is downloaded each day while your session is open, about 2 MB, by what shows the notifications. Nothing about this machine is sent. `tracewarden packages --daily off` stops it.\n\n"
+    } else {
+        "The list is not downloaded by itself any more.\n"
+    });
+    Ok(on.then(packages::daily::is_due))
 }
 
 /// Runs `tracewarden packages`: 1 if one is on the list, 2 if nothing was compared.

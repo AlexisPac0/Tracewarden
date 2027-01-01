@@ -1,6 +1,6 @@
 {
   "identifier": "main",
-  "description": "What the page may call. From approve on, they change what is normal (ADR 0049, ADR 0052), cut the network or give it back (ADR 0051), let a program that was stopped go on or end it, put or remove the false secrets of the user (ADR 0056), and set aside what starts a program again, or put it back (ADR 0063). update-packages downloads the public list of malicious packages, and is the only one that opens a connection (ADR 0065). open-reports opens one page of GitHub in the browser of the user, always the same (ADR 0068). choose-stopping says what is stopped for real, or only told (ADR 0066). What makes this PC less safe waits for the password of an administrator, that the desktop asks for. Nothing of Tauri itself.",
+  "description": "What the page may call. From approve on, they change what is normal (ADR 0049, ADR 0052), cut the network or give it back (ADR 0051), let a program that was stopped go on or end it, put or remove the false secrets of the user (ADR 0056), and set aside what starts a program again, or put it back (ADR 0063). update-packages downloads the public list of malicious packages, and is the only one that opens a connection (ADR 0065). choose-packages-daily has it downloaded each day by what shows the notifications, or not any more (ADR 0070). open-reports opens one page of GitHub in the browser of the user, always the same (ADR 0068). choose-stopping says what is stopped for real, or only told (ADR 0066). What makes this PC less safe waits for the password of an administrator, that the desktop asks for. Nothing of Tauri itself.",
   "local": true,
   "windows": ["main"],
   "permissions": [
@@ -32,6 +32,8 @@
     "allow-put-back",
     "allow-packages",
     "allow-update-packages",
+    "allow-packages-daily",
+    "allow-choose-packages-daily",
     "allow-choose-stopping"
   ]
 }

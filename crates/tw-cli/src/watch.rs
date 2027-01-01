@@ -12,6 +12,7 @@ use tw_schema::Timestamp;
 use tw_schema::alert::Severity;
 
 use crate::capture::{self, Heard, Spotted};
+use crate::packages::Bad;
 use crate::status::{self, StatusError};
 
 /// How often `tw-core` is asked.
@@ -46,6 +47,8 @@ pub enum News {
     /// A program that is not expected uses the webcam or the microphone, or records the screen, through PipeWire. It comes from this session, and is
     /// not in the journal.
     Spotted(Box<Spotted>),
+    /// Packages that are installed, and that the list of today says are malicious. It comes from this session, and is not in the journal.
+    Packages(Vec<Bad>),
     /// Programs behind PipeWire are not watched, for the reason given.
     Deaf(String),
 }
@@ -193,6 +196,18 @@ pub fn render(news: &News) -> String {
             status::escape(&spotted.title),
             capture::detail(&spotted.user)
         ),
+        News::Packages(bad) => bad
+            .iter()
+            .map(|bad| {
+                let package = &bad.package;
+                format!(
+                    "a package is now known as malicious: {} {} in {}; not in the journal\n",
+                    status::escape(&package.name),
+                    status::escape(&package.version),
+                    status::escape(&package.folder)
+                )
+            })
+            .collect(),
         News::Deaf(reason) => {
             format!("webcam and microphone: programs behind PipeWire are not watched: {reason}\n")
         }
