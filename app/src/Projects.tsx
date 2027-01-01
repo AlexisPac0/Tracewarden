@@ -6,7 +6,7 @@ type Props = { api: Pick<Api, "projects"> };
 
 const isOdd = (project: Project) => project.found.some((asks) => asks.odd.length > 0);
 
-/** What the projects of the user would run by themselves (ADR 0057). It takes a few seconds, so only when asked. */
+/** What the projects of the user and the skills of their assistants would run by themselves (ADR 0057, ADR 0067). It takes a few seconds, so only when asked. */
 export function Projects({ api }: Props) {
   const text = useText();
   const [answer, setAnswer] = useState<Answer>();
@@ -43,14 +43,15 @@ export function Projects({ api }: Props) {
   );
 }
 
-function Found({ answer: { projects, looked_at, unread, is_cut } }: { answer: Answer }) {
+function Found({ answer: { projects, looked_at, skills, unread, is_cut } }: { answer: Answer }) {
   const text = useText();
   const odd = projects.filter(isOdd);
   const plain = projects.filter((project) => !isOdd(project));
   return (
     <div className="projects">
       <p role="status">
-        <strong>{odd.length > 0 ? text.traps(odd.length) : text.noTrap}</strong> {text.lookedAt(looked_at)}
+        <strong>{odd.length > 0 ? text.traps(odd.length) : text.noTrap}</strong>{" "}
+        {text.lookedAt(looked_at, skills)}
         {is_cut && ` ${text.tooMany}`}
       </p>
       {odd.length > 0 && <p>{text.readBefore}</p>}
@@ -106,9 +107,11 @@ function Line({ asks: { file, tool, when, text: asked, odd } }: { asks: Asks }) 
       <p>
         <code>{file}</code> {text.whenAsked[when](text.tools[tool])}
       </p>
-      <pre>
-        <code>{asked}</code>
-      </pre>
+      {asked && (
+        <pre>
+          <code>{asked}</code>
+        </pre>
+      )}
       {odd.map((why) => (
         <p key={why} className="why-odd">
           {text.whyOdd[why]}
