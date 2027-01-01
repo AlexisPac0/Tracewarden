@@ -8,9 +8,9 @@ use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, BrowserName, Category, Change, CommandLine,
     Container, ContainerId, ControlTarget, Device, DeviceId, DeviceKind, Event, EventId, Extension,
     ExtensionId, FileChange, FileKind, FileMode, FilePath, FileState, FileTarget, Hostname,
-    Keyword, Origin, Outcome, PortTarget, Privilege, Process, ProcessTarget, Protocol, RawText,
-    Remote, RequestUri, Secret, Sign, SkillTarget, Source, Start, SystemChange, SystemName, Target,
-    Timestamp, ToolName, Trace, Trap, UserName, WebRequest, Work,
+    Keyword, Origin, Outcome, PackageTarget, PortTarget, Privilege, Process, ProcessTarget,
+    Protocol, RawText, Remote, RequestUri, Secret, Sign, SkillTarget, Source, Start, SystemChange,
+    SystemName, Target, Timestamp, ToolName, Trace, Trap, UserName, WebRequest, Work,
 };
 
 use super::{Field, Value};
@@ -65,6 +65,12 @@ fn samples() -> Vec<(Category, Event)> {
             path: FilePath::new("/home/a/.claude/skills/x").unwrap(),
             trap: Trap::HiddenCode,
             file: FilePath::new("/home/a/.claude/skills/x/run.mjs").unwrap(),
+        }),
+        Target::Package(PackageTarget {
+            name: RawText::new("chalk@5.6.1").unwrap(),
+            path: FilePath::new("/home/a/x/node_modules/chalk").unwrap(),
+            trap: Trap::KnownMalicious,
+            file: FilePath::new("/home/a/x/node_modules/chalk/package.json").unwrap(),
         }),
         Target::Control(ControlTarget {
             tool: ToolName::new("AnyDesk").unwrap(),

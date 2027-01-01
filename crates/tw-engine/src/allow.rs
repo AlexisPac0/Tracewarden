@@ -131,6 +131,7 @@ impl Allowed {
             }
             // Whoever writes a skill would have each of its changes told.
             Target::Skill(skill) => self.programs.has(&skill.path),
+            Target::Package(package) => self.programs.has(&package.path),
             Target::Control(control) => {
                 let mut names = self.control.allow.iter();
                 names.any(|name| tw_os::control::is_a(&control.tool, name))
