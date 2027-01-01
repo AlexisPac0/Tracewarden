@@ -7,6 +7,7 @@
 //! - **What repeats is told once every 10 minutes**: a build starts the same compiler ten thousand times. What is never
 //!   ordinary (root gained, no file, a connection as its input, a program that was just fetched, a firewall turned off,
 //!   a proxy that is set) is told each time.
+//! - **The same path can hold another file by then**: what is in the folders of people is given to [`crate::downloads`] each time.
 //! - **It decides nothing**: rules do, in `tw-core`.
 
 mod before;
@@ -41,7 +42,6 @@ use crate::connect::Line;
 use crate::control;
 use crate::downloads;
 use crate::store::Store;
-use crate::work::Worker;
 use before::Entry;
 pub use before::Tale;
 use feeds::{Feeds, From, Seen};
@@ -347,8 +347,8 @@ fn run(mut probes: Probes, mut teller: Teller, sender: &EventSender, stop: &Atom
             if let Some(event) = event {
                 sender.send(&event);
                 // After it: who started it is known by then.
-                if let (Some(downloads), Some(worker)) = (&teller.downloads, worker_of(event)) {
-                    downloads.starts(worker, false);
+                if let Some(downloads) = &teller.downloads {
+                    downloads.started(event);
                 }
             }
             for event in teller.late(Instant::now()) {
@@ -376,27 +376,6 @@ fn run(mut probes: Probes, mut teller: Teller, sender: &EventSender, stop: &Atom
     if let Some(control) = &mut teller.control {
         control.save();
     }
-}
-
-/// The program that `event` says that it started.
-fn worker_of(event: Event) -> Option<Worker> {
-    let Body::Act {
-        actor,
-        target: Target::Process(target),
-    } = event.body
-    else {
-        return None;
-    };
-    let args = target.argv.args().iter();
-    Some(Worker {
-        actor,
-        argv: args
-            .map(|arg| AsRef::<str>::as_ref(arg).to_owned())
-            .collect(),
-        exe: target.exe,
-        script: target.start.script,
-        own_network: target.start.own_network,
-    })
 }
 
 /// Turns records into events.
@@ -545,7 +524,10 @@ impl Teller {
             || start.input.is_some()
             || (!start.own_network && changes_the_machine(&record.args));
         let is_told = self.is_new(&actor, &exe, &start, &record.args, now) || is_never_ordinary;
-        if !is_told && waits_for.is_none() {
+        let is_looked_at = !is_told
+            && self.downloads.is_some()
+            && downloads::Teller::wants(&exe, start.script.as_ref(), start.own_network);
+        if !is_told && !is_looked_at && waits_for.is_none() {
             return None;
         }
         let event = Event {
@@ -569,7 +551,13 @@ impl Teller {
         if let Some(pipe) = waits_for {
             self.feeds.wait(pipe, event.clone(), now);
         }
-        is_told.then_some(event)
+        if is_told {
+            return Some(event);
+        }
+        if let (Some(downloads), true) = (&self.downloads, is_looked_at) {
+            downloads.repeats(event);
+        }
+        None
     }
 
     /// The events of interpreters that started just before the command that gives them their program.

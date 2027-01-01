@@ -6,6 +6,17 @@ use tw_schema::Process;
 use super::*;
 use crate::client::{Client, ClientConfig};
 
+/// A teller, and the programs that it is given: what ran, and whether its start was not told.
+#[cfg(unix)]
+pub(crate) fn heard() -> (Teller, impl FnMut() -> Option<(String, bool)>) {
+    let (tell, heard) = sync_channel(MAX_WAITING);
+    let next = move || {
+        let Ran { worker, untold, .. } = heard.try_recv().ok()?;
+        Some((worker.exe.as_str().to_owned(), untold.is_some()))
+    };
+    (Teller(tell), next)
+}
+
 /// A file: what marks it, when it came, whether it was downloaded, and who signed it.
 type File = (Mark, i64, Option<Origin>, Option<String>);
 
@@ -83,6 +94,7 @@ fn ran(exe: &str, script: Option<&str>) -> Ran {
             own_network: false,
         },
         is_old: false,
+        untold: None,
     }
 }
 
@@ -174,6 +186,61 @@ fn who_signed_it_is_told_with_it_and_a_flood_is_cut() {
         told(&mut looker, ran(&path, None)).is_some()
     });
     assert_eq!(all.count(), 19);
+}
+
+/// `bash` starts `exe`.
+#[cfg(unix)]
+fn start(exe: &str) -> Event {
+    let Worker {
+        actor, exe, argv, ..
+    } = ran(exe, None).worker;
+    Event {
+        id: EventId::generate(),
+        time: Timestamp::now(),
+        host: Hostname::new("pc").unwrap(),
+        source: Source::new("ebpf.exec").unwrap(),
+        action: Action::new("exec").unwrap(),
+        body: Body::Act {
+            actor,
+            target: Target::Process(ProcessTarget {
+                exe,
+                argv: Argv::truncating(argv),
+                start: Start::default(),
+            }),
+        },
+        container: None,
+        caused_by: None,
+        seals: Vec::new(),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_start_that_repeats_is_told_only_if_its_file_is_new() {
+    let bench = Bench::new();
+    let mut looker = bench.looker();
+    let (tell, heard) = sync_channel(8);
+    let teller = Teller(tell);
+    let path = "/home/al/Downloads/x";
+    let mut actions = |size: u64, is_told: bool| -> Vec<String> {
+        looker.look.put(path, size, LATER, None);
+        let start = start(path);
+        if is_told {
+            teller.started(start);
+        } else {
+            teller.repeats(start);
+        }
+        let events = looker.events(heard.try_recv().unwrap());
+        events.map(|event| event.action.to_string()).collect()
+    };
+    assert_eq!(actions(10, true), [ACTION]);
+    assert!(actions(10, false).is_empty());
+    // Another file took its place: who started it was not told.
+    assert_eq!(actions(11, false), ["exec", ACTION]);
+    assert!(actions(11, false).is_empty());
+
+    teller.repeats(start("/usr/bin/x"));
+    assert!(heard.try_recv().is_err());
 }
 
 #[test]
