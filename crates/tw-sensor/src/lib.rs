@@ -10,6 +10,8 @@
 //!
 //! What the browsers write about their extensions ([`extensions`]) is sent on both systems, and so is a firewall that goes off ([`firewall`]).
 //!
+//! The skills that coding assistants follow ([`skills`]) are sent when they arrive and when they run.
+//!
 //! The other sources are for Linux. On Windows, the event log tells a lot (`eventlog`, ADR 0032), and its script also
 //! looks at the ports (ADR 0037) and at who goes to other machines (ADR 0040).
 
@@ -39,6 +41,7 @@ pub mod journald;
 mod lasting;
 mod lines;
 mod noise;
+mod pieces;
 pub mod ports;
 #[cfg(unix)]
 pub mod privileged;
@@ -50,6 +53,7 @@ mod scripts;
 mod sealing;
 #[cfg(unix)]
 pub mod secrets;
+pub mod skills;
 pub mod store;
 mod teller;
 #[cfg(unix)]

@@ -85,6 +85,7 @@ fn every_flag_is_read() {
     assert!(!options(parse(&["--no-firewall"]).unwrap()).firewall);
     assert!(all.detour && !options(parse(&["--no-detour"]).unwrap()).detour);
     assert!(all.work && !options(parse(&["--no-work"]).unwrap()).work);
+    assert!(all.skills && !options(parse(&["--no-skills"]).unwrap()).skills);
     assert!(!options(parse(&["--no-ports"]).unwrap()).ports);
     assert!(!options(parse(&["--no-capture"]).unwrap()).capture);
     assert!(!options(parse(&["--no-exec"]).unwrap()).exec);
@@ -174,6 +175,7 @@ fn the_binary_sends_heartbeats_and_stops_cleanly_on_sigterm() {
                 "--no-firewall",
                 "--no-detour",
                 "--no-work",
+                "--no-skills",
                 "--no-web",
             ])
             .stderr(Stdio::null())

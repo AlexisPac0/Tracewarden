@@ -1,6 +1,7 @@
 //! The sensor on Linux: all its sources, and the end of the rights of the start.
 
-use std::path::PathBuf;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -8,6 +9,7 @@ use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use tw_os::pairs::Pairs;
 use tw_os::places;
+use tw_program::homes_of;
 use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Before, Client, ClientConfig};
@@ -23,6 +25,7 @@ use tw_sensor::ports::{Ports, PortsConfig};
 use tw_sensor::privileged::{Privileged, PrivilegedConfig};
 use tw_sensor::rights;
 use tw_sensor::secrets::{Gate, Secrets, SecretsConfig};
+use tw_sensor::skills::Skills;
 use tw_sensor::store::Store;
 use tw_sensor::watchdog::Watchdog;
 use tw_sensor::web::{Web, WebConfig};
@@ -120,6 +123,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         detour = options.detour,
         work = options.work,
         downloads = options.downloads,
+        skills = options.skills,
         web = options.web,
         "tw-sensor started"
     );
@@ -188,12 +192,25 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
             Capture::start(config, lines, sender())
         })
         .transpose()?;
+    let skills = options
+        .skills
+        .then(|| {
+            let homes = homes_of(Path::new("/")).into_iter().map(PathBuf::from);
+            let owner = |home: PathBuf| {
+                let uid = std::fs::metadata(&home).ok()?.uid();
+                Some((home, uid))
+            };
+            Skills::start(homes.filter_map(owner).collect(), sender())
+        })
+        .transpose()?;
+    let teller = || skills.as_ref().map(Skills::teller);
     let exec = probes
         .map(|probes| {
             Exec::start(
                 probes,
                 store.clone(),
                 options.downloads,
+                teller(),
                 sender(),
                 recent.clone(),
             )
@@ -205,7 +222,15 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .map(|(store, line)| Connections::start(line, recent.clone(), store, sender(), pairs))
         .transpose()?;
     let writes = closings
-        .map(|closings| Writes::start(WritesConfig::default(), closings, recent, sender()))
+        .map(|closings| {
+            Writes::start(
+                WritesConfig::default(),
+                closings,
+                recent,
+                teller(),
+                sender(),
+            )
+        })
         .transpose()?;
     let journald = store
         .filter(|_| options.journald)
@@ -260,6 +285,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(exec) = exec {
         exec.stop();
+    }
+    if let Some(skills) = skills {
+        skills.stop();
     }
     if let Some(secrets) = secrets {
         secrets.stop();

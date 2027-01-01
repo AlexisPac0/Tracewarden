@@ -11,13 +11,14 @@
 use std::fs;
 use std::io::{BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 use tw_schema::{Body, Process, Target, framing};
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::exec::{Recent, UNKNOWN};
+use tw_sensor::skills::Skills;
 use tw_sensor::writes::{ACTION, Closings, SOURCE, Writes, WritesConfig};
 
 struct Bench {
@@ -25,14 +26,20 @@ struct Bench {
     _client: Client,
     conn: BufReader<UnixStream>,
     _writes: Writes,
+    _skills: Skills,
 }
 
 impl Bench {
     /// Watches the file system of a new folder. `None` without the right to.
     fn new() -> Option<Self> {
+        Self::on(&[])
+    }
+
+    /// The same, with those of `others` too.
+    fn on(others: &[PathBuf]) -> Option<Self> {
         // Not in `/tmp`, which can be in memory only.
         let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
-        let closings = match Closings::open(&[dir.path().to_owned()]) {
+        let closings = match Closings::open(&[&[dir.path().to_owned()], others].concat()) {
             Ok(closings) => closings,
             Err(error) => {
                 eprintln!("SKIPPED, it takes CAP_SYS_ADMIN: {error}");
@@ -48,12 +55,16 @@ impl Bench {
         framing::read_preamble(&mut conn).unwrap();
         let recent = Recent::default();
         let sender = client.sender();
-        let writes = Writes::start(WritesConfig::default(), closings, recent, sender).unwrap();
+        let skills = Skills::start(Vec::new(), client.sender()).unwrap();
+        let teller = Some(skills.teller());
+        let writes =
+            Writes::start(WritesConfig::default(), closings, recent, teller, sender).unwrap();
         Some(Self {
             dir,
             _client: client,
             conn,
             _writes: writes,
+            _skills: skills,
         })
     }
 
@@ -69,6 +80,10 @@ impl Bench {
             .unwrap();
         loop {
             let event = framing::read_frame(&mut self.conn).ok()??;
+            // Whoever installs a skill on this machine meanwhile.
+            if event.source.as_str() == tw_sensor::skills::SOURCE {
+                continue;
+            }
             assert_eq!(
                 (event.source.as_str(), event.action.as_str()),
                 (SOURCE, ACTION)
@@ -180,6 +195,66 @@ fn a_program_that_is_gone_leaves_at_least_whose_file_it_is() {
         let exe = who.exe.as_str();
         assert!(exe == UNKNOWN || exe.starts_with('/'), "{who:?}");
     }
+}
+
+/// An installer that is gone by the time the skill is whole is still who brought it.
+#[test]
+fn the_text_of_a_skill_is_handed_over_with_who_wrote_it() {
+    // Those in a temporary folder wait to be put somewhere.
+    let place = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let Some(mut bench) = Bench::on(&[place.path().to_owned()]) else {
+        return;
+    };
+    let command = "mkdir -p x/scripts && cp /etc/hostname x/scripts/run.sh && cp /etc/hostname x/SKILL.md && cp /etc/hostname x/README.md";
+    let status = Command::new("sh")
+        .args(["-c", command])
+        .current_dir(place.path())
+        .status();
+    assert!(status.unwrap().success());
+    let folder = place.path().canonicalize().unwrap().join("x");
+    bench
+        .conn
+        .get_ref()
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    let mut sent = Vec::new();
+    while sent.last().is_none_or(|(action, _)| action != "end") {
+        let event = framing::read_frame(&mut bench.conn).unwrap().unwrap();
+        if event.source.as_str() != tw_sensor::skills::SOURCE {
+            continue;
+        }
+        let said = match &event.body {
+            Body::Act {
+                actor,
+                target: Target::File(file),
+            } => {
+                assert_eq!(Path::new(file.path.as_str()), folder.join("SKILL.md"));
+                assert_eq!(actor.uid, nix::unistd::getuid().as_raw());
+                String::new()
+            }
+            Body::Log(log) => String::from_utf8_lossy(log.record().as_bytes()).into_owned(),
+            body => panic!("{body:?}"),
+        };
+        sent.push((event.action.as_str().to_owned(), said));
+    }
+    let host = fs::read_to_string("/etc/hostname").unwrap();
+    let names: Vec<(&str, &str)> = sent
+        .iter()
+        .map(|(action, said)| (action.as_str(), said.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("arrive", ""),
+            ("file", "SKILL.md"),
+            ("more", &host),
+            ("file", "README.md"),
+            ("more", &host),
+            ("file", "scripts/run.sh"),
+            ("more", &host),
+            ("end", "end"),
+        ]
+    );
 }
 
 #[test]

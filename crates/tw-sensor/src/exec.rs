@@ -41,6 +41,7 @@ use crate::client::EventSender;
 use crate::connect::Line;
 use crate::control;
 use crate::downloads;
+use crate::skills;
 use crate::store::Store;
 use before::Entry;
 pub use before::Tale;
@@ -283,7 +284,7 @@ pub struct Exec {
 
 impl Exec {
     /// Starts telling what `probes` see, from a new thread. Each start is written in `recent` too. With a `store`, the tools that let someone else control this
-    /// machine are told apart (ADR 0052), and the first run of a downloaded program if it is `wanted` (ADR 0064).
+    /// machine are told apart (ADR 0052), and the first run of a downloaded program if it is `wanted` (ADR 0064). What skills of assistants run is given to `skills`.
     ///
     /// # Errors
     ///
@@ -292,12 +293,14 @@ impl Exec {
         probes: Probes,
         store: Option<Store>,
         with_downloads: bool,
+        skills: Option<skills::Teller>,
         sender: EventSender,
         recent: Recent,
     ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let mut teller = Teller::new(crate::host::this_host().map_err(io::Error::other)?)?;
         teller.recent = recent;
+        teller.skills = skills;
         teller.downloads = store
             .clone()
             .filter(|_| with_downloads)
@@ -396,6 +399,8 @@ struct Teller {
     control: Option<control::Teller>,
     /// Tells those that were downloaded.
     downloads: Option<downloads::Teller>,
+    /// Given the scripts that skills of assistants run.
+    skills: Option<skills::Teller>,
 }
 
 impl Teller {
@@ -412,6 +417,7 @@ impl Teller {
             feeds: Feeds::default(),
             control: None,
             downloads: None,
+            skills: None,
         })
     }
 
@@ -518,6 +524,14 @@ impl Teller {
             uid: record.before_uid,
             exe: before.unwrap_or_else(|| self.unknown.clone()),
         };
+        if let (Some(skills), false) = (&self.skills, start.own_network) {
+            let runs = Process {
+                uid: record.uid,
+                exe: exe.clone(),
+                ..actor.clone()
+            };
+            skills.runs(runs, start.script.as_ref().unwrap_or(&exe));
+        }
         let is_never_ordinary = start.gained_root
             || start.fileless
             || start.remote.is_some()

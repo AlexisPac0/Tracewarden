@@ -33,6 +33,7 @@ use crate::exec::{Recent, UNKNOWN};
 use crate::noise;
 use crate::reserve::Reserves;
 use crate::scripts;
+use crate::skills;
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "fanotify.writes";
@@ -128,7 +129,7 @@ pub struct Writes {
 }
 
 impl Writes {
-    /// Starts reading what `closings` tells, from a new thread. `recent` says what a process was after its end.
+    /// Starts reading what `closings` tells, from a new thread. `recent` says what a process was after its end. Skills of assistants that are written are given to `skills`.
     ///
     /// # Errors
     ///
@@ -137,6 +138,7 @@ impl Writes {
         config: WritesConfig,
         closings: Closings,
         recent: Recent,
+        skills: Option<skills::Teller>,
         sender: EventSender,
     ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
@@ -150,6 +152,7 @@ impl Writes {
             recent,
             sender,
             reserves: Reserves::default(),
+            skills,
             warned: None,
         };
         let stopping = Arc::clone(&stop);
@@ -196,6 +199,7 @@ struct Teller {
     sender: EventSender,
     /// What is left to each user.
     reserves: Reserves,
+    skills: Option<skills::Teller>,
     /// When it was last said that some were missed.
     warned: Option<Instant>,
 }
@@ -230,6 +234,10 @@ impl Teller {
         let Some(path) = path_of(file) else {
             return;
         };
+        if self.skills.is_some() && skills::Teller::wants(&path) {
+            self.skill(event, file, path);
+            return;
+        }
         let name = path.file_name().map(readable).unwrap_or_default();
         if !noise::has_a_promise(&name) {
             return;
@@ -246,24 +254,10 @@ impl Teller {
         let Ok(owner) = fstat(file).map(|meta| meta.st_uid) else {
             return;
         };
-        let was = match running {
-            Some(_) => None,
-            None => self.gone(pid),
-        };
-        let user = running.as_ref().map(|running| running.user);
-        let user = user.or(was.as_ref().map(|was| was.uid)).unwrap_or(owner);
-        if !self.reserves.take(user) {
+        let actor = self.who(pid, running, owner);
+        if !self.reserves.take(actor.uid) {
             return;
         }
-        let actor = match running {
-            Some(running) => self.actor(pid, &running),
-            None => was.unwrap_or_else(|| Process {
-                pid,
-                ppid: None,
-                uid: owner,
-                exe: self.unknown.clone(),
-            }),
-        };
         let Ok(path) = FilePath::new(readable(path.as_os_str())) else {
             return;
         };
@@ -288,6 +282,34 @@ impl Teller {
             caused_by: None,
             seals: Vec::new(),
         });
+    }
+
+    /// The text of a skill was written at `path`.
+    fn skill(&mut self, event: &FanotifyEvent, file: BorrowedFd<'_>, path: PathBuf) {
+        let pid = u32::try_from(event.pid()).unwrap_or(0);
+        let running = Running::of(pid);
+        let Ok(owner) = fstat(file).map(|meta| meta.st_uid) else {
+            return;
+        };
+        let actor = self.who(pid, running, owner);
+        let parent = actor.ppid.unwrap_or_default();
+        let script = scripts::of(&self.recent, pid, parent, &actor.exe);
+        if let Some(skills) = &self.skills {
+            skills.arrives(path, actor, script);
+        }
+    }
+
+    /// Who the process `pid` is, or was. If nobody knows, all that is said is that the file is one of `owner`.
+    fn who(&mut self, pid: u32, running: Option<Running>, owner: u32) -> Process {
+        match running {
+            Some(running) => self.actor(pid, &running),
+            None => self.gone(pid).unwrap_or_else(|| Process {
+                pid,
+                ppid: None,
+                uid: owner,
+                exe: self.unknown.clone(),
+            }),
+        }
     }
 
     /// Who wrote the file.

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
-use std::fs::{self, File};
+use std::fs::{self, File, Metadata};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,6 +23,7 @@ use super::witness;
 use crate::client::EventSender;
 use crate::noise;
 use crate::reserve::Reserves;
+use crate::skills;
 use crate::store::Store;
 
 /// The `source` of every event of this module.
@@ -70,12 +71,16 @@ pub struct Homes {
 }
 
 impl Homes {
-    /// Starts to look, from a new thread. The list goes in `store`.
+    /// Starts to look, from a new thread. The list goes in `store`. Skills of assistants that are written are given to `skills`.
     ///
     /// # Errors
     ///
     /// Fails if the thread cannot be started.
-    pub fn start(store: Store, sender: EventSender) -> io::Result<Self> {
+    pub fn start(
+        store: Store,
+        skills: Option<skills::Teller>,
+        sender: EventSender,
+    ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let (heard, changes) = channel();
         let watcher = notify::recommended_watcher(move |change| {
@@ -99,6 +104,7 @@ impl Homes {
             list: String::new(),
             waiting: HashMap::new(),
             reserves: Reserves::default(),
+            skills,
             warned: None,
         };
         let stopping = Arc::clone(&stop);
@@ -137,6 +143,13 @@ impl Drop for Homes {
 struct Home {
     path: PathBuf,
     uid: u32,
+}
+
+/// The home of each person of this machine, with the number of its owner. None if Windows does not say.
+#[must_use]
+pub fn of_people() -> Vec<(PathBuf, u32)> {
+    let homes = homes().unwrap_or_default().into_iter();
+    homes.map(|home| (home.path, home.uid)).collect()
 }
 
 /// The homes of the people of this machine, as Windows knows them.
@@ -180,6 +193,7 @@ struct Looker {
     /// The files that changed, and when to read each.
     waiting: HashMap<PathBuf, Instant>,
     reserves: Reserves,
+    skills: Option<skills::Teller>,
     /// When it was last said that some were missed.
     warned: Option<Instant>,
 }
@@ -249,7 +263,17 @@ impl Looker {
                     there.insert(entry.path(), meta.created().ok());
                 }
             }
+            // Those of assistants are among the folders that are left out.
+            if self.skills.is_some() {
+                for place in tw_os::skills::places(&home.path) {
+                    if let Some(meta) = fs::symlink_metadata(&place).ok().filter(Metadata::is_dir) {
+                        there.insert(place, meta.created().ok());
+                    }
+                }
+            }
         }
+        // What is there at the start is looked at by the source of the skills.
+        let is_first = self.watched.is_empty();
         let gone: Vec<PathBuf> = self
             .watched
             .iter()
@@ -267,12 +291,42 @@ impl Looker {
             }
             match self.watcher.watch(&path, RecursiveMode::Recursive) {
                 Ok(()) => {
+                    // The first skill of an assistant comes with its folder, and those of a project with it, before we follow it.
+                    if !is_first {
+                        self.skills_in(&path);
+                    }
                     self.watched.insert(path, made);
                 }
                 Err(error) => {
                     tracing::warn!(path = %path.display(), %error, "files encrypted there are not seen");
                 }
             }
+        }
+    }
+
+    /// Hands over the skills that are in a folder that we did not follow.
+    fn skills_in(&self, folder: &Path) {
+        /// Most skills that come at once.
+        const MOST: usize = 50;
+        for skill in tw_os::skills::in_folder(folder, MOST) {
+            let text = skill.join(tw_os::skills::TEXT);
+            if skills::Teller::wants(&text) {
+                self.skill(text);
+            }
+        }
+    }
+
+    /// The text of a skill was written at `path`. Windows does not say by whom.
+    fn skill(&self, path: PathBuf) {
+        let home = self.homes.iter().find(|home| path.starts_with(&home.path));
+        if let (Some(skills), Some(home)) = (&self.skills, home) {
+            let actor = Process {
+                pid: 0,
+                ppid: None,
+                uid: home.uid,
+                exe: self.unknown.clone(),
+            };
+            skills.arrives(path, actor, None);
         }
     }
 
@@ -331,6 +385,10 @@ impl Looker {
         }
         let due = Instant::now() + DELAY;
         for path in change.paths {
+            if self.skills.is_some() && skills::Teller::wants(&path) {
+                self.skill(path);
+                continue;
+            }
             let promises = path
                 .file_name()
                 .is_some_and(|name| noise::has_a_promise(&name.to_string_lossy()));
@@ -480,7 +538,7 @@ fn decoys_of(home: &Path, called: &mut Called) -> Vec<PathBuf> {
 }
 
 /// Whether it may be a decoy, and can be read without fetching it from a cloud.
-fn is_small(meta: &fs::Metadata) -> bool {
+fn is_small(meta: &Metadata) -> bool {
     meta.is_file() && meta.len() <= tw_deception::MOST_BYTES && witness::is_here(meta)
 }
 

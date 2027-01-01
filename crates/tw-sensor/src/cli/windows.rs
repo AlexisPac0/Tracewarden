@@ -11,7 +11,7 @@ use crate::store::DEFAULT_STATE_DIR;
 pub const USAGE: &str = "\
 Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-eventlog] [--no-homes]
                  [--no-ports] [--no-connections] [--no-listeners] [--no-extensions]
-                 [--no-firewall] [--no-detour] [--no-work] [--no-downloads] [--no-typed]
+                 [--no-firewall] [--no-detour] [--no-work] [--no-downloads] [--no-skills] [--no-typed]
                  [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
@@ -35,6 +35,7 @@ Options:
                        site, proxies, servers of names, and the file that says where sites are
   --no-work            do not look at who keeps the processor busy, as a miner does
   --no-downloads       do not tell the first run of a downloaded program
+  --no-skills          do not look at the skills that coding assistants follow
   --no-typed           do not look at what is typed in PowerShell. Only a line that fetches and
                        runs something, or that hides what it does, is ever told
   --heartbeat-secs N   seconds between heartbeat events, 1 to 3600 (default 5)
@@ -69,6 +70,8 @@ pub struct Options {
     pub work: bool,
     /// Tells the first run of a downloaded program.
     pub downloads: bool,
+    /// Whether to look at the skills that coding assistants follow.
+    pub skills: bool,
     /// Whether to look at what is typed in PowerShell.
     pub typed: bool,
     /// Interval between heartbeats.
@@ -90,6 +93,7 @@ impl Default for Options {
             detour: true,
             work: true,
             downloads: true,
+            skills: true,
             typed: true,
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
         }
@@ -118,6 +122,7 @@ impl Options {
             "--no-detour" => self.detour = false,
             "--no-work" => self.work = false,
             "--no-downloads" => self.downloads = false,
+            "--no-skills" => self.skills = false,
             "--no-typed" => self.typed = false,
             _ => return Ok(false),
         }
