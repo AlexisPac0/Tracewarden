@@ -407,3 +407,15 @@ pub fn packages() -> Result<Option<view::PackagesView>, Failure> {
 pub fn update_packages() -> Result<(), Failure> {
     packages::update().map(drop).map_err(Failure::other)
 }
+
+/// Whether that list is downloaded each day, by what shows the notifications (ADR 0070).
+#[tauri::command(async)]
+pub fn packages_daily() -> bool {
+    packages::daily::is_on()
+}
+
+/// Has it downloaded each day, or not any more, as the user asked.
+#[tauri::command(async)]
+pub fn choose_packages_daily(on: bool) -> Result<(), Failure> {
+    packages::daily::choose(on).map_err(Failure::other)
+}

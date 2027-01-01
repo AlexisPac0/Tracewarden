@@ -348,9 +348,10 @@ Nothing is deleted. `tracewarden clean` lists what was set aside, and `traceward
 ```sh
 tracewarden packages --update   # downloads the list of today, about 2 MB, then compares
 tracewarden packages            # compares, and opens no connection
+tracewarden packages --daily on # downloads it each day while your session is open, and tells you if one that you have was added to it
 ```
 
-It is the only command that opens a connection, and only with `--update`. The list comes from the page of this project on GitHub, that makes it each night from the public data of [OSV](https://osv.dev). **Nothing about your machine is sent**: the comparison is made on it. The application has the same in *My PC now*.
+Nothing else in Tracewarden opens a connection, and nothing is downloaded unless you ask. With `--daily on`, what shows the notifications does it; `--daily off` stops it. Once a list is there, each package is also compared with it as it is installed (TW-SUP-001). The list comes from the page of this project on GitHub, that makes it each night from the public data of [OSV](https://osv.dev). **Nothing about your machine is sent**: the comparison is made on it. The application has the same in *My PC now*.
 See `tracewarden learn malicious-packages`.
 
 ## Cutting the network

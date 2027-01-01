@@ -420,6 +420,10 @@ export type Api = {
   packages(): Promise<Packages | null>;
   /** Downloads the list. Nothing about this machine is sent. */
   updatePackages(): Promise<void>;
+  /** Whether it is downloaded each day, by what shows the notifications. */
+  packagesDaily(): Promise<boolean>;
+  /** Has it downloaded each day, or not any more. */
+  choosePackagesDaily(on: boolean): Promise<void>;
   /** Has these programs stopped for real, or only told. The desktop asks for the password of an administrator. */
   chooseStopping(threats: ThreatName[], real: boolean): Promise<void>;
 };
@@ -453,6 +457,8 @@ export const tauri: Api = {
   putBack: (id) => invoke("put_back", { id }),
   packages: () => invoke("packages"),
   updatePackages: () => invoke("update_packages"),
+  packagesDaily: () => invoke("packages_daily"),
+  choosePackagesDaily: (on) => invoke("choose_packages_daily", { on }),
   chooseStopping: (threats, real) => invoke("choose_stopping", { threats, real }),
 };
 

@@ -437,6 +437,9 @@ const en = {
     done: "What this PC could read when it was installed is no secret any more. The sheet says what to change, and in which order.",
     oneVersion: "this version only",
     next: "What to do",
+    daily: "Download the list each day, and tell me",
+    dailyMeans:
+      "One that is on it is then told as soon as it is installed, and so is one that you have and that is added to it. About 2 MB a day, while your session is open, and nothing is sent.",
   },
   projects: "Projects and skills",
   projectsNote:
@@ -987,6 +990,9 @@ const fr: Text = {
     done: "Ce que ce PC pouvait lire quand il a été installé n’est plus secret. La fiche dit quoi changer, et dans quel ordre.",
     oneVersion: "cette version seulement",
     next: "Que faire",
+    daily: "Télécharger la liste chaque jour, et me prévenir",
+    dailyMeans:
+      "Un paquet de la liste est alors signalé dès qu’il est installé, et l’un des tiens dès qu’il y est ajouté. Environ 2 Mo par jour, quand ta session est ouverte, et rien n’est envoyé.",
   },
   projects: "Projets et skills",
   projectsNote:

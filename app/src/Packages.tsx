@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Packages as Answer, Api } from "./api";
 import { Trouble, useAct } from "./Normal";
 import { useText } from "./text";
 import { when } from "./time";
 
 type Props = {
-  api: Pick<Api, "packages" | "updatePackages">;
+  api: Pick<Api, "packages" | "updatePackages" | "packagesDaily" | "choosePackagesDaily">;
   /** Opens the sheet on what to do. */
   read: (topic: string) => void;
   now: number;
@@ -18,7 +18,19 @@ export function Packages({ api, read, now }: Props) {
   // `null` once we know that there is no list.
   const [answer, setAnswer] = useState<Answer | null>();
   const [downloads, setDownloads] = useState(false);
+  const [isDaily, setIsDaily] = useState(false);
   const { waiting, trouble, run } = useAct();
+  useEffect(() => {
+    let left = false;
+    // Off is what it is for nearly everyone.
+    api.packagesDaily().then(
+      (on) => left || setIsDaily(on),
+      () => {},
+    );
+    return () => {
+      left = true;
+    };
+  }, [api]);
   const look = async () => setAnswer(await api.packages());
   const check = () => {
     setDownloads(false);
@@ -30,6 +42,21 @@ export function Packages({ api, read, now }: Props) {
       async () => {
         await api.updatePackages();
         await look();
+      },
+      () => {},
+    );
+  };
+  const choose = (on: boolean) => {
+    setDownloads(on);
+    run(
+      async () => {
+        await api.choosePackagesDaily(on);
+        setIsDaily(on);
+        // That of today is of use now.
+        if (on && (!answer || answer.is_old)) {
+          await api.updatePackages();
+          await look();
+        }
       },
       () => {},
     );
@@ -62,6 +89,18 @@ export function Packages({ api, read, now }: Props) {
           </button>
         )}
       </div>
+      <label className="choice">
+        <input
+          type="checkbox"
+          checked={isDaily}
+          disabled={waiting}
+          onChange={(event) => choose(event.target.checked)}
+        />
+        <span>
+          <strong>{words.daily}</strong>
+          <span className="quiet">{words.dailyMeans}</span>
+        </span>
+      </label>
       <Trouble trouble={trouble} command="tracewarden packages --update" />
     </section>
   );

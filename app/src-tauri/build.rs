@@ -30,6 +30,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "put_back",
         "packages",
         "update_packages",
+        "packages_daily",
+        "choose_packages_daily",
         "choose_stopping",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))?;

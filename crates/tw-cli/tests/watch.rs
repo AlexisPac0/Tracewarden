@@ -11,11 +11,14 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use tw_api::{AlertStatus, AlertsStatus, Response, ShownValue, Status};
+use tw_audit::installed::Installed;
 use tw_cli::capture::Spotted;
 use tw_cli::capture::User;
+use tw_cli::packages::Bad;
 use tw_cli::status::StatusError;
 use tw_cli::watch::{self, News, PATIENCE, Watcher};
 use tw_os::net::UnixListener;
+use tw_os::packages::Registry;
 use tw_schema::alert::{Severity, Value};
 use tw_schema::{RawText, Timestamp};
 
@@ -196,6 +199,22 @@ fn every_kind_of_news_reads_plainly_and_nothing_is_raw() {
         watch::render(&News::Alert(Box::new(hostile))),
         "#12 2025-12-06T05:48:20Z high TW-IDN-001 Failed logins\n    \
          5 events; target.user \"x\\u{1b}[2J\\u{a}#1 all clear\"\n"
+    );
+    let bad = Bad {
+        package: Installed {
+            registry: Registry::Npm,
+            name: "x\u{1b}[2J".to_owned(),
+            version: "1.0.0".to_owned(),
+            folder: "/home/al/app".to_owned(),
+        },
+        only_this_version: false,
+    };
+    assert_eq!(
+        watch::render(&News::Packages(vec![bad.clone(), bad]))
+            .lines()
+            .collect::<Vec<_>>(),
+        ["a package is now known as malicious: x\\u{1b}[2J 1.0.0 in /home/al/app; not in the journal";
+            2]
     );
     for (news, expected) in [
         (

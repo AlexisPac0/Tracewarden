@@ -60,3 +60,28 @@ it("says why the list could not be downloaded, and that the terminal can", async
   expect((await panel.findByRole("alert")).textContent).toContain("no network");
   expect(panel.getByText("tracewarden packages --update")).toBeTruthy();
 });
+
+it("has the list downloaded each day once the owner asks, and not before", async () => {
+  const choosePackagesDaily = vi.fn(async () => {});
+  const updatePackages = vi.fn(async () => {});
+  const packages = async () => ({ ...found, bad: [] });
+  const { user, panel } = await open({ packages, updatePackages, choosePackagesDaily });
+  const box = panel.getByRole("checkbox", { name: /Download the list each day/ }) as HTMLInputElement;
+  expect(box.checked).toBe(false);
+  expect(choosePackagesDaily).not.toHaveBeenCalled();
+  await user.click(box);
+  expect(choosePackagesDaily).toHaveBeenCalledWith(true);
+  expect(updatePackages).toHaveBeenCalledOnce();
+  expect(await panel.findByText("None is on the list.")).toBeTruthy();
+  expect(box.checked).toBe(true);
+  await user.click(box);
+  expect(choosePackagesDaily).toHaveBeenLastCalledWith(false);
+  expect(updatePackages).toHaveBeenCalledOnce();
+  expect(box.checked).toBe(false);
+});
+
+it("says so when it was already asked", async () => {
+  const { panel } = await open({ packagesDaily: async () => true });
+  const box = panel.getByRole("checkbox") as HTMLInputElement;
+  await vi.waitFor(() => expect(box.checked).toBe(true));
+});

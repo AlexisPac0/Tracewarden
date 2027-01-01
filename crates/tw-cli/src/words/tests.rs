@@ -1,6 +1,8 @@
 use std::path::Path;
 
+use tw_audit::installed::Installed;
 use tw_engine::{Firing, KeyValue, Signal, Together, TreeKind, load_tree};
+use tw_os::packages::Registry;
 use tw_schema::{Event, RawText, Timestamp};
 
 use super::*;
@@ -507,6 +509,32 @@ fn whoever_films_is_told_as_an_alert_is() {
         told.body.starts_with("~/film.py (python3.14), "),
         "{told:?}"
     );
+}
+
+#[test]
+fn packages_that_turned_out_bad_are_told_together() {
+    let bad = |name: &str| Bad {
+        package: Installed {
+            registry: Registry::Npm,
+            name: name.to_owned(),
+            version: "1.0.0".to_owned(),
+            folder: format!("/home/alice/app/node_modules/{name}"),
+        },
+        only_this_version: false,
+    };
+    let told = french().packages(&[bad("chalk")]);
+    assert_eq!(
+        told.title,
+        "Un de tes paquets est maintenant connu comme malveillant"
+    );
+    let start = "« chalk 1.0.0 » (~/app/node_modules/chalk).\nCoupe le réseau";
+    assert!(told.body.starts_with(start), "{told:?}");
+    let all: Vec<Bad> = ["a", "b", "c", "d", "\u{202e}e"].map(bad).into();
+    let told = words(Language::English).packages(&all);
+    assert!(told.title.starts_with("5 of your packages are"), "{told:?}");
+    assert!(told.body.contains("/c), and 2 more.\n"), "{told:?}");
+    let told = french().packages(&all[4..]);
+    assert!(!told.body.contains('\u{202e}'), "{told:?}");
 }
 
 #[test]
