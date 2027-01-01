@@ -99,6 +99,7 @@ fn has_actor(category: Category) -> bool {
             | Category::Port
             | Category::Connection
             | Category::Control
+            | Category::Skill
     )
 }
 

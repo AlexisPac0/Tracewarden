@@ -9,8 +9,8 @@ use tw_schema::{
     Container, ContainerId, ControlTarget, Device, DeviceId, DeviceKind, Event, EventId, Extension,
     ExtensionId, FileChange, FileKind, FileMode, FilePath, FileState, FileTarget, Hostname,
     Keyword, Origin, Outcome, PortTarget, Privilege, Process, ProcessTarget, Protocol, RawText,
-    Remote, RequestUri, Secret, Sign, Source, Start, SystemChange, SystemName, Target, Timestamp,
-    ToolName, Trace, UserName, WebRequest, Work,
+    Remote, RequestUri, Secret, Sign, SkillTarget, Source, Start, SystemChange, SystemName, Target,
+    Timestamp, ToolName, Trace, Trap, UserName, WebRequest, Work,
 };
 
 use super::{Field, Value};
@@ -59,6 +59,11 @@ fn samples() -> Vec<(Category, Event)> {
             address: "2001:db8::1".parse().unwrap(),
             number: 5353,
             is_new: true,
+        }),
+        Target::Skill(SkillTarget {
+            path: FilePath::new("/home/a/.claude/skills/x").unwrap(),
+            trap: Trap::HiddenCode,
+            file: FilePath::new("/home/a/.claude/skills/x/run.mjs").unwrap(),
         }),
         Target::Control(ControlTarget {
             tool: ToolName::new("AnyDesk").unwrap(),
