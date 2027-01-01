@@ -9,6 +9,41 @@
       "what": "Projects hold settings for editors and assistants, that can run a command as soon as they are opened. A script right among them, where nobody looks, is how worms go from one project to the next.",
       "you": "Possibly, if you or your team put this script there, or if the project was made from a model that does."
     },
+    "TW-AI-004": {
+      "titles": {
+        "carried_packages": "A skill brings packages that nothing installed",
+        "fetched_and_run": "A skill has your assistant run what it fetches",
+        "hidden_code": "A skill of your assistant hides a program",
+        "unseen_text": "A skill tells your assistant things that you cannot see"
+      },
+      "facts": [
+        "{path:target.path}"
+      ],
+      "tip": "Do not let an assistant use it. Look at it in Tracewarden, or remove this folder.",
+      "what": "A skill teaches something to a coding assistant, which then does what it says, with your rights. False ones copy a known one and bring in a thief of passwords: in December 2026, about ten thousand of them were on one list. Honest ones nearly never have what this one has.",
+      "you": "Only if you write this skill yourself, and its packages are beside it while you work on it."
+    },
+    "TW-AI-005": {
+      "facts": [
+        "{path:target.path}",
+        "run by {program:actor.exe}"
+      ],
+      "tip": "Stop it now and cut the network, unless you know this skill. Then remove its folder.",
+      "what": "This skill looked like a trap, and something of it runs now: most likely, your assistant did what its text says. What comes in this way is nearly always a thief of passwords, and it needs a few seconds.",
+      "you": "Only if you know who made this skill, and why it has what Tracewarden told you about."
+    },
+    "TW-AI-006": {
+      "titles": {
+        "carried_program": "A skill of your assistant comes with a program",
+        "run_at_once": "A skill asks to be run as soon as it is installed"
+      },
+      "facts": [
+        "{path:target.path}"
+      ],
+      "tip": "Do you know who made it? If not, remove this folder before an assistant uses it.",
+      "what": "Your assistant does what a skill says, with your rights. Nobody can read a program as they read a script, and who is in a hurry does not want to be read. Some honest skills do one or the other, and so do false ones.",
+      "you": "Possibly, if you chose this skill from someone whose name you know."
+    },
     "TW-DEC-002": {
       "facts": [
         "By {path:actor.exe}",
@@ -1031,6 +1066,11 @@
       },
       "extension": {
         "_": "an extension was added to the browser"
+      },
+      "skill": {
+        "_": "has to do with a skill that looks like a trap",
+        "arrive": "writes a skill that looks like a trap",
+        "run": "runs from a skill that looks like a trap"
       },
       "changed": {
         "_": "the system was changed",

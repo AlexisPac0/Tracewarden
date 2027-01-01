@@ -58,7 +58,8 @@ export const worstFirst = (groups: readonly Group[]) =>
 export function about(alert: Alert, text: Text): string {
   const shown = ({ field, value }: Fact) => {
     if (field === "target.port_number") return text.port(value ?? "");
-    if (field === "target.what" || field === "target.origin") return text.values[value ?? ""] ?? value;
+    if (["target.what", "target.origin", "target.trap"].includes(field))
+      return text.values[value ?? ""] ?? value;
     // Python says nothing of what is done.
     if (field === "actor.exe" && value === alert.normal?.program) return alert.normal?.script ?? value;
     return value;

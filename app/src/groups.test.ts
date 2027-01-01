@@ -124,6 +124,7 @@ describe("each rule", () => {
       file_change: ["files", "programs"],
       control: ["network"],
       extension: ["programs"],
+      skill: ["programs"],
     };
     expect(lanes[category ?? ""]).toContain(laneOf(feature));
   });
@@ -149,6 +150,13 @@ it("an alert says what it is about, without the name of the action", () => {
   const values = { task_created: "a task was made" } as Record<string, string>;
   const made = alert({ facts: [{ field: "target.what", value: "task_created" }] });
   expect(about(made, { ...text, values })).toBe("a task was made");
+  const skill = [
+    { field: "target.path", value: "/home/al/.claude/skills/x" },
+    { field: "target.trap", value: "hidden_code" },
+  ];
+  expect(about(alert({ facts: skill }), { ...text, values: { hidden_code: "it hides a program" } })).toBe(
+    "/home/al/.claude/skills/x, it hides a program",
+  );
   // The number of a user says nothing to them.
   const files = [
     { field: "actor.uid", value: "1000" },

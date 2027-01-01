@@ -86,6 +86,9 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-025 | Command that a false page has people paste | P2 | ClickFix: it hides what it runs, leads to an address in digits, or says that one is no robot. In a terminal, in Win+R or in the bar of a folder (ADR 0059) |
 | TW-EXE-026 | First run of a downloaded program | P2 | Once for each, with the site that it comes from: false copies of known programs are how most thieves come in. On Windows, not one whose maker Windows knows (ADR 0064) |
 | TW-AI-002 | Booby-trapped project | P2 | A script right among the settings of an editor or an assistant was run: how the worms of 2026 go from one project to the next, each time one is opened. `tracewarden projects` says before what a project would run (ADR 0057) |
+| TW-AI-004 | Booby-trapped skill | P2 | What teaches something to a coding assistant, and hides a program, brings packages that nothing installed, runs what it fetches or has letters that nobody sees. Looked at when it is written, before an assistant reads it; `tracewarden projects` looks at all (ADR 0067) |
+| TW-AI-005 | Booby-trapped skill that runs | P2 | Something of a skill of TW-AI-004 runs: an assistant did as it was told. With the button that stops it (ADR 0067) |
+| TW-AI-006 | Skill with a program, or in a hurry | P2 | Some honest ones do, and false ones too: told once, for whoever installed it to know (ADR 0067) |
 | TW-FIL-001 | Watched files | P1 | Files that decide who gets in and what runs are compared with what they were every 10 seconds (ADR 0017); alerts on the settings no other rule is about |
 | TW-FIL-002 | Files compared with their packages | P1 | A replaced `ssh`, `ps` or library, a new setuid bit: `tracewarden verify` (ADR 0021) |
 | TW-FIL-004 | Who reads your secrets | P1 | The passwords and cookies of a browser opened by something else: what thieves of credentials do (ADR 0022, ADR 0034 on Windows) |

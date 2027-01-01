@@ -1,0 +1,18 @@
+# A skill is a text that tells an assistant how to do something, with scripts that it may run. In December 2026, thousands of false ones each hid a program (ADR 0067).
+# One in a thousand of the honest ones has one of these. TW-AI-005 has the same list.
+format = "tw.rule/3"
+id = "TW-AI-004"
+title = "A skill of an assistant looks like a trap"
+severity = "high"
+attack = ["T1195.001", "T1027"]         # Compromise Software Dependencies and Development Tools; Obfuscated Files or Information
+learn = "booby-trapped-skills"
+category = "skill"
+about = ["target.path", "target.trap", "target.file", "actor.exe"]
+
+[[match]]
+field = "action"
+in = ["arrive", "found"]
+
+[[match]]
+field = "target.trap"
+in = ["hidden_code", "carried_packages", "fetched_and_run", "unseen_text"]
