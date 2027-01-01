@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::read::Reader;
 use super::settings::Look;
+use super::skills::{self, Skills};
 use super::{Project, Projects};
 
 /// Deepest folder that is looked at, from the one that was asked for.
@@ -70,6 +71,7 @@ pub(super) fn look(folder: &Path, home: Option<&Path>) -> std::io::Result<Projec
     let mut all = Projects::default();
     let mut folders: Vec<(PathBuf, usize)> = vec![(reader.root().to_owned(), 0)];
     let mut seen = 0_u64;
+    let mut all_skills = Skills::new();
     while let Some((folder, depth)) = folders.pop() {
         if seen >= MOST_FOLDERS {
             all.is_cut = true;
@@ -97,27 +99,39 @@ pub(super) fn look(folder: &Path, home: Option<&Path>) -> std::io::Result<Projec
             MARKS.iter().any(|mark| mark.eq_ignore_ascii_case(name))
                 || name.ends_with(".code-workspace")
         });
+        names.sort_unstable();
+        let is_home = homes.contains(&folder);
+        skills::find(reader.root(), &folder, &names, is_home, &mut all_skills);
         if !is_project {
             continue;
         }
-        names.sort_unstable();
         all.looked_at += 1;
         let mut look = Look::new(&reader, &folder, &homes);
         look.all(&names);
-        all.unread.append(&mut look.unread);
-        let mut found = look.found;
-        if !found.is_empty() {
-            found.sort_by_key(|found| found.odd.is_empty());
-            all.projects.push(Project {
-                folder: shown(&folder),
-                found,
-            });
-        }
+        add(&mut all, &folder, look);
+    }
+    for (folder, tool) in all_skills {
+        all.skills += 1;
+        let mut look = Look::new(&reader, &folder, &homes);
+        look.skill(tool);
+        add(&mut all, &folder, look);
     }
     all.projects
         .sort_by(|a, b| (!a.is_odd(), &a.folder).cmp(&(!b.is_odd(), &b.folder)));
     all.unread.sort_by(|a, b| a.file.cmp(&b.file));
     Ok(all)
+}
+
+fn add(all: &mut Projects, folder: &Path, mut look: Look<'_>) {
+    all.unread.append(&mut look.unread);
+    let mut found = look.found;
+    if !found.is_empty() {
+        found.sort_by_key(|found| found.odd.is_empty());
+        all.projects.push(Project {
+            folder: shown(folder),
+            found,
+        });
+    }
 }
 
 /// A path as people write it: Windows adds a sign before those whose links were followed.

@@ -1,4 +1,5 @@
-//! What the projects of a folder would run by themselves, as soon as an editor or a coding assistant opens them (TW-AI-002, ADR 0057).
+//! What the projects of a folder would run by themselves, as soon as an editor or a coding assistant opens them (TW-AI-002, ADR 0057), and the skills that
+//! these assistants follow (TW-AI-004, ADR 0067).
 //!
 //! Nothing is run, and nothing is written. Every file is one that someone else may have made: each is read up to a size, and understood as its tool does, or said not
 //! to be.
@@ -6,6 +7,7 @@
 mod judge;
 mod read;
 mod settings;
+mod skills;
 mod walk;
 
 #[cfg(test)]
@@ -18,17 +20,20 @@ use serde::Serialize;
 /// What was found in a folder.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Projects {
-    /// The projects that run something by themselves: those with something odd come first. All text here comes from files: escape it before printing.
+    /// The projects that run something by themselves, and the skills that do or that look like a trap: those with something odd come first. All text here comes from files: escape it
+    /// before printing.
     pub projects: Vec<Project>,
     /// How many projects were looked at.
     pub looked_at: u64,
+    /// How many skills were.
+    pub skills: u64,
     /// The files that could not be understood, with why. Their tool may still read them.
     pub unread: Vec<Unread>,
     /// There were too many folders, and some were not looked at.
     pub is_cut: bool,
 }
 
-/// A folder with something that runs by itself.
+/// A folder with something that runs by itself: a project, or a skill.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Project {
     /// Where it is.
@@ -155,6 +160,10 @@ pub enum When {
     Install,
     /// Git looks at the project, which editors ask all the time.
     Git,
+    /// The assistant reads the skill: this runs before anyone is asked.
+    Loaded,
+    /// Nothing runs by itself: it comes with the skill, whose scripts the assistant runs.
+    Carried,
     /// Nothing runs: the assistant reads this text, and does what it says.
     Read,
     /// Nothing runs: it is a setting.
@@ -164,7 +173,10 @@ pub enum When {
 impl When {
     /// Whether opening the project is enough.
     const fn is_by_itself(self) -> bool {
-        matches!(self, Self::Opened | Self::Session | Self::Git)
+        matches!(
+            self,
+            Self::Opened | Self::Session | Self::Loaded | Self::Git
+        )
     }
 }
 
@@ -196,6 +208,14 @@ pub enum Odd {
     Invisible,
     /// The script that it runs was made so that nobody can read it.
     Unreadable,
+    /// A script holds a program written in a code, takes it out and runs it.
+    HiddenCode,
+    /// It comes with packages that nothing installed.
+    CarriedPackages,
+    /// It comes with a program, which cannot be read as a script can.
+    CarriedProgram,
+    /// It asks to run something as soon as it is installed.
+    RunAtOnce,
     /// What is said to the assistant goes to someone else.
     SentElsewhere,
     /// The assistant is told to do everything without asking.

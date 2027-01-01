@@ -27,6 +27,21 @@ impl Reader {
         &self.root
     }
 
+    /// How `path` starts, up to `most` bytes; `None` if it cannot be read.
+    pub(super) fn start(&self, path: &Path, most: usize) -> Option<Vec<u8>> {
+        let real = path.canonicalize().ok()?;
+        if !real.starts_with(&self.root) {
+            return None;
+        }
+        let file = open(&real).ok()?;
+        if !file.metadata().ok()?.is_file() {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        file.take(most as u64).read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    }
+
     /// The text of `path`; `None` if there is nothing.
     pub(super) fn text(&self, path: &Path) -> Result<Option<String>, Why> {
         let real = match path.canonicalize() {

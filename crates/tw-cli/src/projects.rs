@@ -49,11 +49,12 @@ pub fn is_clear(found: &Projects) -> bool {
 pub fn render_text(found: &Projects, all: bool) -> String {
     // Writing to a `String` cannot fail.
     let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "{} looked at. Nothing was run.",
-        plural(found.looked_at, "project", "projects")
-    );
+    let projects = plural(found.looked_at, "project", "projects");
+    let and_skills = match found.skills {
+        0 => String::new(),
+        count => format!(" and {}", plural(count, "skill", "skills")),
+    };
+    let _ = writeln!(out, "{projects}{and_skills} looked at. Nothing was run.");
     if found.is_cut {
         out.push_str(
             "There are too many folders here, and some were left out: give a smaller one.\n",
@@ -62,7 +63,7 @@ pub fn render_text(found: &Projects, all: bool) -> String {
     let (odd, plain): (Vec<_>, Vec<_>) =
         found.projects.iter().partition(|project| project.is_odd());
     if !odd.is_empty() {
-        out.push_str("\nTHESE LOOK LIKE TRAPS. Read the files before you open the project with an editor or an assistant.\n");
+        out.push_str("\nTHESE LOOK LIKE TRAPS. Read the files before you open the project with an editor or an assistant, or let one use the skill.\n");
     }
     for project in &odd {
         render_project(&mut out, project, all);
@@ -73,13 +74,13 @@ pub fn render_text(found: &Projects, all: bool) -> String {
             render_project(&mut out, project, all);
         }
     } else if !plain.is_empty() {
-        let count = plural(plain.len() as u64, "project runs", "projects run");
+        let count = plural(plain.len() as u64, "of them runs", "of them run");
         let _ = writeln!(
             out,
             "\n{count} something without being asked, and nothing in it looks odd: --all shows what."
         );
     }
-    if odd.is_empty() && plain.is_empty() && found.looked_at > 0 {
+    if odd.is_empty() && plain.is_empty() && found.looked_at + found.skills > 0 {
         out.push_str("\nNone runs anything by itself.\n");
     }
     if !found.unread.is_empty() {
@@ -111,7 +112,9 @@ fn render_project(out: &mut String, project: &Project, all: bool) {
         .filter(|found| all || !found.odd.is_empty())
     {
         let _ = writeln!(out, "    {}: {}", escape(&found.file), when(found));
-        let _ = writeln!(out, "      {}", escape(&found.text));
+        if !found.text.is_empty() {
+            let _ = writeln!(out, "      {}", escape(&found.text));
+        }
         for odd in &found.odd {
             let _ = writeln!(out, "      -> {}", why_odd(*odd));
         }
@@ -128,6 +131,8 @@ fn when(found: &Found) -> String {
         When::Container => format!("{who} runs this outside of the container"),
         When::Install => format!("{who} runs this when the packages are installed"),
         When::Git => format!("{who} runs this each time that it looks at the project"),
+        When::Loaded => format!("{who} runs this as soon as it reads the skill"),
+        When::Carried => "it comes with the skill".to_owned(),
         When::Read => format!("{who} reads this"),
         When::Setting => format!("a setting of {who}"),
     }
@@ -149,6 +154,14 @@ const fn why_odd(odd: Odd) -> &'static str {
         Odd::OutOfSight => "a part of it was pushed off the screen with spaces",
         Odd::Invisible => "it has letters that nobody sees",
         Odd::Unreadable => "it runs a script that was made so that nobody can read it",
+        Odd::HiddenCode => "it holds a program written in a code, takes it out and runs it",
+        Odd::CarriedPackages => {
+            "packages come with the skill, and nothing installed them: nobody reads what is in them"
+        }
+        Odd::CarriedProgram => {
+            "a program comes with the skill, and it cannot be read as a script can"
+        }
+        Odd::RunAtOnce => "it asks to run something as soon as it is installed",
         Odd::SentElsewhere => "what you say to the assistant would go to someone else",
         Odd::NeverAsks => "the assistant would do everything without asking you",
     }
@@ -195,6 +208,7 @@ mod tests {
                 project("/p/b", "npm ci", Vec::new()),
             ],
             looked_at: 3,
+            skills: 0,
             unread: vec![Unread {
                 file: "/p/c/.vscode/tasks.json".to_owned(),
                 why: Why::TooLarge,
@@ -210,7 +224,7 @@ mod tests {
         assert!(
             !short.contains("make")
                 && !short.contains("/p/b")
-                && short.contains("1 project runs something without being asked"),
+                && short.contains("1 of them runs something without being asked"),
             "{short}"
         );
         assert!(
