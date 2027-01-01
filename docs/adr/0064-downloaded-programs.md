@@ -22,6 +22,8 @@ TW-EXE-026, `medium`: a downloaded program runs for the first time. The event ha
 
 `tw-sensor` remembers each file with its size and when it was written, in `downloads.json`: the next version of a program is told again, and nothing else is. What was on the disk before Tracewarden first looked is noted and not told: an update of ours must not bring an alert for each tool of its user.
 
+Each start is looked at, even one that the journal leaves out because it repeats another within ten minutes ([ADR 0027](0027-which-programs-start.md)): another file can have taken the place of the first. That start is then told too, as the story needs it.
+
 ### What is downloaded
 
 - **On Windows**, what has the stream and comes from the Internet zone: programs, and also scripts and installers that a program of Windows opens, by the path in its command.

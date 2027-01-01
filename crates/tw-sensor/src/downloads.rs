@@ -3,7 +3,8 @@
 //! What sees programs start gives them here: [`crate::exec`] on Linux, and the script of `eventlog` on Windows. The file is looked at from another thread, as Windows takes a
 //! second to say who signed one.
 //!
-//! - **Once for each file**: what was told is kept, with its size and when it was written, so that the next version of a program is told again.
+//! - **Once for each file**: what was told is kept, with its size and when it was written, so that the next version of a program is told again. So each start is looked at, even
+//!   one that [`crate::exec`] does not tell because it repeats another: the file can be a new one.
 //! - What was there before we first looked is not news: it is noted, and not told.
 //! - Nothing is opened on Linux: only what a browser wrote beside the file is read.
 
@@ -53,6 +54,8 @@ struct Ran {
     worker: Worker,
     /// Whether it ran before we did.
     is_old: bool,
+    /// Its start, if it was not told because it repeats another. It is told after all if the file is new: the story of the alert needs it.
+    untold: Option<Box<Event>>,
 }
 
 /// What says that a file is the same as before.
@@ -173,15 +176,81 @@ impl Teller {
         Ok(Self(tell))
     }
 
-    /// `worker` starts, or ran before us if it `is_old`. What does not fit is not told: a build starts hundreds a second, and none of them was downloaded.
+    /// `worker` starts, or ran before us if it `is_old`.
+    #[cfg(any(windows, test))]
     pub(crate) fn starts(&self, worker: Worker, is_old: bool) {
-        let is_wanted = |path: &FilePath| downloads::is_someones(path.as_str());
-        if !worker.own_network
-            && (is_wanted(&worker.exe) || worker.script.as_ref().is_some_and(is_wanted))
-        {
-            let _ = self.0.try_send(Ran { worker, is_old });
+        self.look_at(Ran {
+            worker,
+            is_old,
+            untold: None,
+        });
+    }
+
+    /// `start` was just told.
+    #[cfg(unix)]
+    pub(crate) fn started(&self, start: Event) {
+        if let Some(worker) = worker_of(start) {
+            self.look_at(Ran {
+                worker,
+                is_old: false,
+                untold: None,
+            });
         }
     }
+
+    /// `start` is not told, as it repeats another.
+    #[cfg(unix)]
+    pub(crate) fn repeats(&self, start: Event) {
+        let untold = Some(Box::new(start.clone()));
+        if let Some(worker) = worker_of(start) {
+            self.look_at(Ran {
+                worker,
+                is_old: false,
+                untold,
+            });
+        }
+    }
+
+    /// Whether `exe`, that starts like this, can have been downloaded.
+    pub(crate) fn wants(exe: &FilePath, script: Option<&FilePath>, own_network: bool) -> bool {
+        let is_someones = |path: &FilePath| downloads::is_someones(path.as_str());
+        !own_network && (is_someones(exe) || script.is_some_and(is_someones))
+    }
+
+    /// What does not fit is not told: a build starts hundreds a second, and none of them was downloaded.
+    fn look_at(&self, ran: Ran) {
+        let Worker {
+            exe,
+            script,
+            own_network,
+            ..
+        } = &ran.worker;
+        if Self::wants(exe, script.as_ref(), *own_network) {
+            let _ = self.0.try_send(ran);
+        }
+    }
+}
+
+/// The program that `start` is about.
+#[cfg(unix)]
+fn worker_of(start: Event) -> Option<Worker> {
+    let Body::Act {
+        actor,
+        target: Target::Process(target),
+    } = start.body
+    else {
+        return None;
+    };
+    let args = target.argv.args().iter();
+    Some(Worker {
+        actor,
+        argv: args
+            .map(|arg| AsRef::<str>::as_ref(arg).to_owned())
+            .collect(),
+        exe: target.exe,
+        script: target.start.script,
+        own_network: target.start.own_network,
+    })
 }
 
 struct Looker<L> {
@@ -199,15 +268,23 @@ struct Looker<L> {
 impl<L: Look> Looker<L> {
     fn run(mut self, ran: &Receiver<Ran>) {
         while let Ok(ran) = ran.recv() {
-            if let Some(event) = self.event(ran) {
+            for event in self.events(ran) {
                 self.sender.send(&event);
             }
         }
     }
 
+    /// What to tell of it, in order: who started it comes first.
+    fn events(&mut self, mut ran: Ran) -> impl Iterator<Item = Event> + use<L> {
+        let untold = ran.untold.take();
+        let event = self.event(ran);
+        let untold = untold.filter(|_| event.is_some());
+        untold.map(|start| *start).into_iter().chain(event)
+    }
+
     /// What to tell of it, if it is new and was downloaded.
     fn event(&mut self, ran: Ran) -> Option<Event> {
-        let Ran { worker, is_old } = ran;
+        let Ran { worker, is_old, .. } = ran;
         // What an interpreter runs is what was downloaded.
         let paths = [worker.script.clone(), Some(worker.exe.clone())];
         let (path, origin) = paths.into_iter().flatten().find_map(|path| {
@@ -321,4 +398,4 @@ fn load(store: &Store) -> Known {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

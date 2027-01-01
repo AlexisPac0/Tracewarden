@@ -85,6 +85,25 @@ fn what_repeats_is_told_once_every_ten_minutes() {
 }
 
 #[test]
+fn what_repeats_in_the_folders_of_people_is_looked_at_each_time() {
+    let mut teller = teller();
+    let (downloads, mut next) = downloads::tests::heard();
+    teller.downloads = Some(downloads);
+    let now = Instant::now();
+    let game = || started("/home/a/Downloads/game", &["game"]);
+    let cc = || started("/usr/bin/cc", &["cc"]);
+
+    // What is told is given to it once it is sent.
+    assert!(teller.event(game(), now).is_some());
+    assert_eq!(next(), None);
+    assert!(teller.event(game(), now).is_none());
+    assert_eq!(next(), Some(("/home/a/Downloads/game".to_owned(), true)));
+    assert!(teller.event(cc(), now).is_some());
+    assert!(teller.event(cc(), now).is_none());
+    assert_eq!(next(), None);
+}
+
+#[test]
 fn what_is_never_ordinary_is_told_each_time() {
     let base = || started("/usr/bin/bash", &["sh"]);
     let remote = Some(("203.0.113.7".parse().unwrap(), 4444));
