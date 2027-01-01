@@ -31,6 +31,7 @@ mod process;
 mod sample;
 mod view;
 
+use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
 use std::sync::mpsc::SyncSender;
@@ -312,6 +313,8 @@ fn run(
 struct Running {
     state: RuleState,
     info: RuleInfo,
+    /// Whether another rule can be told in its place.
+    can_be_replaced: bool,
     /// Alerts raised, suppression alerts included.
     alerts: u64,
     held_back: u64,
@@ -325,6 +328,14 @@ struct Said {
     /// The alerts, each with whether its rule follows others.
     raised: Vec<(bool, Option<Alert>)>,
     banned: Vec<Ban>,
+}
+
+/// The rules that fired, among these signals.
+fn fired_in(signals: &[Signal]) -> impl Iterator<Item = RuleId> {
+    signals.iter().filter_map(|signal| match signal {
+        Signal::Fired(firing) => Some(firing.rule.clone()),
+        Signal::Again(_) | Signal::StateFull(_) => None,
+    })
 }
 
 struct Engine {
@@ -358,12 +369,18 @@ impl Engine {
             approvals,
             stories,
         } = setup;
+        let replaceable: HashSet<RuleId> = rules
+            .rules
+            .iter()
+            .flat_map(|loaded| loaded.rule.instead_of().iter().cloned())
+            .collect();
         let loaded: Vec<Running> = rules
             .rules
             .into_iter()
             .filter_map(|loaded| {
                 let info = RuleInfo::of(&loaded, &rules_dir)?;
                 Some(Running {
+                    can_be_replaced: replaceable.contains(loaded.rule.id()),
                     state: RuleState::new(loaded.rule),
                     info,
                     alerts: 0,
@@ -426,17 +443,36 @@ impl Engine {
         }
         self.pauses.observe(event, wall);
         let mut said = Said::default();
+        // Those that may not be told depend on what the others say.
+        let mut waiting = Vec::new();
         for position in 0..self.rules.len() {
-            let signals = self.rules[position].state.observe(event, wall);
-            self.take(position, signals, now, wall, &mut said);
+            let rule = &mut self.rules[position];
+            let signals = rule.state.observe(event, wall);
+            if rule.can_be_replaced {
+                said.fired.extend(fired_in(&signals));
+                waiting.push((position, signals));
+            } else {
+                self.take(position, signals, false, now, wall, &mut said);
+            }
         }
         let fired = std::mem::take(&mut said.fired);
-        for position in 0..self.rules.len() {
-            let state = &mut self.rules[position].state;
-            if state.follows(&fired) {
-                let signals = state.observe_cause(event, wall);
-                self.take(position, signals, now, wall, &mut said);
+        let mut followers = Vec::new();
+        let mut replaced: Vec<RuleId> = Vec::new();
+        for (position, rule) in self.rules.iter_mut().enumerate() {
+            if rule.state.follows(&fired) {
+                let signals = rule.state.observe_cause(event, wall);
+                if fired_in(&signals).next().is_some() {
+                    replaced.extend_from_slice(rule.state.rule().instead_of());
+                }
+                followers.push((position, signals));
             }
+        }
+        for (position, signals) in waiting {
+            let is_replaced = replaced.contains(self.rules[position].state.rule().id());
+            self.take(position, signals, is_replaced, now, wall, &mut said);
+        }
+        for (position, signals) in followers {
+            self.take(position, signals, false, now, wall, &mut said);
         }
         for (follows, alert) in said.raised {
             let Some(alert) = alert else {
@@ -461,11 +497,12 @@ impl Engine {
         }
     }
 
-    /// Decides what comes of the signals of the rule at `position`.
+    /// Decides what comes of the signals of the rule at `position`. One that `is_replaced` says nothing: another rule says more of the same event.
     fn take(
         &mut self,
         position: usize,
         signals: Vec<Signal>,
+        is_replaced: bool,
         now: Instant,
         wall: Timestamp,
         said: &mut Said,
@@ -480,6 +517,9 @@ impl Engine {
                     said.banned.extend(ban);
                     self.pauses
                         .fired(&rule.info.feature, &firing.key, &firing.who, wall);
+                    if is_replaced {
+                        continue;
+                    }
                     match self
                         .limits
                         .admit(position, firing.severity, &firing.key, now, wall)

@@ -56,21 +56,7 @@ impl After {
             return Err((start(raw.span()), message));
         }
         let table = raw.get_ref();
-        let names = table.rules.get_ref();
-        if names.is_empty() || names.len() > MAX_AFTER {
-            let message = format!("`rules` has 1 to {MAX_AFTER} IDs, found {}", names.len());
-            return Err((start(table.rules.span()), message));
-        }
-        let mut rules: Vec<RuleId> = Vec::with_capacity(names.len());
-        for name in names {
-            let at = start(name.span());
-            let rule = RuleId::new(name.get_ref()).map_err(|message| (at, message))?;
-            if rule == *id || rules.contains(&rule) {
-                let message = format!("{rule} is this rule, or is already in `rules`");
-                return Err((at, message));
-            }
-            rules.push(rule);
-        }
+        let rules = others(id, "rules", &table.rules)?;
         let within = parse_within(table.within.get_ref())
             .and_then(|within| {
                 // Older events never enter a window.
@@ -87,6 +73,30 @@ impl After {
     pub fn rules(&self) -> &[RuleId] {
         &self.rules
     }
+}
+
+/// The other rules that the rule `id` names in its list `list`.
+pub(crate) fn others(
+    id: &RuleId,
+    list: &str,
+    names: &Spanned<Vec<Spanned<String>>>,
+) -> Result<Vec<RuleId>, Refusal> {
+    let count = names.get_ref().len();
+    if count == 0 || count > MAX_AFTER {
+        let message = format!("`{list}` has 1 to {MAX_AFTER} IDs, found {count}");
+        return Err((Some(names.span().start), message));
+    }
+    let mut rules: Vec<RuleId> = Vec::with_capacity(count);
+    for name in names.get_ref() {
+        let at = Some(name.span().start);
+        let rule = RuleId::new(name.get_ref()).map_err(|message| (at, message))?;
+        if rule == *id || rules.contains(&rule) {
+            let message = format!("{rule} is this rule, or is already in `{list}`");
+            return Err((at, message));
+        }
+        rules.push(rule);
+    }
+    Ok(rules)
 }
 
 /// Whether the events of this category say who acted.

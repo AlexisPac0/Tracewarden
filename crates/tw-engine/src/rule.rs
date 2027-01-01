@@ -1,5 +1,5 @@
-//! A rule file in format `tw.rule/1`, decoded strictly (ADR 0012), in `tw.rule/2`, which adds `[after]` to it (ADR 0047), or in `tw.rule/3`, which adds `folder` and
-//! `extension` (ADR 0057).
+//! A rule file in format `tw.rule/1`, decoded strictly (ADR 0012), in `tw.rule/2`, which adds `[after]` to it (ADR 0047), in `tw.rule/3`, which adds `folder` and
+//! `extension` (ADR 0057), or in `tw.rule/4`, which adds `instead_of` (ADR 0069).
 //!
 //! Decoding reads the file twice: first only its `format`, so a file written for another
 //! version fails with an error naming that version, then the whole file, where any unknown key
@@ -13,7 +13,7 @@ use serde::de::IgnoredAny;
 use toml::Spanned;
 use tw_schema::{Category, Event};
 
-use crate::after::{After, RawAfter};
+use crate::after::{After, RawAfter, others};
 use crate::condition::{Condition, RawCondition, compile_all};
 use crate::count::{Count, RawCount, fields};
 use crate::error::{Refusal, RuleError, escape_message, quote};
@@ -22,9 +22,9 @@ use crate::field::SENSOR_SOURCE_PREFIX;
 use crate::meta::{LearnTopic, RuleId, Severity, Technique, check_description, check_title};
 use crate::sequence::{RawSequence, Sequence};
 
-/// The rule formats this build reads. Each has everything of the one before: the second adds `[after]`, the third the operators `folder` and `extension`. The first
-/// is frozen since 0.1.0, the second since 0.2.1.
-pub const RULE_FORMATS: [&str; 3] = ["tw.rule/1", "tw.rule/2", "tw.rule/3"];
+/// The rule formats this build reads. Each has everything of the one before: the second adds `[after]`, the third the operators `folder` and `extension`, the
+/// fourth `instead_of`. The first is frozen since 0.1.0, the second since 0.2.1, the third since 0.3.0.
+pub const RULE_FORMATS: [&str; 4] = ["tw.rule/1", "tw.rule/2", "tw.rule/3", "tw.rule/4"];
 
 /// Largest rule file, in bytes, checked before parsing.
 pub const MAX_RULE_FILE_BYTES: usize = 64 * 1024;
@@ -54,6 +54,8 @@ pub struct Rule {
     count: Option<Count>,
     sequence: Option<Sequence>,
     after: Option<After>,
+    /// The rules in whose place it is told.
+    instead_of: Vec<RuleId>,
 }
 
 /// Only the version, read before the rest of the file.
@@ -83,6 +85,7 @@ struct RawRule {
     count: Option<RawCount>,
     sequence: Option<Spanned<RawSequence>>,
     after: Option<Spanned<RawAfter>>,
+    instead_of: Option<Spanned<Vec<Spanned<String>>>>,
 }
 
 impl Rule {
@@ -124,7 +127,11 @@ impl Rule {
             let message = format!("`after` takes format = \"{}\"", RULE_FORMATS[1]);
             return Err(in_rule((start(table), message)));
         }
-        if format != RULE_FORMATS[2] {
+        if let (Some(list), true) = (&raw.instead_of, format != RULE_FORMATS[3]) {
+            let message = format!("`instead_of` takes format = \"{}\"", RULE_FORMATS[3]);
+            return Err(in_rule((start(list), message)));
+        }
+        if RULE_FORMATS[..2].contains(&format) {
             let steps = raw
                 .sequence
                 .iter()
@@ -147,6 +154,12 @@ impl Rule {
         if let (Some(table), true) = (&raw.after, raw.count.is_some() || raw.sequence.is_some()) {
             let message = "`after` is for a rule without `count` or `sequence`".to_owned();
             return Err((start(table), message));
+        }
+        let is_alone = raw.count.is_none() && raw.sequence.is_none() && raw.after.is_none();
+        if let (Some(list), false) = (&raw.instead_of, is_alone) {
+            let message =
+                "`instead_of` is for a rule without `count`, `sequence` or `after`".to_owned();
+            return Err((start(list), message));
         }
         if let (Some(about), true) = (&raw.about, raw.count.is_some() || raw.sequence.is_some()) {
             let message = "`about` is for a rule on single events: with `count` or `sequence`, \
@@ -184,6 +197,10 @@ impl Rule {
             Some(table) => Some(After::from_raw(&id, category, table)?),
             None => None,
         };
+        let instead_of = match &raw.instead_of {
+            Some(list) => others(&id, "instead_of", list)?,
+            None => Vec::new(),
+        };
         Ok(Self {
             id,
             title: raw.title.into_inner(),
@@ -199,6 +216,7 @@ impl Rule {
             count,
             sequence,
             after,
+            instead_of,
         })
     }
 
@@ -278,6 +296,12 @@ impl Rule {
     #[must_use]
     pub fn after(&self) -> Option<&After> {
         self.after.as_ref()
+    }
+
+    /// The rules in whose place this one is told: it reads the events on which one of them fires, and no other. Empty for a rule that stands alone.
+    #[must_use]
+    pub fn instead_of(&self) -> &[RuleId] {
+        &self.instead_of
     }
 
     /// Whether `event` matches: it has the rule's category, every `[[match]]` condition holds
