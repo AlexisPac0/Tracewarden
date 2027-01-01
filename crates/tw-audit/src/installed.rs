@@ -9,6 +9,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tw_os::packages::{Registry, of_python};
 
 #[cfg(test)]
 mod tests;
@@ -37,22 +38,12 @@ const LEFT_OUT: &[&str] = &[
     "WinSxS",
 ];
 
-/// Where packages come from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Registry {
-    /// The one of npm, for JavaScript.
-    Npm,
-    /// The Python Package Index.
-    Pypi,
-}
-
 /// A package that is installed. All of it comes from files that someone else may have written: escape it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Installed {
     /// Where it comes from.
     pub registry: Registry,
-    /// Its name; for Python, as [`plain`] writes it.
+    /// Its name; for Python, as [`tw_os::packages::plain`] writes it.
     pub name: String,
     /// Its version.
     pub version: String,
@@ -67,23 +58,6 @@ pub struct Packages {
     pub found: Vec<Installed>,
     /// There were too many folders, and some were not looked at.
     pub is_cut: bool,
-}
-
-/// The name of a package of Python, in the one way that all of its names stand for.
-#[must_use]
-pub fn plain(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    for c in name.chars() {
-        let c = if matches!(c, '-' | '_' | '.') {
-            '-'
-        } else {
-            c.to_ascii_lowercase()
-        };
-        if c != '-' || !out.ends_with('-') {
-            out.push(c);
-        }
-    }
-    out
 }
 
 /// The folders where packages are put for everyone.
@@ -135,10 +109,12 @@ pub fn installed(folders: &[PathBuf]) -> Packages {
             let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
                 continue;
             };
-            if let Some(package) = of_python(name) {
+            if let Some((name, version)) = of_python(name) {
                 all.found.push(Installed {
+                    registry: Registry::Pypi,
+                    name,
+                    version,
                     folder: folder.to_string_lossy().into_owned(),
-                    ..package
                 });
                 continue;
             }
@@ -192,21 +168,5 @@ fn of_npm(folder: &Path) -> Option<Installed> {
         name: said.name?,
         version: said.version.unwrap_or_default(),
         folder: folder.to_string_lossy().into_owned(),
-    })
-}
-
-/// The package of Python whose folder is called `name`: `requests-2.32.5.dist-info`.
-fn of_python(name: &str) -> Option<Installed> {
-    let rest = name
-        .strip_suffix(".dist-info")
-        .or_else(|| name.strip_suffix(".egg-info"))?;
-    let (name, version) = rest.split_once('-')?;
-    // An old one adds for which Python it is.
-    let version = version.split("-py").next().unwrap_or(version);
-    (!name.is_empty() && !version.is_empty()).then(|| Installed {
-        registry: Registry::Pypi,
-        name: plain(name),
-        version: version.to_owned(),
-        folder: String::new(),
     })
 }

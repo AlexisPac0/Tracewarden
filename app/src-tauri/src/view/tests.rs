@@ -362,8 +362,9 @@ fn what_happened_around_an_alert_is_told_in_order() {
 
 #[test]
 fn the_packages_on_the_list_are_shown_with_where_they_are() {
-    use tw_audit::installed::{Installed, Registry};
+    use tw_audit::installed::Installed;
     use tw_cli::packages::{Bad, Checked};
+    use tw_os::packages::Registry;
 
     let bad = |registry, name: &str, version: &str, folder: &str, only_this_version| Bad {
         package: Installed {

@@ -2,7 +2,6 @@
 //!
 //! **Nothing about this machine is sent.** The whole list is downloaded, when someone asks for it, and the comparison is made here. `curl`, that both systems have, fetches it.
 
-use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Read as _};
@@ -10,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde::Serialize;
-use tw_audit::installed::{self, Installed, Packages, Registry};
+use tw_audit::installed::{self, Installed, Packages};
+use tw_os::packages::{List, MOST_BYTES, Registry};
 use tw_schema::Timestamp;
 
 use crate::status::{escape, plural, to_json};
@@ -18,16 +18,6 @@ use crate::status::{escape, plural, to_json};
 /// Where the list is: `.github/workflows/lists.yml` makes it each day, from <https://osv.dev>.
 const ADDRESS: &str =
     "https://raw.githubusercontent.com/AlexisPac0/Tracewarden/lists/malicious-packages.txt";
-
-/// What its first line starts with, and what its last one is.
-const FORMAT: &str = "tw.packages/1 ";
-const END: &str = "end";
-
-/// Largest list. It has 6 MB in December 2026.
-const MOST_BYTES: u64 = 64 * 1024 * 1024;
-
-/// Fewest names of a list that makes sense: one that was emptied says that all is well.
-const FEWEST: usize = 1000;
 
 /// After how many days it is said to be old. New packages are found every day.
 const OLD: i128 = 3;
@@ -44,14 +34,6 @@ const FOLDER: &str = r"AppData\Local\Tracewarden";
 const CURL: &str = "/usr/bin/curl";
 #[cfg(windows)]
 const CURL: &str = r"C:\Windows\System32\curl.exe";
-
-/// The list of the malicious packages.
-#[derive(Debug)]
-pub struct List {
-    text: String,
-    made: Timestamp,
-    names: usize,
-}
 
 /// A package that is on the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -80,48 +62,16 @@ pub struct Checked {
     pub is_old: bool,
 }
 
-impl List {
-    /// Understands `text`.
-    fn new(text: String) -> Result<Self, String> {
-        let first = text.lines().next().unwrap_or_default();
-        let made = first
-            .strip_prefix(FORMAT)
-            .and_then(|made| serde_json::from_value(made.trim().into()).ok())
-            .ok_or("it is not a list of packages")?;
-        if text.lines().next_back() != Some(END) {
-            return Err("its end is missing".to_owned());
-        }
-        // The first line, the last one, and the name of each registry.
-        let names = text.lines().count().saturating_sub(4);
-        if names < FEWEST {
-            return Err(format!("it only has {names} names"));
-        }
-        Ok(Self { text, made, names })
+/// Reads the list at `path`.
+fn read(path: &Path) -> io::Result<Result<List, String>> {
+    let mut text = String::new();
+    fs::File::open(path)?
+        .take(MOST_BYTES + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > MOST_BYTES {
+        return Ok(Err("it is too long".to_owned()));
     }
-
-    /// Reads the one at `path`.
-    fn read(path: &Path) -> io::Result<Result<Self, String>> {
-        let mut text = String::new();
-        fs::File::open(path)?
-            .take(MOST_BYTES + 1)
-            .read_to_string(&mut text)?;
-        if text.len() as u64 > MOST_BYTES {
-            return Ok(Err("it is too long".to_owned()));
-        }
-        Ok(Self::new(text))
-    }
-
-    /// The names of `registry`, each alone or followed by a space and a version.
-    fn of(&self, registry: Registry) -> HashSet<&str> {
-        let name = match registry {
-            Registry::Npm => "npm:",
-            Registry::Pypi => "pypi:",
-        };
-        let lines = self.text.lines().skip_while(|line| *line != name).skip(1);
-        lines
-            .take_while(|line| !line.ends_with(':') && *line != END)
-            .collect()
-    }
+    Ok(List::new(text))
 }
 
 /// Compares `packages` with `list`.
@@ -145,9 +95,9 @@ fn compare(packages: Packages, list: &List, now: Timestamp) -> Checked {
         bad: bad.collect(),
         looked_at,
         is_cut: packages.is_cut,
-        list_made: list.made,
-        list_names: list.names,
-        is_old: now.as_unix_nanos() - list.made.as_unix_nanos() > OLD * DAY,
+        list_made: list.made(),
+        list_names: list.names(),
+        is_old: now.as_unix_nanos() - list.made().as_unix_nanos() > OLD * DAY,
     }
 }
 
@@ -182,7 +132,7 @@ impl From<String> for Trouble {
 pub fn check(folder: Option<&Path>, list: Option<&Path>) -> Result<Checked, Trouble> {
     let home = home()?;
     let path = list.map_or_else(|| home.join(FOLDER).join(FILE), Path::to_path_buf);
-    let list = match List::read(&path) {
+    let list = match read(&path) {
         Ok(list) => list,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Trouble::NoList),
         Err(error) => Err(error.to_string()),
@@ -211,7 +161,7 @@ pub fn update() -> Result<String, String> {
     let failed = |error: io::Error| format!("{}: {error}", folder.display());
     fs::create_dir_all(&folder).map_err(failed)?;
     let fetched = fetch(&new);
-    let list = fetched.and_then(|()| List::read(&new).map_err(failed)?);
+    let list = fetched.and_then(|()| read(&new).map_err(failed)?);
     let list = match list {
         Ok(list) => list,
         Err(why) => {
@@ -222,8 +172,8 @@ pub fn update() -> Result<String, String> {
     fs::rename(&new, &to).map_err(failed)?;
     Ok(format!(
         "The list of {} is there: {} malicious packages.\n",
-        day(list.made),
-        list.names
+        day(list.made()),
+        list.names()
     ))
 }
 
@@ -333,9 +283,9 @@ mod tests {
     use super::*;
 
     fn text(npm: &[&str], pypi: &[&str]) -> String {
-        let filler: Vec<String> = (0..FEWEST).map(|number| format!("zz-{number}")).collect();
+        let filler: Vec<String> = (0..1000).map(|number| format!("zz-{number}")).collect();
         format!(
-            "{FORMAT}2026-12-31T00:49:41Z\nnpm:\n{}\n{}\npypi:\n{}\n{END}\n",
+            "tw.packages/1 2026-12-31T00:49:41Z\nnpm:\n{}\n{}\npypi:\n{}\nend\n",
             npm.join("\n"),
             filler.join("\n"),
             pypi.join("\n")
@@ -397,24 +347,6 @@ mod tests {
         );
         assert!(said.contains("the list of 2026-12-31"));
         assert!(compare(Packages::default(), &list, at("2027-01-05T00:00:00Z")).is_old);
-    }
-
-    #[test]
-    fn a_list_that_was_cut_or_emptied_is_refused() {
-        let whole = text(&["a"], &["b"]);
-        assert_eq!(List::new(whole.clone()).unwrap().names, FEWEST + 2);
-        for (bad, why) in [
-            (String::new(), "not a list"),
-            ("<html>".to_owned(), "not a list"),
-            (whole.replace("\nend\n", "\n"), "its end"),
-            (
-                format!("{FORMAT}2026-12-31T00:49:41Z\nnpm:\npypi:\nend\n"),
-                "0 names",
-            ),
-        ] {
-            let said = List::new(bad).unwrap_err();
-            assert!(said.contains(why), "{said}");
-        }
     }
 
     #[test]
