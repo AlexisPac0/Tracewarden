@@ -12,7 +12,7 @@ use std::net::IpAddr;
 use tw_schema::{
     Action, Body, BrowserName, Category, CommandLine, ContainerId, CutText, Device, DeviceId,
     DeviceKind, Event, ExtensionId, FileKind, FilePath, Hostname, Keyword, MAX_ADDRESS, Origin,
-    Outcome, Privilege, RawText, RequestUri, Secret, Sign, Source, SystemName, Target, Trace,
+    Outcome, Privilege, RawText, RequestUri, Secret, Sign, Source, SystemName, Target, Trace, Trap,
     UserName, WebRequest, Work,
 };
 
@@ -77,6 +77,8 @@ pub(crate) enum Field {
     TargetId,
     TargetOrigin,
     TargetSeesAll,
+    TargetTrap,
+    TargetFile,
 }
 
 /// The value of a field in one event, borrowed from it.
@@ -121,7 +123,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 60] = [
+    pub(crate) const ALL: [Self; 62] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -182,6 +184,8 @@ impl Field {
         Self::TargetId,
         Self::TargetOrigin,
         Self::TargetSeesAll,
+        Self::TargetTrap,
+        Self::TargetFile,
     ];
 
     /// The field's path in the event's JSON.
@@ -240,6 +244,8 @@ impl Field {
             Self::TargetId => "target.id",
             Self::TargetOrigin => "target.origin",
             Self::TargetSeesAll => "target.sees_all",
+            Self::TargetTrap => "target.trap",
+            Self::TargetFile => "target.file",
             Self::TargetIs(kind) => match kind {
                 DeviceKind::Keyboard => "target.is.keyboard",
                 DeviceKind::Pointer => "target.is.pointer",
@@ -283,7 +289,7 @@ impl Field {
             Self::TargetSecret | Self::TargetScrambled => category == Category::File,
             Self::TargetPath => matches!(
                 category,
-                Category::File | Category::FileChange | Category::Extension
+                Category::File | Category::FileChange | Category::Extension | Category::Skill
             ),
             Self::TargetAfterKind | Self::TargetPrivilege => category == Category::FileChange,
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => !matches!(
@@ -312,6 +318,7 @@ impl Field {
                 Category::Device | Category::Port | Category::Connection | Category::Control
             ),
             Self::TargetTool | Self::TargetFound => category == Category::Control,
+            Self::TargetTrap | Self::TargetFile => category == Category::Skill,
             Self::TargetProtocol => matches!(category, Category::Port | Category::Connection),
             Self::TargetAddress | Self::TargetPortNumber => category == Category::Port,
             Self::TargetService
@@ -374,6 +381,7 @@ impl Field {
             | Self::TargetExe
             | Self::TargetPath
             | Self::TargetProgram
+            | Self::TargetFile
             | Self::TargetScript => {
                 Kind::Text(|v| FilePath::new(v).map(drop).map_err(|e| e.to_string()))
             }
@@ -459,6 +467,13 @@ impl Field {
                     format!("an extension comes from one of {names}")
                 })
             }),
+            Self::TargetTrap => Kind::Text(|v| {
+                let mut names = Trap::ALL.into_iter().map(Trap::as_str);
+                names.any(|name| name == v).then_some(()).ok_or_else(|| {
+                    let names = Trap::ALL.map(Trap::as_str).join(", ");
+                    format!("what makes a skill a trap is one of {names}")
+                })
+            }),
             Self::TargetTool => Kind::Text(|v| {
                 let mut names = tw_os::control::names();
                 let is_one = names.any(|name| name == v);
@@ -539,6 +554,7 @@ impl Field {
             | Self::TargetExe
             | Self::TargetPath
             | Self::TargetProgram
+            | Self::TargetFile
             | Self::TargetScript => PrefixUse::Path,
             _ => PrefixUse::Never,
         }
@@ -582,6 +598,10 @@ impl Field {
             Some(Target::Control(control)) => Some(control),
             _ => None,
         };
+        let skill = match event.target() {
+            Some(Target::Skill(skill)) => Some(skill),
+            _ => None,
+        };
         let start = match event.target() {
             Some(Target::Process(target)) => Some(&target.start),
             _ => None,
@@ -615,7 +635,7 @@ impl Field {
                 } => Some(text(target.path.as_ref())),
                 Body::FileChange(file) => Some(text(file.path.as_ref())),
                 Body::Extension(extension) => Some(text(extension.path.as_ref())),
-                _ => None,
+                _ => skill.map(|skill| text(skill.path.as_ref())),
             },
             Self::TargetSecret => match event.target() {
                 Some(Target::File(target)) => target.secret.map(|secret| text(secret.as_str())),
@@ -716,6 +736,8 @@ impl Field {
                     .and_then(|e| e.name.as_ref())
                     .or_else(|| system.and_then(|s| s.name.as_ref()).map(CutText::text)),
             ),
+            Self::TargetTrap => skill.map(|skill| text(skill.trap.as_str())),
+            Self::TargetFile => skill.map(|skill| text(skill.file.as_ref())),
             Self::TargetBrowser => extension.map(|e| text(e.browser.as_str())),
             Self::TargetId => extension.map(|e| text(e.id.as_str())),
             Self::TargetOrigin => extension.map(|e| text(e.origin.as_str())),

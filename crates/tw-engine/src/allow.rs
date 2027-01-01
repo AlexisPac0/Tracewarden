@@ -129,6 +129,8 @@ impl Allowed {
             Target::Connection(connection) => {
                 self.programs.has(&actor.exe) || self.programs.has(&connection.program)
             }
+            // Whoever writes a skill would have each of its changes told.
+            Target::Skill(skill) => self.programs.has(&skill.path),
             Target::Control(control) => {
                 let mut names = self.control.allow.iter();
                 names.any(|name| tw_os::control::is_a(&control.tool, name))
@@ -199,6 +201,21 @@ mod tests {
             "/usr/bin/bash",
             r#","remote_ip":"203.0.113.7""#
         )));
+    }
+
+    #[test]
+    fn the_skills_that_the_owner_writes_are_left_alone() {
+        let skill = |path: &str| {
+            let json = format!(
+                r#"{{"schema":"tw.event/6","id":"01JF7Q2X9M4K8T3V5B6N0P1R2S","time":"2027-01-01T22:51:02Z","host":"pc",
+                "source":"tw-core.skills","category":"skill","action":"arrive","actor":{{"pid":2,"ppid":1,"uid":1000,"exe":"/usr/bin/node"}},
+                "target":{{"path":"{path}","trap":"carried_program","file":"{path}/x"}},"container":null,"caused_by":null}}"#
+            );
+            Event::from_json(json.as_bytes()).unwrap()
+        };
+        let mine = Allowed::in_config("[programs]\nallow = [\"/home/a/my-skills\"]").unwrap();
+        assert!(mine.allows(&skill("/home/a/my-skills/audit")));
+        assert!(!mine.allows(&skill("/home/a/.claude/skills/audit")));
     }
 
     #[test]

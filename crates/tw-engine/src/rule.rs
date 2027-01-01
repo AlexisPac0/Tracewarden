@@ -356,6 +356,7 @@ fn category(word: &Spanned<String>) -> Result<Category, Refusal> {
         "port" => Ok(Category::Port),
         "connection" => Ok(Category::Connection),
         "control" => Ok(Category::Control),
+        "skill" => Ok(Category::Skill),
         "extension" => Ok(Category::Extension),
         "system" => Ok(Category::System),
         "log" => Err((
@@ -368,7 +369,7 @@ fn category(word: &Spanned<String>) -> Result<Category, Refusal> {
             start(word),
             format!(
                 "unknown `category` {}: one of process, file, authentication, \
-                 file_change, web_request, device, port, connection, control, extension, system",
+                 file_change, web_request, device, port, connection, control, skill, extension, system",
                 quote(other)
             ),
         )),
