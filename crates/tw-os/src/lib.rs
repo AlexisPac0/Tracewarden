@@ -21,6 +21,8 @@
 //! - [`firewall`]: which ones are on, and the commands that turn them off;
 //! - [`extensions`]: those of the browsers, and how each browser writes which ones it has;
 //! - [`downloads`]: whether a file was downloaded, and from where;
+//! - [`skills`]: what makes a skill of a coding assistant look like a trap;
+//! - [`unseen`]: letters that nobody sees;
 //! - [`xml`]: what Windows writes in XML;
 //! - [`host_name`], [`user_id`] and [`is_admin`].
 
@@ -49,8 +51,10 @@ mod sddl;
 pub mod seal;
 pub mod secrets;
 pub mod service;
+pub mod skills;
 pub mod stop;
 mod stopping;
+pub mod unseen;
 pub mod xml;
 
 #[cfg(unix)]

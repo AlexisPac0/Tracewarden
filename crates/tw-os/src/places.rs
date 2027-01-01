@@ -27,6 +27,8 @@ mod here {
     pub const DEVICES: &str = "/var/lib/tracewarden/devices.json";
     /// The extensions of the browsers.
     pub const EXTENSIONS: &str = "/var/lib/tracewarden/extensions.json";
+    /// The skills of assistants that look like traps.
+    pub const SKILLS: &str = "/var/lib/tracewarden/skills.json";
     /// What `tw-sensor` remembers: not where `tw-core` can write.
     pub const SENSOR_STATE: &str = "/var/lib/tracewarden-sensor";
     /// What an administrator set aside: only they write there (ADR 0063).
@@ -61,6 +63,8 @@ mod here {
     pub const DEVICES: &str = r"C:\ProgramData\Tracewarden\state\devices.json";
     /// The extensions of the browsers.
     pub const EXTENSIONS: &str = r"C:\ProgramData\Tracewarden\state\extensions.json";
+    /// The skills of assistants that look like traps.
+    pub const SKILLS: &str = r"C:\ProgramData\Tracewarden\state\skills.json";
     /// What `tw-sensor` remembers: not where `tw-core` can write.
     pub const SENSOR_STATE: &str = r"C:\ProgramData\Tracewarden\sensor-state";
     /// What an administrator set aside: only they write there (ADR 0063).
@@ -75,7 +79,7 @@ mod here {
 
 pub use here::{
     ACT_LOG, ACT_SOCKET, API_SOCKET, APPROVALS, ASIDE, BANS, CONFIG, CORE_LOG, DEVICES, EXTENSIONS,
-    JOURNAL, RULES, SENSOR_SOCKET, SENSOR_STATE, STOPPING,
+    JOURNAL, RULES, SENSOR_SOCKET, SENSOR_STATE, SKILLS, STOPPING,
 };
 
 /// The local socket of the window that this user has open; `None` if there is no folder that is theirs alone.

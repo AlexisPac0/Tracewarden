@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use tw_os::command::{self, odd::look_through};
 use tw_os::script;
+use tw_os::unseen::{hides_letters, is_never_typed};
 use tw_schema::Trace;
 
 use super::read::Reader;
@@ -70,9 +71,6 @@ const FAR: usize = 40;
 
 /// Longest line of a script that someone wrote.
 const LONGEST_LINE: usize = 50_000;
-
-/// Letters that nobody sees, in a row, that no language needs.
-const HIDDEN_IN_A_ROW: usize = 8;
 
 /// Most scripts of `package.json` that call each other.
 const MOST_CALLS: usize = 4;
@@ -376,35 +374,6 @@ fn is_pushed_away(text: &str) -> bool {
             return true;
         } else {
             spaces = 0;
-        }
-    }
-    false
-}
-
-/// Letters that change what is seen of a command, and that no keyboard has.
-const fn is_never_typed(c: char) -> bool {
-    matches!(c, '\u{200B}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{3164}')
-}
-
-/// Whether several letters that nobody sees follow each other: a text can be written with them, and an assistant reads it.
-fn hides_letters(text: &str) -> bool {
-    let is_hidden = |c: char| {
-        is_never_typed(c)
-            || matches!(c, '\u{00AD}' | '\u{115F}' | '\u{1160}' | '\u{180E}' | '\u{200C}'..='\u{200F}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{E0000}'..='\u{E01EF}')
-    };
-    let mut in_a_row = 0;
-    // The flags of England, Scotland and Wales are written this way.
-    let mut is_flag = false;
-    for c in text.chars() {
-        if is_hidden(c) {
-            in_a_row += 1;
-            if in_a_row >= HIDDEN_IN_A_ROW && !is_flag {
-                return true;
-            }
-            is_flag &= in_a_row <= HIDDEN_IN_A_ROW;
-        } else {
-            in_a_row = 0;
-            is_flag = c == '\u{1F3F4}';
         }
     }
     false
