@@ -1,3 +1,11 @@
 # A test that waits for ever must not hold the CI for hours.
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 3 }
+
+# Each of these sees what the others write on the same disk, and a flood takes what is left to tell for a user.
+[test-groups]
+one-disk = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = "package(tw-sensor) & binary(writes)"
+test-group = "one-disk"
