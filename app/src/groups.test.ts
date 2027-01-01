@@ -125,6 +125,7 @@ describe("each rule", () => {
       control: ["network"],
       extension: ["programs"],
       skill: ["programs"],
+      package: ["programs"],
     };
     expect(lanes[category ?? ""]).toContain(laneOf(feature));
   });

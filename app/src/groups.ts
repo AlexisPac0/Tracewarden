@@ -101,7 +101,7 @@ const SECRETS = [
 /** The lane where the events behind an alert are counted, as `tw_core::history` does. */
 export function laneOf(feature: string): Lane | undefined {
   if (LOGINS.includes(feature)) return "logins";
-  if (SECRETS.includes(feature) || (/^TW-(EXE|WIN|AI)-/.test(feature) && !STARTUP.includes(feature)))
+  if (SECRETS.includes(feature) || (/^TW-(EXE|WIN|AI|SUP)-/.test(feature) && !STARTUP.includes(feature)))
     return "programs";
   if (/^TW-(NET|SVC)-/.test(feature)) return "network";
   if (feature.startsWith("TW-PHY-")) return "devices";

@@ -172,6 +172,25 @@ fn a_skill_is_named_with_what_is_in_it() {
 }
 
 #[test]
+fn a_package_is_named_with_what_is_in_it() {
+    let package = "/home/alice/work/secret-project/node_modules/left";
+    let about = alert(vec![
+        words("target.name", "left@1.4.2"),
+        words("target.path", package),
+        words("target.trap", "hidden_code"),
+        words("target.file", &format!("{package}/setup.js")),
+    ]);
+    let text = told(&about);
+    assert!(
+        text.contains("target.name: left@1.4.2\ntarget.path: ~/…/node_modules/left\ntarget.trap: hidden_code\ntarget.file: …/setup.js\n"),
+        "{text}"
+    );
+    // The name of anything else may say what someone does.
+    let text = told(&alert(vec![words("target.name", "backup-of-alice")]));
+    assert!(text.contains("left out: target.name"), "{text}");
+}
+
+#[test]
 fn an_address_says_only_how_far_it_is() {
     for (ip, expected) in [
         ("203.0.113.7", "the Internet"),

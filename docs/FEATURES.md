@@ -104,8 +104,9 @@ Entries the code needed before the detailed tables were imported.
 | TW-FIL-021 | Wallet of cryptocurrency read | P2 | Programs such as Bitcoin Core or Electrum, and extensions such as MetaMask: nobody can give the money back (ADR 0055) |
 | TW-FIL-022 | Open session read | P2 | Discord, Telegram, Steam, Signal and Slack stay logged in thanks to a file: copied, it opens the account without a password (ADR 0055) |
 | TW-DEC-002 | Decoy opened | P2 | False passwords, a false key of a wallet and the false keys of a cloud, that `tracewarden decoys put` writes in the home: whoever opens one is searching (ADR 0056) |
-| TW-SUP-001 | Malicious packages | P2 | Those of npm and of Python that are installed, compared here with the list of the OpenSSF, about 250,000 names. Downloaded only when asked, and nothing is sent: `tracewarden packages` (ADR 0065) |
+| TW-SUP-001 | Malicious packages | P2 | Those of npm and of Python, compared here with the list of the OpenSSF, about 250,000 names: each as it is installed, and all with `tracewarden packages`. Downloaded only when asked, once or each day, and nothing is sent (ADR 0065, ADR 0070) |
 | TW-SUP-003 | Program of no package among those of the system | P2 | By hand, they go to `/usr/local`. `tracewarden hunt` |
+| TW-SUP-004 | Package that hides what it runs | P2 | What a package of npm runs when it is installed, or one of Python each time that it starts, cannot be read, or is fetched from elsewhere. Needs no list (ADR 0070) |
 | TW-NET-002 | New program that others can connect to | P1 | Told once for each port, with the program (ADR 0024, ADR 0037 on Windows). On a PC, the firewall often lets it in |
 | TW-NET-004 | Shell connected to another machine | P2 | A backdoor calls its owner more often than it waits: no box stops what goes out (ADR 0039) |
 | TW-NET-017 | Program that looks like a backdoor | P1 | `ncat`, a program in `/tmp`, or PowerShell on Windows, that waits for connections |

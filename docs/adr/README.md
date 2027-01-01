@@ -74,5 +74,6 @@ rejected. A decision is never edited after it is accepted: a new ADR supersedes 
 | [0067](0067-booby-trapped-skills.md) | Skills of assistants that are traps | Accepted |
 | [0068](0068-reporting-a-false-alarm.md) | Reporting a false alarm without telling who you are | Accepted |
 | [0069](0069-assistants-that-read-secrets.md) | Assistants that read secrets | Accepted |
+| [0070](0070-packages-as-they-are-installed.md) | Packages as they are installed | Accepted |
 
 Template for a new record: [0000-template.md](0000-template.md).

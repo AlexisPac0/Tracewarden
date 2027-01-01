@@ -482,6 +482,7 @@ It was opened from a terminal (/usr/bin/ptyxis), then a terminal (/usr/bin/bash)
                 "file",
                 "extension",
                 "skill",
+                "package",
                 "changed",
                 "alert",
                 "stopped",

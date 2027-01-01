@@ -1,0 +1,13 @@
+# What a package runs when it is installed compiles something or downloads a part, in plain words. Those of the worms of 2026 cannot be read, or fetch a program and run it (ADR 0070).
+format = "tw.rule/3"
+id = "TW-SUP-004"
+title = "A package hides what it runs when it is installed"
+severity = "high"
+attack = ["T1195.002", "T1027", "T1059.007"]   # Compromise Software Supply Chain; Obfuscated Files or Information; JavaScript
+learn = "malicious-packages"
+category = "package"
+about = ["target.name", "target.path", "target.trap", "target.file"]
+
+[[match]]
+field = "target.trap"
+in = ["hidden_code", "fetched_and_run"]

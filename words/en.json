@@ -798,6 +798,28 @@
       "what": "What Tracewarden stops by itself was chosen again: ransomware and thieves of passwords are stopped for real, or only told.",
       "you": "Yes, if you just did it. How it is now is in My PC now, under What is stopped by itself."
     },
+    "TW-SUP-001": {
+      "facts": [
+        "{text:target.name}",
+        "{path:target.path}"
+      ],
+      "tip": "Cut the network now. Then, from another device, change your tokens, keys and passwords.",
+      "what": "This package is on the public list of those that were made to do harm. What it does is often done while it is installed: it takes the tokens, keys and passwords that it can read, and sends them. Removing it is not enough.",
+      "you": "Only if you study malicious packages, on a machine that has nothing of yours."
+    },
+    "TW-SUP-004": {
+      "titles": {
+        "fetched_and_run": "A package fetches a program and runs it when it is installed",
+        "hidden_code": "A package hides what it runs when it is installed"
+      },
+      "facts": [
+        "{text:target.name}",
+        "{path:target.file}"
+      ],
+      "tip": "You do not know why it does this? Cut the network, and look at this file before you use the project.",
+      "what": "A package can run something when it is installed, or each time that Python starts. Honest ones compile or download a part, in plain words. This one is written so that nobody can read it, or runs what it fetches: that is how the worms of npm and PyPI take tokens and keys.",
+      "you": "Rarely: some makers of closed programs scramble what they publish. Ask yourself who made it, and since when it is known."
+    },
     "TW-SVC-001": {
       "facts": [
         "From {text:target.source_ip}",
@@ -1092,6 +1114,10 @@
         "_": "has to do with a skill that looks like a trap",
         "arrive": "writes a skill that looks like a trap",
         "run": "runs from a skill that looks like a trap"
+      },
+      "package": {
+        "_": "installs a package that looks like a trap",
+        "known_malicious": "installs a package known as malicious"
       },
       "changed": {
         "_": "the system was changed",

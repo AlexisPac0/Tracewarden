@@ -200,8 +200,8 @@ fn name_of_the_system() -> Option<String> {
 struct Mask {
     /// The names of people that the alert has.
     people: Vec<String>,
-    /// The skill that it is about.
-    skill: Option<String>,
+    /// The folder of the skill or of the package that it is about.
+    trap: Option<String>,
 }
 
 impl Mask {
@@ -221,17 +221,21 @@ impl Mask {
             .collect();
         people.sort_by_key(|name| std::cmp::Reverse(name.len()));
         people.dedup();
-        let is_a_skill = all().any(|value| value.field == "target.trap");
-        let skill = all().find(|value| is_a_skill && value.field == "target.path");
+        let is_a_trap = all().any(|value| value.field == "target.trap");
+        let trap = all().find(|value| is_a_trap && value.field == "target.path");
         Self {
             people,
-            skill: skill.and_then(text),
+            trap: trap.and_then(text),
         }
     }
 
     /// What is said of `value`; `None` if it is left out.
     fn value(&self, value: &ShownValue) -> Option<String> {
-        let said = Said::of(&value.field);
+        let said = match &*value.field {
+            // That of a package, which others can install too. Elsewhere, it may say what someone does.
+            "target.name" if self.trap.is_some() => Said::Whole,
+            field => Said::of(field),
+        };
         let text = match &value.value {
             Value::Absent => return None,
             Value::Integer(number) => match said {
@@ -257,12 +261,12 @@ impl Mask {
         }
     }
 
-    /// A file. The name of a skill is one that others know, and so is what is in it.
+    /// A file. The name of a skill or of a package is one that others know, and so is what is in it.
     fn file(&self, path: &str) -> String {
-        let Some(skill) = &self.skill else {
+        let Some(trap) = &self.trap else {
             return self.path(path, false);
         };
-        match path.strip_prefix(skill.as_str()) {
+        match path.strip_prefix(trap.as_str()) {
             Some(inside) if !inside.is_empty() => format!("{LEFT_OUT}{inside}"),
             _ => self.path(path, true),
         }

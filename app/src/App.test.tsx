@@ -272,3 +272,19 @@ it("says what was done in plain words", async () => {
   await user.click(await screen.findByRole("button", { name: /^Alerts/ }));
   expect(screen.getByRole("definition").textContent).toBe("a scheduled task was made");
 });
+
+it("calls a package a package, and says why it is told", async () => {
+  const [first] = stateAt(Date.now()).alerts;
+  if (!first) throw new Error("no alert in the fixture");
+  const facts = [
+    { field: "target.name", value: "@example/colors@1.4.1" },
+    { field: "target.path", value: "/home/alice/app/node_modules/@example/colors" },
+    { field: "target.trap", value: "known_malicious" },
+    { field: "actor.exe", value: "unknown" },
+  ];
+  const user = userEvent.setup();
+  render(<App api={answering({ alerts: [{ ...first, feature: "TW-SUP-001", facts }] })} />);
+  await user.click(await screen.findByRole("button", { name: /^Alerts/ }));
+  expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(["Package", "Folder", "Why"]);
+  expect(screen.getByText("it is on the public list of malicious packages")).toBeTruthy();
+});
