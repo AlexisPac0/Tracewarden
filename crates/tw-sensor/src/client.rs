@@ -248,6 +248,12 @@ impl EventSender {
         queued
     }
 
+    /// How many times `tw-core` was reached so far: one more says that it started again, and lost what it does not write.
+    #[must_use]
+    pub fn connects(&self) -> u64 {
+        self.shared.connects.load(Ordering::Relaxed)
+    }
+
     /// Queues `event` for `tw-core`, and has `settled` count it once it leaves the queue. An
     /// event that is not queued is not counted as dropped: the source still has it.
     pub fn offer(&self, event: &Event, settled: &Settled) -> Offer {

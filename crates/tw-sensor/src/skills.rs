@@ -408,7 +408,7 @@ fn bodies(waiting: &Waiting, pieces: &[Piece]) -> Option<Vec<(&'static str, Body
 }
 
 /// How the file at `path` starts.
-fn start_of(path: &Path, most: usize) -> Option<Vec<u8>> {
+pub(crate) fn start_of(path: &Path, most: usize) -> Option<Vec<u8>> {
     let file = open(path).ok()?;
     if !file.metadata().ok()?.is_file() {
         return None;

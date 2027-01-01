@@ -10,6 +10,7 @@ use signal_hook::iterator::Signals;
 use tw_os::pairs::Pairs;
 use tw_os::places;
 use tw_program::homes_of;
+use tw_sensor::arrivals::Arrivals;
 use tw_sensor::capture::{Capture, CaptureConfig, Lines};
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Before, Client, ClientConfig};
@@ -21,6 +22,7 @@ use tw_sensor::files::{Files, FilesConfig};
 use tw_sensor::firewall::Firewall;
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::journald::{Journald, JournaldConfig};
+use tw_sensor::packages::Packages;
 use tw_sensor::ports::{Ports, PortsConfig};
 use tw_sensor::privileged::{Privileged, PrivilegedConfig};
 use tw_sensor::rights;
@@ -46,6 +48,16 @@ pub(super) fn run(options: Options) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The home of each person of this machine, with the number of its owner.
+fn homes_of_people() -> Vec<(PathBuf, u32)> {
+    let homes = homes_of(Path::new("/")).into_iter().map(PathBuf::from);
+    let owner = |home: PathBuf| {
+        let uid = std::fs::metadata(&home).ok()?.uid();
+        Some((home, uid))
+    };
+    homes.filter_map(owner).collect()
 }
 
 fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
@@ -124,6 +136,7 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         work = options.work,
         downloads = options.downloads,
         skills = options.skills,
+        packages = options.packages,
         web = options.web,
         "tw-sensor started"
     );
@@ -194,23 +207,19 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .transpose()?;
     let skills = options
         .skills
-        .then(|| {
-            let homes = homes_of(Path::new("/")).into_iter().map(PathBuf::from);
-            let owner = |home: PathBuf| {
-                let uid = std::fs::metadata(&home).ok()?.uid();
-                Some((home, uid))
-            };
-            Skills::start(homes.filter_map(owner).collect(), sender())
-        })
+        .then(|| Skills::start(homes_of_people(), sender()))
         .transpose()?;
-    let teller = || skills.as_ref().map(Skills::teller);
+    let packages = options
+        .packages
+        .then(|| Packages::start(homes_of_people(), sender()))
+        .transpose()?;
     let exec = probes
         .map(|probes| {
             Exec::start(
                 probes,
                 store.clone(),
                 options.downloads,
-                teller(),
+                skills.as_ref().map(Skills::teller),
                 sender(),
                 recent.clone(),
             )
@@ -227,7 +236,10 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
                 WritesConfig::default(),
                 closings,
                 recent,
-                teller(),
+                Arrivals {
+                    skills: skills.as_ref().map(Skills::teller),
+                    packages: packages.as_ref().map(Packages::teller),
+                },
                 sender(),
             )
         })
@@ -288,6 +300,9 @@ fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(skills) = skills {
         skills.stop();
+    }
+    if let Some(packages) = packages {
+        packages.stop();
     }
     if let Some(secrets) = secrets {
         secrets.stop();
