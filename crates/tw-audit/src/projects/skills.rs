@@ -110,7 +110,7 @@ impl Look<'_> {
         }
         for skills::Found { trap, file, text } in all {
             let (when, odd) = match trap {
-                Trap::HiddenCode => (When::Carried, Odd::HiddenCode),
+                Trap::KnownMalicious | Trap::HiddenCode => (When::Carried, Odd::HiddenCode),
                 Trap::CarriedPackages => (When::Carried, Odd::CarriedPackages),
                 Trap::CarriedProgram => (When::Carried, Odd::CarriedProgram),
                 Trap::FetchedAndRun => (When::Loaded, Odd::FetchesAndRuns),

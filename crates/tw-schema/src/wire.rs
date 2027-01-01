@@ -33,9 +33,9 @@ use crate::{
     Action, Arg, Argv, ArgvTruncation, AuthenticationTarget, Body, BrowserName, Category, Change,
     CommandLine, ConnectionTarget, ControlTarget, CutText, Device, DeviceId, DeviceKinds, Event,
     EventId, Extension, ExtensionId, FileChange, FilePath, FileState, Hostname, Keyword, LogRecord,
-    Origin, Outcome, PortTarget, Privilege, Protocol, RawText, Remote, SCHEMA_VERSION, Sign,
-    SkillTarget, Source, SystemChange, SystemName, Timestamp, ToolName, Trace, Trap, UserName,
-    ValidationError, Verb, WebRequest,
+    Origin, Outcome, PackageTarget, PortTarget, Privilege, Protocol, RawText, Remote,
+    SCHEMA_VERSION, Sign, SkillTarget, Source, SystemChange, SystemName, Timestamp, ToolName,
+    Trace, Trap, UserName, ValidationError, Verb, WebRequest,
 };
 
 /// A schema version this build reads.
@@ -311,7 +311,7 @@ impl TryFrom<WireEvent> for Event {
                 schema: version.as_str(),
             });
         }
-        if version < Version::V6 && category == Category::Skill {
+        if version < Version::V6 && matches!(category, Category::Skill | Category::Package) {
             return Err(ValidationError::CategoryNotInVersion {
                 category,
                 schema: version.as_str(),
@@ -747,6 +747,25 @@ impl WireTarget {
             Category::Skill => {
                 self.allow_only(category, &["target.path", "target.trap", "target.file"])?;
                 Ok(Target::Skill(SkillTarget {
+                    path: self.path.ok_or_else(|| missing("target.path"))?,
+                    trap: self.trap.ok_or_else(|| missing("target.trap"))?,
+                    file: self.file.ok_or_else(|| missing("target.file"))?,
+                }))
+            }
+            Category::Package => {
+                self.allow_only(
+                    category,
+                    &["target.name", "target.path", "target.trap", "target.file"],
+                )?;
+                let name = self.name.ok_or_else(|| missing("target.name"))?;
+                if name.is_empty() || name.len() > PackageTarget::LONGEST {
+                    return Err(ValidationError::InvalidValue {
+                        field: "target.name",
+                        reason: "a package has a name, and a short one",
+                    });
+                }
+                Ok(Target::Package(PackageTarget {
+                    name,
                     path: self.path.ok_or_else(|| missing("target.path"))?,
                     trap: self.trap.ok_or_else(|| missing("target.trap"))?,
                     file: self.file.ok_or_else(|| missing("target.file"))?,
@@ -1334,6 +1353,16 @@ impl<'a> WireTargetRef<'a> {
                 tool: Some(&control.tool),
                 new: control.is_new.then_some(true),
                 found: control.is_found.then_some(true),
+                ..Self::default()
+            },
+            Body::Act {
+                target: Target::Package(package),
+                ..
+            } => Self {
+                name: Some(&package.name),
+                path: Some(&package.path),
+                trap: Some(package.trap),
+                file: Some(&package.file),
                 ..Self::default()
             },
             Body::Act {
