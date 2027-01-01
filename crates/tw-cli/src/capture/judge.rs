@@ -160,6 +160,7 @@ impl Judge {
                     secret: Some(kind),
                     scrambled: false,
                     script: script.map(FilePath::new).transpose().ok()?,
+                    assistant: None,
                 }),
             },
             container: None,

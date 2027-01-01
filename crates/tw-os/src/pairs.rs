@@ -250,6 +250,7 @@ mod tests {
             secret: Some(secret),
             scrambled: false,
             script: None,
+            assistant: None,
         });
         Event {
             id: EventId::generate(),

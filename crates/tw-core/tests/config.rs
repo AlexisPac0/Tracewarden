@@ -260,6 +260,7 @@ fn the_owner_says_who_else_may_open_secrets_and_who_may_film() {
                 secret,
                 scrambled: false,
                 script: None,
+                assistant: None,
             }),
         };
         Event {

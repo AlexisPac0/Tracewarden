@@ -216,6 +216,7 @@ mod tests {
             secret: Some(Secret::PackageToken),
             scrambled: false,
             script: None,
+            assistant: None,
         };
         event(tale, "open", actor, Target::File(target))
     }

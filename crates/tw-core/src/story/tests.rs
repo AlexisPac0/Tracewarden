@@ -77,6 +77,7 @@ impl Machine {
             secret: Some(secret),
             scrambled: false,
             script: None,
+            assistant: None,
         });
         let actor = process(pid, exe);
         self.says("open", Body::Act { actor, target });

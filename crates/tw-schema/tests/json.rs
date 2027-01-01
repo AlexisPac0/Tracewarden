@@ -150,6 +150,7 @@ fn file_event_round_trips() {
             secret: None,
             scrambled: false,
             script: None,
+            assistant: None,
         }),
     );
     assert_eq!(event.category(), Category::File);
@@ -172,6 +173,7 @@ fn a_file_says_what_it_holds_since_version_2() {
                 secret: Some(secret),
                 scrambled: false,
                 script: None,
+                assistant: None,
             }),
         );
         let json = event.to_json().unwrap();
@@ -201,6 +203,7 @@ fn a_scrambled_file_says_so_and_any_other_says_nothing() {
             secret: None,
             scrambled: true,
             script: None,
+            assistant: None,
         }),
     );
     let json = event.to_json().unwrap();
@@ -230,6 +233,7 @@ fn hostile_text_survives_a_round_trip_unchanged() {
             secret: None,
             scrambled: false,
             script: None,
+            assistant: None,
         }),
     );
     let json = event.to_json().unwrap();

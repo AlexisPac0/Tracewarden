@@ -40,6 +40,7 @@ use tw_schema::{
     Timestamp,
 };
 
+use crate::assistants;
 use crate::client::EventSender;
 use crate::exec::Recent;
 use crate::files::Alive;
@@ -397,7 +398,13 @@ impl Teller {
         };
         let running = &opened.running;
         let script = scripts::of(&self.recent, running.pid, running.parent, &exe);
-        let runs = script.as_ref().unwrap_or(&exe).as_str().to_owned();
+        let assistant = assistants::of(&self.recent, running.parent, &exe, script.as_ref());
+        let runs = script.as_ref().unwrap_or(&exe).as_str();
+        // What someone did a moment ago says nothing of what their assistant does.
+        let runs = match &assistant {
+            Some(name) => format!("{runs} for {}", name.as_str()),
+            None => runs.to_owned(),
+        };
         let reader = (runs, running.user, path);
         let now = Instant::now();
         let is_known = self
@@ -423,6 +430,7 @@ impl Teller {
                     secret: Some(secret),
                     scrambled: false,
                     script,
+                    assistant,
                 }),
             },
             container: None,

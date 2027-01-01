@@ -28,6 +28,7 @@
 
 pub mod accounts;
 pub mod approvals;
+pub mod assistants;
 pub mod base64;
 pub mod certificate;
 pub mod command;

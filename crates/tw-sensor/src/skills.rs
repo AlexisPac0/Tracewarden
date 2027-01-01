@@ -391,6 +391,7 @@ fn bodies(waiting: &Waiting, pieces: &[Piece]) -> Option<Vec<(&'static str, Body
             secret: None,
             scrambled: false,
             script: waiting.script.clone(),
+            assistant: None,
         }),
     };
     let mut all = vec![(waiting.why.as_str(), about)];

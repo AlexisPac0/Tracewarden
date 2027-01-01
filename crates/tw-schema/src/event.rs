@@ -7,7 +7,7 @@ use crate::wire::{Version, WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, ControlTarget, CutText,
     Device, EventId, Extension, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget,
-    RawText, Remote, SkillTarget, Source, SystemChange, Timestamp, WebRequest,
+    RawText, Remote, SkillTarget, Source, SystemChange, Timestamp, ToolName, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -388,6 +388,8 @@ pub struct FileTarget {
     pub scrambled: bool,
     /// The script that did it, when the actor is an interpreter such as Python. Since `tw.event/3`.
     pub script: Option<FilePath>,
+    /// The coding assistant for which it was done: the actor is its program, or one that it started (ADR 0069). Since `tw.event/6`.
+    pub assistant: Option<ToolName>,
 }
 
 /// What a file holds that a thief would read. Each has programs that read it every day, and no other

@@ -750,6 +750,7 @@ fn whoever_changed_the_witnesses_wrote_the_noise() {
                 secret: None,
                 scrambled: true,
                 script: None,
+                assistant: None,
             }),
         };
         event

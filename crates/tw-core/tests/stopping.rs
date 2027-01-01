@@ -89,6 +89,7 @@ fn wrote(pid: u32, number: u32) -> Event {
         secret: None,
         scrambled: true,
         script: None,
+        assistant: None,
     };
     act(pid, "write", Target::File(file))
 }
@@ -100,6 +101,7 @@ fn stole(pid: u32) -> [Event; 2] {
         secret: Some(Secret::Browser),
         scrambled: false,
         script: None,
+        assistant: None,
     };
     let to = ConnectionTarget {
         protocol: Protocol::Tcp,

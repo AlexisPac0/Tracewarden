@@ -109,6 +109,7 @@ impl Teller {
                     secret: Some(kind),
                     scrambled: false,
                     script,
+                    assistant: None,
                 }),
             },
             container: None,

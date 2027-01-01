@@ -429,6 +429,7 @@ impl Watcher {
                     secret: Some(kind),
                     scrambled: false,
                     script,
+                    assistant: None,
                 }),
             },
             container: None,

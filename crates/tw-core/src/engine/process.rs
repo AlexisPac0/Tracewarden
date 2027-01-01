@@ -110,6 +110,7 @@ mod tests {
                 secret: None,
                 scrambled: true,
                 script: None,
+                assistant: None,
             })
         };
         let opened = act(None, file(path("/home/a/x.jpg")));

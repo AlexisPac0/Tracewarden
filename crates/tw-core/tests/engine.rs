@@ -983,6 +983,7 @@ fn a_program_the_owner_allows_raises_nothing() {
                 secret: Some(tw_schema::Secret::SshKey),
                 scrambled: false,
                 script: None,
+                assistant: None,
             }),
         };
         running.bus.publish(event);
@@ -1024,6 +1025,7 @@ fn opens(running: &Running, pid: u32, exe: &str) {
         secret: Some(tw_schema::Secret::SshKey),
         scrambled: false,
         script: None,
+        assistant: None,
     });
     acts(running, pid, exe, file);
 }
@@ -1086,6 +1088,7 @@ fn script_reads(running: &Running, script: &str, sha256: u8) {
             secret: Some(tw_schema::Secret::ServerKey),
             scrambled: false,
             script: Some(FilePath::new(script).unwrap()),
+            assistant: None,
         }),
     };
     event.seals = vec![Seal {
