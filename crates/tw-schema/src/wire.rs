@@ -1,4 +1,4 @@
-//! JSON form of `tw.event/5`, and decoding of the versions before it.
+//! JSON form of `tw.event/6`, and decoding of the versions before it.
 //!
 //! The public types are shaped for Rust: the category follows from the body, truncation is a
 //! single `Option`. The JSON form is flatter. This module converts between the two, and is the
@@ -34,8 +34,8 @@ use crate::{
     CommandLine, ConnectionTarget, ControlTarget, CutText, Device, DeviceId, DeviceKinds, Event,
     EventId, Extension, ExtensionId, FileChange, FilePath, FileState, Hostname, Keyword, LogRecord,
     Origin, Outcome, PortTarget, Privilege, Protocol, RawText, Remote, SCHEMA_VERSION, Sign,
-    Source, SystemChange, SystemName, Timestamp, ToolName, Trace, UserName, ValidationError, Verb,
-    WebRequest,
+    SkillTarget, Source, SystemChange, SystemName, Timestamp, ToolName, Trace, Trap, UserName,
+    ValidationError, Verb, WebRequest,
 };
 
 /// A schema version this build reads.
@@ -46,6 +46,7 @@ pub(crate) enum Version {
     V3,
     V4,
     V5,
+    V6,
 }
 
 impl Version {
@@ -56,6 +57,7 @@ impl Version {
             Self::V3 => "tw.event/3",
             Self::V4 => "tw.event/4",
             Self::V5 => "tw.event/5",
+            Self::V6 => "tw.event/6",
         }
     }
 }
@@ -80,17 +82,17 @@ impl<'de> Deserialize<'de> for DeclaredSchema {
             type Value = DeclaredSchema;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a schema identifier from \"tw.event/1\" to \"tw.event/5\"")
+                f.write_str("a schema identifier from \"tw.event/1\" to \"tw.event/6\"")
             }
 
             fn visit_str<E: de::Error>(self, value: &str) -> Result<DeclaredSchema, E> {
-                [Version::V1, Version::V2, Version::V3, Version::V4, Version::V5]
+                [Version::V1, Version::V2, Version::V3, Version::V4, Version::V5, Version::V6]
                     .into_iter()
                     .find(|version| version.as_str() == value)
                     .map(DeclaredSchema)
                     .ok_or_else(|| {
                         E::custom(format_args!(
-                            r#"unsupported event schema {}, this build reads "tw.event/1" to "tw.event/5""#,
+                            r#"unsupported event schema {}, this build reads "tw.event/1" to "tw.event/6""#,
                             preview(value)
                         ))
                     })
@@ -215,6 +217,8 @@ struct WireTarget {
     id: Option<ExtensionId>,
     origin: Option<Origin>,
     sees_all: Option<bool>,
+    trap: Option<Trap>,
+    file: Option<FilePath>,
 }
 
 /// Arguments as read from JSON, refused as soon as there are too many.
@@ -301,6 +305,12 @@ impl TryFrom<WireEvent> for Event {
             });
         }
         if version == Version::V2 && matches!(category, Category::Control | Category::Extension) {
+            return Err(ValidationError::CategoryNotInVersion {
+                category,
+                schema: version.as_str(),
+            });
+        }
+        if version < Version::V6 && category == Category::Skill {
             return Err(ValidationError::CategoryNotInVersion {
                 category,
                 schema: version.as_str(),
@@ -426,7 +436,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 67] {
+    fn fields(&self) -> [(&'static str, bool); 69] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -522,6 +532,8 @@ impl WireTarget {
             ("target.id", self.id.is_some()),
             ("target.origin", self.origin.is_some()),
             ("target.sees_all", self.sees_all.is_some()),
+            ("target.trap", self.trap.is_some()),
+            ("target.file", self.file.is_some()),
         ]
     }
 
@@ -720,6 +732,14 @@ impl WireTarget {
                     tool: self.tool.ok_or_else(|| missing("target.tool"))?,
                     is_new: flag("target.new", self.new)?,
                     is_found: flag("target.found", self.found)?,
+                }))
+            }
+            Category::Skill => {
+                self.allow_only(category, &["target.path", "target.trap", "target.file"])?;
+                Ok(Target::Skill(SkillTarget {
+                    path: self.path.ok_or_else(|| missing("target.path"))?,
+                    trap: self.trap.ok_or_else(|| missing("target.trap"))?,
+                    file: self.file.ok_or_else(|| missing("target.file"))?,
                 }))
             }
             // Without an actor, these have a function of their own: with one, they come here.
@@ -1210,6 +1230,10 @@ struct WireTargetRef<'a> {
     origin: Option<Origin>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sees_all: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trap: Option<Trap>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<&'a FilePath>,
 }
 
 impl<'a> WireTargetRef<'a> {
@@ -1297,6 +1321,15 @@ impl<'a> WireTargetRef<'a> {
                 tool: Some(&control.tool),
                 new: control.is_new.then_some(true),
                 found: control.is_found.then_some(true),
+                ..Self::default()
+            },
+            Body::Act {
+                target: Target::Skill(skill),
+                ..
+            } => Self {
+                path: Some(&skill.path),
+                trap: Some(skill.trap),
+                file: Some(&skill.file),
                 ..Self::default()
             },
             Body::Log(log) => Self {

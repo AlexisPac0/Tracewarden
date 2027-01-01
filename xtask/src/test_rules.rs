@@ -3,7 +3,7 @@
 //!
 //! Each rule `rules/<domain>/<ID>.toml` has a folder `rules/<domain>/<ID>.tests` with at least
 //! one `positive-*.jsonl` file, on which the rule must fire at least once, and one
-//! `negative-*.jsonl` file, on which it must never fire. Test files hold one event, of `tw.event/2` to `tw.event/4`,
+//! `negative-*.jsonl` file, on which it must never fire. Test files hold one event, of `tw.event/2` to `tw.event/6`,
 //! per line, decoded strictly, fed in order to a fresh rule state per file, so a file can hold a
 //! burst for a count rule. Every problem is reported, each on its own line.
 
@@ -215,7 +215,13 @@ fn check_file(
 }
 
 /// The versions of the events of a test file. Each is the one before with more in it, so what was written before still holds.
-const TEST_SCHEMAS: [&str; 4] = ["tw.event/2", "tw.event/3", "tw.event/4", SCHEMA_VERSION];
+const TEST_SCHEMAS: [&str; 5] = [
+    "tw.event/2",
+    "tw.event/3",
+    "tw.event/4",
+    "tw.event/5",
+    SCHEMA_VERSION,
+];
 
 /// Only the version of an event, read before the event itself.
 #[derive(Deserialize)]

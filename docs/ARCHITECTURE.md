@@ -34,7 +34,7 @@ One versioned format for every source, inspired by OCSF so events can be exporte
 
 ```json
 {
-  "schema": "tw.event/5",
+  "schema": "tw.event/6",
   "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S",
   "time": "2026-12-05T15:51:02.481Z",
   "host": "fedora-laptop",
@@ -106,7 +106,7 @@ interpreter its program, as in `curl … | sh` ([ADR 0059](adr/0059-pasted-comma
 Events are validated once, when they are decoded in `tw-core` ([ADR 0007](adr/0007-event-schema-implementation-and-bus.md)):
 
 - decoding is strict: unknown fields, duplicate keys and any schema other than `tw.event/1` to
-  `tw.event/5` are refused, and each version keeps its own rules, so old journals stay readable;
+  `tw.event/6` are refused, and each version keeps its own rules, so old journals stay readable;
 - every text field has a size limit in bytes (paths 4096, host 253, argv 256 arguments and 32 KiB),
   and text an attacker controls keeps every character, escaped only when displayed;
 - sensors truncate argv explicitly: the event then carries `argv_truncated`,
