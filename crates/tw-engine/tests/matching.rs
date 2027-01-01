@@ -303,6 +303,7 @@ fn integers_and_keywords_match_exactly() {
         secret: None,
         scrambled: false,
         script: None,
+        assistant: None,
     };
     let read = event(
         "ebpf.file",

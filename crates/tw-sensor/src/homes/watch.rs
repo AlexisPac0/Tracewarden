@@ -445,6 +445,7 @@ impl Looker {
                     secret: None,
                     scrambled: true,
                     script: None,
+                    assistant: None,
                 }),
             },
             container: None,

@@ -16,6 +16,8 @@
 //! looks at the ports (ADR 0037) and at who goes to other machines (ADR 0040).
 
 #[cfg(unix)]
+mod assistants;
+#[cfg(unix)]
 pub mod capture;
 pub mod cli;
 pub mod client;

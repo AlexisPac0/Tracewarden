@@ -184,3 +184,28 @@ fn where_a_program_was_downloaded_from_came_with_tw_event_5() {
         assert!(read(&odd).is_err(), "{odd}");
     }
 }
+
+#[test]
+fn an_event_on_a_file_says_for_which_assistant_it_was_opened_since_the_sixth_version() {
+    let text = |version: u8| {
+        format!(
+            r#"{{"schema":"tw.event/{version}","id":"01JF7Q2X9M4K8T3V5B6N0P1R2S","time":"2027-01-02T00:51:02Z","host":"pc","source":"test",
+            "category":"file","action":"open","actor":{{"pid":2,"ppid":1,"uid":1000,"exe":"/usr/bin/cat"}},
+            "target":{{"path":"/home/al/.ssh/id_rsa","secret":"ssh_key","assistant":"Claude Code"}},"container":null,"caused_by":null}}"#
+        )
+    };
+    let event = Event::from_json(text(6).as_bytes()).unwrap();
+    let Some(Target::File(file)) = event.target() else {
+        panic!("{event:?}");
+    };
+    let name = file.assistant.as_ref().map(|name| name.as_str());
+    assert_eq!(name, Some("Claude Code"));
+    assert_eq!(
+        Event::from_json(event.to_json().unwrap().as_bytes()).unwrap(),
+        event
+    );
+    let error = Event::from_json(text(5).as_bytes())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("target.assistant"), "{error}");
+}

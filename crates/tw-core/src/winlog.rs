@@ -8,6 +8,7 @@
 //! A program that started gives a `process` event, a login an `authentication` event, and the rest a `system` event. What is not kept is
 //! counted, never an error.
 
+mod assistants;
 mod openings;
 mod scripts;
 mod writers;
@@ -24,9 +25,10 @@ use tw_schema::approval::Seal;
 use tw_schema::{
     Action, Argv, AuthenticationTarget, Body, CommandLine, Event, EventId, FilePath, FileTarget,
     Keyword, Outcome, Process, ProcessTarget, RawText, Remote, Source, Start, SystemChange,
-    SystemName, Target, Trace, UserName, ValidationError,
+    SystemName, Target, ToolName, Trace, UserName, ValidationError,
 };
 
+use assistants::Assistants;
 use openings::Openings;
 use scripts::Scripts;
 use writers::Writers;
@@ -83,6 +85,8 @@ pub struct Parser {
     openings: Arc<Mutex<Openings>>,
     /// What the interpreters run, that the record of a file does not say.
     scripts: Arc<Mutex<Scripts>>,
+    /// The processes that work for a coding assistant.
+    assistants: Arc<Mutex<Assistants>>,
     /// The processes that opened a secret, and those that went to the Internet.
     pairs: Pairs,
     /// The last command that told the antivirus to look away, in small letters, and when it was read.
@@ -249,10 +253,16 @@ impl Parser {
         is_opening(record) && {
             // One script says nothing of another.
             let scripts = self.scripts.lock().unwrap_or_else(PoisonError::into_inner);
-            let runs = scripts.of(hex(record.get("ProcessId")), program);
+            let pid = hex(record.get("ProcessId"));
+            let runs = scripts.of(pid, program);
             let runs = runs.map_or(program, |runs| runs.script.as_str());
+            // What someone did a moment ago says nothing of what their assistant does.
+            let runs = match self.assistant(pid, program) {
+                Some(name) => format!("{runs} for {name}"),
+                None => runs.to_owned(),
+            };
             let mut openings = self.openings.lock().unwrap_or_else(PoisonError::into_inner);
-            openings.is_known(runs, file, writes, Instant::now())
+            openings.is_known(&runs, file, writes, Instant::now())
         }
     }
 
@@ -278,7 +288,16 @@ impl Parser {
             })
     }
 
-    /// Says which script opened the file that `body` is about, if its process is an interpreter. Returns the seal of the script.
+    /// The coding assistant for which the process `pid` of `exe` works.
+    fn assistant(&self, pid: u32, exe: &str) -> Option<ToolName> {
+        let known = self
+            .assistants
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        known.of(pid, exe)
+    }
+
+    /// Says which script opened the file that `body` is about, if its process is an interpreter, and for which assistant. Returns the seal of the script.
     fn name_script(&self, body: &mut Body) -> Option<Seal> {
         let Body::Act {
             actor,
@@ -287,6 +306,7 @@ impl Parser {
         else {
             return None;
         };
+        file.assistant = self.assistant(actor.pid, actor.exe.as_str());
         let scripts = self.scripts.lock().unwrap_or_else(PoisonError::into_inner);
         let runs = scripts.of(actor.pid, actor.exe.as_str())?;
         file.script = Some(runs.script.clone());
@@ -299,7 +319,13 @@ impl Parser {
             if let Some(exe) = record.get("NewProcessName") {
                 let line = record.get("CommandLine").unwrap_or_default();
                 let mut scripts = self.scripts.lock().unwrap_or_else(PoisonError::into_inner);
-                scripts.started(hex(record.get("NewProcessId")), exe, line, seals);
+                let pid = hex(record.get("NewProcessId"));
+                scripts.started(pid, exe, line, seals);
+                let mut known = self
+                    .assistants
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                known.started(pid, hex(record.get("ProcessId")), exe, line);
             }
             return;
         }
@@ -493,6 +519,7 @@ fn file(record: &Record) -> Built {
                 secret: Some(secret),
                 scrambled: false,
                 script: None,
+                assistant: None,
             });
             return Ok(vec![("open", Body::Act { actor, target })]);
         }

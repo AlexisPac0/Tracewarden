@@ -276,6 +276,7 @@ impl Teller {
                     secret: None,
                     scrambled: true,
                     script,
+                    assistant: None,
                 }),
             },
             container: None,

@@ -46,6 +46,7 @@ fn samples() -> Vec<(Category, Event)> {
             secret: Some(Secret::Browser),
             scrambled: true,
             script: Some(FilePath::new("/tmp/x.py").unwrap()),
+            assistant: Some(ToolName::new("Claude Code").unwrap()),
         }),
         Target::Authentication(AuthenticationTarget {
             service: Keyword::new("sshd").unwrap(),

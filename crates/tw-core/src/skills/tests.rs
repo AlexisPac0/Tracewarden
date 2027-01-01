@@ -45,6 +45,7 @@ fn sent(action: &str, folder: &str, list: &str, files: &[(&str, &[u8])]) -> Vec<
         secret: None,
         scrambled: false,
         script: None,
+        assistant: None,
     });
     let actor = node(42);
     let mut all = vec![event(RAW, action, Body::Act { actor, target })];

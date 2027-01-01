@@ -47,6 +47,7 @@ fn opened(secret: Secret) -> Event {
         secret: Some(secret),
         scrambled: false,
         script: None,
+        assistant: None,
     }))
 }
 

@@ -118,6 +118,7 @@ fn target() -> impl Strategy<Value = Target> {
             secret: None,
             scrambled,
             script: None,
+            assistant: None,
         })),
         authentication(),
         port(),

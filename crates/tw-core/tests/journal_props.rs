@@ -41,7 +41,8 @@ fn event() -> impl Strategy<Value = Event> {
             path,
             secret: None,
             scrambled: false,
-            script: None
+            script: None,
+            assistant: None,
         })),
     ];
     (

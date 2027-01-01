@@ -79,6 +79,7 @@ pub(crate) enum Field {
     TargetSeesAll,
     TargetTrap,
     TargetFile,
+    TargetAssistant,
 }
 
 /// The value of a field in one event, borrowed from it.
@@ -123,7 +124,7 @@ pub(crate) enum PrefixUse {
 
 impl Field {
     /// Every field, in the order error messages list them.
-    pub(crate) const ALL: [Self; 62] = [
+    pub(crate) const ALL: [Self; 63] = [
         Self::Source,
         Self::Action,
         Self::Host,
@@ -186,6 +187,7 @@ impl Field {
         Self::TargetSeesAll,
         Self::TargetTrap,
         Self::TargetFile,
+        Self::TargetAssistant,
     ];
 
     /// The field's path in the event's JSON.
@@ -246,6 +248,7 @@ impl Field {
             Self::TargetSeesAll => "target.sees_all",
             Self::TargetTrap => "target.trap",
             Self::TargetFile => "target.file",
+            Self::TargetAssistant => "target.assistant",
             Self::TargetIs(kind) => match kind {
                 DeviceKind::Keyboard => "target.is.keyboard",
                 DeviceKind::Pointer => "target.is.pointer",
@@ -286,7 +289,9 @@ impl Field {
                 matches!(category, Category::Process | Category::Connection)
             }
             Self::TargetProgram | Self::TargetRemotePort => category == Category::Connection,
-            Self::TargetSecret | Self::TargetScrambled => category == Category::File,
+            Self::TargetSecret | Self::TargetScrambled | Self::TargetAssistant => {
+                category == Category::File
+            }
             Self::TargetPath => matches!(
                 category,
                 Category::File | Category::FileChange | Category::Extension | Category::Skill
@@ -341,6 +346,7 @@ impl Field {
                 | Self::TargetAfterKind
                 | Self::TargetPrivilege
                 | Self::TargetSecret
+                | Self::TargetAssistant
                 | Self::TargetScrambled
                 | Self::TargetMethod
                 | Self::TargetSourceIp
@@ -479,6 +485,12 @@ impl Field {
                 let is_one = names.any(|name| name == v);
                 is_one.then_some(()).ok_or_else(|| {
                     "no tool in the list of `tw_os::control` has this name".to_owned()
+                })
+            }),
+            Self::TargetAssistant => Kind::Text(|v| {
+                let is_one = tw_os::assistants::names().any(|name| name == v);
+                is_one.then_some(()).ok_or_else(|| {
+                    "no assistant in the list of `tw_os::assistants` has this name".to_owned()
                 })
             }),
             Self::TargetWork => Kind::Text(|v| {
@@ -641,6 +653,9 @@ impl Field {
                 Some(Target::File(target)) => target.secret.map(|secret| text(secret.as_str())),
                 _ => None,
             },
+            Self::TargetAssistant => file
+                .and_then(|file| file.assistant.as_ref())
+                .map(|name| text(name.as_str())),
             Self::TargetScrambled => match event.target() {
                 Some(Target::File(target)) => target.scrambled.then_some(Value::True),
                 _ => None,

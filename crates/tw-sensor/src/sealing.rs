@@ -133,6 +133,7 @@ mod tests {
                     secret: None,
                     scrambled: false,
                     script: script.map(|path| FilePath::new(path).unwrap()),
+                    assistant: None,
                 }),
             },
             container: None,

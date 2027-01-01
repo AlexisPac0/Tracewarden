@@ -78,6 +78,7 @@ fn read_by(pid: u32, exe: &str, path: &str, time: i128) -> Event {
         secret: Some(Secret::Browser),
         scrambled: false,
         script: None,
+        assistant: None,
     };
     event(pid, Some(1), exe, Target::File(file), time)
 }

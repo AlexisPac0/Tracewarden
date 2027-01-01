@@ -70,6 +70,12 @@ impl Running {
         })
     }
 
+    /// The path of its program, as it says: enough to know its name. [`Programs::path`] checks it.
+    #[must_use]
+    pub fn says(&self) -> &Path {
+        &self.says
+    }
+
     /// The path of its program inside its AppImage, if it comes from one: [`Programs::path`] gives the AppImage.
     #[must_use]
     pub fn inside_image(&self) -> Option<&str> {

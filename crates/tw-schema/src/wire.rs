@@ -212,6 +212,7 @@ struct WireTarget {
     command_original_bytes: Option<u64>,
     suspicious: Option<bool>,
     tool: Option<ToolName>,
+    assistant: Option<ToolName>,
     found: Option<bool>,
     browser: Option<BrowserName>,
     id: Option<ExtensionId>,
@@ -363,6 +364,12 @@ impl TryFrom<WireEvent> for Event {
                 });
             }
         }
+        if version < Version::V6 && target.assistant.is_some() {
+            return Err(ValidationError::InvalidValue {
+                field: "target.assistant",
+                reason: "it came with tw.event/6",
+            });
+        }
         if target.what.is_some_and(|what| version < what.since()) {
             return Err(ValidationError::InvalidValue {
                 field: "target.what",
@@ -436,7 +443,7 @@ impl WireProcess {
 
 impl WireTarget {
     /// Every field, as written in JSON, and whether it is present.
-    fn fields(&self) -> [(&'static str, bool); 69] {
+    fn fields(&self) -> [(&'static str, bool); 70] {
         [
             ("target.exe", self.exe.is_some()),
             ("target.argv", self.argv.is_some()),
@@ -527,6 +534,7 @@ impl WireTarget {
             ),
             ("target.suspicious", self.suspicious.is_some()),
             ("target.tool", self.tool.is_some()),
+            ("target.assistant", self.assistant.is_some()),
             ("target.found", self.found.is_some()),
             ("target.browser", self.browser.is_some()),
             ("target.id", self.id.is_some()),
@@ -648,6 +656,7 @@ impl WireTarget {
                         "target.secret",
                         "target.scrambled",
                         "target.script",
+                        "target.assistant",
                     ],
                 )?;
                 Ok(Target::File(FileTarget {
@@ -655,6 +664,7 @@ impl WireTarget {
                     secret: self.secret,
                     scrambled: flag("target.scrambled", self.scrambled)?,
                     script: self.script,
+                    assistant: self.assistant,
                 }))
             }
             Category::Authentication => {
@@ -1221,6 +1231,8 @@ struct WireTargetRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     tool: Option<&'a ToolName>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    assistant: Option<&'a ToolName>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     found: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     browser: Option<&'a BrowserName>,
@@ -1278,6 +1290,7 @@ impl<'a> WireTargetRef<'a> {
                 secret: file.secret,
                 scrambled: file.scrambled.then_some(true),
                 script: file.script.as_ref(),
+                assistant: file.assistant.as_ref(),
                 ..Self::default()
             },
             Body::Act {
