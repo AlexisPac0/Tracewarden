@@ -10,6 +10,6 @@ mod witness;
 #[cfg(windows)]
 mod watch;
 #[cfg(windows)]
-pub use watch::Homes;
-#[cfg(windows)]
 pub(crate) use watch::LIST;
+#[cfg(windows)]
+pub use watch::{Homes, of_people};

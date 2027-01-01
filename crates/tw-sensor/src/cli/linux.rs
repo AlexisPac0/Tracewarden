@@ -13,6 +13,7 @@ Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
                  [--no-secrets] [--no-writes] [--no-capture] [--no-exec] [--no-connections]
                  [--no-ports] [--no-privileged] [--no-extensions]
                  [--no-firewall] [--no-detour] [--no-work] [--no-downloads]
+                 [--no-skills]
                  [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
@@ -36,6 +37,7 @@ Options:
                        site, proxies, servers of names, and the file that says where sites are
   --no-work            do not look at who keeps the processor busy, as a miner does
   --no-downloads       do not tell the first run of a downloaded program
+  --no-skills          do not look at the skills that coding assistants follow
   --no-web             do not read the access logs of web servers
   --web-log PATH       an access log to read besides those of nginx and Apache found in
                        /var/log; may be given again
@@ -79,6 +81,8 @@ pub struct Options {
     pub work: bool,
     /// Tells the first run of a downloaded program.
     pub downloads: bool,
+    /// Whether to look at the skills that coding assistants follow.
+    pub skills: bool,
     /// Whether to read the access logs of web servers.
     pub web: bool,
     /// Access logs to read besides those in the usual folders, absolute paths.
@@ -106,6 +110,7 @@ impl Default for Options {
             detour: true,
             work: true,
             downloads: true,
+            skills: true,
             web: true,
             web_logs: Vec::new(),
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
@@ -135,6 +140,7 @@ impl Options {
             "--no-detour" => self.detour = false,
             "--no-work" => self.work = false,
             "--no-downloads" => self.downloads = false,
+            "--no-skills" => self.skills = false,
             "--no-web" => self.web = false,
             "--web-log" => {
                 let path = absolute_path(args, "--web-log", "a file")?;

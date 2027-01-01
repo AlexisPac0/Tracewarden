@@ -14,7 +14,8 @@ use tw_sensor::eventlog::{EventLog, Wanted};
 use tw_sensor::extensions::Extensions;
 use tw_sensor::firewall::Firewall;
 use tw_sensor::heartbeat::Heartbeat;
-use tw_sensor::homes::Homes;
+use tw_sensor::homes::{self, Homes};
+use tw_sensor::skills::Skills;
 use tw_sensor::store::Store;
 use tw_sensor::typed::Typed;
 
@@ -78,12 +79,23 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         detour = options.detour,
         work = options.work,
         downloads = options.downloads,
+        skills = options.skills,
         typed = options.typed,
         "tw-sensor started"
     );
+    let skills = options
+        .skills
+        .then(|| Skills::start(homes::of_people(), client.sender()))
+        .transpose()?;
     let homes = options
         .homes
-        .then(|| Homes::start(store.clone(), client.sender()))
+        .then(|| {
+            Homes::start(
+                store.clone(),
+                skills.as_ref().map(Skills::teller),
+                client.sender(),
+            )
+        })
         .transpose()?;
     let firewall = options
         .firewall
@@ -125,6 +137,9 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     heartbeat.stop();
     if let Some(homes) = homes {
         homes.stop();
+    }
+    if let Some(skills) = skills {
+        skills.stop();
     }
     if let Some(firewall) = firewall {
         firewall.stop();

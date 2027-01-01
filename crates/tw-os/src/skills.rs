@@ -240,9 +240,14 @@ pub fn places(home: &Path) -> impl Iterator<Item = PathBuf> {
 pub fn in_folder(folder: &Path, most: usize) -> Vec<PathBuf> {
     /// Deepest one: a plugin has several folders above its own.
     const DEEPEST: usize = 8;
+    /// Most folders looked into.
+    const MOST_FOLDERS: usize = 20_000;
     let mut found = Vec::new();
     let mut folders = VecDeque::from([(folder.to_owned(), 0)]);
-    while let Some((folder, depth)) = folders.pop_front() {
+    for _ in 0..MOST_FOLDERS {
+        let Some((folder, depth)) = folders.pop_front() else {
+            break;
+        };
         let Ok(entries) = std::fs::read_dir(&folder) else {
             continue;
         };
