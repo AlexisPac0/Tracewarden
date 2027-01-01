@@ -27,6 +27,7 @@ pub mod network;
 pub mod pasted;
 pub mod pauses;
 pub mod rules;
+pub mod skills;
 pub mod socket;
 mod status;
 pub mod storage;

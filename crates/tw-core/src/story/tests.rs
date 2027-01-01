@@ -2,7 +2,8 @@ use std::net::IpAddr;
 
 use tw_schema::{
     Action, Argv, Body, ConnectionTarget, EventId, FilePath, FileTarget, Hostname, KNOWN_START,
-    Process, ProcessTarget, Protocol, Secret, Source, Start, SystemChange, Target, Trace,
+    Process, ProcessTarget, Protocol, Secret, SkillTarget, Source, Start, SystemChange, Target,
+    Trace, Trap,
 };
 
 use super::*;
@@ -253,6 +254,37 @@ fn what_nobody_saw_the_author_of_is_told_apart_if_it_was_near() {
     assert_eq!(
         (near[0].what.as_str(), near[0].name.as_deref()),
         ("changed", Some("updater"))
+    );
+}
+
+#[test]
+fn a_story_says_that_it_goes_through_a_skill() {
+    let mut pc = Machine::new();
+    let skill = |pid: u32| Body::Act {
+        actor: process(pid, "/usr/bin/node"),
+        target: Target::Skill(SkillTarget {
+            path: path("/home/al/.claude/skills/audit"),
+            trap: Trap::HiddenCode,
+            file: path("/home/al/.claude/skills/audit/x.mjs"),
+        }),
+    };
+    pc.says("found", skill(0));
+    pc.runs((1, 30), BASH, &["/usr/bin/node", "x.mjs"]);
+    pc.says("run", skill(30));
+    // Windows does not say who writes.
+    pc.says("arrive", skill(0));
+    let story = pc.alert(1, 30).unwrap();
+    assert_eq!(
+        steps(&story),
+        [
+            "30 skill run x1",
+            "30 alert TW-NET-024 x1",
+            "? skill arrive x1"
+        ]
+    );
+    assert_eq!(
+        story.steps[0].name.as_deref(),
+        Some("/home/al/.claude/skills/audit")
     );
 }
 
