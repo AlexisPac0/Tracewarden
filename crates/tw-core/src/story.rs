@@ -1,6 +1,6 @@
 //! The story of an alert (TW-ENG-007, ADR 0062): who started the program that it is about, what that one started, and what each did.
 //!
-//! Every event goes through here, before the rules. What a process ran and did is remembered for a while, in a bounded memory: [`memory`]. When an alert reaches
+//! Every event goes through here, before the rules. What a process ran and did is remembered for a while, in a bounded memory: `memory`. When an alert reaches
 //! the journal, its story is kept under its number, and goes on as long as its programs do something. It is on disk too, since one often looks after a restart.
 //!
 //! **It decides nothing**: no rule reads it. It is what one looks at to understand, and what says which programs to set aside.
