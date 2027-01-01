@@ -175,6 +175,13 @@ const en = {
   /** Before what explains. */
   colon: ":",
   sameTime: "And at the same time",
+  report: {
+    write: "Report a false alarm",
+    writing: "Writing…",
+    title: "Report a false alarm",
+    note: "Nothing is sent. This text has neither your name, nor your folders, your addresses or your commands. Read it, copy it, then paste it on GitHub with a word about the program. It takes an account there.",
+    open: "Open the page of GitHub",
+  },
   clean: {
     look: "Look for what would start it again",
     looking: "Looking…",
@@ -706,6 +713,13 @@ const fr: Text = {
   times: (n) => `${n} fois`,
   colon: "\u00a0:",
   sameTime: "Et au même moment",
+  report: {
+    write: "Signaler une fausse alerte",
+    writing: "J’écris…",
+    title: "Signaler une fausse alerte",
+    note: "Rien n’est envoyé. Ce texte ne contient ni ton nom, ni tes dossiers, ni tes adresses, ni tes commandes. Relis-le, copie-le, puis colle-le sur GitHub avec un mot sur le programme. Il faut y avoir un compte.",
+    open: "Ouvrir la page de GitHub",
+  },
   clean: {
     look: "Chercher ce qui le relancerait",
     looking: "Je cherche…",

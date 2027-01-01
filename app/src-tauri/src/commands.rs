@@ -10,7 +10,8 @@ use tw_api::{ProcessStatus, StoppedStatus};
 use tw_audit::{Machine, Projects};
 use tw_cli::learn::Language;
 use tw_cli::{
-    approve, capture, clean, decoys, internet, learn, packages, pauses, projects, status, story,
+    approve, capture, clean, decoys, internet, learn, packages, pauses, projects, report, status,
+    story,
 };
 use tw_os::control;
 use tw_os::network::KeptOut;
@@ -62,6 +63,35 @@ pub fn machine() -> MachineView {
 pub fn story(seq: u64) -> Result<Option<story::Told>, Failure> {
     let story = story::of(Path::new(tw_api::DEFAULT_SOCKET), seq)?;
     Ok(story.as_ref().map(story::tell))
+}
+
+/// What to say of the alert `seq` if it is a false alarm, without what is private. Nothing is sent (ADR 0068).
+#[tauri::command(async)]
+pub fn report(seq: u64) -> Result<String, Failure> {
+    report::of(Path::new(tw_api::DEFAULT_SOCKET), seq).map_err(Failure::other)
+}
+
+/// Opens the page of GitHub where a report is pasted, in the browser of the user. The address holds nothing of this machine, and the page cannot name another one.
+#[tauri::command(async)]
+pub fn open_reports() -> Result<(), Failure> {
+    #[cfg(unix)]
+    let mut command = std::process::Command::new("/usr/bin/xdg-open");
+    #[cfg(windows)]
+    let mut command = {
+        let mut command = std::process::Command::new(r"C:\Windows\System32\rundll32.exe");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    };
+    let mut browser = command
+        .arg(report::PAGE)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|error| Failure::other(error.to_string()))?;
+    // It can last as long as the browser does.
+    std::thread::spawn(move || browser.wait());
+    Ok(())
 }
 
 /// The security score, and what to fix.

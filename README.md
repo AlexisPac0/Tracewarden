@@ -59,6 +59,7 @@ And when you ask:
 | `tracewarden clean NUMBER` | What would start the program of an alert again, and set it aside. Nothing is deleted. Also a button of the application |
 | `tracewarden stopping` | Are ransomware and thieves of passwords stopped, or only told? `on` stops them, and the application proposes it after two weeks without a mistake |
 | `tracewarden packages` | Is one of my npm or Python packages known to be malicious? The list is downloaded only when you ask, and nothing is sent |
+| `tracewarden report NUMBER` | What to say of a false alarm on GitHub, without your name, your folders or your addresses. Nothing is sent. Also a button of the application |
 | `tracewarden learn` | How does this attack work, how do I defend, how do I try it at home? 41 sheets, in English and in French |
 
 ## Why Tracewarden

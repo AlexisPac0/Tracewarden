@@ -16,6 +16,8 @@ export type Commands = {
   approve: (seq: number) => string;
   /** Stops the program that an alert is about. */
   stop: (seq: number) => string;
+  /** Writes what to say of a false alarm. */
+  report: (seq: number) => string;
   /** Shows what would start the programs of an alert again, and puts back what was set aside. */
   clean: (seq: number) => string;
   putBack: (id: string, ofSystem: boolean) => string;
@@ -38,6 +40,7 @@ const LINUX: Commands = {
   audit: "sudo tracewarden audit",
   approve: (seq) => `sudo tracewarden approve ${seq}`,
   stop: (seq) => `sudo tracewarden stop ${seq}`,
+  report: (seq) => `tracewarden report ${seq}`,
   clean: (seq) => `tracewarden clean ${seq}`,
   putBack: (id, ofSystem) => `${ofSystem ? "sudo " : ""}tracewarden clean --back ${id}`,
   allow: (tool) => `sudo tracewarden approve --tool "${tool}"`,
@@ -56,6 +59,7 @@ const WINDOWS: Commands = {
   audit: "tracewarden audit",
   approve: (seq) => `tracewarden approve ${seq}`,
   stop: (seq) => `tracewarden stop ${seq}`,
+  report: (seq) => `tracewarden report ${seq}`,
   clean: (seq) => `tracewarden clean ${seq}`,
   putBack: (id) => `tracewarden clean --back ${id}`,
   allow: (tool) => `tracewarden approve --tool "${tool}"`,

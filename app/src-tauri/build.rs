@@ -8,6 +8,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "score",
         "sheets",
         "story",
+        "report",
+        "open_reports",
         "approve",
         "approve_user",
         "allow_tool",

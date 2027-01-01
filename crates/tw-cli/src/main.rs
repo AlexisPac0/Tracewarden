@@ -15,7 +15,7 @@ use tw_cli::capture::{self, Now};
 use tw_cli::learn::Language;
 use tw_cli::{
     approve, audit, bans, clean, decoys, devices, internet, learn, packages, pauses, ports,
-    profile, projects, session, status, stop, stopping, story,
+    profile, projects, report, session, status, stop, stopping, story,
 };
 use tw_engine::approve::Asked;
 use tw_engine::profile::ProfileName;
@@ -112,6 +112,15 @@ enum Command {
         /// Print it as JSON.
         #[arg(long)]
         json: bool,
+        /// The socket of tw-core's local API.
+        #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
+        socket: PathBuf,
+    },
+    /// Write what to say of a false alarm, without your name, your folders, your addresses or your commands. Nothing is sent: you paste it on GitHub.
+    Report {
+        /// The number of the alert, as `tracewarden watch` shows it.
+        #[arg(value_name = "NUMBER")]
+        alert: u64,
         /// The socket of tw-core's local API.
         #[arg(long, value_name = "PATH", default_value = tw_api::DEFAULT_SOCKET)]
         socket: PathBuf,
@@ -402,6 +411,7 @@ impl Command {
             | Self::Resume { .. }
             | Self::Stop { .. }
             | Self::Story { .. }
+            | Self::Report { .. }
             | Self::Clean { .. }
             | Self::Approve { .. }
             | Self::Capture { .. }
@@ -551,6 +561,9 @@ fn main() -> ExitCode {
     } = &cli.command
     {
         return conclude(story::show(socket, *alert, *json).map(Some), false);
+    }
+    if let Command::Report { alert, socket } = &cli.command {
+        return conclude(report::show(socket, *alert).map(Some), false);
     }
     if let Command::Clean { window, .. } = &cli.command {
         return conclude(clean_or_list(&cli.command), *window);

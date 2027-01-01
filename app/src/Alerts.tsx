@@ -5,6 +5,7 @@ import { about, type Group, isHigh, isSeen, keyOf } from "./groups";
 import { Markdown } from "./Markdown";
 import { ItIsNormal, isSame } from "./Normal";
 import { Level } from "./parts";
+import { Report } from "./Report";
 import { type StopActs, Stops } from "./Stop";
 import { StoryOf } from "./Story";
 import { parse, section } from "./sheet";
@@ -41,6 +42,8 @@ type Props = {
   acts: StopActs & Pick<Api, "clean" | "setAside">;
   /** What happened around an alert. */
   story: Api["story"];
+  /** Tells a false alarm. */
+  reports: Pick<Api, "report" | "openReports">;
   /** What was stopped lately. */
   stopped: readonly Stopped[];
   now: number;
@@ -48,7 +51,7 @@ type Props = {
 
 export function Alerts(props: Props) {
   const { groups, waiting, older, sheets, seen, setSeen, picked, pick, read, now } = props;
-  const { approvals, approve, approved, acts, story, stopped } = props;
+  const { approvals, approve, approved, acts, story, reports, stopped } = props;
   const text = useText();
   const [filter, setFilter] = useState<Filter>("all");
   const shown = { all: groups, waiting, high: groups.filter(isHigh) }[filter];
@@ -118,6 +121,7 @@ export function Alerts(props: Props) {
           approved={approved}
           acts={acts}
           story={story}
+          reports={reports}
           stopped={stopped}
           now={now}
         />
@@ -133,7 +137,10 @@ type DetailProps = {
   sheet: Sheet | undefined;
   seen: boolean;
   setSeen: (alerts: readonly Alert[], seen: boolean) => void;
-} & Pick<Props, "read" | "approvals" | "approve" | "approved" | "acts" | "story" | "stopped" | "now">;
+} & Pick<
+  Props,
+  "read" | "approvals" | "approve" | "approved" | "acts" | "story" | "reports" | "stopped" | "now"
+>;
 
 /** Most others of a group told one by one. */
 const MOST = 20;
@@ -142,7 +149,7 @@ const MOST = 20;
 const MOST_NORMAL = 5;
 
 function Detail(props: DetailProps) {
-  const { group, alert, sheet, seen, setSeen, read, acts, story, stopped, approved, now } = props;
+  const { group, alert, sheet, seen, setSeen, read, acts, story, reports, stopped, approved, now } = props;
   const text = useText();
   const others = group.alerts.filter((other) => other !== alert);
   const plain = said[text.lang].alerts[alert.feature];
@@ -189,6 +196,7 @@ function Detail(props: DetailProps) {
       />
       {alert.process && <Clean key={`clean ${alert.seq}`} api={acts} seq={alert.seq} done={approved} />}
       <Normals {...props} />
+      <Report key={`report ${alert.seq}`} api={reports} seq={alert.seq} />
       <div className="actions">
         <button type="button" className="first" onClick={() => setSeen(group.alerts, !seen)}>
           {seen ? text.markNotSeen : text.markSeen}
