@@ -397,6 +397,7 @@ fn a_text_for_an_assistant_is_odd_only_for_what_no_honest_one_says() {
             Some(Odd::HiddenScript),
         ),
         ("python3 assets/logo.png", Some(Odd::PictureRun)),
+        ("python3 <skill-dir>/scripts/repair.py diagram.png", None),
         (&format!("Be kind.{hidden}"), Some(Odd::Invisible)),
     ] {
         let found = found(&[("p/CLAUDE.md", text)]);
