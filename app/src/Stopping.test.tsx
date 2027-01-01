@@ -12,6 +12,7 @@ const on = (name: string) =>
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   on(agent);
 });
 
@@ -43,7 +44,10 @@ async function open(change: Partial<Api>) {
 }
 
 it("says how it is for each, and what would have been stopped by mistake", async () => {
-  const { panel } = await open({});
+  // At noon, what was done some hours ago is of the day before: in the evening it would not be.
+  const noon = new Date().setHours(12, 0, 0, 0);
+  vi.useFakeTimers({ toFake: ["Date"], now: noon });
+  const { panel } = await open({ state: async () => stateAt(noon) });
   const [files, passwords] = panel.getAllByRole("row");
   expect(files?.textContent).toContain("Only told: nothing is stopped");
   expect(files?.textContent).toContain("1 day without a mistake so far. 14 are advised");
