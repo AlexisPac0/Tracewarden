@@ -1,0 +1,1 @@
+{"schema":"tw.event/6","id":"01KDX000000000000000000007","time":"2027-01-01T23:30:07Z","host":"pc","source":"fanotify.secrets","category":"file","action":"open","actor":{"pid":4242,"ppid":4120,"uid":1000,"exe":"/usr/bin/gh"},"target":{"path":"/home/al/.config/gh/hosts.yml","secret":"git_token","assistant":"Claude Code"},"container":null,"caused_by":null}

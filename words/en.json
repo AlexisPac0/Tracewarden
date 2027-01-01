@@ -9,6 +9,27 @@
       "what": "Projects hold settings for editors and assistants, that can run a command as soon as they are opened. A script right among them, where nobody looks, is how worms go from one project to the next.",
       "you": "Possibly, if you or your team put this script there, or if the project was made from a model that does."
     },
+    "TW-AI-003": {
+      "titles": {
+        "ai_token": "Your coding assistant read the login of another assistant",
+        "browser": "Your coding assistant read the passwords or cookies of a browser",
+        "git_token": "Your coding assistant read a token of Git or GitHub",
+        "gpg_key": "Your coding assistant read a GnuPG key",
+        "keyring": "Your coding assistant read the keyring of your passwords",
+        "package_token": "Your coding assistant read a token that publishes packages",
+        "server_key": "Your coding assistant read the keys of a cloud or of servers",
+        "session": "Your coding assistant read what keeps you logged in to an application",
+        "ssh_key": "Your coding assistant read a private SSH key",
+        "wallet": "Your coding assistant read a wallet of cryptocurrency"
+      },
+      "facts": [
+        "{text:target.assistant}, with {program:actor.exe}",
+        "{path:target.path}"
+      ],
+      "tip": "Did you ask for it? If not, stop it, then change this key or password from another device.",
+      "what": "An assistant reads with your rights, and what it reads is sent to the company that runs it. A page, a file or a skill can also tell it what to read, without you seeing it. So a secret that it read is no longer only yours.",
+      "you": "Possibly, if you asked it to look at this file, or to repair what uses it."
+    },
     "TW-AI-004": {
       "titles": {
         "carried_packages": "A skill brings packages that nothing installed",

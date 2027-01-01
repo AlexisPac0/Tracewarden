@@ -86,6 +86,7 @@ Entries the code needed before the detailed tables were imported.
 | TW-EXE-025 | Command that a false page has people paste | P2 | ClickFix: it hides what it runs, leads to an address in digits, or says that one is no robot. In a terminal, in Win+R or in the bar of a folder (ADR 0059) |
 | TW-EXE-026 | First run of a downloaded program | P2 | Once for each, with the site that it comes from: false copies of known programs are how most thieves come in. On Windows, not one whose maker Windows knows (ADR 0064) |
 | TW-AI-002 | Booby-trapped project | P2 | A script right among the settings of an editor or an assistant was run: how the worms of 2026 go from one project to the next, each time one is opened. `tracewarden projects` says before what a project would run (ADR 0057) |
+| TW-AI-003 | Assistant that reads a secret | P2 | A coding assistant, or a command that it runs, opened a key, a token or the passwords of a browser: what it reads is sent to whoever runs it. Told in the place of the usual alert (ADR 0069) |
 | TW-AI-004 | Booby-trapped skill | P2 | What teaches something to a coding assistant, and hides a program, brings packages that nothing installed, runs what it fetches or has letters that nobody sees. Looked at when it is written, before an assistant reads it; `tracewarden projects` looks at all (ADR 0067) |
 | TW-AI-005 | Booby-trapped skill that runs | P2 | Something of a skill of TW-AI-004 runs: an assistant did as it was told. With the button that stops it (ADR 0067) |
 | TW-AI-006 | Skill with a program, or in a hurry | P2 | Some honest ones do, and false ones too: told once, for whoever installed it to know (ADR 0067) |
@@ -187,6 +188,6 @@ intelligence that a PC now has, and which attackers have begun to use.
 
 | ID | Idea | Why it matters |
 | --- | --- | --- |
-| TW-AI-003 | What an assistant does on its own | It runs as its user, so it can read an SSH key or send a file: told when it goes out of the project it was asked about |
+| TW-AI-007 | Assistants inside editors | Cursor and VS Code run commands for their assistant and for whoever types, in the same terminal: TW-AI-003 cannot tell them apart yet |
 
 The detailed tables, one per domain, will be imported into `docs/catalogue/` as the work starts.
