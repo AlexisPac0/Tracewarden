@@ -33,6 +33,7 @@ use crate::auth::{self, AuthCounts};
 use crate::detour;
 use crate::extensions;
 use crate::firewall;
+use crate::packages;
 use crate::pasted;
 use crate::skills;
 use crate::socket::{Peer, Server, ServerEvent, Service, Socket, SocketError};
@@ -129,6 +130,7 @@ struct Parsers {
     winlog: winlog::Parser,
     extensions: extensions::Parser,
     skills: skills::Parser,
+    packages: packages::Parser,
     firewall: firewall::Parser,
     detour: detour::Parser,
 }
@@ -531,10 +533,11 @@ fn read_frames(
             .extensions
             .parse(&event)
             .or_else(|| parsers.skills.parse(&event))
+            .or_else(|| parsers.packages.parse(&event))
             .or_else(|| parsers.web.parse(&event))
             .or_else(|| parsers.winlog.parse(&event));
         let parsed = match kept_elsewhere {
-            // Not the lines themselves: the web server keeps them (ADR 0018), and so do Windows (ADR 0032) and the browsers (ADR 0053). Nor the files of a skill (ADR 0067).
+            // Not the lines themselves: the web server keeps them (ADR 0018), and so do Windows (ADR 0032) and the browsers (ADR 0053). Nor the files of a skill (ADR 0067) or of a package (ADR 0070).
             Some(events) => events,
             None => {
                 let mut others = parsers.auth.parse(&event);
