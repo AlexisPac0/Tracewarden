@@ -116,7 +116,7 @@ fn what_it_does_with_the_processor_came_with_tw_event_4() {
         };
         assert_eq!(process.start.work, Some(work));
         let again: Value = serde_json::from_str(&read.to_json().unwrap()).unwrap();
-        whole["schema"] = json!("tw.event/5");
+        whole["schema"] = json!("tw.event/6");
         assert_eq!(again, whole);
     }
     let mut unknown = event(&json!({ "work": "sleeping" }));

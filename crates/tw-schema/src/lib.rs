@@ -8,7 +8,7 @@
 ///
 /// Bump the number on any breaking change and record the change in an ADR. Decoding also
 /// reads every earlier version, each with its own rules, so old journals stay readable.
-pub const SCHEMA_VERSION: &str = "tw.event/5";
+pub const SCHEMA_VERSION: &str = "tw.event/6";
 
 /// Largest JSON encoding of a valid event, in bytes.
 ///
@@ -37,6 +37,7 @@ mod id;
 mod log_record;
 mod port;
 mod raw;
+mod skill;
 pub mod stopping;
 mod system;
 mod text;
@@ -60,6 +61,7 @@ pub use id::EventId;
 pub use log_record::LogRecord;
 pub use port::{PortTarget, Protocol};
 pub use raw::RawText;
+pub use skill::{SkillTarget, Trap};
 pub use system::{CommandLine, SystemChange, SystemName, Trace};
 pub use text::{
     Action, Arg, BrowserName, ContainerId, ExtensionId, FilePath, Hostname, Keyword, Source,

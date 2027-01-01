@@ -84,10 +84,10 @@ fn assert_refused(value: &Value, expected: &str) {
 // ------------------------------------------------------------ versions
 
 #[test]
-fn this_build_writes_tw_event_4() {
-    assert_eq!(SCHEMA_VERSION, "tw.event/5");
+fn this_build_writes_the_latest() {
+    assert_eq!(SCHEMA_VERSION, "tw.event/6");
     let json = log_of("{}").to_json().unwrap();
-    assert!(json.starts_with(r#"{"schema":"tw.event/5","#), "{json}");
+    assert!(json.starts_with(r#"{"schema":"tw.event/6","#), "{json}");
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn a_tw_event_1_event_is_still_read_and_written_as_the_latest() {
     assert_eq!(event.category(), Category::Process);
 
     let mut expected: Value = serde_json::from_str(V1_EVENT).unwrap();
-    expected["schema"] = json!("tw.event/5");
+    expected["schema"] = json!("tw.event/6");
     assert_eq!(json_of(&event), expected);
 }
 
@@ -133,7 +133,7 @@ fn each_version_keeps_the_secrets_it_had() {
         ("decoy", 4),
     ] {
         let mut event = json!({
-            "schema": "tw.event/5", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-27T15:51:02Z", "host": "pc",
+            "schema": "tw.event/6", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-27T15:51:02Z", "host": "pc",
             "source": "test", "category": "file", "action": "open",
             "actor": {"pid": 42, "ppid": null, "uid": 1000, "exe": "/usr/bin/x"},
             "target": {"path": "/dev/input/event1", "secret": secret}, "container": null, "caused_by": null
@@ -155,7 +155,7 @@ fn each_version_keeps_the_secrets_it_had() {
 fn a_script_and_seals_came_with_tw_event_3() {
     let seal = json!({"path": "/home/a/keys.py", "sha256": "07".repeat(32)});
     let whole = json!({
-        "schema": "tw.event/5", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-28T08:00:00Z", "host": "pc",
+        "schema": "tw.event/6", "id": "01JF7Q2X9M4K8T3V5B6N0P1R2S", "time": "2026-12-28T08:00:00Z", "host": "pc",
         "source": "test", "category": "file", "action": "open",
         "actor": {"pid": 42, "ppid": 1, "uid": 1000, "exe": "/usr/bin/python3.14"},
         "target": {"path": "/dev/snd/pcmC0D0c", "secret": "microphone", "script": "/home/a/keys.py"},
@@ -181,10 +181,10 @@ fn a_script_and_seals_came_with_tw_event_3() {
 #[test]
 fn an_unknown_version_names_the_known_ones() {
     let mut value = json_of(&log_of("{}"));
-    value["schema"] = json!("tw.event/6");
+    value["schema"] = json!("tw.event/7");
     assert_refused(
         &value,
-        r#"unsupported event schema "tw.event/6", this build reads "tw.event/1" to "tw.event/5""#,
+        r#"unsupported event schema "tw.event/7", this build reads "tw.event/1" to "tw.event/6""#,
     );
 }
 

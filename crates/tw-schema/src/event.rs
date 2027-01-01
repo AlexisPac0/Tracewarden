@@ -1,4 +1,4 @@
-//! The event, as `tw.event/4` defines it, and its parts.
+//! The event, as `tw.event/6` defines it, and its parts.
 
 use std::fmt;
 
@@ -7,7 +7,7 @@ use crate::wire::{Version, WireEvent, WireEventRef};
 use crate::{
     Action, Argv, AuthenticationTarget, ConnectionTarget, ContainerId, ControlTarget, CutText,
     Device, EventId, Extension, FileChange, FilePath, Hostname, JsonError, LogRecord, PortTarget,
-    RawText, Remote, Source, SystemChange, Timestamp, WebRequest,
+    RawText, Remote, SkillTarget, Source, SystemChange, Timestamp, WebRequest,
 };
 
 /// One normalised event, as produced by every sensor.
@@ -89,7 +89,7 @@ impl Event {
 
     /// Decodes and validates an event.
     ///
-    /// Input must be UTF-8 JSON for schema `tw.event/1` to `tw.event/4`, each with its own
+    /// Input must be UTF-8 JSON for schema `tw.event/1` to `tw.event/6`, each with its own
     /// rules. Unknown fields, duplicate keys, a
     /// category that does not match the target and any value outside the schema limits are
     /// refused. Callers must cap the input size before calling this: the decoder reads a whole
@@ -183,6 +183,8 @@ pub enum Category {
     Connection,
     /// A program runs that lets someone elsewhere control this machine; the target is a [`ControlTarget`]. Since `tw.event/3`.
     Control,
+    /// A skill of a coding assistant that looks like a trap; the target is a [`SkillTarget`]. Since `tw.event/6`.
+    Skill,
     /// A browser has a new extension, or one that now comes from elsewhere; an [`Extension`], without an actor. Since `tw.event/3`.
     Extension,
     /// Something about the system was changed or tried, as its log tells it; a [`SystemChange`], without an actor. Since
@@ -205,6 +207,7 @@ impl Category {
             Self::Port => "port",
             Self::Connection => "connection",
             Self::Control => "control",
+            Self::Skill => "skill",
             Self::Extension => "extension",
             Self::System => "system",
         }
@@ -268,6 +271,8 @@ pub enum Target {
     Connection(ConnectionTarget),
     /// A tool that lets someone elsewhere control this machine: category `control`.
     Control(ControlTarget),
+    /// A skill of a coding assistant: category `skill`.
+    Skill(SkillTarget),
 }
 
 impl Target {
@@ -281,6 +286,7 @@ impl Target {
             Self::Port(_) => Category::Port,
             Self::Connection(_) => Category::Connection,
             Self::Control(_) => Category::Control,
+            Self::Skill(_) => Category::Skill,
         }
     }
 }

@@ -144,7 +144,7 @@ fn test_events_are_decoded_strictly() {
         "invalid-event",
         &[
             "negative-other-users.jsonl:1:",
-            "not a valid tw.event/5",
+            "not a valid tw.event/6",
             "extra",
         ],
     );
@@ -156,7 +156,7 @@ fn test_events_are_of_version_2_or_later() {
         "wrong-schema",
         &[
             "negative-other-users.jsonl:1:",
-            "the event is \"tw.event/1\", test events are one of tw.event/2, tw.event/3, tw.event/4, tw.event/5",
+            "the event is \"tw.event/1\", test events are one of tw.event/2, tw.event/3, tw.event/4, tw.event/5, tw.event/6",
         ],
     );
 }
@@ -308,7 +308,7 @@ fn a_test_file_holds_at_most_10_000_events() {
     fs::write(&file, "{}\n".repeat(MAX_TEST_EVENTS)).unwrap();
     fails_at(
         tree.path(),
-        &["negative-many.jsonl:1:", "not a valid tw.event/5"],
+        &["negative-many.jsonl:1:", "not a valid tw.event/6"],
     );
 }
 
