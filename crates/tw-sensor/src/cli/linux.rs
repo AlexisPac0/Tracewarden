@@ -13,7 +13,7 @@ Usage: tw-sensor [--socket PATH] [--state-dir PATH] [--no-journald] [--no-files]
                  [--no-secrets] [--no-writes] [--no-capture] [--no-exec] [--no-connections]
                  [--no-ports] [--no-privileged] [--no-extensions]
                  [--no-firewall] [--no-detour] [--no-work] [--no-downloads]
-                 [--no-skills]
+                 [--no-skills] [--no-packages]
                  [--no-web | --web-log PATH …] [--heartbeat-secs N]
 
 Collects events and sends them to tw-core over a Unix socket.
@@ -38,6 +38,7 @@ Options:
   --no-work            do not look at who keeps the processor busy, as a miner does
   --no-downloads       do not tell the first run of a downloaded program
   --no-skills          do not look at the skills that coding assistants follow
+  --no-packages        do not look at the packages of npm and of Python as they are installed
   --no-web             do not read the access logs of web servers
   --web-log PATH       an access log to read besides those of nginx and Apache found in
                        /var/log; may be given again
@@ -83,6 +84,8 @@ pub struct Options {
     pub downloads: bool,
     /// Whether to look at the skills that coding assistants follow.
     pub skills: bool,
+    /// Whether to look at the packages of npm and of Python as they are installed.
+    pub packages: bool,
     /// Whether to read the access logs of web servers.
     pub web: bool,
     /// Access logs to read besides those in the usual folders, absolute paths.
@@ -111,6 +114,7 @@ impl Default for Options {
             work: true,
             downloads: true,
             skills: true,
+            packages: true,
             web: true,
             web_logs: Vec::new(),
             heartbeat: Duration::from_secs(DEFAULT_HEARTBEAT_SECS),
@@ -141,6 +145,7 @@ impl Options {
             "--no-work" => self.work = false,
             "--no-downloads" => self.downloads = false,
             "--no-skills" => self.skills = false,
+            "--no-packages" => self.packages = false,
             "--no-web" => self.web = false,
             "--web-log" => {
                 let path = absolute_path(args, "--web-log", "a file")?;

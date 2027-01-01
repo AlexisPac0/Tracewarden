@@ -20,6 +20,7 @@ use tw_schema::{
 };
 
 use super::witness;
+use crate::arrivals::Arrivals;
 use crate::client::EventSender;
 use crate::noise;
 use crate::reserve::Reserves;
@@ -71,16 +72,12 @@ pub struct Homes {
 }
 
 impl Homes {
-    /// Starts to look, from a new thread. The list goes in `store`. Skills of assistants that are written are given to `skills`.
+    /// Starts to look, from a new thread. The list goes in `store`. What matters as soon as it is written is given to `arrivals`.
     ///
     /// # Errors
     ///
     /// Fails if the thread cannot be started.
-    pub fn start(
-        store: Store,
-        skills: Option<skills::Teller>,
-        sender: EventSender,
-    ) -> io::Result<Self> {
+    pub fn start(store: Store, arrivals: Arrivals, sender: EventSender) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let (heard, changes) = channel();
         let watcher = notify::recommended_watcher(move |change| {
@@ -104,7 +101,7 @@ impl Homes {
             list: String::new(),
             waiting: HashMap::new(),
             reserves: Reserves::default(),
-            skills,
+            arrivals,
             warned: None,
         };
         let stopping = Arc::clone(&stop);
@@ -193,7 +190,7 @@ struct Looker {
     /// The files that changed, and when to read each.
     waiting: HashMap<PathBuf, Instant>,
     reserves: Reserves,
-    skills: Option<skills::Teller>,
+    arrivals: Arrivals,
     /// When it was last said that some were missed.
     warned: Option<Instant>,
 }
@@ -263,9 +260,10 @@ impl Looker {
                     there.insert(entry.path(), meta.created().ok());
                 }
             }
-            // Those of assistants are among the folders that are left out.
-            if self.skills.is_some() {
-                for place in tw_os::skills::places(&home.path) {
+            // Those of assistants and of packages are among the folders that are left out.
+            if self.arrivals.skills.is_some() || self.arrivals.packages.is_some() {
+                let places = tw_os::skills::places(&home.path);
+                for place in places.chain(tw_os::packages::places(&home.path)) {
                     if let Some(meta) = fs::symlink_metadata(&place).ok().filter(Metadata::is_dir) {
                         there.insert(place, meta.created().ok());
                     }
@@ -306,27 +304,30 @@ impl Looker {
 
     /// Hands over the skills that are in a folder that we did not follow.
     fn skills_in(&self, folder: &Path) {
+        if self.arrivals.skills.is_none() {
+            return;
+        }
         /// Most skills that come at once.
         const MOST: usize = 50;
         for skill in tw_os::skills::in_folder(folder, MOST) {
             let text = skill.join(tw_os::skills::TEXT);
             if skills::Teller::wants(&text) {
-                self.skill(text);
+                self.arrival(text);
             }
         }
     }
 
-    /// The text of a skill was written at `path`. Windows does not say by whom.
-    fn skill(&self, path: PathBuf) {
+    /// A skill or a package arrived: its file was written at `path`. Windows does not say by whom.
+    fn arrival(&self, path: PathBuf) {
         let home = self.homes.iter().find(|home| path.starts_with(&home.path));
-        if let (Some(skills), Some(home)) = (&self.skills, home) {
+        if let Some(home) = home {
             let actor = Process {
                 pid: 0,
                 ppid: None,
                 uid: home.uid,
                 exe: self.unknown.clone(),
             };
-            skills.arrives(path, actor, None);
+            self.arrivals.tell(path, actor, None);
         }
     }
 
@@ -385,8 +386,8 @@ impl Looker {
         }
         let due = Instant::now() + DELAY;
         for path in change.paths {
-            if self.skills.is_some() && skills::Teller::wants(&path) {
-                self.skill(path);
+            if self.arrivals.want(&path) {
+                self.arrival(path);
                 continue;
             }
             let promises = path

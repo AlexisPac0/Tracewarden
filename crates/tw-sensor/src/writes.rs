@@ -28,12 +28,12 @@ use tw_schema::{
     Timestamp,
 };
 
+use crate::arrivals::Arrivals;
 use crate::client::EventSender;
 use crate::exec::{Recent, UNKNOWN};
 use crate::noise;
 use crate::reserve::Reserves;
 use crate::scripts;
-use crate::skills;
 
 /// The `source` of every event of this module.
 pub const SOURCE: &str = "fanotify.writes";
@@ -129,7 +129,7 @@ pub struct Writes {
 }
 
 impl Writes {
-    /// Starts reading what `closings` tells, from a new thread. `recent` says what a process was after its end. Skills of assistants that are written are given to `skills`.
+    /// Starts reading what `closings` tells, from a new thread. `recent` says what a process was after its end. What matters as soon as it is written is given to `arrivals`.
     ///
     /// # Errors
     ///
@@ -138,7 +138,7 @@ impl Writes {
         config: WritesConfig,
         closings: Closings,
         recent: Recent,
-        skills: Option<skills::Teller>,
+        arrivals: Arrivals,
         sender: EventSender,
     ) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
@@ -152,7 +152,7 @@ impl Writes {
             recent,
             sender,
             reserves: Reserves::default(),
-            skills,
+            arrivals,
             warned: None,
         };
         let stopping = Arc::clone(&stop);
@@ -199,7 +199,7 @@ struct Teller {
     sender: EventSender,
     /// What is left to each user.
     reserves: Reserves,
-    skills: Option<skills::Teller>,
+    arrivals: Arrivals,
     /// When it was last said that some were missed.
     warned: Option<Instant>,
 }
@@ -234,8 +234,8 @@ impl Teller {
         let Some(path) = path_of(file) else {
             return;
         };
-        if self.skills.is_some() && skills::Teller::wants(&path) {
-            self.skill(event, file, path);
+        if self.arrivals.want(&path) {
+            self.arrival(event, file, path);
             return;
         }
         let name = path.file_name().map(readable).unwrap_or_default();
@@ -285,8 +285,8 @@ impl Teller {
         });
     }
 
-    /// The text of a skill was written at `path`.
-    fn skill(&mut self, event: &FanotifyEvent, file: BorrowedFd<'_>, path: PathBuf) {
+    /// A skill or a package arrived: its file was written at `path`.
+    fn arrival(&mut self, event: &FanotifyEvent, file: BorrowedFd<'_>, path: PathBuf) {
         let pid = u32::try_from(event.pid()).unwrap_or(0);
         let running = Running::of(pid);
         let Ok(owner) = fstat(file).map(|meta| meta.st_uid) else {
@@ -295,9 +295,7 @@ impl Teller {
         let actor = self.who(pid, running, owner);
         let parent = actor.ppid.unwrap_or_default();
         let script = scripts::of(&self.recent, pid, parent, &actor.exe);
-        if let Some(skills) = &self.skills {
-            skills.arrives(path, actor, script);
-        }
+        self.arrivals.tell(path, actor, script);
     }
 
     /// Who the process `pid` is, or was. If nobody knows, all that is said is that the file is one of `owner`.

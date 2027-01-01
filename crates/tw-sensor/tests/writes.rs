@@ -16,6 +16,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use tw_schema::{Body, Process, Target, framing};
+use tw_sensor::arrivals::Arrivals;
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::exec::{Recent, UNKNOWN};
 use tw_sensor::skills::Skills;
@@ -56,9 +57,12 @@ impl Bench {
         let recent = Recent::default();
         let sender = client.sender();
         let skills = Skills::start(Vec::new(), client.sender()).unwrap();
-        let teller = Some(skills.teller());
+        let arrivals = Arrivals {
+            skills: Some(skills.teller()),
+            packages: None,
+        };
         let writes =
-            Writes::start(WritesConfig::default(), closings, recent, teller, sender).unwrap();
+            Writes::start(WritesConfig::default(), closings, recent, arrivals, sender).unwrap();
         Some(Self {
             dir,
             _client: client,

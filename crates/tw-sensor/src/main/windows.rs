@@ -7,6 +7,7 @@ use std::sync::Arc;
 use tw_os::places;
 use tw_os::service::{self, Way};
 use tw_os::stop::Stop;
+use tw_sensor::arrivals::Arrivals;
 use tw_sensor::cli::Options;
 use tw_sensor::client::{Client, ClientConfig};
 use tw_sensor::detour::Detours;
@@ -15,6 +16,7 @@ use tw_sensor::extensions::Extensions;
 use tw_sensor::firewall::Firewall;
 use tw_sensor::heartbeat::Heartbeat;
 use tw_sensor::homes::{self, Homes};
+use tw_sensor::packages::Packages;
 use tw_sensor::skills::Skills;
 use tw_sensor::store::Store;
 use tw_sensor::typed::Typed;
@@ -80,6 +82,7 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         work = options.work,
         downloads = options.downloads,
         skills = options.skills,
+        packages = options.packages,
         typed = options.typed,
         "tw-sensor started"
     );
@@ -87,12 +90,19 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
         .skills
         .then(|| Skills::start(homes::of_people(), client.sender()))
         .transpose()?;
+    let packages = options
+        .packages
+        .then(|| Packages::start(homes::of_people(), client.sender()))
+        .transpose()?;
     let homes = options
         .homes
         .then(|| {
             Homes::start(
                 store.clone(),
-                skills.as_ref().map(Skills::teller),
+                Arrivals {
+                    skills: skills.as_ref().map(Skills::teller),
+                    packages: packages.as_ref().map(Packages::teller),
+                },
                 client.sender(),
             )
         })
@@ -140,6 +150,9 @@ fn watch(options: Options, store: Store, stop: &Stop) -> Result<(), Box<dyn std:
     }
     if let Some(skills) = skills {
         skills.stop();
+    }
+    if let Some(packages) = packages {
+        packages.stop();
     }
     if let Some(firewall) = firewall {
         firewall.stop();
