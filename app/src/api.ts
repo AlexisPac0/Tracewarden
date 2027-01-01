@@ -231,7 +231,17 @@ export type Tool =
   | "npm"
   | "git";
 export type When =
-  "opened" | "session" | "step" | "server" | "container" | "install" | "git" | "read" | "setting";
+  | "opened"
+  | "session"
+  | "step"
+  | "server"
+  | "container"
+  | "install"
+  | "git"
+  | "loaded"
+  | "carried"
+  | "read"
+  | "setting";
 export type Odd =
   | "hidden_script"
   | "picture_run"
@@ -245,16 +255,21 @@ export type Odd =
   | "out_of_sight"
   | "invisible"
   | "unreadable"
+  | "hidden_code"
+  | "carried_packages"
+  | "carried_program"
+  | "run_at_once"
   | "sent_elsewhere"
   | "never_asks";
 
 export type Project = { folder: string; found: Asks[] };
 
-/** What the projects of the user would run by themselves. */
+/** What the projects of the user, and the skills of their assistants, would run by themselves. */
 export type Projects = {
   /** Those that ask for something: the odd ones first. */
   projects: Project[];
   looked_at: number;
+  skills: number;
   /** Files that could not be understood: their tool may still read them. */
   unread: { file: string; why: "too_large" | "leads_out" | "refused" | "not_understood" }[];
   is_cut: boolean;

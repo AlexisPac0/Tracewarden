@@ -410,22 +410,24 @@ const en = {
     oneVersion: "this version only",
     next: "What to do",
   },
-  projects: "Projects",
-  projectsNote: "What they would run by themselves, as soon as an editor or a coding assistant opens them.",
+  projects: "Projects and skills",
+  projectsNote:
+    "What they would run by themselves, as soon as an editor or a coding assistant opens or reads them.",
   projectsMeans:
-    "A project that you download can hold a command that your editor or your assistant runs when you open it. This looks at those of your home, and runs nothing.",
-  checkProjects: "Check my projects",
+    "A project that you download can hold a command that your editor or your assistant runs when you open it. A skill, which teaches something to an assistant, can have it run a hidden program. This looks at those of your home, and runs nothing.",
+  checkProjects: "Check my projects and skills",
   looking: "Looking…",
   lookAgain: "Look again",
   traps: (count: number) => (count === 1 ? "One looks like a trap." : `${count} look like traps.`),
-  readBefore: "Read these files before you open the project with an editor or an assistant.",
+  readBefore: "Read these files before you open the project, or let an assistant use the skill.",
   noTrap: "Nothing looks like a trap.",
-  lookedAt: (count: number) => `${count === 1 ? "1 project was" : `${count} projects were`} looked at.`,
+  lookedAt: (projects: number, skills: number) =>
+    `Looked at: ${projects} ${projects === 1 ? "project" : "projects"} and ${skills} ${skills === 1 ? "skill" : "skills"}.`,
   tooMany: "There are too many folders in your home, and some were left out.",
   runBySelf: (count: number) =>
     count === 1
-      ? "1 project runs something by itself, and nothing in it looks odd"
-      : `${count} projects run something by themselves, and nothing in them looks odd`,
+      ? "1 of them runs something by itself, and nothing in it looks odd"
+      : `${count} of them run something by themselves, and nothing in them looks odd`,
   knowEach: "Do you know each one?",
   unread: (count: number) => (count === 1 ? "1 file could not be read" : `${count} files could not be read`),
   whyUnread: {
@@ -457,6 +459,8 @@ const en = {
     container: (who: string) => `has ${who} run this outside of the container:`,
     install: (who: string) => `has ${who} run this when the packages are installed:`,
     git: (who: string) => `has ${who} run this each time that it looks at the project:`,
+    loaded: (who: string) => `has ${who} run this as soon as it reads the skill:`,
+    carried: () => "comes with the skill.",
     read: (who: string) => `has ${who} read this:`,
     setting: (who: string) => `changes a setting of ${who}:`,
   },
@@ -474,6 +478,11 @@ const en = {
     out_of_sight: "A part of it was pushed off the screen with spaces.",
     invisible: "It has letters that nobody sees.",
     unreadable: "It runs a script that was made so that nobody can read it.",
+    hidden_code: "It holds a program written in a code, takes it out and runs it.",
+    carried_packages:
+      "Packages come with the skill, and nothing installed them: nobody reads what is in them.",
+    carried_program: "This is a program: it cannot be read as a script can.",
+    run_at_once: "It asks to run something as soon as it is installed.",
     sent_elsewhere: "What you say to the assistant would go to someone else.",
     never_asks: "The assistant would do everything without asking you.",
   },
@@ -924,22 +933,24 @@ const fr: Text = {
     oneVersion: "cette version seulement",
     next: "Que faire",
   },
-  projects: "Projets",
-  projectsNote: "Ce qu’ils lanceraient tout seuls, dès qu’un éditeur ou un assistant de code les ouvre.",
+  projects: "Projets et skills",
+  projectsNote:
+    "Ce qu’ils lanceraient tout seuls, dès qu’un éditeur ou un assistant de code les ouvre ou les lit.",
   projectsMeans:
-    "Un projet que tu télécharges peut contenir une commande que ton éditeur ou ton assistant lance quand tu l’ouvres. Ceci regarde ceux de ton dossier personnel, et ne lance rien.",
-  checkProjects: "Vérifier mes projets",
+    "Un projet que tu télécharges peut contenir une commande que ton éditeur ou ton assistant lance quand tu l’ouvres. Un skill, qui apprend quelque chose à un assistant, peut lui faire lancer un programme caché. Ceci regarde ceux de ton dossier personnel, et ne lance rien.",
+  checkProjects: "Vérifier mes projets et mes skills",
   looking: "Vérification…",
   lookAgain: "Vérifier à nouveau",
   traps: (count) => (count === 1 ? "L’un d’eux ressemble à un piège." : `${count} ressemblent à des pièges.`),
-  readBefore: "Lis ces fichiers avant d’ouvrir le projet avec un éditeur ou un assistant.",
+  readBefore: "Lis ces fichiers avant d’ouvrir le projet, ou de laisser un assistant se servir du skill.",
   noTrap: "Rien ne ressemble à un piège.",
-  lookedAt: (count) => (count < 2 ? `${count} projet vérifié.` : `${count} projets vérifiés.`),
+  lookedAt: (projects, skills) =>
+    `Vérifiés : ${projects} ${projects < 2 ? "projet" : "projets"} et ${skills} ${skills < 2 ? "skill" : "skills"}.`,
   tooMany: "Il y a trop de dossiers chez toi, et certains n’ont pas été regardés.",
   runBySelf: (count) =>
     count === 1
-      ? "1 projet lance quelque chose tout seul, et rien n’y semble étrange"
-      : `${count} projets lancent quelque chose tout seuls, et rien n’y semble étrange`,
+      ? "1 d’entre eux lance quelque chose tout seul, et rien n’y semble étrange"
+      : `${count} d’entre eux lancent quelque chose tout seuls, et rien n’y semble étrange`,
   knowEach: "Est-ce que tu reconnais tout ?",
   unread: (count) =>
     count === 1 ? "1 fichier n’a pas pu être lu" : `${count} fichiers n’ont pas pu être lus`,
@@ -972,6 +983,8 @@ const fr: Text = {
     container: (who) => `fait lancer ceci par ${who} hors du conteneur :`,
     install: (who) => `fait lancer ceci par ${who} quand les paquets sont installés :`,
     git: (who) => `fait lancer ceci par ${who} chaque fois qu’il regarde le projet :`,
+    loaded: (who) => `fait lancer ceci par ${who} dès qu’il lit le skill :`,
+    carried: () => "est livré avec le skill.",
     read: (who) => `fait lire ceci à ${who} :`,
     setting: (who) => `change un réglage de ${who} :`,
   },
@@ -989,6 +1002,11 @@ const fr: Text = {
     out_of_sight: "Une partie a été poussée hors de l’écran avec des espaces.",
     invisible: "Il contient des lettres que personne ne voit.",
     unreadable: "Il lance un script fait pour que personne ne puisse le lire.",
+    hidden_code: "Il contient un programme écrit en code, le sort et le lance.",
+    carried_packages:
+      "Des paquets sont livrés avec le skill, et rien ne les a installés : personne ne lit ce qu’il y a dedans.",
+    carried_program: "C’est un programme : il ne se lit pas comme un script.",
+    run_at_once: "Il demande de lancer quelque chose dès qu’il est installé.",
     sent_elsewhere: "Ce que tu dis à l’assistant irait à quelqu’un d’autre.",
     never_asks: "L’assistant ferait tout sans te demander.",
   },
