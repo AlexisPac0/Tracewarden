@@ -277,6 +277,9 @@ function Facts({ alert }: { alert: Alert }) {
   const script = alert.normal?.script;
   if (script) fields.set("target.script", [{ field: "target.script", value: script }]);
   const count = (alert.count ?? 1) > 1 || alert.repeat;
+  const isTrap = fields.has("target.trap");
+  // On Windows, nobody knows who wrote it.
+  if (isTrap && fields.get("actor.exe")?.[0]?.value === "unknown") fields.delete("actor.exe");
   if (fields.size === 0 && !count && !alert.note) return null;
   const value = (fact: Fact) =>
     fact.value === null
@@ -291,7 +294,7 @@ function Facts({ alert }: { alert: Alert }) {
           <dt>
             {field === "actor.exe" && fields.has("target.exe")
               ? text.startedBy
-              : (text.fields[field] ?? field)}
+              : (((isTrap && text.trapFields[field]) || text.fields[field]) ?? field)}
           </dt>
           <dd>
             {facts.map(value).join(", ")}

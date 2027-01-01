@@ -1,0 +1,13 @@
+# The harm of a malicious package is done while it is installed, so it is told then. Only whoever downloaded the public list has this: `tracewarden packages --update` (ADR 0070).
+format = "tw.rule/3"
+id = "TW-SUP-001"
+title = "A package known as malicious was just installed"
+severity = "critical"
+attack = ["T1195.001", "T1195.002"]     # Compromise Software Dependencies and Development Tools; Compromise Software Supply Chain
+learn = "malicious-packages"
+category = "package"
+about = ["target.name", "target.path", "target.trap", "actor.exe"]
+
+[[match]]
+field = "target.trap"
+in = ["known_malicious"]

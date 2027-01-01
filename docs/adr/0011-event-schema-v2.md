@@ -44,8 +44,8 @@ what gave an interpreter its program (`target.input`, [ADR 0059](0059-pasted-com
 and which process an alert can stop (`target.pid`, [ADR 0061](0061-stopping-a-program-from-its-alert.md)).
 Since 0.4.0, `tw.event/5` is the same with where a program was downloaded from, and who signed it
 (`target.downloaded_from` and `target.signed_by`, [ADR 0064](0064-downloaded-programs.md)).
-Since 0.5.0, `tw.event/6` is the same with one more category, `skill` ([ADR 0067](0067-booby-trapped-skills.md)),
-and the coding assistant for which a file was opened (`target.assistant`, [ADR 0069](0069-assistants-that-read-secrets.md)).
+Since 0.5.0, `tw.event/6` is the same with two more categories, `skill` ([ADR 0067](0067-booby-trapped-skills.md)) and
+`package` ([ADR 0070](0070-packages-as-they-are-installed.md)), and the coding assistant for which a file was opened (`target.assistant`, [ADR 0069](0069-assistants-that-read-secrets.md)).
 
 ### The actor is absent only for log events, by type
 

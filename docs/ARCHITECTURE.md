@@ -86,6 +86,9 @@ An `extension` event ([ADR 0053](adr/0053-extensions-of-the-browser.md)) says th
 A `skill` event ([ADR 0067](adr/0067-booby-trapped-skills.md)) says that a skill of a coding assistant looks like a trap: what makes it so (`trap`) and in which file (`file`). It arrives (`arrive`), runs something (`run`), or was there at the start (`found`). Its actor is who wrote it, or what runs. `tw-core` makes it from the
 files of the skill, which the sensor sends as they are.
 
+A `package` event ([ADR 0070](adr/0070-packages-as-they-are-installed.md)) says that a package of npm or of Python that was just installed is known as malicious, or hides what it runs: its name and its version (`name`), its folder (`path`), what is wrong (`trap`) and in which file (`file`). Its actor is who wrote it.
+`tw-core` makes it as it does for a skill. The public list of malicious packages reaches it the same way, from the home of whoever downloaded it, as `tw-core` cannot read homes.
+
 A `web_request` event ([ADR 0018](adr/0018-reading-web-server-logs.md)) is a request read from the access log of a
 web server that was refused or looks like an attack: its address, path, status, and what it looks like (`sign`).
 The log does not name the process that answered, so it has no actor.
@@ -141,7 +144,7 @@ acknowledgements come. Design and limits: [ADR 0009](adr/0009-sensor-socket.md).
 the programs that check logins, the files that matter (`tw_sensor::files`), the access logs of web servers
 (`tw_sensor::web`), who opens secrets (`tw_sensor::secrets`) and webcams (`tw_sensor::capture`), who waits on a port
 (`tw_sensor::ports`), new programs with more rights (`tw_sensor::privileged`), which programs start (`tw_sensor::exec`) and which go to other machines (`tw_sensor::connect`), files turned to
-noise (`tw_sensor::writes`, [ADR 0029](adr/0029-files-turned-to-noise.md)), the extensions of the browsers (`tw_sensor::extensions`), the skills of coding assistants (`tw_sensor::skills`), whether the firewall is on (`tw_sensor::firewall`), what comes to stand between this machine and the web (`tw_sensor::detour`, [ADR 0060](adr/0060-the-web-diverted.md)), which tools let someone
+noise (`tw_sensor::writes`, [ADR 0029](adr/0029-files-turned-to-noise.md)), the extensions of the browsers (`tw_sensor::extensions`), the skills of coding assistants (`tw_sensor::skills`), the packages that are installed (`tw_sensor::packages`), whether the firewall is on (`tw_sensor::firewall`), what comes to stand between this machine and the web (`tw_sensor::detour`, [ADR 0060](adr/0060-the-web-diverted.md)), which tools let someone
 control this machine (`proc.control`), who keeps the processor busy (`tw_sensor::work`, [ADR 0058](adr/0058-mining.md)), what is typed in PowerShell (`tw_sensor::typed`, [ADR 0059](adr/0059-pasted-commands.md)), and a heartbeat (`tw-sensor.heartbeat`), which rules must ignore. The first runs `journalctl` as a child process
 ([ADR 0014](adr/0014-authentication-from-journald.md)); the second compares about a hundred files
 with what they were, every 10 seconds ([ADR 0017](adr/0017-watching-files.md)); the third follows the logs of nginx and Apache

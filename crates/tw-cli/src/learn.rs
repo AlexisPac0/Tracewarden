@@ -50,7 +50,7 @@ pub const SHEETS: &[Sheet] = &[
     sheet!("firewall": "TW-NET-028", "TW-NET-029"),
     sheet!("keyboard-screen-clipboard": "TW-PHY-015", "TW-PHY-016", "TW-PHY-017", "TW-PHY-018"),
     sheet!("local-password-guessing": "TW-IDN-012"),
-    sheet!("malicious-packages": "TW-SUP-001"),
+    sheet!("malicious-packages": "TW-SUP-001", "TW-SUP-004"),
     sheet!("mining": "TW-EXE-013", "TW-EXE-023"),
     sheet!("network-cut": "TW-RSP-008"),
     sheet!("open-ports": "TW-NET-002", "TW-NET-017"),

@@ -10,8 +10,10 @@ something that you wrote or script against does.
 - **Booby-trapped skills**, on Linux and Windows: a skill teaches something to a coding assistant, and false ones have it run a hidden program. Tracewarden looks at each as soon as it is installed, before an assistant reads it, and at those that you have. It tells those that hide a program, bring packages that nothing
   installed, run what they fetch or have letters that nobody sees, and again when something of one runs, with the button that stops it. **Check my projects and skills**, or `tracewarden projects`, looks at all of them.
 - **An assistant that reads your secrets**, on Linux and Windows: a high alert when Claude Code, Codex, Gemini or another coding assistant opens a private SSH key, a token or the passwords of a browser, by itself or with a command. What it reads is sent to whoever runs it. What `git`, `ssh` or `gh` read to do their work is not told.
+- **Malicious packages, as they are installed**, on Linux and Windows: a critical alert within a second or two when `npm`, `pip` or an assistant installs a package that is on the public list, and a high one when a package hides what it runs at its installation, which needs no list. **Download the list each day** keeps it fresh, and
+  tells you when a package that you already have is added to it. This is off unless you turn it on, in *My PC now* or with `tracewarden packages --daily on`. Nothing about your PC is sent.
 - **Report a false alarm**, on Linux and Windows: a button under each alert writes a text to paste on GitHub, that has neither your name, nor your folders, your addresses or your commands. Nothing is sent. In a terminal: `tracewarden report NUMBER`.
-- For whoever writes rules: events are now `tw.event/6`, with the category `skill`, `target.trap`, `target.file` and `target.assistant`; rules in `tw.rule/4` can be told in the place of others, with `instead_of`.
+- For whoever writes rules: events are now `tw.event/6`, with the categories `skill` and `package`, `target.trap`, `target.file` and `target.assistant`; rules in `tw.rule/4` can be told in the place of others, with `instead_of`.
 
 ## [0.4.0] - 2027-01-01
 

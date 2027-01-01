@@ -877,6 +877,30 @@
       "what": "Ce que Tracewarden arrête tout seul a été choisi à nouveau : les ransomwares et les voleurs de mots de passe sont arrêtés pour de vrai, ou seulement signalés.",
       "you": "Oui, si tu viens de le faire. Ce qu’il en est maintenant est dans Mon PC en ce moment, sous Ce qui est arrêté tout seul."
     },
+    "TW-SUP-001": {
+      "title": "Un paquet connu comme malveillant vient d’être installé",
+      "facts": [
+        "{text:target.name}",
+        "{path:target.path}"
+      ],
+      "tip": "Coupe le réseau maintenant. Puis, depuis un autre appareil, change tes jetons, tes clés et tes mots de passe.",
+      "what": "Ce paquet est sur la liste publique de ceux qui ont été faits pour nuire. Le mal est souvent fait pendant l’installation : il prend les jetons, les clés et les mots de passe qu’il peut lire, et les envoie. Le supprimer ne suffit pas.",
+      "you": "Seulement si tu étudies les paquets malveillants, sur une machine où rien n’est à toi."
+    },
+    "TW-SUP-004": {
+      "title": "Un paquet cache ce qu’il lance à l’installation",
+      "titles": {
+        "fetched_and_run": "Un paquet télécharge un programme et le lance à l’installation",
+        "hidden_code": "Un paquet cache ce qu’il lance à l’installation"
+      },
+      "facts": [
+        "{text:target.name}",
+        "{path:target.file}"
+      ],
+      "tip": "Tu ne sais pas pourquoi il fait ça ? Coupe le réseau, et regarde ce fichier avant de te servir du projet.",
+      "what": "Un paquet peut lancer quelque chose quand on l’installe, ou chaque fois que Python démarre. Les honnêtes compilent ou téléchargent une partie, en clair. Celui-ci est écrit pour que personne ne puisse le lire, ou lance ce qu’il télécharge : c’est ainsi que les vers de npm et de PyPI prennent des jetons et des clés.",
+      "you": "Rarement : certains auteurs de programmes fermés brouillent ce qu’ils publient. Demande-toi qui l’a fait, et depuis quand il est connu."
+    },
     "TW-SVC-001": {
       "title": "Plusieurs attaques web depuis une adresse",
       "facts": [
@@ -1209,6 +1233,10 @@
         "_": "touche à un skill qui ressemble à un piège",
         "arrive": "écrit un skill qui ressemble à un piège",
         "run": "est lancé par un skill qui ressemble à un piège"
+      },
+      "package": {
+        "_": "installe un paquet qui ressemble à un piège",
+        "known_malicious": "installe un paquet connu comme malveillant"
       },
       "changed": {
         "_": "le système a été changé",
