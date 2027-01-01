@@ -274,7 +274,10 @@ impl Field {
             Self::TargetWhat | Self::TargetCommand | Self::TargetSuspicious => {
                 category == Category::System
             }
-            Self::TargetName => matches!(category, Category::System | Category::Extension),
+            Self::TargetName => matches!(
+                category,
+                Category::System | Category::Extension | Category::Package
+            ),
             Self::TargetBrowser | Self::TargetId | Self::TargetOrigin | Self::TargetSeesAll => {
                 category == Category::Extension
             }
@@ -294,7 +297,11 @@ impl Field {
             }
             Self::TargetPath => matches!(
                 category,
-                Category::File | Category::FileChange | Category::Extension | Category::Skill
+                Category::File
+                    | Category::FileChange
+                    | Category::Extension
+                    | Category::Skill
+                    | Category::Package
             ),
             Self::TargetAfterKind | Self::TargetPrivilege => category == Category::FileChange,
             Self::ActorPid | Self::ActorPpid | Self::ActorUid | Self::ActorExe => !matches!(
@@ -323,7 +330,9 @@ impl Field {
                 Category::Device | Category::Port | Category::Connection | Category::Control
             ),
             Self::TargetTool | Self::TargetFound => category == Category::Control,
-            Self::TargetTrap | Self::TargetFile => category == Category::Skill,
+            Self::TargetTrap | Self::TargetFile => {
+                matches!(category, Category::Skill | Category::Package)
+            }
             Self::TargetProtocol => matches!(category, Category::Port | Category::Connection),
             Self::TargetAddress | Self::TargetPortNumber => category == Category::Port,
             Self::TargetService
@@ -614,6 +623,10 @@ impl Field {
             Some(Target::Skill(skill)) => Some(skill),
             _ => None,
         };
+        let package = match event.target() {
+            Some(Target::Package(package)) => Some(package),
+            _ => None,
+        };
         let start = match event.target() {
             Some(Target::Process(target)) => Some(&target.start),
             _ => None,
@@ -647,7 +660,10 @@ impl Field {
                 } => Some(text(target.path.as_ref())),
                 Body::FileChange(file) => Some(text(file.path.as_ref())),
                 Body::Extension(extension) => Some(text(extension.path.as_ref())),
-                _ => skill.map(|skill| text(skill.path.as_ref())),
+                _ => skill
+                    .map(|skill| &skill.path)
+                    .or(package.map(|package| &package.path))
+                    .map(|path| text(path.as_ref())),
             },
             Self::TargetSecret => match event.target() {
                 Some(Target::File(target)) => target.secret.map(|secret| text(secret.as_str())),
@@ -749,10 +765,17 @@ impl Field {
             Self::TargetName => said(
                 extension
                     .and_then(|e| e.name.as_ref())
-                    .or_else(|| system.and_then(|s| s.name.as_ref()).map(CutText::text)),
+                    .or_else(|| system.and_then(|s| s.name.as_ref()).map(CutText::text))
+                    .or(package.map(|package| &package.name)),
             ),
-            Self::TargetTrap => skill.map(|skill| text(skill.trap.as_str())),
-            Self::TargetFile => skill.map(|skill| text(skill.file.as_ref())),
+            Self::TargetTrap => skill
+                .map(|skill| skill.trap)
+                .or(package.map(|package| package.trap))
+                .map(|trap| text(trap.as_str())),
+            Self::TargetFile => skill
+                .map(|skill| &skill.file)
+                .or(package.map(|package| &package.file))
+                .map(|file| text(file.as_ref())),
             Self::TargetBrowser => extension.map(|e| text(e.browser.as_str())),
             Self::TargetId => extension.map(|e| text(e.id.as_str())),
             Self::TargetOrigin => extension.map(|e| text(e.origin.as_str())),
