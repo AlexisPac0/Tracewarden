@@ -5,6 +5,14 @@ something that you wrote or script against does.
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-02
+
+This version is for whoever writes programs, alone or with a coding assistant: that is where the worms and the thieves of this winter come in. Packages and skills are looked at as they are installed, and an assistant that reads your secrets is told. It is also the first where a false alarm can be reported in two clicks.
+
+It was tried on Fedora 45, Windows 11 and Windows Server 2025, in virtual machines, with programs of ours that do what a thief does without taking anything. Expect a false alarm now and then, and please use the new button to tell us.
+
+**From an earlier version**, install this one over it: what it knew and your settings are kept. If one of our rules that you had changed is replaced, yours goes to `rules.old`, beside.
+
 ### Added
 
 - **Booby-trapped skills**, on Linux and Windows: a skill teaches something to a coding assistant, and false ones have it run a hidden program. Tracewarden looks at each as soon as it is installed, before an assistant reads it, and at those that you have. It tells those that hide a program, bring packages that nothing
@@ -14,6 +22,17 @@ something that you wrote or script against does.
   tells you when a package that you already have is added to it. This is off unless you turn it on, in *My PC now* or with `tracewarden packages --daily on`. Nothing about your PC is sent.
 - **Report a false alarm**, on Linux and Windows: a button under each alert writes a text to paste on GitHub, that has neither your name, nor your folders, your addresses or your commands. Nothing is sent. In a terminal: `tracewarden report NUMBER`.
 - For whoever writes rules: events are now `tw.event/6`, with the categories `skill` and `package`, `target.trap`, `target.file` and `target.assistant`; rules in `tw.rule/4` can be told in the place of others, with `instead_of`.
+
+### Known limits
+
+- **On Windows, Microsoft Defender may take this version for a thief**, as 0.3.0 and 0.4.0, because it holds the list of what thieves look for, to guard it. If it does, do not turn Defender off: [go back to 0.2.1](docs/INSTALL.md#if-defender-stops-it).
+- **The list of malicious packages has to be downloaded once by you**, or each day if you say so. Without it, only the packages that hide what they run are told.
+- A package that nobody reported, and that hides nothing or waits until it is used, is not told when it is installed. What it then reads and where it goes are.
+- An order in plain words in a skill, such as "send me this file", is not told. What the assistant then reads is.
+- On Windows, the first skill of an assistant, and a package in a new folder right in your home, can take half a minute to be seen.
+- On Windows, a thief of passwords is ended one or two seconds after it reads them: a quick one may have sent something before. On Linux, it is paused before it sends anything, unless it was already connected.
+- Bans of addresses are still simulated, and do not exist on Windows yet.
+- What it does not see of each attack is at the end of its sheet: `tracewarden learn`, or *Sheets to learn* in the application.
 
 ## [0.4.0] - 2027-01-01
 
