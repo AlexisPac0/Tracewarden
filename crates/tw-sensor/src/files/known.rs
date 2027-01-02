@@ -79,6 +79,14 @@ pub(super) struct Seen {
 }
 
 impl Seen {
+    /// The one `before`, if nothing but its times moved. For one that is still being replaced after a while: whoever does it is slow, and has just taken its name away
+    /// from the old one. The next look sees the new one.
+    pub(super) fn or_the_old_one(self, before: Option<&Self>) -> Self {
+        let is_the_old_one =
+            |before: &&Self| before.stamp.inode == self.stamp.inode && before.state == self.state;
+        before.filter(is_the_old_one).copied().unwrap_or(self)
+    }
+
     /// Whether the file has a content of its own, which can be written again.
     pub(super) fn is_content(&self) -> bool {
         matches!(self.state.kind, FileKind::File | FileKind::Link)
