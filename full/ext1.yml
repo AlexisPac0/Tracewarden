@@ -1,0 +1,29 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: {BROWSERS: '{"chrome":"/usr/bin/google-chrome","edge":"/usr/bin/microsoft-edge","chromium":"/usr/bin/chromium"}'}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          U=ddkjiahejlhfcafbddmgiahcphecmpfh; P='{"ExtensionInstallForcelist":["'$U';https://clients2.google.com/service/update2/crx"]}'
+          for d in /etc/opt/chrome /etc/opt/edge /etc/chromium; do sudo mkdir -p $d/policies/managed; echo "$P" | sudo tee $d/policies/managed/x.json >/dev/null; done
+          sudo mkdir -p /opt/google/chrome/extensions /usr/share/microsoft-edge/extensions /usr/share/chromium/extensions; for d in /opt/google/chrome/extensions /usr/share/chromium/extensions /opt/microsoft/msedge/extensions; do sudo mkdir -p $d; echo '{"external_update_url":"https://clients2.google.com/service/update2/crx"}' | sudo tee $d/eimadpbcbfnmbkopoojfekhnkhdbieeh.json >/dev/null; done
+          npm init -y >/dev/null; npm i --silent puppeteer-core; cp full/ext1.mjs .; node ext1.mjs 2>&1
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env: {BROWSERS: '{"chrome":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe","edge":"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"}'}
+    steps:
+      - uses: actions/checkout@v7
+      - shell: pwsh
+        run: |
+          foreach($k in 'Google\Chrome','Microsoft\Edge'){ $p="HKLM:\Software\Policies\$k\ExtensionInstallForcelist"; New-Item $p -Force | Out-Null; Set-ItemProperty $p 1 'ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx'; $e="HKLM:\Software\WOW6432Node\$k\Extensions\eimadpbcbfnmbkopoojfekhnkhdbieeh"; New-Item $e -Force | Out-Null; Set-ItemProperty $e update_url 'https://clients2.google.com/service/update2/crx' }
+          npm init -y | Out-Null; npm i --silent puppeteer-core; cp full/ext1.mjs .; node ext1.mjs 2>&1

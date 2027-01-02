@@ -1,0 +1,19 @@
+param([string]$Setup)
+$ErrorActionPreference='Continue'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing,UIAutomationClient,UIAutomationTypes
+$ps='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+$owner="Add-Type -AssemblyName System.Windows.Forms`n`$front = New-Object System.Windows.Forms.Form -Property @{ TopMost = `$true }`n[System.Windows.Forms.MessageBox]::Show(`$front, 'hello', 'TwBox', 'YesNo', 'Question', 'Button2')"
+$plain="Add-Type -AssemblyName System.Windows.Forms`n[System.Windows.Forms.MessageBox]::Show('hello', 'TwBox', 'YesNo', 'Question', 'Button2')"
+$steps="[IO.File]::AppendAllText('C:\tw.log', 'start '); Add-Type -AssemblyName System.Windows.Forms; [IO.File]::AppendAllText('C:\tw.log', 'loaded '); `$f = New-Object System.Windows.Forms.Form; [IO.File]::AppendAllText('C:\tw.log', 'form '); `$h = `$f.Handle; [IO.File]::AppendAllText('C:\tw.log', 'handle '); [System.Windows.Forms.MessageBox]::Show(`$f, 'hello', 'TwBox', 'YesNo', 'Question', 'Button2'); [IO.File]::AppendAllText('C:\tw.log', 'closed ')"
+function Try-Box($what,$script,$env2,$noWindow=$true,$more='-NonInteractive'){
+  $i=New-Object Diagnostics.ProcessStartInfo $ps, "-NoLogo -NoProfile $more -Command `"$script`""; $i.UseShellExecute=$false; $i.CreateNoWindow=$noWindow; $i.RedirectStandardError=$true; $i.RedirectStandardOutput=$true; $i.RedirectStandardInput=$true
+  if($null -ne $env2){ $i.EnvironmentVariables.Clear(); foreach($k in $env2.Keys){ $i.EnvironmentVariables[$k]=$env2[$k] } }
+  $t=Get-Date; $p=[Diagnostics.Process]::Start($i); $p.StandardInput.Close(); $found=$null
+  while(((Get-Date)-$t).TotalSeconds -lt 12 -and -not $found -and -not $p.HasExited){ Start-Sleep -Milliseconds 400; $found=[Windows.Automation.AutomationElement]::RootElement.FindFirst('Descendants',[Windows.Automation.AndCondition]::new([Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'TwBox'),[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$p.Id))) }
+  "$(if($found){'SHOWN '}else{'NOTHING'}) {0,4:n1} s  $what  exited $($p.HasExited)" -f ((Get-Date)-$t).TotalSeconds; if(-not $p.HasExited){ $p.Refresh(); "     cpu $($p.TotalProcessorTime.TotalSeconds) threads $($p.Threads.Count) $(($p.Threads | select -First 1).WaitReason)"; $p.Kill() }; $e=$p.StandardError.ReadToEnd(); if($e){ "     $($e.Substring(0,[Math]::Min(300,$e.Length)))" } }
+$root=@{SystemRoot='C:\Windows'}
+$ours="`$ErrorActionPreference = 'Stop'`n`$null = [System.Reflection.Assembly]::Load('System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089')`n`$front = [System.Windows.Forms.Form]::new()`n`$front.TopMost = `$true`n`$answer = [System.Windows.Forms.MessageBox]::Show(`$front, 'hello', 'TwBox', 'YesNo', 'Question', 'Button2')`n[Console]::Out.Write(`$answer)"
+Try-Box 'ours, SystemRoot only' $ours $root
+Try-Box 'again' $ours $root
+$run="`$ErrorActionPreference = 'Stop'`n`$start = [System.Diagnostics.ProcessStartInfo]::new('C:\Windows\System32\cmd.exe', '/c exit 42')`n`$start.Verb = 'runas'`n`$start.UseShellExecute = `$true`n`$start.WindowStyle = 'Hidden'`ntry { `$started = [System.Diagnostics.Process]::Start(`$start) }`ncatch { if (`$_.Exception.InnerException.NativeErrorCode -eq 1223) { exit 126 }; throw }`n`$started.WaitForExit()`nexit `$started.ExitCode"
+foreach($w in 1,2){ $i=New-Object Diagnostics.ProcessStartInfo $ps, "-NoLogo -NoProfile -NonInteractive -Command `"$run`""; $i.UseShellExecute=$false; $i.CreateNoWindow=$true; $i.RedirectStandardError=$true; $i.EnvironmentVariables.Clear(); $i.EnvironmentVariables['SystemRoot']='C:\Windows'; $t=Get-Date; $p=[Diagnostics.Process]::Start($i); $e=$p.StandardError.ReadToEnd(); $p.WaitForExit(); "SHOWN? as an administrator: code $($p.ExitCode), {0:n1} s $e" -f ((Get-Date)-$t).TotalSeconds }

@@ -1,0 +1,17 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fedora:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          gh run download $(cat full/run-id) -n rpm -D rpm; mkdir r; find rpm -name '*.rpm' ! -name '*app*' -exec cp -t r {} +; ls r
+          docker run --rm -v $PWD:/w fedora:45 bash -c 'dnf -y -q install /w/r/*.rpm nodejs npm python3 util-linux shadow-utils >/dev/null 2>&1; useradd -m alice; cp /w/full/upd.sh /tmp/; su - alice -c "bash /tmp/upd.sh"'

@@ -1,0 +1,27 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  microsoft:
+    name: Files for Microsoft
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: |
+          gh run download $(cat full/run-id) -n windows -D setup; sha256sum setup/*.exe
+          powershell -NoProfile -Command "Start-Process (gci setup -Filter *.exe).FullName '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait"
+          mkdir out; cp '/c/Program Files/Tracewarden/tw-core.exe' '/c/Program Files/Tracewarden/tw-sensor.exe' out/; '/c/Program Files/Tracewarden/tracewarden.exe' --version; ls -l out; sha256sum out/*
+          powershell -NoProfile -Command "Get-MpComputerStatus | select AntivirusSignatureVersion,AMEngineVersion | fl"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tracewarden-0.3.0-for-microsoft
+          path: out
+          retention-days: 60

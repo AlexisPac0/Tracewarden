@@ -1,0 +1,12 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash full/ids.sh

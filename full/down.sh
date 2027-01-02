@@ -1,0 +1,16 @@
+# down.sh PART : as root in the machine. Harmless programs that were really downloaded, from a server of ours.
+export LC_ALL=C.UTF-8; T=tracewarden; W=$1; source <(sed '/^case /,$d' /root/guest.sh)
+seqof(){ $T status --json | jq -r --arg f "$1" '[.alerts.latest[]|select(.feature==$f)][0].seq'; }
+u(){ a "export XDG_RUNTIME_DIR=/run/user/\$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/bus; $1"; }
+R=TW-EXE-026
+no(){ b=$(count $R); u "$2" >/dev/null 2>&1; sleep 4; [ "$(count $R)" = "$b" ] && echo "OK    silent: $1" || { echo "FALSE $1"; latest | head -2; }; }
+case_serve(){ mkdir -p /srv/www; cp /usr/bin/true /srv/www/game.bin; cp /usr/bin/true /srv/www/tool; printf '#!/bin/bash\necho hi\n' > /srv/www/install.sh; systemd-run -q --collect --unit=www --working-directory=/srv/www python3 -m http.server 8000 --bind 127.0.0.1; sleep 1; a 'xdg-user-dir DOWNLOAD; mkdir -p "$(xdg-user-dir DOWNLOAD)" ~/src'; cat /var/lib/tracewarden-sensor/downloads.json; echo; }
+case_run(){ D=$(a 'xdg-user-dir DOWNLOAD'); echo "$D"; ls -la "$D"; G=$(ls "$D"/game* | head -1); u "gio info -a metadata::download-uri '$G'; getfattr -d '$G'"; chmod +x "$G"
+ try $R "what Firefox downloaded" u "'$G'"; N=$(seqof $R); u "$T story $N"; latest | head -1; no "a second time" "'$G'"; a "cp '$G' '$G.new'; echo x >> '$G.new'; mv '$G.new' '$G'"; try $R "it changed, a minute later" u "'$G'"; no "the changed one again" "'$G'"; u "$T story $(seqof $R)" | head -8; a "cat /usr/bin/false > '$G'"; try $R "it changed, in the same file" u "'$G'"; $T status --json | jq -r --arg r $R '.rules.rules[]|select(.id==$r)|"   \(.alerts) alerts, \(.held_back) held back"'
+ a 'curl -sS --xattr -o ~/tool "http://al:pw@127.0.0.1:8000/tool?key=secret"; chmod +x ~/tool; getfattr -d ~/tool 2>/dev/null'; try $R "with an attribute" a '~/tool'; latest | head -1
+ a "curl -sSo '$D/install.sh' http://127.0.0.1:8000/install.sh"; try $R "a script" u "bash '$D/install.sh'"; try $R "a script, from its folder" u "cd '$D' && cp install.sh b.sh && bash ./b.sh"; latest | head -2; a "echo 'echo more' >> '$D/install.sh'"; try $R "a script that changed" u "bash '$D/install.sh'"; no "that script again" "bash '$D/install.sh'"; }
+case_quiet(){ D=$(a 'xdg-user-dir DOWNLOAD'); no "fetched by a command" 'curl -sSo ~/src/t http://127.0.0.1:8000/tool; chmod +x ~/src/t; ~/src/t'; no "a project in the folder" "mkdir -p '$D/p/node_modules/.bin'; cp /usr/bin/true '$D/p/node_modules/.bin/x'; '$D/p/node_modules/.bin/x'"; no "a program of the system" 'ls; id; python3 -c 1'; cat /var/lib/tracewarden-sensor/downloads.json; echo
+ b=$(count $R); a 'git clone -q --depth 1 https://github.com/psf/requests; python3 -m venv v && v/bin/pip install -q requests && v/bin/python -c 1; mkdir -p web && cd web && npm init -y >/dev/null && npm install --silent express'; sleep 4; echo "after normal use: $(( $(count $R) - b )) more"; }
+case_restart(){ D=$(a 'xdg-user-dir DOWNLOAD'); systemctl restart tw-sensor; sleep 4; no "after a restart" "'$D'/game*"; }
+case_tell(){ latest | head -12; fired; cost; denied; journalctl -u tw-sensor -u tw-core -u tw-act --no-pager -o cat | grep -aE "ERROR| WARN " | grep -v "engine::alerts\|asked to stop" | sed 's/^[^ ]* //' | cut -c1-230 | sort | uniq -c | sort -rn | head; }
+case_$W

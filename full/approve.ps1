@@ -1,0 +1,94 @@
+param([string]$Setup)
+$ErrorActionPreference='Continue'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8
+$program='C:\Program Files\Tracewarden'; $cli="$program\tracewarden.exe"; $data='C:\ProgramData\Tracewarden'; $d='C:\tw'; mkdir $d -Force | Out-Null
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+function Shot($n){ try { $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=[Drawing.Bitmap]::new($s.Width,$s.Height); [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $j=[IO.MemoryStream]::new(); $b.Save($j,[Drawing.Imaging.ImageFormat]::Jpeg); "PIC $n $([Convert]::ToBase64String($j.ToArray()))" } catch { "no shot: $_" } }
+function Get-Now { (& $cli status --json 2>$null) -join "`n" | ConvertFrom-Json }
+function Get-Count($rule){ $one=(Get-Now).rules.rules | ? id -eq $rule; if($one){ [int]($one.alerts+$one.held_back) } else { 0 } }
+function All { (15..18 | % { "0$_=$(Get-Count "TW-PHY-0$_")" }) -join ' ' }
+function Try-It($rule,$what,[scriptblock]$do,$most=40){ $before=Get-Count $rule; $t=Get-Date; $said=(& $do 2>&1 | Out-String); while(((Get-Date)-$t).TotalSeconds -lt $most){ if((Get-Count $rule) -gt $before){ "OK    $rule  {0,5:n1} s  $what" -f ((Get-Date)-$t).TotalSeconds; return }; Start-Sleep -Milliseconds 500 }; "MISS  $rule  $what  [$($said.Trim() -replace '\s+',' ' | % { $_.Substring(0,[Math]::Min(200,$_.Length)) })]" }
+function Quiet($what,[scriptblock]$do,$wait=12){ $b=All; $o=(& $do 2>&1 | Out-String); Start-Sleep $wait; $n=All; "$(if($b -eq $n){'quiet'}else{"ALERT $b -> $n"})  $what  [$(($o.Trim() -replace '\s+',' ' | % { $_.Substring(0,[Math]::Min(60,$_.Length)) }))]" }
+function Latest { (Get-Now).alerts.latest | % { $v=@($_.key)+@($_.values) | % { if($_.value.text){$_.value.text}elseif($_.value.ip){$_.value.ip}elseif($null -ne $_.value.integer){$_.value.integer} }; "  $(([string]$_.time).Substring(0,19)) $($_.severity) $($_.feature) $($_.title) | $($v -join ', ')" } }
+function Tree { $all=Get-CimInstance Win32_Process; $s=$all | ? Name -eq tw-sensor.exe; $k=$all | ? { $_.ParentProcessId -eq $s.ProcessId }; foreach($x in @($s)+@($k)){ $p=Get-Process -Id $x.ProcessId; '  {0} {1:n1} s, {2:n0} MB' -f $x.Name,$p.TotalProcessorTime.TotalSeconds,($p.WorkingSet64/1MB) } }
+function Heard { $f=gci "$data\state\journal" -File -Recurse -EA SilentlyContinue; $all=foreach($x in $f){ $h=[IO.File]::Open($x.FullName,'Open','Read','ReadWrite, Delete'); $t=[IO.StreamReader]::new($h,[Text.Encoding]::ASCII).ReadToEnd(); $h.Dispose(); [regex]::Matches($t,'"exe":"([^"]*)"[^{}]*},"target":{"path":"(keyboard|screen|clipboard)"') | % { $_.Groups[2].Value + ' ' + $_.Groups[1].Value } }; $all | group | % { "  $($_.Count) $($_.Name)" } }
+
+$list="$data\approvals.json"; $env:LC_ALL='fr_FR'
+function Fresh { Restart-Service TracewardenSensor; for($i=0;$i -lt 40;$i++){ if((& $cli status 2>$null) -match 'connected: '){ break }; Start-Sleep 1 }; Start-Sleep 12 }
+function Use-It($rule,$what,[scriptblock]$do,$wait=14){ Fresh; $b=Get-Count $rule; $o=(& $do 2>&1 | Out-String); Start-Sleep $wait; $n=Get-Count $rule; "$(if($b -eq $n){'quiet'}else{"ALERT $b $n"})  $rule  $what  [$(($o.Trim() -replace '\s+',' ' | % { $_.Substring(0,[Math]::Min(90,$_.Length)) }))]" }
+function Asked($rule){ $one=(Get-Now).alerts.latest | ? feature -eq $rule | select -First 1; "  #$($one.seq) $($one.asked | ConvertTo-Json -Compress)" }
+function Seq($rule){ ((Get-Now).alerts.latest | ? feature -eq $rule | select -First 1).seq }
+function List { if(Test-Path $list){ (gc $list -Raw | ConvertFrom-Json).approvals | % { "  $($_.right) | $($_.program.path) $(([string]$_.program.sha256+'-').Substring(0,1)) | $($_.script.path) $(([string]$_.script.sha256+'-').Substring(0,1))" } } else { '  no list' } }
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -Namespace TwWin -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+$Ui=[Windows.Automation.AutomationElement]
+function Find-Button($name,$secs=20){ $t=Get-Date; $c=[Windows.Automation.PropertyCondition]::new($Ui::ControlTypeProperty,[Windows.Automation.ControlType]::Button)
+  while(((Get-Date)-$t).TotalSeconds -lt $secs){ foreach($w in $Ui::RootElement.FindAll('Children',[Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -notmatch 'Tracewarden'){ continue }; foreach($x in $w.FindAll('Descendants',$c)){ if($x.Current.Name -like "*$name*"){ return $x } } }; Start-Sleep -Milliseconds 500 } }
+function Box($name,$secs=25){ $t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt $secs){ $w=$Ui::RootElement.FindFirst('Children',[Windows.Automation.AndCondition]::new([Windows.Automation.PropertyCondition]::new($Ui::NameProperty,'Tracewarden'),[Windows.Automation.PropertyCondition]::new($Ui::ClassNameProperty,'#32770'))); if($w){ "box after $([int]((Get-Date)-$t).TotalSeconds) s:"; $w.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition) | ? { $_.Current.Name } | % { "    $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name -replace '\s+',' ')" }; Shot $script:boxes; $script:boxes="$($script:boxes)x"; $b=$w.FindFirst('Descendants',[Windows.Automation.PropertyCondition]::new($Ui::NameProperty,$name)); if($b){ [void][TwWin.U]::PostMessage([IntPtr]$b.Current.NativeWindowHandle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero); "  pressed $name" } else { "  no $name" }; return }; Start-Sleep -Milliseconds 400 }; "NO BOX" }; $script:boxes='97-box'
+function Click($name,$secs=20){ $x=Find-Button $name $secs; if($x){ "clicked $($x.Current.Name)"; $x.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } else { "NOT FOUND $name" } }
+function Texts { foreach($w in $Ui::RootElement.FindAll('Children',[Windows.Automation.Condition]::TrueCondition)){ if($w.Current.Name -match 'Tracewarden'){ "  window $($w.Current.Name) $($w.Current.ClassName)"; if($w.Current.ClassName -eq '#32770'){ $w.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition) | % { "    $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name)" } } } } }
+"$((Get-CimInstance Win32_OperatingSystem).Caption) $env:PROCESSOR_ARCHITECTURE; UAC $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System') | select EnableLUA,ConsentPromptBehaviorAdmin)"
+Start-Process $Setup '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+for($i=0;$i -lt 40;$i++){ if((& $cli status 2>$null) -match 'connected: '){ break }; Start-Sleep 1 }; & $cli status | select -First 3; & $cli approve; Start-Sleep 20
+# What the trials do: a hook that passes each key on and looks at none, the clipboard whose text is thrown away, and a picture that is too.
+@'
+using System; using System.Runtime.InteropServices; using System.Windows.Forms;
+public class T {
+  delegate IntPtr Proc(int code, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, Proc p, IntPtr mod, uint thread);
+  [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+  [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string n);
+  [DllImport("user32.dll")] static extern bool RegisterRawInputDevices(Raw[] r, uint n, uint size);
+  [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] struct Raw { public ushort page, usage; public uint flags; public IntPtr window; }
+  static Proc passes = (code, w, l) => CallNextHookEx(IntPtr.Zero, code, w, l);
+  class Win : Form { protected override void WndProc(ref Message m) { if (m.Msg == 0x31D) { Clipboard.ContainsText(); try { Clipboard.GetText(); } catch { } } base.WndProc(ref m); } }
+  [STAThread] public static void Main(string[] a) {
+    var form = new Win(); var h = form.Handle; var stop = new Timer { Interval = int.Parse(a[1]) * 1000 }; stop.Tick += (s, e) => Application.Exit(); stop.Start();
+    if (a[0] == "hook") Console.WriteLine("hook " + (SetWindowsHookEx(13, passes, GetModuleHandle(null), 0) != IntPtr.Zero));
+    if (a[0] == "raw") Console.WriteLine("raw " + RegisterRawInputDevices(new[] { new Raw { page = 1, usage = 6, flags = 0x100, window = h } }, 1, (uint)Marshal.SizeOf(typeof(Raw))));
+    if (a[0] == "front") Console.WriteLine("front " + RegisterRawInputDevices(new[] { new Raw { page = 1, usage = 6, flags = 0, window = h } }, 1, (uint)Marshal.SizeOf(typeof(Raw))));
+    if (a[0] == "mouse") Console.WriteLine("mouse " + RegisterRawInputDevices(new[] { new Raw { page = 1, usage = 2, flags = 0x100, window = h } }, 1, (uint)Marshal.SizeOf(typeof(Raw))));
+    if (a[0] == "copies") Console.WriteLine("copies " + AddClipboardFormatListener(h));
+    Application.Run();
+  }
+}
+'@ | sc "$d\t.cs"; $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"; if(-not (Test-Path $csc)){ $csc="$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" }
+foreach($n in 'hooks','tool'){ & $csc /nologo /r:System.Windows.Forms.dll "/out:$d\$n.exe" "$d\t.cs" | select -Last 2 }
+python -m pip install -q windows-capture 2>&1 | select -Last 1
+@"
+import time
+from windows_capture import WindowsCapture
+c = WindowsCapture(cursor_capture=None, draw_border=None, monitor_index=1, window_name=None)
+@c.event
+def on_frame_arrived(frame, control): control.stop()
+@c.event
+def on_closed(): pass
+c.start_free_threaded(); time.sleep(3)
+"@ | sc "$d\film.py" -Encoding ascii; Copy-Item "$d\film.py" "$d\other.py"
+$py=(python -c 'import sys;print(sys.executable)'); "python is $py"
+"== a program that listens to the keyboard, in a terminal"
+Try-It TW-PHY-015 'a hook that passes the keys on' { & "$d\tool.exe" hook 5 }; Asked TW-PHY-015
+& $cli approve (Seq TW-PHY-015) --yes; List; & $cli approve
+Use-It TW-PHY-015 'the same again' { & "$d\tool.exe" hook 5 }
+Use-It TW-PHY-015 'another program' { & "$d\hooks.exe" hook 5 }
+$old=[IO.File]::ReadAllBytes("$d\tool.exe"); [IO.File]::WriteAllBytes("$d\tool.exe",$old+[byte[]](0,0,0)); (gi "$d\tool.exe").LastWriteTime
+Use-It TW-PHY-015 'the first one, changed' { & "$d\tool.exe" hook 5 }; Asked TW-PHY-015
+"== a script, in the application"
+Try-It TW-PHY-016 'a script takes the screen' { & $py "$d\film.py" } 60; Asked TW-PHY-016
+$seq=Seq TW-PHY-016; $a=Start-Process "$program\tracewarden-app.exe" "--show alert/$seq" -PassThru; Start-Sleep 14; Shot 90-alert
+[void](Find-Button 'nothing has this name' 8); Click 'It is normal' 60; Start-Sleep 2; Shot 91-asks; Click 'Yes, it is mine' 40; Box 'No'; Start-Sleep 4; Shot 93-no; List
+Click 'Yes, it is mine'; Box 'Yes'; Start-Sleep 6; Shot 94-yes; List; & $cli approve
+Use-It TW-PHY-016 'the approved script' { & $py "$d\film.py" }
+Use-It TW-PHY-016 'another script, with the same Python' { & $py "$d\other.py" }
+Add-Content "$d\film.py" '# changed'; Use-It TW-PHY-016 'the approved script, changed' { & $py "$d\film.py" }; Asked TW-PHY-016
+"== the list, in the application"
+$a | Stop-Process -Force -EA SilentlyContinue; Start-Sleep 2; $a=Start-Process "$program\tracewarden-app.exe" '--show machine' -PassThru; Start-Sleep 14; Shot 95-machine; Click 'Take back' 60; Start-Sleep 5; Shot 96-back; List; $a | Stop-Process -Force -EA SilentlyContinue
+"== what is refused"
+& $cli approve --right input --program C:\Windows\System32\cmd.exe --yes; "code $LASTEXITCODE"; & $cli approve --right secrets --program $py --script "$d\film.py" --yes; "code $LASTEXITCODE"; & $cli approve --right input --program $py --yes
+"== a program that only an administrator can change"
+mkdir 'C:\Program Files\Mine' -Force | Out-Null; Copy-Item "$d\hooks.exe" 'C:\Program Files\Mine\mine.exe'; $t=Get-Date; & $cli approve --right input --program 'C:\Program Files\Mine\mine.exe' --yes; "  took {0:n1} s" -f ((Get-Date)-$t).TotalSeconds; List
+"== without the rights of an administrator"
+net user bob 'Horse-Corr3ct' /add | Out-Null; $cred=[pscredential]::new("$env:COMPUTERNAME\bob",(ConvertTo-SecureString 'Horse-Corr3ct' -AsPlainText -Force)); Remove-Item "$d\bob.txt" -EA SilentlyContinue; icacls $d /grant 'Users:(OI)(CI)M' /q | Out-Null
+$b=Start-Process cmd.exe "/c `"`"$cli`" approve --right input --program $d\hooks.exe --yes > $d\bob.txt 2>&1 & echo x > $data\approvals.json & echo x > $data\approvals.new`"" -Credential $cred -WorkingDirectory $d -PassThru -Wait; gc "$d\bob.txt"; List; "new: $(Test-Path "$data\approvals.new")"; icacls $list
+Latest | select -First 8; "== logs"
+foreach($f in "$data\state\tw-core.log","$data\sensor-state\tw-sensor.log"){ "== $f"; if(Test-Path $f){ Get-Content $f | sls 'WARN|ERROR|approved' | % { $_.Line.Substring(0,[Math]::Min(230,$_.Line.Length)) } | select -First 14 } }

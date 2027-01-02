@@ -1,0 +1,23 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+jobs:
+  act:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain; cargo test -p tw-act 2>&1 | Out-String -Stream | Select-String -NotMatch 'Compiling|Download'
+      - if: always()
+        shell: cmd
+        run: |
+          copy C:\Windows\System32\ping.exe C:\Windows\Temp\x.exe >nul
+          start "" /b C:\Windows\System32\cmd.exe /c "cmd /c ping -n 60 127.0.0.1 >nul & ping -n 60 127.0.0.1 >nul"
+          powershell -NoProfile -Command "Start-Sleep 2; $p=(Get-Process cmd | Sort-Object StartTime)[-2].Id; $s=(Get-Content -Raw crates/tw-act/src/windows/hold.ps1).Replace('NUMBER',\"$p\").Replace('FIREWALL',''); Set-Content hold1.ps1 $s; $t=Get-Date; 'all','0','','' | powershell -NoProfile -ExecutionPolicy Bypass -File hold1.ps1; 'took '+((Get-Date)-$t).TotalSeconds"

@@ -1,0 +1,34 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          (Get-Content full/kill.ps1) | Where-Object { $_ -notmatch 'Stop-Process' } | Set-Content full/look.ps1
+          (Get-Content full/look.ps1) -replace 'Start-Sleep \d+','Start-Sleep 1' | Set-Content full/look.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File full/look.ps1
+  kill:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File full/kill.ps1
+  paste:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: |
+          gh run download $(cat full/run-id) -n windows -D setup
+          powershell -NoProfile -ExecutionPolicy Bypass -File full/paste2.ps1 "$(cygpath -w setup/*.exe)" 2>&1

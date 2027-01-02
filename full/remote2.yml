@@ -1,0 +1,28 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File full/remote2.ps1 2>&1
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - shell: bash
+        run: |
+          mkdir d; cd d
+          curl -sSLfO https://download.teamviewer.com/download/linux/teamviewer_amd64.deb || true
+          curl -sSLfO https://github.com/rustdesk/rustdesk/releases/download/1.4.6/rustdesk-1.4.6-x86_64.deb || true
+          a=$(curl -sSL https://deb.anydesk.com/pool/main/a/anydesk/ | grep -o 'anydesk_[0-9.-]*_amd64.deb' | sort -V | tail -1); curl -sSLfO https://deb.anydesk.com/pool/main/a/anydesk/$a || true
+          curl -sSLfO https://dl.google.com/linux/direct/chrome-remote-desktop_current_amd64.deb || true
+          curl -sSLfO https://www.hoptodesk.com/hoptodesk.deb || true
+          curl -sSLf https://download.anydesk.com/linux/ | grep -o 'href="[^"]*"' | head -5 || true
+          ls -la; for f in *.deb; do echo "== $f"; dpkg -c $f | awk '{print $1,$2,$6}' | grep -E "^-..x|\.service|\.desktop" | head -30; done

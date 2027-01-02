@@ -1,0 +1,29 @@
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: {BROWSERS: '{"chrome":"/usr/bin/google-chrome","edge":"/usr/bin/microsoft-edge","firefox":"/usr/bin/firefox"}'}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          U=ddkjiahejlhfcafbddmgiahcphecmpfh; P='{"ExtensionInstallForcelist":["'$U';https://clients2.google.com/service/update2/crx"]}'
+          for d in /etc/opt/chrome /etc/opt/edge /etc/chromium; do sudo mkdir -p $d/policies/managed; echo "$P" | sudo tee $d/policies/managed/x.json >/dev/null; done
+          sudo mkdir -p /opt/google/chrome/extensions /usr/share/microsoft-edge/extensions /usr/share/chromium/extensions; for d in /opt/google/chrome/extensions /usr/share/chromium/extensions /opt/microsoft/msedge/extensions; do sudo mkdir -p $d; echo '{"external_update_url":"https://clients2.google.com/service/update2/crx"}' | sudo tee $d/eimadpbcbfnmbkopoojfekhnkhdbieeh.json >/dev/null; done
+          F=$(dirname $(readlink -f /usr/bin/firefox)); sudo mkdir -p /etc/firefox/policies; echo '{"policies":{"Extensions":{"Install":["https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"]}}}' | sudo tee /etc/firefox/policies/policies.json; curl -sSLo side.xpi https://addons.mozilla.org/firefox/downloads/latest/privacy-badger17/latest.xpi; ls -la side.xpi; echo "firefox in $F"; cp full/ext2.mjs .; node ext2.mjs 2>&1
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env: {BROWSERS: '{"chrome":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe","edge":"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe","firefox":"C:\\Program Files\\Mozilla Firefox\\firefox.exe"}'}
+    steps:
+      - uses: actions/checkout@v7
+      - shell: pwsh
+        run: |
+          foreach($k in 'Google\Chrome','Microsoft\Edge'){ $p="HKLM:\Software\Policies\$k\ExtensionInstallForcelist"; New-Item $p -Force | Out-Null; Set-ItemProperty $p 1 'ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx'; $e="HKLM:\Software\WOW6432Node\$k\Extensions\eimadpbcbfnmbkopoojfekhnkhdbieeh"; New-Item $e -Force | Out-Null; Set-ItemProperty $e update_url 'https://clients2.google.com/service/update2/crx' }
+          New-Item 'HKLM:\Software\Policies\Mozilla\Firefox\Extensions\Install' -Force | Out-Null; Set-ItemProperty 'HKLM:\Software\Policies\Mozilla\Firefox\Extensions\Install' 1 'https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi'; Invoke-WebRequest https://addons.mozilla.org/firefox/downloads/latest/privacy-badger17/latest.xpi -OutFile side.xpi; cp full/ext2.mjs .; node ext2.mjs 2>&1

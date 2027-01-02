@@ -1,0 +1,13 @@
+// What the browsers write about their extensions: a harmless one of ours, one from the store by a policy, one from another program.
+import puppeteer from "puppeteer-core"; import fs from "node:fs"; import path from "node:path"; import os from "node:os";
+const win = process.platform === "win32"; const mine = path.resolve("mine"); fs.mkdirSync(mine, { recursive: true });
+fs.writeFileSync(path.join(mine, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "Tracewarden test", version: "1.0", content_scripts: [{ matches: ["<all_urls>"], js: ["x.js"] }] })); fs.writeFileSync(path.join(mine, "x.js"), "");
+const sleep = (s) => new Promise((done) => setTimeout(done, s * 1000));
+const show = (dir) => { for (const name of ["Preferences", "Secure Preferences"]) { const file = path.join(dir, "Default", name); if (!fs.existsSync(file)) { console.log(`   no ${name}`); continue; }
+  const text = fs.readFileSync(file, "utf8"); const all = JSON.parse(text)?.extensions ?? {}; console.log(`   ${name} ${text.length} bytes; extensions: ${Object.keys(all).join(",")}; ui ${JSON.stringify(all.ui)}`);
+  for (const [id, one] of Object.entries(all.settings ?? {})) { const { manifest, ...rest } = one; const keep = Object.fromEntries(Object.entries(rest).filter(([k]) => !/granted|active_perm|commands|content_settings|incognito_|service_worker|preferences|regular_only|runtime_|serviceworker/.test(k))); console.log(`     ${id} ${JSON.stringify(keep).slice(0, 700)} | manifest ${manifest ? JSON.stringify({ name: manifest.name, update_url: manifest.update_url, version: manifest.version, keys: Object.keys(manifest).length }) : "none"}`); } } };
+for (const [name, exe] of Object.entries(JSON.parse(process.env.BROWSERS))) { if (!fs.existsSync(exe)) { console.log(`== no ${name}`); continue; }
+  const dir = path.join(os.tmpdir(), `p-${name}`); fs.rmSync(dir, { recursive: true, force: true }); console.log(`== ${name}`);
+  try { const b = await puppeteer.launch({ executablePath: exe, headless: true, userDataDir: dir, pipe: true, enableExtensions: true, args: ["--no-sandbox", "--no-first-run"], ignoreDefaultArgs: ["--disable-extensions", "--disable-component-extensions-with-background-pages", "--disable-default-apps"] });
+    console.log("  ", await b.version()); await sleep(25); try { console.log("   ours:", await b.installExtension(mine)); } catch (e) { console.log("   cannot install ours:", e.message); } await sleep(12); console.log("  -- while it runs"); show(dir); await b.close(); await sleep(2); console.log("  -- after"); show(dir);
+    const ext = path.join(dir, "Default", "Extensions"); console.log("   folder:", fs.existsSync(ext) ? fs.readdirSync(ext).join(",") : "none"); } catch (e) { console.log("   ", e.message.slice(0, 300)); } }
