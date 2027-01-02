@@ -107,7 +107,8 @@ impl Place {
             }
         }
         // It never stops moving, or its file system does not count names and always says 0.
-        self.look_once(path, before, false)
+        let seen = self.look_once(path, before, false)?;
+        Ok(seen.map(|seen| seen.or_the_old_one(before)))
     }
 
     fn look_once(
@@ -258,5 +259,24 @@ mod tests {
             }
             assert!(looks > 0);
         });
+    }
+
+    #[test]
+    fn a_file_of_which_only_the_times_moved_is_still_the_one_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, text: &str| {
+            std::fs::write(dir.path().join(name), text).unwrap();
+            let place = Place::system(dir.path()).unwrap();
+            place.look(Path::new(name), None).unwrap().unwrap()
+        };
+        let before = write("x", "the first");
+        let mut slow = before;
+        slow.stamp.changed.0 += 1;
+        assert_eq!(slow.or_the_old_one(Some(&before)), before);
+        assert_eq!(slow.or_the_old_one(None), slow);
+        let other = write("y", "the first");
+        assert_eq!(other.or_the_old_one(Some(&before)), other);
+        let written = write("x", "another");
+        assert_eq!(written.or_the_old_one(Some(&before)), written);
     }
 }
